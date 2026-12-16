@@ -7,12 +7,12 @@
 # auto-merge.yml merges one PR at a time in the `auto-merge` group, and GitHub keeps ONE
 # waiting run per group: a third green PR arriving while one merges and one waits cancels
 # the waiting run, whose PR then stayed open and green with nothing to say so. That run was
-# cancelled before its merge job ran a step, so a re-run asks every gate again with its own
-# event: it still merges only the commit its gate ran on, behind the head check, one at a
-# time. This runs after each merge job that ran (merged or not), outside the group, and
-# re-runs ONE, oldest first, so a burst drains a merge at a time instead of refilling the
-# one waiting slot at once; a re-run displaced again is cancelled again, and taken up after
-# a later merge.
+# cancelled before its merge job ran a step, so a re-run asks every question again with its
+# own event: it still merges only the commit its gate ran on, only if that commit contains
+# `main`, one at a time. This runs after each merge job that ran (merged or not), outside the
+# group, and re-runs ONE, oldest first, so a burst drains a merge at a time instead of
+# refilling the one waiting slot at once; a re-run displaced again is cancelled again, and
+# taken up after a later merge.
 #
 # Only a run none of whose jobs ran a step is displaced: a job that got a runner lists its
 # steps. A run a person cancelled once its merge job had started is left cancelled; one

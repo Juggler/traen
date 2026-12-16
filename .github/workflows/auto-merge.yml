@@ -8,9 +8,9 @@ name: auto-merge claude PRs
 # Runs off `workflow_run` (not GitHub's native auto-merge) so it works with NO branch
 # protection and merges ONLY after checks pass. A red PR simply stays open as the one
 # visible signal to fix; a green PR left open says why on itself, or is merged later (the
-# `displaced` job). To stop a green PR merging, mark it draft or close it. A green run whose
-# `main` has since moved in a way the suite can see is not merged on: the branch is brought up
-# to date with `main` instead, and the new head's own run decides (the `verdict` step).
+# `displaced` job). To stop a green PR merging, mark it draft or close it. A green head that
+# does not contain the current `main` is not merged on: the branch is brought up to date with
+# `main` instead, and the new head's own run decides (the `head` step).
 #
 # Token: set an AUTOMERGE_TOKEN secret (a fine-grained PAT with Contents:write +
 # Pull requests:write). It is what lets the merge commit re-trigger `checks` on main
@@ -26,24 +26,25 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  actions: read   # the gate-evidence step reads the triggering run's jobs (private repo)
 
 jobs:
   merge:
     # Only a branch pushed to THIS repository, never a fork's. A fork's PR runs `checks` from its
     # own copy of checks.yml (so it can make `repo harness` pass), its branch can be named
-    # `claude/...`, and this job runs as the base repository: it would run the PR's code here and
-    # merge it with AUTOMERGE_TOKEN, and the merge's push to `main` deploys with the production keys.
-    # Pushing a branch here takes write access; the find step below drops a fork's PR of the same name.
+    # `claude/...`, and this job runs as the base repository: it would merge the PR's code with
+    # AUTOMERGE_TOKEN, and the merge's push to `main` deploys with the production keys. Pushing a
+    # branch here takes write access; the find step below drops a fork's PR of the same name.
+    # The run's conclusion is the gate's evidence: checks.yml's `repo harness` runs on every run
+    # that is not cancelled and fails unless every part of the gate passed (automerge-gate-lockstep).
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'claude/')
     runs-on: ubuntu-latest
-    # One merge at a time, so the head check below always reads a `main` no other merge is
-    # changing: two PRs that each add a migration, green together, used to pass it side by side
-    # and land two heads. Job-level, so a run whose `if:` skips it never queues. GitHub keeps one
+    # One merge at a time, so the `head` step always reads a `main` no other merge is changing: two
+    # PRs green side by side would each be found to contain `main` and both land, the second on a
+    # tree no run tested. Job-level, so a run whose `if:` skips it never queues. GitHub keeps one
     # waiting run per group: a third green PR arriving while one merges and one waits cancels the
     # waiting run, which the `displaced` job re-runs after a later merge.
     concurrency:
@@ -66,129 +67,47 @@ jobs:
           fi
           echo "pr=${pr:-}" >> "$GITHUB_OUTPUT"
 
-      # `main` as it is now (`ref: main`: the event's own sha was taken when the run completed,
-      # before this job waited its turn), for scripts/ci/gate_evidence.sh and the merge the checks
-      # below read. No token is left in .git/config: the PR's migrations run below.
-      - uses: actions/checkout@v7
-        if: steps.find.outputs.pr != ''
-        with:
-          ref: main
-          persist-credentials: false
-
-      # A `checks` run concludes `success` even when its gate job was SKIPPED — that is
-      # exactly what a draft PR's run looks like (checks.yml skips the harness on drafts,
-      # so only the cheap `changes` job runs). The `isDraft==false` filter above covers
-      # the common case, but a PR marked ready between that run's completion and this
-      # job's query would merge on a run that tested nothing (seen on #124's draft run
-      # 32420811191: conclusion `success`, every gate `skipped`). So demand the evidence
-      # itself: the gate job of the triggering run must have run AND passed.
-      # The name is checks.yml's job `name:` field — the repo harness
-      # (automerge-gate-lockstep) pins the names required here to the gate jobs
-      # checks.yml's `deploy` needs, so a rename or regate there fails the build
-      # until this step follows.
-      #
-      # The jobs API can answer before a just-finished job's conclusion shows (PR #645's
-      # run, 2026-11-10: green at 13:42:10, asked at 13:42:20, "not green", left open).
-      # So an answer that is not ready yet is asked again for up to ~25 s; a settled one
-      # (green, or skipped, cancelled, failed) decides at once. scripts/ci/gate_evidence.sh.
-      - name: Require that the gate job actually ran and passed
-        id: gates
+      # A PR run tests GitHub's merge of its head into `main` as `main` was when the run started. A
+      # head that already contains the current `main` squashes to exactly the tree that run tested;
+      # any other head squashes to a tree no run tested. That gap let a ten-day-old green land two
+      # Alembic heads on 2026-08-12 and break every branch for 19 hours, and on 2026-11-28 let #927
+      # call two helpers #928 had removed minutes before. So a head behind `main` is brought up to
+      # date (the `update` step) and its new run decides. Only the commit the gate ran on
+      # (`HEAD_SHA`, the completed run's head): a push after the run finished moves the PR's head to
+      # a commit no gate has passed (#786, 2026-11-16: pushed 2 s after its green run, merged 18 s
+      # later on the new head). A moved head is not a failure: that head's own run triggers this
+      # workflow again.
+      - name: Ask whether the gated head is still the PR's and contains main
+        id: head
         if: steps.find.outputs.pr != ''
         env:
-          # The job's own token, not the PAT: this step only READS this repo's runs,
-          # and `actions: read` above is granted to GITHUB_TOKEN — the documented
-          # AUTOMERGE_TOKEN scopes (Contents + Pull requests) do not cover it.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-        run: |
-          set -euo pipefail
-          bash scripts/ci/gate_evidence.sh "$RUN_ID" '.name == "repo harness"' >> "$GITHUB_OUTPUT"
-
-      # A green `checks` run proves the branch merged cleanly into whatever `main` was
-      # WHEN IT RAN, and `main` moves: that gap let a ten-day-old green land two Alembic heads
-      # on 2026-08-12 and break every branch for 19 hours, and on 2026-11-28 let #927 call two
-      # helpers #928 had removed minutes before. So the gated commit is merged into the current
-      # `main` here (scripts/ci/merge_into_main.sh), and the checks below read the tree merging
-      # it now would leave. Not `refs/pull/N/merge`: GitHub recomputes that ref some time after
-      # `main` moves, so the run queued behind a merge could read the `main` before it.
-      - name: Merge the gated commit into the current main
-        id: mergeref
-        if: steps.gates.outputs.ok == 'true'
-        env:
-          # Read-only use: the script hands it to its own fetches, never to .git/config, since
-          # the checks after it run the PR's code.
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ steps.find.outputs.pr }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: bash scripts/ci/merge_into_main.sh >> "$GITHUB_OUTPUT"
-
-      # The run's green verdict is for the PR merged into `main` as `main` was when the run started.
-      # Two PRs green side by side each passed without the other, and the second to land could turn
-      # `main` red after its merge; the checks below catch two heads and a removed name, not a test
-      # the other PR broke. So what the run tested (its `tested-merge` record, kept outside the
-      # checkout) is read against the merge just made (scripts/ci/verdict_holds.sh): when `main`
-      # has since changed a path the suite reads, the PR is not merged on that run, and the `update`
-      # step brings its branch up to date instead. A run that kept no record leaves no file, a
-      # doubt the verdict step answers, so the download may fail without failing the job.
-      - name: Fetch what the gate's run tested
-        if: steps.mergeref.outputs.ok == 'true'
-        continue-on-error: true
-        uses: actions/download-artifact@v8
-        with:
-          name: tested-merge
-          path: ${{ runner.temp }}/tested-merge
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # `main`'s own copy of the script (HEAD^1), not the merged tree's: a PR that edits the verdict
-      # is judged by the verdict it would replace.
-      - name: Ask whether the gate's verdict holds for the current main
-        id: verdict
-        if: steps.mergeref.outputs.ok == 'true'
-        env:
-          RECORD: ${{ runner.temp }}/tested-merge/tested-merge.txt
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          git show 'HEAD^1:scripts/ci/verdict_holds.sh' > "$RUNNER_TEMP/verdict_holds.sh"
-          bash "$RUNNER_TEMP/verdict_holds.sh" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          now=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+          if [ "$now" != "$HEAD_SHA" ]; then
+            echo "PR #$PR's head moved on to $now after the gate ran on $HEAD_SHA: not merging; the new head's own run decides."
+            exit 0
+          fi
+          behind=$(gh api "repos/$REPO/compare/main...$HEAD_SHA" --jq .behind_by)
+          case "$behind" in
+            0) act=merge ;;
+            '' | *[!0-9]*) echo "::error::GitHub's compare of main...$HEAD_SHA answered no count ('$behind')."; exit 1 ;;
+            *) act=update ;;
+          esac
+          echo "PR #$PR at $HEAD_SHA is $behind commit(s) behind main: $act."
+          echo "act=$act" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-python@v7
-        if: steps.mergeref.outputs.ok == 'true'
-        with:
-          python-version: "3.12"
-
-      # Only checks that read the merged tree in seconds, with only what they need installed: this
-      # gate exists to catch what moved in `main` since `checks` ran, not to re-run a suite that
-      # already passed on this branch. check_repo.py's module imports are stdlib. The versions are
-      # uv.lock's (tests/traen/scripts/test_ci_workflow_pins.py holds them equal).
-      - name: Install the locked Alembic and ruff
-        if: steps.mergeref.outputs.ok == 'true'
-        run: pip install --quiet alembic==1.20.1 ruff==0.17.6
-
-      - name: Refuse to merge if the result would leave main with two Alembic heads
-        id: heads
-        if: steps.mergeref.outputs.ok == 'true'
-        run: python scripts/harness/check_repo.py --only alembic-single-head
-
-      # A name another PR renamed or removed since this branch's CI ran is undefined in the merged
-      # tree (#927 and #928): lint says so before the merge, not main's red run after it.
-      - name: Refuse to merge if the result fails lint
-        id: lint
-        if: steps.mergeref.outputs.ok == 'true'
-        run: python scripts/harness/check_repo.py --only ruff
-
-      # Merge only on a verdict that holds for the current `main` (the `verdict` step; otherwise the
-      # `update` step below runs instead), and only the commit the gate ran on (`HEAD_SHA`, the
-      # completed run's head). A push after the run finished moves the PR's head to a commit no gate
-      # has passed (#786, 2026-11-16: pushed 2 s after its green run, merged 18 s later on the new
-      # head). A moved head is not a failure: that head's own `checks` run triggers this workflow
-      # again. GitHub refuses a merge whose head no longer matches (`--match-head-commit`), which
-      # closes the gap between the look and the merge; a refusal for that reason ends quietly too,
-      # any other fails as before.
+      # GitHub refuses a merge whose head no longer matches (`--match-head-commit`), which closes the
+      # gap between the look above and the merge; a refusal for that reason ends quietly too, any
+      # other fails the job. A push to `main` in the same gap would make the squash a tree no run
+      # tested: the push run on `main` then runs the whole suite (checks.yml, the `tier` step).
       - name: Squash-merge the green PR
         id: merge
-        if: steps.mergeref.outputs.ok == 'true' && steps.verdict.outputs.holds == 'true'
+        if: steps.head.outputs.act == 'merge'
         env:
           GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN || secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -197,31 +116,24 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          head_now() { gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid; }
-          if [ "$(head_now)" != "$HEAD_SHA" ]; then
-            echo "PR #$PR's head moved on after the gate ran on $HEAD_SHA: not merging; the new head's own run decides."
-            exit 0
-          fi
           echo "Merging PR #$PR ($BRANCH) at $HEAD_SHA..."
           if ! gh pr merge "$PR" --repo "$REPO" --squash --delete-branch --match-head-commit "$HEAD_SHA"; then
-            if [ "$(head_now)" != "$HEAD_SHA" ]; then
+            if [ "$(gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid)" != "$HEAD_SHA" ]; then
               echo "PR #$PR's head moved on during the merge: not merged; the new head's own run decides."
               exit 0
             fi
             exit 1
           fi
 
-      # The verdict does not hold (or is in doubt): no suite has run on what merging now leaves. So
-      # GitHub merges the current `main` into the branch (update-branch, pinned to the gated head);
-      # that push starts the new head's own `checks` run on the merged code, and its green run
-      # triggers this workflow again, which merges unless `main` moved once more. Only with
-      # AUTOMERGE_TOKEN: a push made with GITHUB_TOKEN starts no run, so without it the PR is told
-      # to merge `main` itself. A moved head ends quietly, as the merge step's does; a refusal
-      # (422) is the conflict the refusal step names. One comment either way. Inline, like the merge
-      # step: the PAT never reaches a script in the merged tree, which holds the PR's code.
+      # The head is behind `main`: GitHub merges the current `main` into the branch (update-branch,
+      # pinned to the gated head); that push starts the new head's own `checks` run on the merged
+      # code, and its green run triggers this workflow again, which merges unless `main` moved once
+      # more. Only with AUTOMERGE_TOKEN: a push made with GITHUB_TOKEN starts no run, so without it
+      # the PR is told to merge `main` itself. A moved head ends quietly, as the merge step's does; a
+      # refusal (422) is the conflict the refusal step names. One comment either way.
       - name: Bring the branch up to date so its own run tests the merged code
         id: update
-        if: steps.mergeref.outputs.ok == 'true' && steps.verdict.outputs.holds != 'true'
+        if: steps.head.outputs.act == 'update'
         env:
           AUTOMERGE_TOKEN: ${{ secrets.AUTOMERGE_TOKEN }}
           DEFAULT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -229,10 +141,9 @@ jobs:
           PR: ${{ steps.find.outputs.pr }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          WHY: ${{ steps.verdict.outputs.why }}
         run: |
           set -uo pipefail
-          why=${WHY:-its verdict could not be read against the current \`main\`}
+          why="its head does not contain the current \`main\`, so merging it now would land a tree no run has tested"
           if [ -z "$AUTOMERGE_TOKEN" ]; then
             export GH_TOKEN="$DEFAULT_TOKEN"
             echo "No AUTOMERGE_TOKEN: an update made with the default token would start no checks run, so PR #$PR is told to merge main itself."
@@ -258,31 +169,16 @@ jobs:
           echo "GitHub is merging main into $BRANCH at $HEAD_SHA: $said"
           gh pr comment "$PR" --repo "$REPO" --body "**Auto-merge has not merged this PR yet.** Its \`checks\` run was green, but $why.
 
-          So instead, auto-merge had GitHub merge the current \`main\` into \`$BRANCH\`: the new head's own \`checks\` run tests the merged code, and auto-merge merges the PR once that run is green, unless \`main\` moves again in a way the suite can see.
+          So instead, auto-merge had GitHub merge the current \`main\` into \`$BRANCH\`: the new head's own \`checks\` run tests the merged code, and auto-merge merges the PR once that run is green, unless \`main\` moves again first.
 
           The branch now has a merge commit your local copy lacks: fetch and merge it (\`git pull --no-rebase\`) before you push to it again." \
             || echo "::warning::could not comment on PR #$PR"
           echo "updated=true" >> "$GITHUB_OUTPUT"
 
-      # Neither merged nor refused: a green PR left open with no word would wait unseen. A failed
-      # comment is no refusal: without continue-on-error, `failure()` below would post the
-      # two-heads message instead.
-      - name: Say on the PR that its gate's verdict could not be read
-        if: steps.gates.outputs.ok == 'unknown'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN || secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR: ${{ steps.find.outputs.pr }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh pr comment "$PR" --repo "$REPO" --body "**Auto-merge did not merge this PR.** Its \`checks\` run finished green, but the run's \`repo harness\` job showed no settled conclusion within about 25 seconds, and a PR is never merged on a doubt.
-
-          Re-run this auto-merge run to carry it; no push is needed: $RUN"
-
-      # A gate whose refusal is invisible repeats the failure it guards against — the
-      # 19-hour outage was 19 hours because nobody was told. Say it on the PR itself, naming the
-      # step that refused: a merge GitHub could not make is a conflict, not two heads (PR 921).
+      # A refusal nobody sees repeats the failure it guards against: the 19-hour outage was 19 hours
+      # because nobody was told. Say it on the PR itself, naming what refused: a branch update GitHub
+      # could not make is a conflict, anything else is the step the run names (PR 921 was told of
+      # two Alembic heads when GitHub could not merge it).
       - name: Say on the PR why it did not merge
         if: failure() && steps.find.outputs.pr != ''
         env:
@@ -290,32 +186,20 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ steps.find.outputs.pr }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          CONFLICT: ${{ steps.mergeref.outputs.conflict }}
           UPDATE_CONFLICT: ${{ steps.update.outputs.conflict }}
-          HEADS: ${{ steps.heads.outcome }}
-          LINT: ${{ steps.lint.outcome }}
-          MERGE: ${{ steps.merge.outcome }}
         run: |
-          if [ "$HEADS" = failure ]; then
-            why="merging it into \`main\` *as it is now* would leave two Alembic heads: \`main\` gained a migration after this branch's CI ran.
-
-          Rebase onto the latest \`origin/main\` and push; if that leaves two heads, add a merge revision (\`down_revision = (head_a, head_b)\`, empty upgrade/downgrade) rather than repointing an existing migration."
-          elif [ "$LINT" = failure ]; then
-            why="merged into \`main\` *as it is now*, it fails lint (the run below names the lines): most likely it uses a name that a commit landed after this branch's CI ran renamed or removed.
-
-          Merge the latest \`origin/main\` into the branch, fix, and push; the new head's own run merges it."
-          elif [ "$CONFLICT" = true ] || [ "$UPDATE_CONFLICT" = true ] || [ "$MERGE" = failure ]; then
-            why="it does not merge into \`main\` *as it is now*: most likely it conflicts with a commit that landed after this branch's CI ran.
+          if [ "$UPDATE_CONFLICT" = true ]; then
+            why="its head does not contain the current \`main\`, and GitHub could not merge \`main\` into the branch: most likely it conflicts with a commit that landed after this branch's CI ran.
 
           Merge the latest \`origin/main\` into the branch (or rebase onto it), resolve, and push; the new head's own run merges it."
           else
-            why="a step before the merge failed, so nothing was merged.
+            why="a step of the merge failed, so nothing was merged.
 
           The run below names the step; re-run it once that is fixed."
           fi
           gh pr comment "$PR" --repo "$REPO" --body "**Auto-merge refused this PR.** Its \`checks\` run was green, but $why
 
-          Gate output: $RUN"
+          Run: $RUN"
 
   # A green PR whose waiting run a newer one displaced (the merge job's group, above) would stay
   # open with nothing to say so. After each merge job that ran, merged or not, this re-runs the

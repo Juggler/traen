@@ -12,8 +12,7 @@
 #
 # Used by checks.yml's `main health` job (main_health.sh: labels main-red and
 # deploy-red), infra.yml's drift job (drift_issue.sh: infra-drift) and the
-# time-travel canary, whose daily and Monday probes keep one label each
-# (time-bomb-7d and time-bomb). One issue per label, never one per red run: the
+# time-travel canary (time-bomb). One issue per label, never one per red run: the
 # alarm is "this is broken", and a repeat of it belongs in the same thread.
 set -euo pipefail
 

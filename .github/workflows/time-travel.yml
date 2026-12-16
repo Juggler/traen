@@ -1,7 +1,7 @@
 name: time-travel canary
 
-# Run the suite as if it were days or weeks from now, to find the tests that will turn
-# main red BY THEMSELVES when the calendar reaches them — before it does.
+# Run the suite as if it were a week from now, to find the tests that will turn main
+# red BY THEMSELVES when the calendar reaches them — before it does.
 #
 # September 2026's worst CI outage was one: test_claims.py pinned TODAY to
 # 2026-09-19 but compared it with the database's now(), so main went red at
@@ -9,14 +9,12 @@ name: time-travel canary
 # failing six runs that had nothing wrong with them. A date horizon rots silently;
 # the only way to see it early is to move the clock.
 #
-# Two probes, one per schedule ("Pick the future moment" maps each to its horizon):
-#   - every day, 7 days ahead: each calendar day is probed once, a week before it
-#     arrives, so a failure that comes and goes is seen too. One look 45 days out
-#     cannot see that kind: on 2026-10-04 main went red for a 22-day window (a
-#     fixture race against the race calendar) that closed 27 days after the commit
-#     that created it;
-#   - every Monday, 45 days ahead: a test that stays red once a date has passed is
-#     named about six weeks before it turns main red.
+# Every day, 7 days ahead: each calendar day is probed once, a week before it arrives,
+# so a failure that comes and goes is seen too. One look far ahead cannot see that kind:
+# on 2026-10-04 main went red for a 22-day window (a fixture race against the race
+# calendar) that closed 27 days after the commit that created it. (A Monday probe 45 days
+# ahead ran beside it until 2026-12; it raised one false alarm, and the daily probe
+# caught the one real date bomb.)
 #
 # Both clocks move, by the same offset, to (today + DAYS) at 23:15 UTC — the hour
 # when the UTC and Copenhagen dates differ all year round, which is where the other
@@ -28,14 +26,10 @@ name: time-travel canary
 #     Python 3.12's time.sleep (clock_nanosleep EINVAL, or a hang when the
 #     monotonic clock is faked).
 #
-# What this setup cannot run is left out (see the suite step). Each scheduled probe
-# keeps ONE open issue under its own label (scripts/ci/track_issue.sh): opened or
-# commented on while tests fail on its future date, closed when they pass —
-# `time-bomb-7d` for the daily probe, `time-bomb` for Mondays. The labels must
-# differ: the script keeps one issue per label, so a shared label would let a green
-# run of one probe close the issue the other had opened. A dispatch only reports on
-# its own run page. Both probes share the concurrency group below, so on Mondays the
-# later run waits for the earlier one.
+# What this setup cannot run is left out (see the suite step). A scheduled run keeps
+# ONE open `time-bomb` issue (scripts/ci/track_issue.sh): opened or commented on while
+# tests fail on its future date, closed when they pass. A dispatch, any number of `days`
+# ahead, only reports on its own run page.
 #
 # Run it locally (Linux with postgresql-16 and faketime from apt: a cloud session, or an
 # ubuntu:24.04 container): `sudo pg_ctlcluster 16 main stop`, start it with the pg_ctl +
@@ -46,13 +40,12 @@ name: time-travel canary
 on:
   schedule:
     - cron: "30 3 * * *"
-    - cron: "30 2 * * 1"
   workflow_dispatch:
     inputs:
       days:
         description: "How many days ahead to run the suite (the clock lands at 23:15 UTC that day)"
         required: false
-        default: "45"
+        default: "7"
 
 permissions:
   contents: read
@@ -68,7 +61,7 @@ jobs:
     # Pinned, not ubuntu-latest: "Start the runner's PostgreSQL 16" uses the PostgreSQL 16
     # the 24.04 image ships installed but stopped. ubuntu-latest became the 26.04 image
     # in November 2026, which has no /usr/lib/postgresql/16, and every run from then on
-    # died before the suite (exit 127). tests/traen/scripts/test_ci_time_travel.py pins this.
+    # died before the suite (exit 127).
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -89,35 +82,19 @@ jobs:
       - name: Install libfaketime (for Postgres only)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq faketime
 
-      # Which probe this run is. A schedule names its horizon and its issue; a dispatch
-      # looks `days` ahead and reports only on its run page. A schedule this case does
-      # not name stops the run: falling back to a default would turn a renamed daily
-      # cron into a second Monday probe, filed under the Monday probe's issue, and
-      # nothing would say so. tests/traen/scripts/test_ci_time_travel.py runs this step for
-      # every schedule above.
+      # The schedule looks 7 days ahead; a dispatch `days` ahead.
       - name: Pick the future moment
         id: when
         env:
-          SCHEDULE: ${{ github.event.schedule }}
           DAYS_INPUT: ${{ inputs.days }}
         run: |
           set -euo pipefail
-          case "$SCHEDULE" in
-            "30 3 * * *") days=7 label=time-bomb-7d title="Tests that will fail on main within a week" ;;
-            "30 2 * * 1") days=45 label=time-bomb title="Tests that will fail on main by themselves" ;;
-            "") days=${DAYS_INPUT:-45} label="" title="" ;;
-            *) echo "::error::No probe for the schedule '$SCHEDULE': add it to this step's case."; exit 1 ;;
-          esac
-          day=$(date -u -d "+${days} days" +%F)
+          day=$(date -u -d "+${DAYS_INPUT:-7} days" +%F)
           target=$(date -u -d "$day 23:15:00 UTC" +%s)
           offset=$(( target - $(date -u +%s) ))
-          {
-            echo "offset=$offset"
-            echo "fake=$day 23:15 UTC"
-            echo "label=$label"
-            echo "title=$title"
-          } >> "$GITHUB_OUTPUT"
-          echo "Running the suite at $day 23:15 UTC (+$offset s)${label:+, tracked by the '$label' issue}."
+          echo "offset=$offset" >> "$GITHUB_OUTPUT"
+          echo "fake=$day 23:15 UTC" >> "$GITHUB_OUTPUT"
+          echo "Running the suite at $day 23:15 UTC (+$offset s)."
 
       # The runner image (ubuntu-24.04, pinned above) ships PostgreSQL 16 installed but stopped. It is started
       # here by hand rather than with systemctl so LD_PRELOAD reaches the server.
@@ -178,7 +155,6 @@ jobs:
         if: failure()
         run: sudo tail -n 200 /tmp/postgres.log || true
 
-      # The probe's own issue: its label and title come from "Pick the future moment".
       # A suite that never ran because a step before it failed is red too: the probe is
       # blind, and from 2026-11-16 (or earlier) it was blind for a week with no issue
       # saying so. Only a cancelled run gives no verdict.
@@ -191,10 +167,9 @@ jobs:
           OUTCOME: ${{ steps.suite.outcome }}
           JOB_STATUS: ${{ job.status }}
           FAKE: ${{ steps.when.outputs.fake }}
-          LABEL: ${{ steps.when.outputs.label }}
-          TITLE: ${{ steps.when.outputs.title }}
         run: |
           set -euo pipefail
+          title="Tests that will fail on main within a week"
           case "$OUTCOME" in
             success) state=green ;;
             failure) state=red ;;
@@ -202,15 +177,12 @@ jobs:
               if [ "$JOB_STATUS" != failure ]; then
                 echo "The suite step was $OUTCOME — no verdict from this run."; exit 0
               fi
-              if [ -z "$LABEL" ]; then
-                echo "::error::The canary failed before it picked a probe: no issue to file under."; exit 0
-              fi
               {
                 echo "The canary could not run the suite: a step before it failed, so nothing was probed for **${FAKE:-its future date}**. Until a run is green again this probe is blind."
                 echo
                 echo "$RUN_URL"
               } > "$RUNNER_TEMP/body.md"
-              bash scripts/ci/track_issue.sh "$LABEL" "$TITLE" red "$RUNNER_TEMP/body.md"
+              bash scripts/ci/track_issue.sh time-bomb "$title" red "$RUNNER_TEMP/body.md"
               exit 0
               ;;
           esac
@@ -223,4 +195,4 @@ jobs:
             echo
             echo "$RUN_URL"
           } > "$RUNNER_TEMP/body.md"
-          bash scripts/ci/track_issue.sh "$LABEL" "$TITLE" "$state" "$RUNNER_TEMP/body.md"
+          bash scripts/ci/track_issue.sh time-bomb "$title" "$state" "$RUNNER_TEMP/body.md"

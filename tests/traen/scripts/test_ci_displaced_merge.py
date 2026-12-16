@@ -3,7 +3,7 @@
 auto-merge.yml merges one PR at a time, and GitHub keeps ONE waiting run per concurrency group:
 a third green PR arriving while one merges and one waits cancels the waiting run, and its PR sat
 open and green with nothing to say so. After each merge job that ran, the `displaced` job
-re-runs the oldest such run (scripts/ci/rerun_displaced_merge.sh), which asks every gate again
+re-runs the oldest such run (scripts/ci/rerun_displaced_merge.sh), which asks every question again
 with its own event. One per merge, outside the group, never failing the job. A displaced run ran
 no step; one a person cancelled after its merge job started is left cancelled.
 

@@ -9,11 +9,11 @@
 #                        track_issue.sh's GH_TOKEN, REPO, RUN_URL)
 #
 # HARNESS and DEPLOY are the jobs' results, ROLL the deploy job's `roll` output, FORCED the
-# TEST-006 input. Each label hears only its own job. One label once covered both, so the
-# nightly, which never deploys, closed the issue a failed deploy had opened that afternoon while
-# production stayed on the old image. No verdict comes from a cancelled or skipped job, from a
-# deploy that rolled nothing (a dispatch main had moved past), or from a TEST-006 deploy, which
-# fails by design. The gate's issue carries each job's harness report (harness-report-*.md in
+# TEST-006 input. Each label hears only its own job. One label once covered both, so a green
+# run that deployed nothing (then a nightly suite) closed the issue a failed deploy had opened
+# that afternoon while production stayed on the old image. No verdict comes from a cancelled or
+# skipped job, from a deploy that rolled nothing (a dispatch main had moved past), or from a
+# TEST-006 deploy, which fails by design. The gate's issue carries each job's harness report (harness-report-*.md in
 # the working directory). Both alarms are always tried; a failed one fails the script after.
 set -uo pipefail
 
