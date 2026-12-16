@@ -175,6 +175,15 @@ SessionRef = Annotated[str, StringConstraints(pattern=r"^s_[a-z0-9]{10}$")]
 #: A check-in question's id (``q_`` and hex, minted by ``traen.interactions.store``).
 QuestionRef = Annotated[str, StringConstraints(pattern=r"^q_[0-9a-f]{6,32}$")]
 
+_ITEM_ID = re.compile(ITEM_ID_PATTERN)
+
+
+def is_item_id(value: object) -> bool:
+    """Whether ``value`` is an item's id (:data:`ITEM_ID_PATTERN`). The whole string must match: ``re.match``
+    with the ``$`` anchor alone would also pass an id with a trailing newline (``plan_vocabulary.is_session_id``)."""
+    return isinstance(value, str) and _ITEM_ID.fullmatch(value) is not None
+
+
 # The bounds (security M1 to M3, WORKLOG D156): far past real use, near enough that no value makes a
 # reader overflow, the stamp's work under the item lock run on, or a read grow without end.
 #: The days an item may name, and an ISO week's years.

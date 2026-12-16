@@ -11,10 +11,9 @@ from typing import Annotated
 
 from pydantic import Field
 
+from traen.analytics.training_query.sqlite_run import MAX_ROWS
 from traen.db.tenancy import athlete_context
 from traen.refusal import Refused
-
-MAX_ROWS = 2_000
 
 
 # Why it exists: the hard data quiz's misses were calculations over many rows (a median over

@@ -1020,6 +1020,21 @@ def test_every_kind_of_drift_is_listed_or_counted(engine):
     assert loose in lines or "loose end 1" in lines[-1], lines
 
 
+def test_a_w_per_kg_with_no_weight_reading_says_what_is_missing(engine):
+    """With no weight reading in the week to the test the printer has no mean: the goal's line says what it is
+    missing, never a weight of None."""
+    from traen.analytics.threshold_state.declare import record_declared_candidate
+    from traen.db.models import AnchorId, AnchorSport
+
+    with session_scope(engine) as s:
+        record_declared_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 280.0, dt.date(2026, 10, 1),
+                                  protocol_id="ftp_20min", via="test_fixture")
+        seed_item(s, "i_wkgnoweight1", {**MINIMAL["goal"], "measures": [{"measure": "w_per_kg", "anchor": "ftp"}]})
+    goals = _section(_brief(engine, TODAY).text, "goals")
+    (line,) = [line for line in goals.splitlines() if line.startswith("  w_per_kg ftp: ")]
+    assert "None" not in line and line.endswith("· no weight reading in the 7 days to 2026-10-01"), line
+
+
 def test_stock_texts_and_silences_no_write_settles_are_no_loose_end(engine):
     """What the import left: texts shared by design across items (a rule's "when met", a context shared
     by facts said together) and "not stated" where the format allows it and no write settles it."""

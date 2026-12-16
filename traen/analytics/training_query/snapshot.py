@@ -45,7 +45,7 @@ The rules every table of it keeps (``dictionary`` says what each column means):
   the column and its dictionary row.
 - **NULL is unmeasured**, never 0, and a unit ends a column's name. A self-report or import given no clock
   time has none (``activity_clock.untimed``: its stored noon is a placeholder), so its ``start_local`` and
-  ``end_local`` are NULL; an activity's end is ``activity_clock.activity_end``'s, the elapsed time counted, and a
+  ``end_local`` are NULL; an activity's end is ``activity_clock.clocked_end``'s, the elapsed time counted, and a
   night's sleep start and end ``wellness_view.sleep_windows``' (WORKLOG D237).
 
 Cost: a handful of bulk reads (the activity history, the raw rows' type, device and clock, the reports,
@@ -69,7 +69,7 @@ import structlog
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from traen.analytics.activity_clock import activity_end, raw_clocks
+from traen.analytics.activity_clock import clocked_end, raw_clocks
 from traen.analytics.activity_history import all_activities
 from traen.analytics.duration_curve import RUN_MAX_CREDIBLE_SPEED_MS
 from traen.analytics.efficiency import decoupling_basis, decoupling_pct, resolve_effort, session_efficiency
@@ -84,7 +84,15 @@ from traen.analytics.swim_pace import swim_pace_s_per_100m
 from traen.analytics.sync_health import last_sync
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, prime_threshold_reads
 from traen.analytics.threshold_state.status import AnchorStatus, anchor_statuses
-from traen.analytics.training_query.dictionary import column_names, dictionary_rows
+from traen.analytics.training_query.dictionary import (
+    FUTURE_DAYS,
+    SPORTS,
+    TABLES,
+    THRESHOLD_MONTHS,
+    TITLE_CHARS,
+    column_names,
+    dictionary_rows,
+)
 from traen.analytics.training_query.schema import DDL
 from traen.analytics.week import get_planned_summary
 from traen.analytics.wellness_view import COLUMN_NAMES, fetch_wellness_observations, is_partial_day, sleep_windows
@@ -114,31 +122,23 @@ from traen.schemas.plan_vocabulary import EFFECTIVE_INTENSITY_FIELD
 from traen.schemas.strength import StrengthSetActual, StrengthSetComparison, valid_actuals
 from traen.shoes.store import run_shoes, shoe_totals
 from traen.timezone import athlete_day, athlete_local, athlete_today, athlete_zone, zone_label
-from traen.transformers.base import is_length_split
+from traen.transformers.base import LENGTH_SPLIT_TYPE, is_length_split
 
 logger = structlog.get_logger(__name__)
 
 #: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
 #: build is never served.
-SNAPSHOT_BUILD = 6
-TITLE_CHARS = 60
+SNAPSHOT_BUILD = 7
 #: A clock time's format: the athlete's local date and minute.
 _CLOCK = "%Y-%m-%d %H:%M"
-FUTURE_DAYS = 28
-THRESHOLD_MONTHS = 24
 CACHED_ATHLETES = 8
 CACHE_BYTES = 128 * 1024 * 1024
 
-_SPORTS = tuple(s.value for s in SportType)
 #: The (sport, effort) pairs the duration curve reads: a ride's power, a run's pace.
 _CURVE_EFFORTS = frozenset({("bike", "power"), ("run", "pace")})
-#: The table whose date column a span reads, for the 0-row answer.
-_SPAN_COLUMNS: dict[str, str | None] = {
-    "days": "date", "activities": "date", "laps": None, "swim_lengths": None, "zones": "date",
-    "wellness": "morning_date", "fitness": "date", "planned_sessions": "date", "thresholds": "valid_from",
-    "peak_efforts": "date", "shoes": None, "strength_sets": "date", "weekly_by_sport": "week_start",
-    "data_dictionary": None,
-}
+#: The date column a table's span reads, for the 0-row answer: the first of these the table has (one with
+#: none counts its rows).
+_SPAN_DATES = ("date", "morning_date", "valid_from", "week_start")
 
 
 #: How a snapshot holds the recorded illnesses (the module docstring).
@@ -146,7 +146,6 @@ IllnessMode = Literal["read", "not_read", "left_out"]
 
 
 class Snapshot(NamedTuple):
-    athlete_id: uuid.UUID
     key: tuple
     data: bytes
     today: dt.date
@@ -157,7 +156,6 @@ class Snapshot(NamedTuple):
     last_sync: dt.datetime | None
     #: Each table's date span and row count, as the 0-row answer prints it.
     spans: dict[str, str]
-    build_ms: int
     #: How it holds illness (the module docstring): read, not_read or left_out.
     illness: IllnessMode = "read"
 
@@ -201,7 +199,7 @@ def current_snapshot(session: Session, *, illness: bool = True) -> Snapshot:
     if cached is not None and cached.key == key:
         _CACHE.move_to_end(athlete_id)
         return cached
-    snapshot = _build(session, athlete_id, key, today, zone, mode)
+    snapshot = _build(session, key, today, zone, mode)
     _CACHE[athlete_id] = snapshot
     _CACHE.move_to_end(athlete_id)
     while len(_CACHE) > CACHED_ATHLETES or (
@@ -211,9 +209,7 @@ def current_snapshot(session: Session, *, illness: bool = True) -> Snapshot:
     return snapshot
 
 
-def _build(
-    session: Session, athlete_id: uuid.UUID, key: tuple, today: dt.date, zone: dt.tzinfo, mode: IllnessMode,
-) -> Snapshot:
+def _build(session: Session, key: tuple, today: dt.date, zone: dt.tzinfo, mode: IllnessMode) -> Snapshot:
     started = time.perf_counter()
     read_at = dt.datetime.now(dt.timezone.utc).astimezone(zone)
     # A fresh request memo in bulk mode: every windowed read below is a slice of one load, and the
@@ -238,15 +234,13 @@ def _build(
         data = conn.serialize()
     finally:
         conn.close()
-    build_ms = round((time.perf_counter() - started) * 1000)
     logger.info(
-        "training_query.snapshot_built", ms=build_ms, bytes=len(data), sqlite=sqlite3.sqlite_version,
-        rows={name: len(rows) for name, rows in tables.items()},
+        "training_query.snapshot_built", ms=round((time.perf_counter() - started) * 1000), bytes=len(data),
+        sqlite=sqlite3.sqlite_version, rows={name: len(rows) for name, rows in tables.items()},
     )
     return Snapshot(
-        athlete_id=athlete_id, key=key, data=data, today=today, zone=key[3], read_at=read_at,
-        last_sync=athlete_local(synced, zone) if synced is not None else None, spans=spans,
-        build_ms=build_ms, illness=mode,
+        key=key, data=data, today=today, zone=zone_label(zone), read_at=read_at,
+        last_sync=athlete_local(synced, zone) if synced is not None else None, spans=spans, illness=mode,
     )
 
 
@@ -257,17 +251,19 @@ def _insert(
     more or less than the table has fails the build: the dictionary and the builder never drift
     apart silently."""
     columns = [c for c in column_names(table) if (table, c) not in dropped]
+    wanted = set(columns)
     values = []
     for row in rows:
-        if len(row) != len(columns):
-            raise KeyError(f"{table}: a row has {sorted(set(row) ^ set(columns))} beyond the table's columns")
+        if row.keys() != wanted:
+            raise KeyError(f"{table}: a row's columns differ from the table's by {sorted(row.keys() ^ wanted)}")
         values.append(tuple(row[c] for c in columns))
     conn.executemany(f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})", values)
 
 
 def _spans(conn: sqlite3.Connection) -> dict[str, str]:
     spans: dict[str, str] = {}
-    for table, column in _SPAN_COLUMNS.items():
+    for table in (t.name for t in TABLES):
+        column = next((c for c in _SPAN_DATES if c in column_names(table)), None)
         if column is None:
             (count,) = conn.execute(f"SELECT count(*) FROM {table}").fetchone()
             spans[table] = f"{count:,} rows"
@@ -286,10 +282,6 @@ class _Raw(NamedTuple):
     type_key: str | None
     source: str
     device: str | None
-    #: False for a self-report or import given no clock time (``activity_clock.raw_clocks``).
-    timed: bool
-    #: The recording's elapsed seconds, None where none is stored (``activity_clock.raw_clocks``).
-    elapsed_s: float | None
 
 
 def _collect(
@@ -347,7 +339,7 @@ def _day_rows(start: dt.date, end: dt.date, today: dt.date, ill: dict[dt.date, s
 
 def _raw_facts(session: Session) -> dict[uuid.UUID, _Raw]:
     """Each raw row's key, provider, Garmin activity type, how it was recorded and its device (one read of four
-    JSON fields, never the payloads), and its clock (``activity_clock.raw_clocks``)."""
+    JSON fields, never the payloads)."""
     data = RawActivity.raw_data
     rows = session.execute(
         select(
@@ -356,16 +348,13 @@ def _raw_facts(session: Session) -> dict[uuid.UUID, _Raw]:
             data["source"].as_string(), data["deviceId"].as_string(),
         )
     )
-    clocks = raw_clocks(session)
     facts: dict[uuid.UUID, _Raw] = {}
     for raw_id, key, provider, type_key, typed_in, source, device in rows:
         if provider == "manual":
             how, type_key, device = ("import" if source == "import" else "self_report"), None, None
         else:
             how = "typed_in" if typed_in == "true" else "device"
-        clock = clocks.get(raw_id)
-        facts[raw_id] = _Raw(key, provider, type_key or None, how, device or None,
-                             clock is None or clock.timed, clock.elapsed_s if clock is not None else None)
+        facts[raw_id] = _Raw(key, provider, type_key or None, how, device or None)
     return facts
 
 
@@ -374,6 +363,7 @@ def _activity_rows(
     shoe_of: dict[tuple[str, str], tuple[str, str]],
 ) -> list[dict]:
     reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities])
+    clocks = raw_clocks(session)
     temperatures = dict(session.execute(select(ActivityResult.id, ActivityResult.weather["temp_c"].as_float())).all())
     rows = []
     for a in activities:
@@ -382,6 +372,7 @@ def _activity_rows(
         effort = resolve_effort(a, report)
         efficiency = session_efficiency(a, report)
         start = athlete_local(a.started_at, zone)
+        end = clocked_end(a, clocks)  # None for a self-report or import given no clock time
         sport = a.sport_type.value
         seconds = moving_seconds(a)
         km = a.distance_km if a.distance_km and a.distance_km > 0 else None
@@ -393,8 +384,8 @@ def _activity_rows(
         rows.append({
             "activity_key": raw.key,
             "date": start.date().isoformat(),
-            "start_local": start.strftime(_CLOCK) if raw.timed else None,
-            "end_local": athlete_local(activity_end(a, raw.elapsed_s), zone).strftime(_CLOCK) if raw.timed else None,
+            "start_local": start.strftime(_CLOCK) if end is not None else None,
+            "end_local": athlete_local(end, zone).strftime(_CLOCK) if end is not None else None,
             **_calendar(start.date()),
             "sport": sport,
             "sub_sport": raw.type_key,
@@ -441,11 +432,13 @@ def _activity_rows(
 
 def _shoe_rows(session: Session, zone: dt.tzinfo) -> tuple[list[dict], dict[tuple[str, str], tuple[str, str]]]:
     """Every shoe, retired ones included, with its distance and runs as Profile counts them (``shoe_totals``),
-    and each live run's derived shoe and its source by provider and key (``run_shoes``). No shoe, no reads."""
+    and each live run's derived shoe and its source by provider and key (``run_shoes``): the shoes and the runs
+    read once, for both. No shoe, no reads."""
     shoes = list(session.execute(select(Shoe).order_by(Shoe.counts_from, Shoe.id)).scalars())
     if not shoes:
         return [], {}
-    totals = shoe_totals(session).shoes
+    runs = run_shoes(session)
+    totals = shoe_totals(session, shoes=shoes, runs=runs).shoes
     rows = [{
         "shoe_id": str(shoe.id), "name": shoe.name, "shoe_type": shoe.shoe_type.value,
         "counts_from": shoe.counts_from.isoformat(),
@@ -453,7 +446,7 @@ def _shoe_rows(session: Session, zone: dt.tzinfo) -> tuple[list[dict], dict[tupl
         "starting_km": _r(shoe.starting_km, 2), "distance_km": _r(totals[shoe.id].km, 2), "runs": totals[shoe.id].runs,
     } for shoe in shoes]
     shoe_of = {(run.provider, run.activity_key): (str(run.shoe_id), run.source.value)
-               for run in run_shoes(session) if run.shoe_id is not None and run.source is not None}
+               for run in runs if run.shoe_id is not None and run.source is not None}
     return rows, shoe_of
 
 
@@ -528,7 +521,7 @@ def _split_rows(session: Session, activities: list, raws: dict) -> dict[str, lis
         length = is_length_split(split.split_type)
         number = counts[(split.activity_result_id, length)] = counts.get((split.activity_result_id, length), 0) + 1
         if length:
-            idle = split.split_type != "length"
+            idle = split.split_type != LENGTH_SPLIT_TYPE
             lengths.append({
                 "activity_key": key, "length": number, "idle": int(idle), "start_offset_s": split.stream_offset_s,
                 "duration_s": split.duration_seconds, "distance_m": None if idle else split.distance_meters,
@@ -609,7 +602,7 @@ def _fitness_rows(activities: list, first: dt.date, today: dt.date) -> list[dict
         return []
     span = (today - first).days + 1
     curves = {"": compute_load_curve(activities, today, lookback_days=span)}
-    for sport in _SPORTS:
+    for sport in SPORTS:
         curves[f"{sport}_"] = compute_load_curve(activities, today, lookback_days=span, sport=SportType(sport))
     rows = []
     for i, point in enumerate(curves[""]):
@@ -695,8 +688,10 @@ def _threshold_rows(session: Session, today: dt.date) -> list[dict]:
 def _periods(days: list[dt.date], states: dict[int, tuple]) -> list[tuple[tuple, dt.date, dt.date | None]]:
     """``(state, valid_from, valid_to)`` for each run of one state across the sample ``days`` (the
     state at sample ``i`` is ``states[i]``, absent when none was selected). A period starts at its
-    evidence date when that falls after the previous sample, else at its sample's day, and ends the
-    day before the next one starts. A state the next one replaced on its own first day (the
+    evidence date when that falls on or after the previous sample's day (which read the state as the
+    day before it ended, so never saw that day's evidence) and after the start of the period it
+    closes, else at its sample's day, and ends the day before the next one starts. So a state the
+    previous sample stated keeps its period. A state the next one replaced on its own first day (the
     month-start and today samples share the 1st) never held for a day: it gets no period, so no
     date reads two values."""
     out: list[tuple[tuple, dt.date, dt.date | None]] = []
@@ -708,7 +703,8 @@ def _periods(days: list[dt.date], states: dict[int, tuple]) -> list[tuple[tuple,
         start = None
         if state is not None:
             evidence = state[5]
-            start = evidence if index and evidence and days[index - 1] < evidence <= day else day
+            seen_late = bool(index and evidence and days[index - 1] <= evidence <= day)
+            start = evidence if seen_late and (period is None or evidence > period[1]) else day
         if period is not None:
             end = (start or day) - dt.timedelta(days=1)
             if end >= period[1]:

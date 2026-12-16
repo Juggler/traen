@@ -38,8 +38,8 @@ Before the query runs (:func:`run_query`):
   ``sqlite_master`` or of the ``sqlite_stmt`` and ``json_each`` virtual tables passes it unseen,
   and reaches no more than the snapshot's own schema, the connection's own statements and the
   query's own literals, which hold nothing of anyone's.
-- **One statement**, opening with SELECT or WITH (after any comment); ``sqlite3`` refuses a
-  second statement itself.
+- **One statement** of valid text (a lone surrogate is refused), opening with SELECT or WITH (after
+  any comment); ``sqlite3`` refuses a second statement itself.
 - **A deadline**: a progress handler stops the query once ``QUERY_SECONDS`` have passed, fetching
   included, and ``median()``/``stdev()`` check it on every value they take or give, since the
   handler does not run inside them (``SQL_TIMEOUT``).
@@ -64,9 +64,11 @@ import sys
 import time
 from typing import NamedTuple
 
-from traen.analytics.training_query.dictionary import TABLE_NAMES
+from traen.analytics.training_query.dictionary import MAX_AGGREGATE_VALUES, TABLE_NAMES
 from traen.refusal import CodedRefused
 
+#: The most rows one query answers (the tool's ``max_rows``, at most).
+MAX_ROWS = 2_000
 QUERY_SECONDS = 5.0
 MAX_SQL_CHARS = 10_000
 MAX_VALUE_BYTES = 50_000
@@ -77,7 +79,6 @@ PROCESS_SECONDS = QUERY_SECONDS + 2.0
 PROCESS_MEMORY_BYTES = 512 * 1024 * 1024
 #: The environment the query's process gets: enough to start Python, nothing of the app's.
 _CHILD_ENV = ("PATH", "PYTHONPATH", "VIRTUAL_ENV", "LANG", "LC_ALL", "SYSTEMROOT")
-MAX_AGGREGATE_VALUES = 100_000
 #: Virtual-machine steps between two looks at the clock.
 _PROGRESS_STEPS = 10_000
 
@@ -107,6 +108,7 @@ ALLOWED_FUNCTIONS: frozenset[str] = frozenset({
 
 #: Every code a :class:`QueryFailure` carries: the query's process answers with one of them.
 QUERY_CODES = ("SQL_REFUSED", "SQL_ERROR", "SQL_TIMEOUT", "SQL_MEMORY")
+_OUT_OF_MEMORY = "the query needed more memory than a query may use; aggregate in smaller steps or select fewer rows"
 
 _RECURSIVE = getattr(sqlite3, "SQLITE_RECURSIVE", 33)
 
@@ -138,11 +140,14 @@ class QueryRows(NamedTuple):
     rows: list[list]
     #: Whether a row existed past ``max_rows`` (one more is fetched, never counted further).
     more: bool
-    #: Whether fetching stopped because the rows passed ``max_chars``; more rows may exist.
-    cut: bool
     #: The snapshot tables and views whose columns the query read: the authorizer sees columns, so a
     #: table only counted or tested for rows (``count(*)``, ``SELECT 1 FROM t``) is not listed.
     read: frozenset[str]
+
+
+def row_chars(row: list) -> int:
+    """What one row adds to an answer's JSON: the row and the separator before it."""
+    return len(json.dumps(row, ensure_ascii=False)) + 2
 
 
 class _Aggregate:
@@ -206,7 +211,8 @@ def authorizer(read: set[str], denied: list[str]):
             return sqlite3.SQLITE_OK
         if action == sqlite3.SQLITE_READ:
             if database is None:
-                # A recursive CTE's own queue (SQLite 3.45 reports it with no database): no stored row.
+                # A table read for no column (counted, or tested for rows) comes with no database and no
+                # column, whatever it is: a snapshot table, a CTE, sqlite_master, json_each. It reads no value.
                 return sqlite3.SQLITE_OK
             if database == "main" and arg1 in TABLE_NAMES:
                 read.add(arg1)
@@ -247,6 +253,10 @@ def run_query(snapshot: bytes, sql: str, max_rows: int, max_chars: int | None = 
         raise QueryFailure("SQL_REFUSED", f"the statement is longer than {MAX_SQL_CHARS:,} characters")
     if not opens_as_a_query(sql):
         raise QueryFailure("SQL_REFUSED", "the statement must be one SELECT (or WITH … SELECT)")
+    try:
+        sql.encode()
+    except UnicodeEncodeError:
+        raise QueryFailure("SQL_REFUSED", "the statement is not valid text: it holds a lone surrogate") from None
 
     read: set[str] = set()
     denied: list[str] = []
@@ -305,7 +315,7 @@ def run_query(snapshot: bytes, sql: str, max_rows: int, max_chars: int | None = 
         cursor = conn.execute(sql)
         columns = [d[0] for d in cursor.description or ()]
         rows: list[list] = []
-        more = cut = False
+        more = False
         size = 0
         for row in cursor:
             if len(rows) == max_rows:
@@ -313,18 +323,16 @@ def run_query(snapshot: bytes, sql: str, max_rows: int, max_chars: int | None = 
                 break
             values = [_value(v) for v in row]
             rows.append(values)
-            size += len(json.dumps(values, ensure_ascii=False)) + 2
+            size += row_chars(values)
             if max_chars is not None and size > max_chars:
-                cut = True
                 break
     except MemoryError as exc:
-        raise QueryFailure("SQL_MEMORY", "the query needed more memory than a query may use; aggregate in "
-                                         "smaller steps or select fewer rows") from exc
+        raise QueryFailure("SQL_MEMORY", _OUT_OF_MEMORY) from exc
     except sqlite3.Error as exc:
         raise _failure(exc, denied, overflow, late) from exc
     finally:
         conn.close()
-    return QueryRows(columns=columns, rows=rows, more=more, cut=cut, read=frozenset(read))
+    return QueryRows(columns=columns, rows=rows, more=more, read=frozenset(read))
 
 
 def _failure(exc: sqlite3.Error, denied: list[str], overflow: list[str], late: list[str]) -> QueryFailure:
@@ -353,7 +361,9 @@ def _failure(exc: sqlite3.Error, denied: list[str], overflow: list[str], late: l
 def run_isolated(snapshot: bytes, sql: str, max_rows: int, max_chars: int | None = None) -> QueryRows:
     """:func:`run_query` in a process of its own (the module docstring): the same rows or the same
     :class:`QueryFailure`; ``SQL_TIMEOUT`` when the process was killed at ``PROCESS_SECONDS`` or ran
-    out of CPU, ``SQL_MEMORY`` when it died otherwise."""
+    out of CPU (the soft limit's ``SIGXCPU``), ``SQL_MEMORY`` when the kernel killed it (``SIGKILL``:
+    the out-of-memory killer, the CPU limit having already ended a runaway query), and ``SQL_ERROR``
+    when it died otherwise. A death is logged with the exit status alone."""
     header = json.dumps({"sql": sql, "max_rows": max_rows, "max_chars": max_chars}).encode() + b"\n"
     env = {name: os.environ[name] for name in _CHILD_ENV if name in os.environ}
     try:
@@ -368,14 +378,20 @@ def run_isolated(snapshot: bytes, sql: str, max_rows: int, max_chars: int | None
     except ValueError:
         answer = None
     if not isinstance(answer, dict):
-        if done.returncode == -getattr(signal, "SIGXCPU", 0):
+        import structlog  # here, not at the top: the query's process never pays for it
+
+        # Never its stderr: a traceback can quote the query.
+        structlog.get_logger(__name__).warning("training_query.process_failed", returncode=done.returncode)
+        signalled = -done.returncode  # on POSIX, the signal that killed it; neither signal exists on Windows
+        if signalled == getattr(signal, "SIGXCPU", None):
             raise QueryFailure("SQL_TIMEOUT", f"the query ran past {QUERY_SECONDS:g} s and was stopped")
-        raise QueryFailure("SQL_MEMORY", "the query needed more memory than a query may use; aggregate in "
-                                         "smaller steps or select fewer rows")
+        if signalled == getattr(signal, "SIGKILL", None):
+            raise QueryFailure("SQL_MEMORY", _OUT_OF_MEMORY)
+        raise QueryFailure("SQL_ERROR", "the query's process ended without an answer")
     if "code" in answer:
         code = answer["code"] if answer["code"] in QUERY_CODES else "SQL_ERROR"
         raise QueryFailure(code, answer["detail"])
-    return QueryRows(columns=answer["columns"], rows=answer["rows"], more=answer["more"], cut=answer["cut"],
+    return QueryRows(columns=answer["columns"], rows=answer["rows"], more=answer["more"],
                      read=frozenset(answer["read"]))
 
 
@@ -390,15 +406,17 @@ def _child() -> None:
     if resource is not None:
         resource.setrlimit(resource.RLIMIT_AS, (PROCESS_MEMORY_BYTES, PROCESS_MEMORY_BYTES))
         cpu = math.ceil(PROCESS_SECONDS)
-        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
-    header = json.loads(sys.stdin.buffer.readline())
-    snapshot = sys.stdin.buffer.read()
+        # Soft below hard: the soft limit sends SIGXCPU (read as a timeout); a soft limit equal to the hard one
+        # would be a SIGKILL, read as the kernel's memory kill.
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
     try:
-        rows = run_query(snapshot, header["sql"], header["max_rows"], header["max_chars"])
-        answer = {"columns": rows.columns, "rows": rows.rows, "more": rows.more, "cut": rows.cut,
-                  "read": sorted(rows.read)}
+        header = json.loads(sys.stdin.buffer.readline())
+        rows = run_query(sys.stdin.buffer.read(), header["sql"], header["max_rows"], header["max_chars"])
+        answer = {"columns": rows.columns, "rows": rows.rows, "more": rows.more, "read": sorted(rows.read)}
     except QueryFailure as failure:
         answer = {"code": failure.code, "detail": failure.detail}
+    except MemoryError:  # past run_query's own catch: reading the snapshot, say
+        answer = {"code": "SQL_MEMORY", "detail": _OUT_OF_MEMORY}
     sys.stdout.buffer.write(json.dumps(answer).encode())
 
 

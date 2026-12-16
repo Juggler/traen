@@ -409,6 +409,33 @@ def test_an_index_given_back_whole_names_no_index_cut(engine, monkeypatch):
     assert not any(INDEX_CUT in line or INDEX_NEWEST in line for line in _part_1(brief))
 
 
+def test_an_index_that_fits_whole_prints_whole_though_a_lower_grade_does_not_fit(engine, monkeypatch):
+    """The brief's length is not monotonic in the grade: the last grade drops the count line and part 1's index
+    clause. With the oldest line a little longer than the count line it replaces, the grade before the last prints
+    an index just shorter than the whole one, and the clause in part 1 makes that brief the longer. Every grade is
+    weighed, so an index whole that fits prints whole, though the grade before it would pass ``max_chars``."""
+    monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
+    _seed_changes(engine)
+    start = dt.datetime(2026, 11, 2, 8, 0, tzinfo=dt.UTC)
+    # The oldest note's line is 65 characters: past the count line's 51, short of it with part 1's clause (27).
+    for minute, (item_id, title) in enumerate((("i_gradeolder01", _words(38, "older")),
+                                               ("i_gradenewer01", _words(140, "newer")))):
+        with time_machine.travel(start + dt.timedelta(minutes=minute), tick=False), session_scope(engine) as s:
+            seed_item(s, item_id, {**MINIMAL["note"], "title": title})
+    whole = _brief_on(engine, TODAY, stub=True)
+    index = whole.text.split("== index ==")[1]
+    assert not whole.cut and INDEX_READ not in index
+    # The brief with the changes cut and the index whole: what the cut order without the index's cut prints.
+    monkeypatch.setattr(brief_module, "CUT_ORDER", ("changes to one line",))
+    fits = _brief_on(engine, TODAY, whole.chars - 1, stub=True)
+    monkeypatch.undo()
+    monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
+    assert fits.cut == ["changes to one line"] and fits.text.split("== index ==")[1] == index
+    brief = _brief_on(engine, TODAY, fits.chars, stub=True)
+    assert brief.cut == [INDEX_CUT, "changes to one line"] and brief.chars <= fits.chars
+    assert brief.text == fits.text
+
+
 def test_the_index_cut_is_not_made_where_it_would_lengthen_the_brief(engine, monkeypatch):
     """Case 2 and the cut's length: an index of history alone counts it shorter as history (``past weeks``) than
     among the kinds, or so near it that the cut's name in part 1 costs more than it saves (``ended fact windows``);
