@@ -347,24 +347,34 @@ def _by_rpe(steps: list) -> list:
     return steps
 
 
-def _doctrine_examples() -> list:
-    from tests.traen.analytics.prescription.test_doctrine_examples import EXAMPLES
+#: One session per node shape the derivation walks: a time repeat, distance reps on a pace anchor,
+#: a swim offset from CSS, a repeat inside a repeat, one continuous step, and a test protocol.
+_SHAPES = [
+    ("bike repeat", "bike", "threshold", [warmup(), rep(3, seg(min_=15, pct=100), rest(min_=4)), cooldown()], {}),
+    ("run distance reps", "run", "threshold", [warmup(), rep(8, seg(m=1000, pct=100), rest(min_=1)), cooldown()],
+     {}),
+    ("swim offset", "swim", "aerobic_endurance",
+     [seg(m=400, pct=80, intent="warmup"), rep(8, seg(m=200, offset="+5s/100m"), rest(sec=20))], {}),
+    ("nested block", "bike", "vo2max",
+     [warmup(), rep(3, rep(10, seg(sec=30, pct=120), rest(sec=30)), rest(min_=5)), cooldown()], {}),
+    ("continuous", "run", "easy", [seg(min_=60, zone="Z2")], {}),
+    ("test protocol", "bike", "test", [warmup(), seg(min_=20, pct=105), cooldown()],
+     {"test_protocol_id": "ftp_20min"}),
+]
 
-    return EXAMPLES
 
-
-@pytest.mark.parametrize(("name", "sport", "workout_type", "steps"), _doctrine_examples(),
-                         ids=[example[0] for example in _doctrine_examples()])
-def test_the_baseline_changes_nothing_but_the_two_derived_values(name, sport, workout_type, steps):
+@pytest.mark.parametrize(("name", "sport", "workout_type", "steps", "info"), _SHAPES, ids=[s[0] for s in _SHAPES])
+def test_the_baseline_changes_nothing_but_the_two_derived_values(name, sport, workout_type, steps, info):
     """``change_kind`` reads "derived" only when the written content equals ``baseline``;
     ``baseline`` re-derives the stored content under the write's anchors and touches nothing
     but the minutes and the effective intensity. So a written content can equal it only if
     every authored field equals the stored one, which is why an authored change is never
-    derived-only, whatever the edit. Held here on every doctrine example session, as
-    authored and by RPE, with and without typed minutes, under anchor and zone-set changes
-    and a failed read; an unchanged resubmission is never authored."""
+    derived-only, whatever the edit. Held here on one session per node shape, as authored and
+    by RPE, with and without typed minutes, under anchor and zone-set changes and a failed
+    read; an unchanged resubmission is never authored."""
     for structure, minutes in itertools.product((steps, _by_rpe(steps)), (None, 63.0)):
         submitted = session_dict(sport, workout_type, *structure, minutes=minutes)
+        submitted["prescription"]["general_info"].update(info)
         for before, after in _INVARIANT_PAIRS:
             stored = _written(submitted, before)
             like = baseline(stored, after)

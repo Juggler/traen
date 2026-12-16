@@ -27,11 +27,6 @@ def _check(tmp_path: Path):
     return suite_checks.check_fail_closed_tests(tests_dir=tmp_path)
 
 
-def test_the_served_suite_reaches_the_server_only_fail_closed():
-    result = suite_checks.check_fail_closed_tests()
-    assert result.ok, result.detail
-
-
 def test_the_app_imported_under_another_name_needs_the_modules_mark(tmp_path):
     _plant(tmp_path, "pages/test_route.py", """
         from traen.app.server import build_app as make_app

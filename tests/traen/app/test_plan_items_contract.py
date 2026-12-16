@@ -185,11 +185,6 @@ def test_the_examples_check_fails_a_broken_example(old, new, said):
     assert any(said in problem for problem in problems), problems
 
 
-def test_the_examples_check_passes_the_served_contract():
-    assert served_text.authoring_contract_example_problems(CONTRACT.read_text(encoding="utf-8")) == []
-    assert served_text.check_authoring_contract_examples().ok
-
-
 @pytest.mark.parametrize("sentence", [
     "it is neither recent nor lapsed, and supersedes nothing by date",
     "A `restriction` holds training back; a `plan` rule says how training is planned.",

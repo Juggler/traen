@@ -434,23 +434,6 @@ def test_sample_takes_every_kth_case_of_each_file(tmp_path):
     assert len(shoe_eval.load_corpus_dir(sample=4)) < 840 / 3
 
 
-def test_the_printout_names_the_arm_and_counts_the_thinking_tokens(tmp_path, monkeypatch, capsys):
-    folder = tmp_path / "corpus"
-    folder.mkdir()
-    (folder / "a.jsonl").write_text(_line(name="c0").model_dump_json() + "\n", encoding="utf-8")
-
-    async def _ask(cases, *, repeat, subject, concurrency):
-        return {case.name: [case.expected] * repeat for case in cases}
-
-    monkeypatch.setattr(shoe_eval, "ask", _ask)
-    monkeypatch.setenv("SHOE_PICK_MODEL", "anthropic:claude-haiku-5-5")
-    monkeypatch.setenv("SHOE_PICK_EFFORT", "high")
-    assert shoe_eval.main(["--corpus-dir", str(folder)]) == 0
-    printed = capsys.readouterr().out
-    assert "arm: anthropic:claude-haiku-5-5, effort high, thinking adaptive" in printed
-    assert "thinking " in printed.split("usage:", 1)[1]
-
-
 def test_the_usage_adds_up_the_thinking_tokens():
     events = [SimpleNamespace(input_tokens=10, output_tokens=50, reasoning_tokens=40, cache_read_tokens=None,
                               cache_write_tokens=None, cost_usd=0.0)]

@@ -4,7 +4,7 @@ A week's ``structure`` is a ``Literal``, so an invented value is refused at the
 boundary with the valid ones named; ``traen/plan/schema.py``'s ``WeekFile`` is
 validated against it. It sits here because a schema may not import ``traen.plan``
 (schemas is at the bottom of the documented dependency direction, and the
-``schemas-at-the-bottom`` harness check holds it there). The old season model's
+``layer-order`` harness check holds it there). The old season model's
 block vocabularies left with it (plan-store package 5).
 
 The one definition of a key session lives here too, for the same reason

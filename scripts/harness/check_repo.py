@@ -15,8 +15,10 @@ This file is only the entry point. The checks live in the modules beside it, eac
 `scripts.harness.<module>`. A check is a `check_<name>() -> CheckResult` function, in the
 module its subject belongs to, whose docstring says the rule as the code enforces it, why, how
 to fix a failure and at most one dated incident. Register it in `gate.REGISTRY` (tier `full`
-only when it needs Postgres, Node or the network), and add a test that plants an offender in
-the `scratch_tree` copy (`tests/traen/conftest.py`) and sees it fail.
+only when it needs Postgres, Node or the network). Its tests are one plant it fails and one
+near-miss it passes, more only for a cited incident: in a `tmp_path` tree when the check takes a
+`root`, else in the `scratch_tree` copy (`tests/traen/conftest.py`). The gate runs every check on
+the real tree, so no test does. A rule a plain test can state (a table held to an enum) is a test.
 """
 
 import sys

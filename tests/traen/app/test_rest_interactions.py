@@ -328,26 +328,16 @@ def _stored_answers(aid, qid: str) -> list[tuple[str, str, str]]:
             select(Answer).where(Answer.question_id == qid).order_by(Answer.answer_date)).scalars()]
 
 
-@pytest.mark.parametrize(
-    ("kind", "value", "day", "reason"),
-    [
-        ("scale_0_10", "3", "2026-09-11", "has not happened yet"),
-        ("scale_0_10", "3", "2026-09-06", "outside the check-in's window"),
-        ("scale_0_10", "11", "2026-09-10", "whole number from 0 to 10"),
-        ("scale_0_10", "lots", "2026-09-10", "whole number from 0 to 10"),
-        ("bool", "maybe", "2026-09-10", "takes yes or no"),
-    ],
-    ids=["future-day", "outside-window", "scale-above-10", "scale-not-a-number", "yes-no-other-word"],
-)
-def test_a_card_answer_the_tool_would_refuse_is_refused_and_stores_nothing(client, monkeypatch, kind, value, day,
-                                                                          reason):
+def test_a_card_answer_the_tool_would_refuse_is_refused_and_stores_nothing(client, monkeypatch):
+    """One of the writer's refusals, as the route answers each: the writer's rules themselves are
+    pinned at the tool (``test_checkin_tools.py``) and at the writer (below)."""
     aid = provision_user("dev@example.com")
     monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
-    qid = _gate_check_in(aid, kind)
+    qid = _gate_check_in(aid)
     with time_machine.travel(GATE_NOON, tick=False):
-        r = client.post(f"/api/questions/{qid}/answers", json={"value": value, "date": day})
+        r = client.post(f"/api/questions/{qid}/answers", json={"value": "3", "date": "2026-09-11"})
     assert r.status_code == 409
-    assert isinstance(r.json()["detail"], str) and reason in r.json()["detail"]
+    assert isinstance(r.json()["detail"], str) and "has not happened yet" in r.json()["detail"]
     assert _stored_answers(aid, qid) == []
 
 
@@ -393,34 +383,6 @@ def test_a_card_answer_changed_on_the_dashboard_keeps_the_earlier_one(client, mo
                    for h in s.execute(select(AnswerHistory)).scalars()]
     assert history == [(qid, "2026-09-10", "7", "dashboard", GATE_NOON.isoformat())]
     assert _stored_answers(aid, qid) == [("2026-09-10", "4", "dashboard")]
-
-
-def test_a_card_answer_for_a_basic_format_day_is_stored_as_the_iso_day(client, monkeypatch):
-    """``20260909`` is 9 September: stored as ``2026-09-09``, as the tool stores it, so the
-    day's one answer is one row, and the gates compare that day, not its spelling."""
-    aid = provision_user("dev@example.com")
-    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
-    qid = _gate_check_in(aid)
-    with time_machine.travel(GATE_NOON, tick=False):
-        r = client.post(f"/api/questions/{qid}/answers", json={"value": "3", "date": "20260909"})
-        again = client.post(f"/api/questions/{qid}/answers", json={"value": "3", "date": "2026-09-09"})
-        late = client.post(f"/api/questions/{qid}/answers", json={"value": "3", "date": "20260914"})
-    assert (r.status_code, r.json()["date"]) == (201, "2026-09-09")
-    assert (again.status_code, again.json()["changed"]) == (201, False)
-    assert late.status_code == 409 and "has not happened yet" in late.json()["detail"]
-    assert _stored_answers(aid, qid) == [("2026-09-09", "3", "dashboard")]
-
-
-@pytest.mark.parametrize("day", ["yesterday", "2026-09-31", "2026-W37", ""])
-def test_a_card_answer_for_a_day_that_is_not_a_date_is_refused(client, monkeypatch, day):
-    aid = provision_user("dev@example.com")
-    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
-    qid = _gate_check_in(aid)
-    with time_machine.travel(GATE_NOON, tick=False):
-        r = client.post(f"/api/questions/{qid}/answers", json={"value": "3", "date": day})
-    assert r.status_code == 409
-    assert "date must be" in r.json()["detail"]
-    assert _stored_answers(aid, qid) == []
 
 
 def test_the_writer_itself_normalises_the_day_and_refuses_one_that_is_not_a_date():

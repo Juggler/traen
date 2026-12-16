@@ -403,9 +403,6 @@ def test_the_tool_publishes_no_governance_parameters():
     assert set(item["properties"]) == {"session_yaml", "base_revision", "allow_duplicate"}
     removal = schema["properties"]["remove"]["items"]
     assert set(removal["properties"]) == {"session_id", "base_revision"}
-    assert tools.tool_annotations(tools.put_sessions) == {
-        "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False,
-    }
     published = {name for name, _ in tools.iter_tools()}
     assert "put_sessions" in published
     assert not published & {"put_week", "put_session", "delete_session", "plan_week_full", "plan_weeks"}

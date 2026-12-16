@@ -113,8 +113,11 @@ def pytest_configure(config):
     ``time.sleep`` (``clock_nanosleep`` fails with EINVAL, or hangs when the
     monotonic clock is faked too). time-machine moves only the wall clock, so
     sleeps and timeouts stay real. Child processes see the real clock.
+
+    It also sets structlog's logging for the session (``_structlog_defaults_with_plain_tracebacks``).
     """
     global _CLOCK_OFFSET_TRAVEL
+    _structlog_defaults_with_plain_tracebacks()
     offset = os.environ.get("TRAEN_TEST_CLOCK_OFFSET_SECONDS")
     if not offset:
         return
@@ -575,6 +578,20 @@ def cli_subject(monkeypatch) -> str:
     return CLI_SUBJECT
 
 
+def _structlog_defaults_with_plain_tracebacks() -> None:
+    """structlog's default configuration, except that a logged exception prints as a plain traceback.
+
+    The default renderer's rich traceback lists every frame's local variables, and rendering one
+    cost the suite 1.5-8 s for each exception a test logs (a refused route, a failed sign-in, a raw
+    that fails to transform). Production logs plain ones too (``traen.cli.configure_logging``).
+    """
+    structlog.reset_defaults()
+    *processors, _renderer = structlog.get_config()["processors"]
+    structlog.configure(processors=[
+        *processors, structlog.dev.ConsoleRenderer(exception_formatter=structlog.dev.plain_traceback),
+    ])
+
+
 @pytest.fixture(autouse=True)
 def _reset_structlog():
     """Undo any structlog.configure done by CLI invocations under test.
@@ -585,7 +602,7 @@ def _reset_structlog():
     logger's handler it installs goes too.
     """
     yield
-    structlog.reset_defaults()
+    _structlog_defaults_with_plain_tracebacks()
     root = logging.getLogger()
     for handler in [h for h in root.handlers if type(h).__name__ == "_StderrHandler"]:
         root.removeHandler(handler)

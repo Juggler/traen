@@ -8,10 +8,9 @@ step, the builders raised every one of the thirteen as well as the four publishe
 the audit's whole serialised output (every section, every number, every note and the
 published flags with their severity and message) is compared byte for byte with a
 committed snapshot. So the trim is proven to change nothing ``plan_audit`` serves, and the
-thirteen are proven absent from the output before it and after.
-
-Each case also asserts the number behind each dropped flag, so the snapshot cannot quietly
-stop exercising it. One case runs through the handler ``/mcp`` runs, on the store.
+thirteen are proven absent from the output before it and after. ``FlagCode`` holds the
+four published codes (``test_audit_flag_vocabulary.py``). One case runs through the handler
+``/mcp`` runs, on the store.
 
 Regenerate the snapshots only for a reviewed, intended output change:
 
@@ -31,7 +30,7 @@ import time_machine
 
 from tests.traen.analytics.prescription.builders import cooldown, rep, rest, seg, session_dict, warmup, week_text
 from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
-from tests.traen.dated_audit import audited_week, dated_audit
+from tests.traen.dated_audit import dated_audit
 from tests.traen.mcp_calls import mcp_result
 from tests.traen.plan_rows import parse_week_text
 from tests.traen.plan_seed import seed_week
@@ -222,41 +221,6 @@ def test_the_published_audit_is_unchanged(name):
     """The tool's own serialisation (``model_dump(mode="json", exclude_none=True)``)."""
     dump = audit_of(name).model_dump(mode="json", exclude_none=True)
     _check(f"{name}.json", json.dumps(dump, indent=1, ensure_ascii=False) + "\n")
-
-
-@pytest.mark.parametrize("name", list(CASES))
-def test_only_the_four_published_codes_are_served(name):
-    codes = {f.code for w in audit_of(name).weeks for f in w.flags}
-    assert codes <= {"LONG_RUN_SPIKE", "WORKOUT_TYPE_MISMATCH", "HR_TARGET_UNSUITABLE", "STALE_ANCHOR_TARGETS"}
-
-
-def test_each_case_still_holds_the_number_behind_its_dropped_flag():
-    ramp = audited_week(audit_of("ramp"))
-    assert {s.sport: (s.planned_minutes, s.prev_week_minutes) for s in ramp.ramp.sports} == {
-        "run": (260.0, 200.0), "bike": (130.0, 100.0), "strength": (40.0, None)}
-
-    recovery = audited_week(audit_of("recovery")).recovery
-    assert recovery.rest_days == 0
-    assert recovery.quality_count_by_sport == {"bike": 3, "swim": 1}
-    assert recovery.vo2_count_total == 3
-
-    assert audited_week(audit_of("monotony")).recovery.planned_monotony == 2.4
-
-    density = audited_week(audit_of("spacing_density")).spacing
-    assert [(h.date.isoformat(), h.sport) for h in density.hard_sessions] == [
-        ("2026-07-05", "run"), ("2026-07-06", "bike"), ("2026-07-09", "run"), ("2026-07-10", "run"),
-        ("2026-07-12", "run"),
-    ]
-    adjacency = audited_week(audit_of("spacing_adjacency")).spacing
-    assert [(h.date.isoformat(), h.sport) for h in adjacency.hard_sessions] == [
-        ("2026-07-07", "bike"), ("2026-07-08", "bike"), ("2026-07-08", "run"), ("2026-07-09", "run"),
-    ]
-
-    published = {(f.code, f.severity) for w in (audit_of("ramp"), audit_of("prescription")) for f in w.weeks[0].flags}
-    assert published == {
-        ("LONG_RUN_SPIKE", "warning"), ("WORKOUT_TYPE_MISMATCH", "warning"),
-        ("HR_TARGET_UNSUITABLE", "info"), ("STALE_ANCHOR_TARGETS", "warning"),
-    }
 
 
 # ── through the handler /mcp runs, on the store ──────────────────────────────

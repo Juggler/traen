@@ -1,6 +1,5 @@
 // The dashboard's route table: every route's hash, read (`parseAppHash`) and written (`routeHash`)
-// here and nowhere else, and the pages the navigation reaches (`PAGES`). Pure, so it imports
-// cleanly under the node test env.
+// here and nowhere else, and the pages the navigation reaches (`PAGES`). Pure: it reads no window.
 //
 //   #/today · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>]
 //   #/profile[/zones|/suggest] · #/session/<id>

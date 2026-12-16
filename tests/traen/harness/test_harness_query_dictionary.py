@@ -23,12 +23,6 @@ def _fails(result, *phrases: str) -> None:
         assert phrase in result.detail, result.detail
 
 
-def test_the_dictionary_describes_the_snapshot_exactly():
-    result = served_text.check_query_dictionary()
-    assert result.ok, result.detail
-    assert f"{len(dictionary.TABLES)} tables and views" in result.detail
-
-
 def test_a_column_built_but_not_described_fails():
     ddl = schema.DDL.replace("illness_id TEXT\n", "illness_id TEXT, holiday TEXT\n", 1)
     assert ddl != schema.DDL

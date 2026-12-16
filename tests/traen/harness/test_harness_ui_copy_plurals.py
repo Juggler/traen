@@ -42,11 +42,6 @@ def _tree(tmp_path: Path, **planted: str) -> Path:
     return tmp_path
 
 
-def test_the_shipped_copy_builders_pass():
-    result = web_ui.check_ui_copy_plurals()
-    assert result.ok, result.detail
-
-
 def test_a_clean_tree_passes(tmp_path):
     root = _tree(tmp_path)
     for builders in (None, BUILDERS):  # the shipped list, and every shape

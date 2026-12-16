@@ -1,9 +1,13 @@
-"""Ramp section — per-sport planned volume beside history, and the running spike rule."""
+"""Ramp section — per-sport planned volume beside history, and the running spike rule.
+
+The spike by distance is ``test_audit_spike_distance.py``'s."""
 
 from __future__ import annotations
 
 import datetime as dt
 import math
+
+import pytest
 
 from tests.traen.audit_yaml import endurance_session, week_before, week_yaml
 from tests.traen.plan_rows import parse_week_text
@@ -71,31 +75,6 @@ def test_the_week_before_is_per_sport_context_a_number_and_raises_nothing():
     assert not {f for f in type(section.sports[0]).model_fields if "ratio" in f or "pct" in f}
 
 
-def test_long_run_spike_rule():
-    week = _week("run", 120, workout_type="long")
-    _, flags = _build(week, baselines=_baseline("run", 240.0, longest_30d=80.0))
-    (flag,) = [f for f in flags if f.code == "LONG_RUN_SPIKE"]
-    assert flag.severity == "warning"  # 1.5x > 1.3
-
-    _, flags = _build(week, baselines=_baseline("run", 240.0, longest_30d=115.0))
-    assert "LONG_RUN_SPIKE" not in _codes(flags)  # 1.04x
-
-    _, flags = _build(week, baselines=_baseline("run", 240.0, longest_30d=110.0))
-    assert "LONG_RUN_SPIKE" not in _codes(flags)  # 1.09x — still inside the 10% band
-
-
-def test_long_run_spike_small_band_and_the_very_large_one():
-    week = _week("run", 120, workout_type="long")
-    _, flags = _build(week, baselines=_baseline("run", 240.0, longest_30d=105.0))
-    (flag,) = [f for f in flags if f.code == "LONG_RUN_SPIKE"]
-    assert flag.severity == "warning"  # 1.14x in (1.10, 2.00]: one tier
-
-    _, flags = _build(week, baselines=_baseline("run", 240.0, longest_30d=50.0))
-    (flag,) = [f for f in flags if f.code == "LONG_RUN_SPIKE"]
-    assert "over 100 % above it" in flag.message  # 2.4x > 2.0
-    assert "redesign" not in flag.message  # the unsourced directive is gone (D176)
-
-
 def _spike_flags(planned: float, longest_30d: float | None, last: tuple[dt.date, float] | None = None):
     week = _week("run", planned, workout_type="long")
     _, flags = _build(week, baselines=_baseline("run", 240.0, longest_30d=longest_30d, last=last))
@@ -113,36 +92,57 @@ _ONE_TIER = (
 )
 
 
-def test_exactly_1_10_is_no_flag_and_1_30_and_2_00_are_one_warning_tier():
+_SEVERE = (
+    ": over 100 % above it. Frandsen 2025 measured recorded distance: runs over 100 % above the 30-day longest had "
+    "about 2.3x the overuse-injury rate of runs at most 10 % above it, roughly 4-5 against 2 per 1,000 runs "
+    f"{_ABSOLUTE} {_SOURCE}"
+)
+
+
+@pytest.mark.parametrize(("planned", "ratio", "tail"), [
+    (110.0, None, None),
+    (110.01, "1.11", f". {_ONE_TIER}"),  # the ratio is printed rounded up
+    (111.0, "1.11", f". {_ONE_TIER}"),
+    (130.0, "1.30", f". {_ONE_TIER}"),
+    (131.0, "1.31", f". {_ONE_TIER}"),
+    (200.0, "2.00", f". {_ONE_TIER}"),
+    (200.01, "2.01", _SEVERE),
+    (201.0, "2.01", _SEVERE),
+])
+def test_the_spike_edges_against_a_100_minute_longest_of_the_last_30_days(planned, ratio, tail):
     """The edges, each inclusive on its lower tier as Frandsen 2025 has them (E-S07: > 10 to
-    <= 30 %, > 30 to <= 100 %, > 100 %), against a 100-minute longest of the last 30 days. The
-    small and moderate spikes' injury-rate ratios (1.64 and 1.52) show no gradient, so above
-    1.10 and up to 2.00 is one warning (science pre-review R1 item 9); over 2.00 stays its own."""
-    assert _spike_flags(110.0, 100.0) == []
-    for planned, ratio in ((111.0, "1.11"), (130.0, "1.30"), (131.0, "1.31"), (200.0, "2.00")):
-        (flag,) = _spike_flags(planned, 100.0)
-        assert flag.severity == "warning", planned
-        assert flag.message.endswith(
-            f"is {ratio}x the longest run in the last 30 days (100 min), by minutes. {_ONE_TIER}"
-        )
-    (over_200,) = _spike_flags(201.0, 100.0)
-    assert over_200.severity == "warning" and over_200.message.endswith(
-        "(100 min), by minutes: over 100 % above it. Frandsen 2025 measured recorded distance: runs over 100 % above "
-        "the 30-day longest had about 2.3x the overuse-injury rate of runs at most 10 % above it, roughly 4-5 against "
-        f"2 per 1,000 runs {_ABSOLUTE} {_SOURCE}"
-    )
+    <= 30 %, > 30 to <= 100 %, > 100 %). The small and moderate spikes' injury-rate ratios (1.64
+    and 1.52) show no gradient, so above 1.10 and up to 2.00 is one warning (science pre-review R1
+    item 9); over 2.00 stays its own, a fact with no directive (D176). The flag names the run."""
+    expected = [] if ratio is None else [(
+        "warning",
+        f"longest planned run {planned:.0f} min (AUTHORED sessions only — a standing commitment is never the week's "
+        f"long run) is {ratio}x the longest run in the last 30 days (100 min), by minutes{tail}",
+        ["s_ramp000001"],
+    )]
+    assert [(f.severity, f.message, f.session_ids) for f in _spike_flags(planned, 100.0)] == expected
 
 
-def test_the_spike_edges_by_ratio():
-    """The tiers at their edges (E-S07, D176): 1.10 no flag, just past it the one warning tier up
-    to and including 2.0, and just past 2.0 the over-100 % message."""
-    assert _spike_flags(110.0, 100.0) == []
-    (mid,) = _spike_flags(110.01, 100.0)
-    assert mid.severity == "warning" and _ONE_TIER in mid.message
-    (top,) = _spike_flags(200.0, 100.0)
-    assert top.severity == "warning" and _ONE_TIER in top.message
-    (severe,) = _spike_flags(200.01, 100.0)
-    assert severe.severity == "warning" and "over 100 % above it" in severe.message and _ONE_TIER not in severe.message
+def test_thin_recent_history_still_spikes():
+    """Thin recent history used to silence the spike rule: the one case where a single long run is
+    most likely to be a spike (Frandsen et al. 2025). No line marks it a return from a break and no
+    note says what to do: the 28-day average is the fact (D243, E-S231)."""
+    week = _week("run", 60, workout_type="long")
+    section, flags = _build(week, baselines=_baseline("run", 10.0, longest_30d=40.0))
+    (flag,) = flags
+    assert (flag.code, flag.severity) == ("LONG_RUN_SPIKE", "warning") and "is 1.50x" in flag.message
+    assert next(s for s in section.sports if s.sport == "run").baseline_weekly_minutes_28d == 10.0
+    assert not any("return" in n or "treat" in n for n in section.notes)
+    assert "treat" not in flag.message and "return-from-break" not in flag.message
+
+
+def test_only_runs_spike():
+    """A bike or swim session far past its own longest raises nothing, nor does a week with no run."""
+    for sport in ("bike", "swim"):
+        _, flags = _build(_week(sport, 400, day="sat"), baselines=_baseline(sport, 100.0, longest_30d=50.0))
+        assert flags == [], sport
+    _, flags = _build(_week("bike", 90), prev_week=_week("run", 60, iso="2026-W27"))
+    assert flags == []
 
 
 def test_no_run_in_the_last_30_days_is_an_info_naming_the_last_run_on_record():
@@ -161,7 +161,7 @@ def test_no_run_in_the_last_30_days_is_an_info_naming_the_last_run_on_record():
     section, flags = _build(week)
     assert [(f.severity, f.message) for f in flags if f.code == "LONG_RUN_SPIKE"] == [
         ("info", f"{head}no run on record in the year before.")]
-    assert not any("treat" in n or "return" in n for n in section.notes)
+    assert not any("treat" in n or "return" in n or "spike" in n for n in section.notes)
 
 
 def test_frandsens_absolute_figures_follow_from_its_counts():

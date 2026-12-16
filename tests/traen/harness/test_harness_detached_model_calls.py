@@ -1,6 +1,6 @@
 """The ``detached-model-calls`` guard knows both model jobs: the swim parse and the shoe pick (WP45, PR 3).
 
-Green on the served tree; red on a scratch copy whose ``server.py`` no longer starts or stops the shoe-pick
+Red on a scratch copy whose ``server.py`` no longer starts or stops the shoe-pick
 sweep, and on one whose request handler, or tool, awaits a model call inline.
 """
 
@@ -8,16 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.harness import architecture, gate
-
-
-def test_the_served_tree_passes():
-    result = architecture.check_detached_model_calls()
-    assert result.ok, result.detail
-
-
-def test_the_guard_is_in_the_harness():
-    assert gate.CHECKS["detached-model-calls"].run is architecture.check_detached_model_calls
+from scripts.harness import architecture
 
 
 def test_the_shoe_pick_is_a_detached_model_call():

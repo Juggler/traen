@@ -14,10 +14,11 @@ athlete's certified spread, or a published test-retest term) earns a line.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 
 import pytest
 
+from tests.traen.analytics.threshold_state.four_path_state import four_path_result, lt1_power_talk
 from traen.analytics.threshold_state import measurement as measurement_module
 from traen.analytics.threshold_state.measurement import ProtocolError, no_established_repeat_error
 from traen.analytics.threshold_state.models import (
@@ -36,7 +37,6 @@ from traen.analytics.threshold_state.models import (
     SelectionStatus,
     SportThresholdState,
     StalenessBand,
-    ThresholdStateResult,
 )
 from traen.analytics.threshold_state.view import (
     _measurement_block,
@@ -220,81 +220,6 @@ class TestTheMeasurementLine:
 # ── the three protocol states, and the fourth row that has no value ──────────
 
 
-def _anchor(
-    *,
-    anchor_id: AnchorId,
-    value: float | None,
-    protocol: str | None,
-    unit: str = "W",
-) -> AuthoritativeAnchor:
-    """One authoritative anchor in the shape `select_authoritative` returns."""
-    return AuthoritativeAnchor(
-        anchor_id=anchor_id,
-        selection_status=(
-            SelectionStatus.AUTHORITATIVE if value is not None else SelectionStatus.UNSUPPORTED
-        ),
-        value=value,
-        unit=unit if value is not None else None,
-        display_value=f"{value:g} {unit}" if value is not None else None,
-        display_unit=unit if value is not None else None,
-        source_type=(
-            None
-            if value is None
-            else CandidateSourceType.PROTOCOL_TEST
-            if protocol
-            else CandidateSourceType.VENDOR_ESTIMATE
-        ),
-        source_date=date(2026, 3, 30) if value is not None else None,
-        staleness_band=StalenessBand.FRESH if value is not None else None,
-        selection_reason="fixture",
-        selected_from_n_candidates=1 if value is not None else 0,
-        protocol_id=protocol,
-    )
-
-
-def _lt1_power_talk() -> AuthoritativeAnchor:
-    """Issue #247's reproduction, in its own words: an existing authoritative
-    anchor with `anchor_id=LT1_POWER`, `value=180`, `unit="W"` and
-    `protocol_id="lt1_power_talk"` — a protocol that IS in `config.py` and has no
-    row in `PROTOCOL_TYPICAL_ERROR`."""
-    return _anchor(anchor_id=AnchorId.LT1_POWER, value=180.0, protocol="lt1_power_talk")
-
-
-def _four_path_result() -> ThresholdStateResult:
-    """One cycling state carrying every path `_measurement_block` can take."""
-    anchors = [
-        # 1. a protocol WITH an error term for this anchor
-        _anchor(anchor_id=AnchorId.FTP, value=250.0, protocol="ftp_20min"),
-        # 2. a protocol on record with NO error term for this anchor
-        _lt1_power_talk(),
-        # 3. no protocol at all — a vendor estimate
-        _anchor(anchor_id=AnchorId.CRITICAL_POWER, value=265.0, protocol=None),
-        # 4. unsupported: no value, so no measurement sentence may be invented
-        _anchor(anchor_id=AnchorId.W_PRIME, value=None, protocol=None, unit="kJ"),
-    ]
-    state = SportThresholdState(
-        raw_evidence=RawEvidence(candidate_sets={}, candidates_included=False),
-        interpretation=Interpretation(authoritative_anchors=anchors),
-        confidence=ConfidenceBlock(
-            overall_confidence=ConfidenceLevel.MODERATE,
-            per_anchor=[
-                AnchorConfidence(
-                    anchor_id=a.anchor_id,
-                    confidence_level=ConfidenceLevel.MODERATE,
-                    usable_for_zone_setting=a.value is not None,
-                    usable_for_session_targeting=a.value is not None,
-                )
-                for a in anchors
-            ],
-        ),
-    )
-    return ThresholdStateResult(
-        as_of=datetime(2026, 4, 6, 12, 0),
-        requested_sports=[AnchorSport.CYCLING],
-        sport_states={AnchorSport.CYCLING: state},
-    )
-
-
 def _repeat_error_by_anchor(rows: list[dict]) -> dict[str, str | None]:
     return {row["anchor_id"]: row.get("repeat_error") for row in rows}
 
@@ -310,7 +235,7 @@ class TestAnUncalibratedProtocolIsNotNoProtocol:
     """
 
     def test_the_issues_offline_reproduction_keeps_the_protocol(self):
-        assert _measurement_block(_lt1_power_talk(), None) == {"repeat_error": "unmeasured"}
+        assert _measurement_block(lt1_power_talk(), None) == {"repeat_error": "unmeasured"}
 
     def test_the_promotion_rationales_sentence_names_the_protocol_and_no_number(self):
         """`actions.py::_promotion_rationale` still says the fact in a sentence: it names the
@@ -326,7 +251,7 @@ class TestAllFourRendererPaths:
     """The four rows one `anchor_rows_for` call must tell apart."""
 
     def test_each_path_says_its_own_word(self):
-        rows = anchor_rows_for(AnchorSport.CYCLING, _four_path_result().sport_states[AnchorSport.CYCLING])
+        rows = anchor_rows_for(AnchorSport.CYCLING, four_path_result().sport_states[AnchorSport.CYCLING])
         assert _repeat_error_by_anchor(rows) == {
             # 1. a protocol whose error term is a placeholder
             "ftp": "unmeasured",
@@ -345,7 +270,7 @@ class TestTheServedPayload:
     renderer; `traen tool thresholds` prints the same payload)."""
 
     def test_an_anchor_with_no_value_gets_no_field(self):
-        result = _four_path_result()
+        result = four_path_result()
         view = agent_view(result)
         assert "w_prime" not in {row["anchor_id"] for row in view["anchors"]}
         assert view["unsupported"] == {"bike": ["w_prime"]}

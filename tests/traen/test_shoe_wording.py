@@ -20,7 +20,7 @@ from traen.shoes.rules import RuleRow
 pytestmark = pytest.mark.fail_closed  # reaches the server (fail-closed-tests; tests/traen/conftest.py)
 
 BANNED = ("best", "right", "recommended", "recommend", "suits", "suit", "protects", "protect", "faster", "better",
-          "lasts longer", "lasts", "grip", "risk", "wear", "rotation", "rotate", "needs", "need")
+          "lasts longer", "lasts", "grip", "risk", "wear", "unsuitable", "rotation", "rotate", "needs", "need")
 WEB = Path(__file__).resolve().parents[2] / "web" / "src" / "lib"
 SCREENS = (WEB / "components" / "ShoesCard.svelte", WEB / "components" / "ShoePick.svelte")
 SCRIPTS = (WEB / "shoes.svelte.js",)
@@ -115,9 +115,8 @@ def _hits(text: str) -> list[str]:
     return [word for word in BANNED if re.search(rf"\b{re.escape(word)}\b", text, flags=re.I)]
 
 
-@pytest.mark.parametrize("line", _served())
-def test_no_served_line_uses_a_banned_word(line):
-    assert _hits(line) == [], line
+def test_no_served_line_uses_a_banned_word():
+    assert [(line, _hits(line)) for line in _served() if _hits(line)] == []
 
 
 @pytest.mark.parametrize("path", SCREENS, ids=lambda p: p.name)

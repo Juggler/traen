@@ -18,8 +18,9 @@ screen"): what layout and navigation do, which the component tests cannot see.
   (Stats' CTL, ATL and TSB and the weekly volume), five from 2560 (the intensity and the long sessions), six
   from 3040 (the plan's completion and the thresholds), each a stack 16 px apart, 24 px between columns,
   top-aligned and as tall as its own cards, no
-  column narrower than 400 px; below 1280 px the phone's one 640 px column. Coming up's rows open their
-  sessions.
+  column narrower than 400 px; below 1280 px the phone's one 640 px column. That geometry is measured at the
+  first step and the last; which card stands where at each step is `Today.test.js`'s. Coming up's rows
+  open their sessions.
 
 The athlete is the gallery's on a busy day (`gallery_seed`, as the UI review's capture seeds it), every value
 invented.
@@ -34,8 +35,8 @@ from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import SMOKE_EMAIL
+from tests.traen.e2e.page_checks import TIMEOUT, sign_in
 
-TIMEOUT = 30_000
 PHONE = {"width": 390, "height": 844}
 #: The UI review's athlete: a busy day with a done strength session, a long run title and a shoe.
 BUSY = {"busy_day": True, "long_text": True, "shoes": True, "plan_items": True}
@@ -47,14 +48,8 @@ def _phone(page_factory, viewport=PHONE):
     return page_factory(viewport=viewport, has_touch=True, is_mobile=True, reduced_motion="reduce")
 
 
-def _sign_in(page, base: str, route: str = "#/today") -> None:
-    page.goto(f"{base}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-    page.goto(f"{base}/{route}")
-
-
 def _today(page, base: str) -> None:
-    _sign_in(page, base)
+    sign_in(page, base, "#/today")
     expect(page.locator(f'button.tile[data-session="{seed.TODAY_RUN}"]')).to_be_visible(timeout=TIMEOUT)
     expect(page.locator(".list .row").first).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
@@ -104,7 +99,7 @@ def test_sync_stands_in_one_place_on_today_and_on_a_session_opened_from_a_link(
     on_today = today.locator("button.sync").evaluate(_BOX)
 
     session = _phone(page_factory)
-    _sign_in(session, dashboard_url, f"#/session/{seed.TODAY_RUN}")
+    sign_in(session, dashboard_url, f"#/session/{seed.TODAY_RUN}")
     expect(session.locator("h1")).to_have_text("Session", timeout=TIMEOUT)
     session.wait_for_load_state("networkidle")
     on_session = session.locator("button.sync").evaluate(_BOX)
@@ -112,22 +107,20 @@ def test_sync_stands_in_one_place_on_today_and_on_a_session_opened_from_a_link(
         f"Sync moved between Today {on_today} and a session opened from a link {on_session}"
 
 
-@pytest.mark.parametrize("width", [360, 375])
-@pytest.mark.parametrize("failures", [1, 9])
-def test_the_sync_label_with_recordings_to_come_fits_a_phone(page_factory, dashboard_url, shared_seed, width,
-                                                            failures):
-    """The sync's answer is routed in the browser, so no Garmin is reached: a degraded sync's counts."""
+def test_the_sync_label_with_recordings_to_come_fits_a_phone(page_factory, dashboard_url, shared_seed):
+    """The sync's answer is routed in the browser, so no Garmin is reached: a degraded sync's counts, on the
+    narrowest phone and with the longer, plural label (its wording is `web/src/lib/sync.test.js`'s)."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
-    page = _phone(page_factory, {"width": width, "height": 844})
+    page = _phone(page_factory, {"width": 360, "height": 844})
     _today(page, dashboard_url)
-    stats = {"new_activities": 0, "transform_failed": 0, "fit_failures": failures}
+    stats = {"new_activities": 0, "transform_failed": 0, "fit_failures": 9}
     page.route("**/api/sync", lambda route: route.fulfill(json=stats))
     page.evaluate("document.fonts.ready")
     page.locator("button.sync").click()
     label = page.locator("button.sync .lbl")
-    expect(label).to_have_text(re.compile(rf"^{failures} recordings? to come$"), timeout=TIMEOUT)
+    expect(label).to_have_text("9 recordings to come", timeout=TIMEOUT)
     widths = label.evaluate("(el) => ({ text: el.scrollWidth, shown: el.clientWidth })")
-    assert widths["text"] <= widths["shown"], f"the label is cut at {width} px: {widths}"
+    assert widths["text"] <= widths["shown"], f"the label is cut at 360 px: {widths}"
     expect(page.locator("button.sync")).to_have_attribute("title", re.compile("the next sync asks Garmin again"))
 
 
@@ -143,8 +136,9 @@ def test_the_days_cards_are_one_height_and_the_check_in_sits_at_the_pages_gap(pa
     assert abs(gap - 16) < 0.5, f"the check-in sits {gap} px under the day's cards, not the page's 16"
 
 
-@pytest.mark.parametrize("width", [375, 390, 430])
-def test_the_week_head_and_the_check_in_scale_fit_a_phone(page_factory, dashboard_url, shared_seed, width):
+def test_the_week_head_and_the_check_in_scale_fit_a_phone(page_factory, dashboard_url, shared_seed):
+    """At 375 px, the narrowest phone the floor holds: a wider one only gives the head and the answers room."""
+    width = 375
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
     page = _phone(page_factory, {"width": width, "height": 844})
     _today(page, dashboard_url)
@@ -213,8 +207,10 @@ def _desk(page_factory, width: int):
     return page_factory(viewport={"width": width, "height": 1000}, reduced_motion="reduce")
 
 
-@pytest.mark.parametrize("width", [1280, 1600, 1920, 2080, 2560, 3040, 3440])
+@pytest.mark.parametrize("width", [1280, 3440])
 def test_a_desktop_stands_todays_cards_in_columns_of_stacks(page_factory, dashboard_url, shared_seed, width):
+    """The first desktop step and the owner's ultrawide, the last: the geometry every step shares. Which card
+    stands in which column at each step is `web/src/lib/components/Today.test.js`'s."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
     page = _desk(page_factory, width)
     _today(page, dashboard_url)

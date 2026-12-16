@@ -1,13 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { render } from "svelte/server";
 import UnplannedRow from "./UnplannedRow.svelte";
-import { bare } from "../testing.js";
+import { bare, markup } from "../testing.js";
 
 // An unplanned activity on its day reads as the plan's rows do (the design audit of 2026-12-03): its time
 // and distance lead the line under the title, at the place a session's stand (DESIGN.md, Rows), and its
 // kind is a word at the line's end, where a session says its state, never a chip. The critic of
 // 2026-12-03 found the time at three places down one week, pushed along by "Done · Unplanned".
-const html = (activity) => bare(render(UnplannedRow, { props: { activity } }).body);
+const html = (activity) => bare(markup(UnplannedRow, { activity }));
 const words = (s) => [...s.matchAll(/>([^<>]+)</g)].map((m) => m[1].trim()).filter(Boolean);
 const figs = (body) => words(body.match(/<span class="figs[^"]*">((?:\s*<span[^>]*>[^<]*<\/span>)*)\s*<\/span>/)?.[1] ?? "");
 const end = (body) => body.match(/<span class="st[^"]*">(.*?<\/span>)/s)?.[1] ?? "";

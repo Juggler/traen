@@ -7,8 +7,8 @@ when Claude opens it. The guard is green
 on the shipped folder and red on a copy that breaks one rule: a third frontmatter key, a name that
 is not the folder's or breaks the published name rule, a description or body over its cap, a CR or
 a byte that is not UTF-8, a named file that is missing, or a file the body never names. The safety
-floor's pins and the Project block's left with their subject in plugin 3.0.0 (the owner's D120):
-``prompt-phrases`` pins the contract's phrases alone. What 3.0.0 ships instead is held here: the
+floor's pins and the Project block's left with their subject in plugin 3.0.0 (the owner's D120).
+What 3.0.0 ships instead is held here: the
 description and the block name the three opening reads, and both manifests say the version.
 """
 
@@ -27,11 +27,6 @@ ROOT = Path(__file__).resolve().parents[3]
 SHIPPED = "athlete-notes"
 ASSET = "assets/project-instructions.md"
 BODY = f"1. Give the athlete {ASSET} to paste into their Project instructions.\n"
-
-
-def test_the_shipped_skill_passes():
-    result = served_text.check_plugin_skills()
-    assert result.ok, result.detail
 
 
 def _copy(tmp_path: Path) -> Path:
@@ -156,11 +151,6 @@ def test_both_manifests_say_the_major_release():
     market = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
     major = plugin["version"].split(".")[0]
     assert int(major) >= 3 and market["plugins"][0]["version"] == plugin["version"]
-
-
-def test_prompt_phrases_pins_the_contract_alone():
-    """The plugin ships no safety text to pin (D119, D120)."""
-    assert list(served_text.MUST_SURVIVE_PHRASES) == ["docs/mcp/authoring-contract.md"]
 
 
 def test_a_named_asset_that_is_missing_fails(tmp_path):

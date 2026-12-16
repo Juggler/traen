@@ -33,23 +33,20 @@ SNAPSHOTS = Path(__file__).parent / "snapshots"
 #: The subject the tool reads run as, mapped onto the fixture's athlete (the default one).
 SUBJECT = "test|golden-corpus"
 
-# (snapshot-name, argv). Every read tool that is deterministic from the fixture, as
-# `traen tool` prints it.
+# (snapshot-name, argv). Every published read tool that is deterministic from the fixture, as
+# `traen tool` prints it; an unpublished one (OPTIONAL_TOOLS) is not pinned here.
 ATHLETE_CASES: list[tuple[str, list[str]]] = [
     ("week_review_w27.json", ["tool", "week_review", "iso_week=2026-W27"]),
     ("week_review_last.json", ["tool", "week_review", "iso_week=last"]),
     ("training_load.json", ["tool", "training_load"]),
     ("training_load_month.json", ["tool", "training_load", "days=180", "granularity=month"]),
     ("training_load_sports.json", ["tool", "training_load", 'sports:=["run", "bike"]']),
-    ("zone_distribution.json", ["tool", "zone_distribution"]),
     ("wellness_detail.json", ["tool", "wellness", "detail:=true"]),
     ("recent_activities.json", ["tool", "recent_activities"]),
     # g00000063 is the most-recent (Sun long run) fixture activity.
     ("activity_detail.json", ["tool", "activity_detail", "activity_key=g00000063"]),
-    # benchmarks/thresholds: the fixture has no classified sessions or threshold
-    # anchors, so these deterministically exercise the empty/default branches.
-    ("benchmarks_run.json", ["tool", "benchmarks", "sport=run"]),
-    ("benchmarks_bike.json", ["tool", "benchmarks", "sport=bike"]),
+    # thresholds: the fixture has no threshold anchors, so these deterministically
+    # exercise the empty/default branches.
     ("thresholds.json", ["tool", "thresholds"]),
     ("thresholds_bike.json", ["tool", "thresholds", "sport=bike"]),
 ]

@@ -4,8 +4,10 @@ A plan write locks the session's week, runs the past/done guard (``traen.coach.p
 reads whether the session already has its matched activity, and commits. The sync's plan match took
 no lock, so an activity could be linked to the session between that guard and that commit, and the
 write then changed a session that was done. Every test here races two connections on one week, so a
-serial test (``test_past_done_guard.py``) cannot stand in for them, and every wait is bounded well
-above any healthy duration, so a lock that never comes back fails the test instead of hanging it.
+serial test (``test_past_done_guard.py``) cannot stand in for them. A writer that must wait is shown
+blocked on a lock in Postgres before it finishes (``tests/traen/lock_wait.py``), and every wait is
+bounded well above any healthy duration, so a lock that never comes back fails the test instead of
+hanging it.
 Invented plan and activities only.
 """
 
@@ -23,6 +25,7 @@ from sqlalchemy.exc import DBAPIError
 import traen.timezone as tz
 from tests.traen.activity_fixtures import add_raw
 from tests.traen.audit_yaml import endurance_session, week_yaml
+from tests.traen.lock_wait import blocked_on_a_lock
 from tests.traen.plan_seed import seed_week
 from traen.analytics.executed_sessions import executed_reader
 from traen.analytics.zones_view import anchor_reader
@@ -66,8 +69,6 @@ UTC = dt.timezone.utc
 WEDNESDAY = dt.datetime(2026, 9, 23, 12, 0, tzinfo=UTC)
 WEEK, LAST_WEEK = "2026-W39", "2026-W38"
 RUN, LAST_RUN = "s_mlock00001", "s_mlock00002"
-#: How long a writer that should be waiting is given to show it is not.
-_WAIT_S = 2.0
 _TIMEOUT_S = 30.0
 
 
@@ -191,7 +192,7 @@ def test_no_activity_is_linked_between_a_plan_writes_guard_and_its_commit(monkey
         calls.append(kwargs.get("kept"))
         if len(calls) == 2:  # the check under the week locks, inside the write's transaction
             thread, done, out = _in_thread(_pass)
-            sync["run"] = (thread, not done.wait(_WAIT_S), out)
+            sync["run"] = (thread, blocked_on_a_lock(done.is_set), out)
         return record
 
     monkeypatch.setattr(put_module, "guard_past_or_done", guard_then_sync)
@@ -218,15 +219,15 @@ def test_a_plan_write_after_the_match_waits_for_its_commit_and_is_refused(monkey
     monkeypatch.setattr(SyncService, "_match_and_score_adherence", match_then_hold)
     thread, _done, out = _in_thread(_pass)
     assert linked.wait(_TIMEOUT_S)
-    timer = threading.Timer(1.0, release.set)
-    timer.start()
+    writer, written, refused = _in_thread(lambda: _move(RUN, "2026-09-26"))
     try:
-        with pytest.raises(PastOrDoneRefused, match=rf"\(session {RUN}\): it already has its matched activity"):
-            _move(RUN, "2026-09-26")
+        assert blocked_on_a_lock(written.is_set), "the plan write did not wait for the sync's commit"
     finally:
         release.set()
-        timer.cancel()
+        writer.join(_TIMEOUT_S)
         thread.join(_TIMEOUT_S)
+    assert isinstance(refused[0], PastOrDoneRefused), refused
+    assert f"(session {RUN}): it already has its matched activity" in str(refused[0])
     assert out == [{"transformed": 1, "transform_failed": 0}]
     assert _links() == {"mlock-run": RUN}
 
@@ -288,7 +289,7 @@ def test_a_report_on_a_self_report_waits_for_its_week_before_it_holds_the_record
         assert scoped.lock_week(holder, WEEK) is not None
         thread, done, out = _in_thread(lambda: _report(key, 7))
         try:
-            waited = not done.wait(_WAIT_S)
+            waited = blocked_on_a_lock(done.is_set)
             record_free = _try_lock(
                 text("SELECT sr.id FROM session_reports sr JOIN raw_activities r ON r.id = sr.raw_activity_id "
                      "WHERE r.provider_activity_id = :key FOR UPDATE OF sr"),
@@ -319,7 +320,7 @@ def test_a_report_that_waits_while_a_sync_supersedes_its_self_report_lands_on_th
         ).scalar_one()
         SyncService(sync, match_plan=True).transform_one(recording)
         thread, done, out = _in_thread(lambda: _report(key, 7))
-        waited = not done.wait(_WAIT_S)
+        waited = blocked_on_a_lock(done.is_set)
     thread.join(_TIMEOUT_S)
     assert waited, "the record write did not wait for the self-report's week"
     assert out == [None]
@@ -362,7 +363,7 @@ def test_a_first_report_that_waits_while_a_sync_supersedes_its_self_report_lands
                 ).activity_key
 
         thread, done, out = _in_thread(report)
-        waited = not done.wait(_WAIT_S)
+        waited = blocked_on_a_lock(done.is_set)
     thread.join(_TIMEOUT_S)
     assert waited, "the record write did not wait for the self-report's week"
     assert out == ["mlock-run"]
@@ -383,7 +384,7 @@ def test_a_report_on_a_self_report_deleted_while_it_waits_is_an_unknown_activity
     with use_athlete(_athlete()), session_scope(get_engine()) as holder:
         assert scoped.lock_week(holder, WEEK) is not None
         thread, done, out = _in_thread(lambda: _report(key, 7))
-        waited = not done.wait(_WAIT_S)
+        waited = blocked_on_a_lock(done.is_set)
         delete_manual_activity(holder, key)
     thread.join(_TIMEOUT_S)
     assert waited, "the record write did not wait for the self-report's week"
@@ -408,7 +409,7 @@ def test_a_tick_waits_for_its_week_before_it_holds_what_an_untick_left(clock):
 
         thread, done, out = _in_thread(tick)
         try:
-            waited = not done.wait(_WAIT_S)
+            waited = blocked_on_a_lock(done.is_set)
             detached_free = _try_lock(
                 text("SELECT id FROM session_reports WHERE detached_from_session = :sid FOR UPDATE"),
                 {"sid": RUN},
@@ -435,7 +436,7 @@ def test_a_flag_on_a_self_report_waits_for_its_week_before_it_holds_the_raw(cloc
 
         thread, done, out = _in_thread(flag)
         try:
-            waited = not done.wait(_WAIT_S)
+            waited = blocked_on_a_lock(done.is_set)
             raw_free = _try_lock(
                 text("SELECT id FROM raw_activities WHERE provider_activity_id = :key FOR UPDATE"), {"key": key},
             )
@@ -471,7 +472,7 @@ def test_a_tick_reads_its_session_once_it_holds_the_week(monkeypatch, clock, bef
         calls.append(kwargs.get("kept"))
         if len(calls) == 2:  # the check under the week locks, inside the write's transaction
             thread, done, out = _in_thread(_tick)
-            tick["run"] = (thread, not done.wait(_WAIT_S), out)
+            tick["run"] = (thread, blocked_on_a_lock(done.is_set), out)
         return record
 
     monkeypatch.setattr(put_module, "guard_past_or_done", guard_then_tick)
@@ -532,7 +533,7 @@ def test_a_tick_whose_session_moves_to_another_week_while_it_waits_is_busy(monke
             calls.append(kwargs.get("kept"))
             if len(calls) == 2:  # the check under the week locks, inside the write's transaction
                 thread, done, out = _in_thread(put_tick)
-                tick["run"] = (thread, not done.wait(_WAIT_S), out)
+                tick["run"] = (thread, blocked_on_a_lock(done.is_set), out)
             return record
 
         monkeypatch.setattr(put_module, "guard_past_or_done", guard_then_tick)

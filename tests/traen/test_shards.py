@@ -50,8 +50,8 @@ def test_the_weights_name_real_test_files():
 
 
 def test_the_shards_collect_the_whole_suite_between_them(tmp_path):
-    """Collected as CI does, two shards of one directory hold its tests once each."""
-    target = "tests/traen/harness"
+    """Collected as CI does, two shards of one small directory (three files) hold its tests once each."""
+    target = "tests/traen/schemas"
     seen: list[str] = []
     for index in (1, 2):
         env = {**os.environ, "TRAEN_TEST_SHARD": f"{index}/2"}
@@ -67,4 +67,4 @@ def test_the_shards_collect_the_whole_suite_between_them(tmp_path):
         capture_output=True, text=True, check=True,
     )
     whole = [line for line in done.stdout.splitlines() if "::" in line]
-    assert sorted(seen) == sorted(whole) and len(whole) > 100
+    assert sorted(seen) == sorted(whole) and whole

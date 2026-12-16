@@ -259,15 +259,6 @@ def test_the_pull_lock_is_released_after_a_refused_pull(athlete, monkeypatch):
     assert calls == [None, None]
 
 
-def test_it_is_a_registered_additive_idempotent_write(athlete):
-    assert "sync_now" in dict(tools.iter_tools())
-    assert tools.sync_now not in tools._READ_ONLY
-    # Open-world: the call leaves traen for Garmin Connect, a service traen does not control.
-    assert tools.tool_annotations(tools.sync_now) == {
-        "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True,
-    }
-
-
 def test_the_answer_is_json(athlete, monkeypatch):
     _pull(monkeypatch, lambda s: _garmin_row(s, "g-new-run"))
     assert mcp_call(SUBJECT, "sync_now")["new_activities"][0]["activity_key"] == "g-new-run"

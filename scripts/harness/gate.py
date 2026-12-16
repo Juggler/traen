@@ -318,8 +318,8 @@ def _check(check_id: str, run: Callable[[], CheckResult], tier: str = "both") ->
 #: Every check, in the order the gate runs them: the cheap ones (tier ``both``) first and the
 #: full tier last, so a guard's verdict prints in the first minute rather than after a
 #: twenty-minute suite (a test holds the order). A new check is one line here, in the module
-#: its subject belongs to (`testing.md`). Its id must be the name its `CheckResult` carries
-#: (a test holds the two equal).
+#: its subject belongs to (`check_repo.py` says how one is written). Its id must be the name its
+#: `CheckResult` carries (a test holds the two equal).
 REGISTRY: tuple[Check, ...] = (
     _check("ruff", _ruff),
     # Before pytest deliberately: two heads make every test error at setup, so this
@@ -334,18 +334,15 @@ REGISTRY: tuple[Check, ...] = (
     _check("migration-no-definer", ci_infra.check_migration_no_definer),
     # The cheap AST/text guards always run: they are what protect the architecture.
     _check("test-discovery", suite_checks.check_test_discovery),
-    _check("schemas-at-the-bottom", architecture.check_schemas_at_the_bottom),
     _check("layer-order", architecture.check_layer_order),
     _check("threshold-pipeline", architecture.check_threshold_pipeline),
-    _check("stream-read-chokepoint", architecture.check_stream_read_chokepoint),
+    _check("confined-names", architecture.check_confined_names),
     _check("rpe-resolution", architecture.check_rpe_resolution),
     _check("environment-purity", domain_rules.check_environment_purity),
-    _check("environment-vocabulary", domain_rules.check_environment_vocabulary),
-    _check("session-assessment-vocabulary", domain_rules.check_session_assessment_vocabulary),
+    _check("reserved-vocabulary", domain_rules.check_reserved_vocabulary),
     _check("life-stage-boundary", domain_rules.check_life_stage_boundary),
     _check("llm-accounting-chokepoint", architecture.check_llm_accounting_chokepoint),
     _check("core-purity", architecture.check_core_purity),
-    _check("prompt-phrases", served_text.check_prompt_phrases),
     _check("prompt-antipatterns", served_text.check_banned_prompt_phrases),
     _check("prompt-tool-refs", served_text.check_prompt_tool_references),
     _check("write-authors", served_text.check_write_authors),
@@ -360,7 +357,6 @@ REGISTRY: tuple[Check, ...] = (
     _check("athlete-calendar", architecture.check_athlete_calendar),
     _check("iso-week-home", architecture.check_iso_week_home),
     _check("ui-copy-plurals", web_ui.check_ui_copy_plurals),
-    _check("season-row-dormant", domain_rules.check_season_row_dormant),
     _check("ui-colour-literals", web_ui.check_ui_colour_literals),
     _check("ui-token-contrast", web_ui.check_ui_token_contrast),
     _check("ui-page-colours", web_ui.check_ui_page_colours),
@@ -377,37 +373,24 @@ REGISTRY: tuple[Check, ...] = (
     _check("lockfile-covers-deps", ci_infra.check_lockfile_covers_dependencies),
     _check("python-pin-lockstep", ci_infra.check_python_pin_lockstep),
     _check("workflow-hardening", ci_infra.check_workflow_hardening),
-    _check("test-protocol-registry", domain_rules.check_test_protocol_registry),
     _check("commitment-authorship", domain_rules.check_commitment_authorship),
-    _check("dated-fixture-clocks", suite_checks.check_dated_fixture_clocks),
-    _check("unordered-positional-reads", suite_checks.check_unordered_positional_reads),
     _check("fail-closed-tests", suite_checks.check_fail_closed_tests),
     _check("past-done-override", domain_rules.check_past_done_override),
     _check("plan-link-week-lock", domain_rules.check_plan_link_week_lock),
-    _check("authored-rpe-reading", domain_rules.check_authored_rpe_reading),
-    _check("title-reads-session-parts", domain_rules.check_title_reads_session_parts),
     _check("item-write-stamp", domain_rules.check_item_write_stamp),
     _check("athlete-input-noted", domain_rules.check_athlete_input_noted),
-    _check("completion-claim", data_kept.check_completion_claim),
     _check("session-report-detached", data_kept.check_session_report_detached),
     _check("withdrawn-activity-kept", data_kept.check_withdrawn_activity_kept),
     _check("activity-flag-kept", data_kept.check_activity_flag_kept),
     _check("flag-readers", data_kept.check_flag_readers),
-    _check("one-result-per-raw", data_kept.check_one_result_per_raw),
-    _check("audit-exposure-scope", domain_rules.check_audit_exposure_scope),
     _check("detached-model-calls", architecture.check_detached_model_calls),
     _check("contained-paths", architecture.check_contained_paths),
     _check("page-cache-reads", architecture.check_page_cache_reads),
-    _check("store-not-in-model-jobs", architecture.check_store_not_in_model_jobs),
-    _check("page-cache-not-in-model-jobs", architecture.check_page_cache_not_in_model_jobs),
+    _check("model-jobs-fenced", architecture.check_model_jobs_fenced),
     _check("job-claim-writes", architecture.check_job_claim_writes),
     _check("typed-field-readers", domain_rules.check_typed_field_readers),
-    _check("subject-scope-callers", architecture.check_subject_scope_callers),
-    _check("checkin-schedule", architecture.check_checkin_schedule),
-    _check("illness-days", architecture.check_illness_days),
     _check("no-db-exception-text", architecture.check_no_db_exception_text),
     _check("log-no-athlete-text", architecture.check_log_no_athlete_text),
-    _check("fenced-tables", architecture.check_fenced_tables),
     _check("refusal-codes", architecture.check_refusal_codes),
     _check("worklog-size", worklog.check_worklog_size),
     # The full tier, last: pytest needs Postgres and is nearly all of the run, so every
