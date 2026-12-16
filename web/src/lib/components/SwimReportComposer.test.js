@@ -8,7 +8,8 @@ const { _resetSwimPolls, interactions } = await import("../interactions.svelte.j
 const { default: SwimReportComposer } = await import("./SwimReportComposer.svelte");
 
 // What is asserted first is the markup each job state draws from the store, the composer mounted and taken
-// down at once (`markup`): the mount-time resume asks the mocked API, which answers nothing.
+// down at once (`markup`): the mount-time resume asks the mocked API, which never answers, so the store
+// keeps the job each test set (an answer of `undefined` would reject inside the resume, after the test).
 const session = { id: "s1", sport: "swim" };
 const job = (status, extra = {}) => ({
   id: "spj_1", session_id: "s1", status, text: "400 wu\n8x100 on 1:40",
@@ -19,6 +20,8 @@ const job = (status, extra = {}) => ({
 const html = () => markup(SwimReportComposer, { session });
 
 beforeEach(() => {
+  fetchJson.mockReset();
+  fetchJson.mockReturnValue(new Promise(() => {}));
   interactions.swimJobs = {};
   interactions.swimSending = {};
   interactions.swimErrors = {};
