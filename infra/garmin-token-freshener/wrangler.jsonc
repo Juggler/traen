@@ -1,0 +1,16 @@
+// Garmin token freshener: the Cloudflare Worker that trades a Personal API key for its access
+// token from Cloudflare's network (src/worker.js says why; WORKLOG D290). Deployed by hand from the
+// owner's machine: `npx wrangler deploy` here. Its one secret, FRESHENER_KEY, equals the Scaleway
+// secret of that name (`wrangler secret put FRESHENER_KEY`), which the app and mirror-sync present.
+// The name and the secret are the ones the retired sign-in's freshener used (D272), so a redeploy
+// over that Worker keeps the secret. No cron: the app calls it when a pull needs a token.
+{
+  "name": "garmin-token-freshener",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-16",
+  "workers_dev": false,
+  "routes": [{ "pattern": "garmin-relay.traen.org", "custom_domain": true }],
+  // Nothing logged: a request carries an athlete's key.
+  "observability": { "enabled": false },
+  "triggers": { "crons": [] }
+}
