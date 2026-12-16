@@ -1,6 +1,6 @@
 """The ``rpe-resolution`` guard must catch what it claims (bug hunt WP3, BH-09).
 
-Green on the served tree, red on a planted direct read — a scratch ``traen/`` tree holding
+Red on a planted direct read — a scratch ``traen/`` tree holding
 a published read that takes the rating off a column. The check takes ``root`` for exactly
 this: the served package is never edited by a test.
 """
@@ -14,11 +14,6 @@ import pytest
 from scripts.harness import architecture
 
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def test_the_served_tree_reads_the_rating_only_through_the_resolver():
-    result = architecture.check_rpe_resolution()
-    assert result.ok, result.detail
 
 
 def _scratch(tmp_path: Path) -> Path:

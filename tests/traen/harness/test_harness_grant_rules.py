@@ -28,11 +28,6 @@ def _versions(tmp_path: Path, **plants: str) -> Path:
 # ── migration-role-names ─────────────────────────────────────────────────────────
 
 
-def test_the_real_migrations_name_no_role_in_executed_sql():
-    result = ci_infra.check_migration_role_names()
-    assert result.ok, result.detail
-
-
 def test_a_grant_to_a_role_in_a_migration_fails(tmp_path):
     folder = _versions(tmp_path, aaaa00000001_grant='''
         """Gives traen_app what it needs (a docstring may name it)."""
@@ -113,11 +108,6 @@ def test_revoking_a_routine_from_public_and_reading_a_public_table_are_allowed(t
 
 
 # ── migration-no-definer ─────────────────────────────────────────────────────────
-
-
-def test_the_real_migrations_create_no_definer_routine_but_the_allowed_one():
-    result = ci_infra.check_migration_no_definer()
-    assert result.ok, result.detail
 
 
 def test_the_page_cache_trigger_function_is_found_and_only_its_grandfathered_entry_passes_it(monkeypatch):

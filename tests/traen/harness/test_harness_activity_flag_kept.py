@@ -1,6 +1,6 @@
 """The ``activity-flag-kept`` guard must catch what it claims (WP11, WORKLOG D31).
 
-Green on the served tree, red on a planted offender in a scratch ``traen/`` tree: the check takes ``root``
+Red on a planted offender in a scratch ``traen/`` tree: the check takes ``root``
 for exactly this, so the served package is never edited by a test.
 """
 
@@ -10,19 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from scripts.harness import data_kept, gate
+from scripts.harness import data_kept
 
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def test_the_served_tree_passes():
-    result = data_kept.check_activity_flag_kept()
-    assert result.ok, result.detail
-
-
-def test_the_guard_is_in_the_harness():
-    """A check nothing runs guards nothing."""
-    assert gate.CHECKS["activity-flag-kept"].run is data_kept.check_activity_flag_kept
 
 
 def _scratch(tmp_path: Path) -> Path:

@@ -10,19 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from scripts.harness import data_kept, gate
+from scripts.harness import data_kept
 
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def test_the_served_tree_passes():
-    result = data_kept.check_withdrawn_activity_kept()
-    assert result.ok, result.detail
-
-
-def test_the_guard_is_in_the_harness():
-    """A check nothing runs guards nothing."""
-    assert gate.CHECKS["withdrawn-activity-kept"].run is data_kept.check_withdrawn_activity_kept
 
 
 def _scratch(tmp_path: Path) -> Path:

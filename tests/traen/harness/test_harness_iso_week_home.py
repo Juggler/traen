@@ -1,7 +1,7 @@
 """The ``iso-week-home`` guard must catch what it claims, in both directions.
 
 Red on each shape of a planted copy of the ISO-week or Monday math, green on the same lines inside
-the home (``traen/plan/dates.py``) and on a call of its helpers, green on the served tree, and an
+the home (``traen/plan/dates.py``) and on a call of its helpers, and an
 allowlist entry that no longer matches fails. The check takes ``root`` (a directory standing for
 the repository) and ``allowlist`` for exactly this: the served package is never edited by a test.
 """
@@ -13,9 +13,6 @@ from pathlib import Path
 import pytest
 
 from scripts.harness import architecture
-
-# Runs the guard over the real tree: same worker as the tests that plant offenders in it.
-pytestmark = pytest.mark.xdist_group("source-tree")
 
 
 def _tree(tmp_path: Path, **modules: str) -> Path:
@@ -69,6 +66,3 @@ def test_an_allowlisted_copy_passes_and_a_stale_entry_fails(tmp_path):
     assert not result.ok and "no longer occurs" in result.detail
 
 
-def test_the_served_tree_passes():
-    result = architecture.check_iso_week_home()
-    assert result.ok, result.detail

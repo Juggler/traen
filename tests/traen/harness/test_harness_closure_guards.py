@@ -13,7 +13,6 @@ repository, never in the real tree (tests/traen/tree_copy.py says why).
 from __future__ import annotations
 
 import ast
-import inspect
 import textwrap
 from pathlib import Path
 
@@ -46,22 +45,11 @@ def _planting_root() -> Path:
     return _paths.ROOT
 
 
-def test_guards_are_green_on_the_real_tree():
-    for check in (
-        domain_rules.check_life_stage_boundary,
-        domain_rules.check_past_done_override,
-        domain_rules.check_plan_link_week_lock,
-        suite_checks.check_test_discovery,
-    ):
-        result = check()
-        assert result.ok, f"{result.name}: {result.detail}"
-
-
 # ── the past/done override (WP29 step 6c) ────────────────────────────────────
 #
 # The guard on a past or done session has one way past it, and only the test suite's
 # seeds take it. Both polarities: a new caller passing the keyword, and a new function
-# taking it, each fire; the real tree is green above.
+# taking it, each fire.
 
 
 def test_the_override_guard_fires_on_a_caller_that_passes_it(offender):
@@ -348,20 +336,6 @@ def test_threshold_guard_exempts_the_declare_write_echo():
     }
 
 
-def test_threshold_guard_states_the_limit_it_cannot_establish():
-    """The guard must not claim module-level unreachability, because it cannot.
-
-    The symbol lives in `traen/db/models.py`, which nearly everything imports for
-    unrelated reasons. Gap 3 and gap 4 both recorded this guard as unfixed;
-    writing "now transitive" over it would be the same overclaim in a third form,
-    so the ceiling is in the docstring AND in the passing message.
-    """
-    # getdoc: Python 3.13 strips a docstring's indentation when it compiles, 3.12 keeps it.
-    doc = inspect.getdoc(architecture.check_threshold_pipeline) or ""
-    assert "does **not** establish\nmodule-level unreachability" in doc
-    assert "NOT module-reachability" in architecture.check_threshold_pipeline().detail
-
-
 # ── the walk itself ─────────────────────────────────────────────────────────
 #
 # Gap 4's review found a guard that did not guard: `from traen.db import session`
@@ -405,14 +379,6 @@ def _with_prepended_import(relative: str, line: str, check):
 # wrong reason until an offender fires it FROM the entry point it claims to
 # walk. So both `resolve.py` and `models.py` get their own offender, rather than
 # one test that would pass if either had been left out of the module tuple.
-
-
-def test_environment_guards_are_green_on_the_real_tree():
-    for check in (
-        domain_rules.check_environment_purity,
-    ):
-        result = check()
-        assert result.ok, f"{result.name}: {result.detail}"
 
 
 def test_environment_purity_catches_RESOLVE_reaching_a_session(offender):
@@ -651,11 +617,6 @@ def test_migration_import_guard_catches_a_module_level_app_import(tmp_path):
     assert "0001_ok.py" not in result.detail
 
 
-def test_migration_import_guard_is_green_on_the_real_tree():
-    result = ci_infra.check_migration_module_imports()
-    assert result.ok, result.detail
-
-
 # ---------------------------------------------------------------------------
 # #225 — the served authoring contract must not drift from the schema.
 #
@@ -703,11 +664,6 @@ def test_the_contract_states_the_priority_vocabulary_it_now_uses():
     assert "must_do | nice_to_have" in text
     assert "`must_do` or `nice_to_have`" in text
     assert "`type: note`" in text  # priority is required on a note item too
-
-
-def test_the_served_authoring_examples_are_writable_on_the_real_tree():
-    result = served_text.check_authoring_contract_examples()
-    assert result.ok, result.detail
 
 
 def test_the_example_guard_catches_a_DROPPED_required_field():

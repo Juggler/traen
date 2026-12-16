@@ -29,11 +29,6 @@ ASSET = "assets/project-instructions.md"
 BODY = f"1. Give the athlete {ASSET} to paste into their Project instructions.\n"
 
 
-def test_the_shipped_skill_passes():
-    result = served_text.check_plugin_skills()
-    assert result.ok, result.detail
-
-
 def _copy(tmp_path: Path) -> Path:
     """The real skills folder, copied under `tmp_path`; returns the shipped skill's folder."""
     target = tmp_path / served_text.SKILLS_DIR

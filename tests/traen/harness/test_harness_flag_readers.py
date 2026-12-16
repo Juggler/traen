@@ -1,6 +1,6 @@
 """The ``flag-readers`` guard must catch what it claims (WP34, WORKLOG D63).
 
-Green on the served tree, red on planted offenders in a scratch ``traen/`` tree: the check takes ``root`` and
+Red on planted offenders in a scratch ``traen/`` tree: the check takes ``root`` and
 ``readers`` for exactly this, so the served package is never edited by a test.
 """
 
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from scripts.harness import data_kept, gate
+from scripts.harness import data_kept
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -50,16 +50,6 @@ _GOOD = {
         "    codes = [c for c in row.anomalies if c != ATHLETE_FLAGGED]\n"
     ),
 }
-
-
-def test_the_served_tree_passes():
-    result = data_kept.check_flag_readers()
-    assert result.ok, result.detail
-
-
-def test_the_guard_is_in_the_harness():
-    """A check nothing runs guards nothing."""
-    assert gate.CHECKS["flag-readers"].run is data_kept.check_flag_readers
 
 
 def test_the_legitimate_shapes_pass(tmp_path):

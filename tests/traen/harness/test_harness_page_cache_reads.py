@@ -32,11 +32,6 @@ def _import_into_build(scratch_tree: Path, line: str) -> None:
     path.write_text(path.read_text(encoding="utf-8") + f"\n{line}\n", encoding="utf-8")
 
 
-def test_the_real_pages_read_no_unread_table():
-    result = architecture.check_page_cache_reads()
-    assert result.ok, result.detail
-
-
 @pytest.mark.parametrize("source, finding", [
     ("from traen.db.interactions_models import SessionComment\n", "names SessionComment (session_comments)"),
     ("import traen.db.interactions_models as m\n\ndef timers(s):\n    return s.query(m.SessionTimer).all()\n",

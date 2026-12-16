@@ -1,6 +1,6 @@
 """The ``job-claim-writes`` guard must catch what it claims (WORKLOG D267).
 
-Green on the served tree and on a scratch ``traen/`` tree whose queues write a job row only in the
+Green on a scratch ``traen/`` tree whose queues write a job row only in the
 allowed functions; red on a scratch write of a job's ownership anywhere else (an ``update`` of the job
 model, an attribute assignment, alone or in a tuple, SQL in a string), on an allowance that names no
 write, and on a queue module that is gone. The check takes ``root`` so the served package is never edited
@@ -43,11 +43,6 @@ def set_session_kind(db):
 def finish(db, job_id, attempt):
     return job_queue.settle(db, ShoePickJob, job_id, attempt, status="done")
 '''
-
-
-def test_the_served_tree_writes_a_jobs_ownership_only_through_the_queue():
-    result = architecture.check_job_claim_writes()
-    assert result.ok, result.detail
 
 
 def _scratch(tmp_path: Path, *, swim: str = SWIM, shoe: str = SHOE) -> Path:

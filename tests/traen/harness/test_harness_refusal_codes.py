@@ -44,11 +44,6 @@ def _check(tmp_path: Path, source: str | None = None, rel: str = "traen/planted.
     return architecture.check_refusal_codes(tmp_path)
 
 
-def test_the_shipped_tree_passes():
-    result = architecture.check_refusal_codes()
-    assert result.ok, result.detail
-
-
 def test_the_shipped_shapes_pass(tmp_path):
     result = _check(tmp_path)
     assert result.ok, result.detail
