@@ -233,9 +233,8 @@ def test_an_allowlist_naming_a_file_outside_the_drivers_fails(monkeypatch):
 
 
 def test_threshold_exception_is_keyed_on_the_DEFINITION_not_the_name(offender):
-    """Review finding: a bare-name exemption is inherited by any same-named
-    helper anywhere under the prefix, and two such definitions collapse into one
-    set member. The exemption names a definition."""
+    """Review finding: a bare-name exemption is inherited by any same-named helper anywhere under
+    the prefix. The one exemption, the declare write's echo of the row it stored, names a definition."""
     offender(
         "traen/analytics/threshold_state/_offender_same_name.py",
         "from traen.db.models import ThresholdAnchorCandidate\n\n\n"
@@ -254,64 +253,31 @@ def test_threshold_exception_is_keyed_on_the_DEFINITION_not_the_name(offender):
     }
 
 
-def test_threshold_guard_catches_ATTRIBUTE_access_on_the_module(offender):
-    """A SAME-FILE miss, not a transitivity hole: an import scan reads
-    `from x import Symbol` only, so `m.ThresholdAnchorCandidate` was invisible in
-    the very file being inspected."""
-    offender(
-        "traen/coach/_offender_attr.py",
-        "import traen.db.models as m\n\n\ndef best():\n    return m.ThresholdAnchorCandidate\n",
-    )
+@pytest.mark.parametrize("source", [
+    # A same-file miss: an import scan read `from x import Symbol` only.
+    "import traen.db.models as m\n\n\ndef best():\n    return m.ThresholdAnchorCandidate\n",
+    # An alias leaves only `Cand` in the code (round 2's survey, K-1).
+    "from traen.db.models import ThresholdAnchorCandidate as Cand\n\n\n"
+    "def latest(session):\n    return session.query(Cand).all()\n",
+], ids=["attribute", "alias"])
+def test_threshold_guard_catches_the_model_named_outside_the_pipeline(offender, source):
+    offender("traen/pages/_offender_names.py", source)
     result = architecture.check_threshold_pipeline()
     assert not result.ok
-    assert "_offender_attr.py names ThresholdAnchorCandidate" in result.detail
-
-
-def test_threshold_guard_catches_a_LAUNDERING_helper(offender):
-    """Gap 2's finding in this guard's terms: the caller names nothing forbidden.
-
-    A pipeline helper that RETURNS candidates hands them over without the caller
-    ever mentioning the type, which is precisely how a value-selection bypass
-    would be written.
-    """
-    offender(
-        "traen/analytics/threshold_state/_offender_helper.py",
-        "from traen.db.models import ThresholdAnchorCandidate\n\n\n"
-        "def fetch_candidates() -> list[ThresholdAnchorCandidate]:\n    return []\n",
-    )
-    offender(
-        "traen/coach/_offender_launder.py",
-        "from traen.analytics.threshold_state._offender_helper import fetch_candidates  # noqa: F401\n",
-    )
-    result = architecture.check_threshold_pipeline()
-    assert not result.ok
-    assert "candidate-returning fetch_candidates" in result.detail
-
-
-def test_threshold_guard_catches_the_symbol_under_an_ALIAS(offender):
-    """`from traen.db.models import ThresholdAnchorCandidate as Cand` leaves only `Cand` in the
-    code, so a guard reading names and attributes alone passed it (round 2's survey, K-1)."""
-    offender(
-        "traen/pages/_offender_alias.py",
-        "from traen.db.models import ThresholdAnchorCandidate as Cand\n\n\n"
-        "def latest(session):\n    return session.query(Cand).all()\n",
-    )
-    result = architecture.check_threshold_pipeline()
-    assert not result.ok
-    assert "_offender_alias.py names ThresholdAnchorCandidate" in result.detail
+    assert "_offender_names.py names ThresholdAnchorCandidate" in result.detail
 
 
 @pytest.mark.parametrize("source", [
-    # read off its module: no `from ... import` names it
+    "from traen.analytics.threshold_state._offender_helper import fetch_candidates  # noqa: F401\n",
+    # Read off its module, or under another name, the rows were handed over unseen (K-1).
     "from traen.analytics.threshold_state import _offender_helper\n\n\n"
     "def latest(session):\n    return _offender_helper.fetch_candidates()\n",
-    # imported under another name
     "from traen.analytics.threshold_state._offender_helper import fetch_candidates as rows\n\n\n"
     "def latest(session):\n    return rows()\n",
-])
-def test_threshold_guard_catches_a_laundering_helper_however_it_is_reached(offender, source):
-    """The laundering half compared only `from`-imported names, so a call through the module
-    attribute, or under an alias, handed the rows over unseen (K-1)."""
+], ids=["direct", "module", "alias"])
+def test_threshold_guard_catches_a_laundering_helper(offender, source):
+    """Gap 2's finding in this guard's terms: a pipeline helper that RETURNS candidates hands them
+    over without the caller ever naming the type."""
     offender(
         "traen/analytics/threshold_state/_offender_helper.py",
         "from traen.db.models import ThresholdAnchorCandidate\n\n\n"
@@ -321,19 +287,6 @@ def test_threshold_guard_catches_a_laundering_helper_however_it_is_reached(offen
     result = architecture.check_threshold_pipeline()
     assert not result.ok
     assert "_offender_launder.py names candidate-returning fetch_candidates" in result.detail
-
-
-def test_threshold_guard_exempts_the_declare_write_echo():
-    """The one enumerated exception, keyed on its DEFINITION.
-
-    `record_declared_candidate` returns the row it just inserted so the caller
-    can echo the stored value back. Receiving the row you wrote is not selecting
-    among candidates. A blanket exemption would defeat the check, so this asserts
-    the exception set stays small, explicit, and path-qualified.
-    """
-    assert architecture.THRESHOLD_CANDIDATE_RETURN_EXCEPTIONS == {
-        ("traen/analytics/threshold_state/declare.py", "record_declared_candidate")
-    }
 
 
 # ── the walk itself ─────────────────────────────────────────────────────────
@@ -375,74 +328,29 @@ def _with_prepended_import(relative: str, line: str, check):
 
 # ── gap 13: the environment guards ──────────────────────────────────────────
 #
-# Two new checks, and the same rule that caught gap 5: a guard is green for the
-# wrong reason until an offender fires it FROM the entry point it claims to
-# walk. So both `resolve.py` and `models.py` get their own offender, rather than
-# one test that would pass if either had been left out of the module tuple.
+# A guard is green for the wrong reason until an offender fires it FROM the entry point it claims
+# to walk (gap 5's finding), so each entry module of ENVIRONMENT_PURE_MODULES gets its own reach.
 
 
-def test_environment_purity_catches_RESOLVE_reaching_a_session(offender):
-    offender(
-        "traen/analytics/environment/_offender_session.py",
-        "from traen.db.session import session_scope  # noqa: F401\n",
-    )
+@pytest.mark.parametrize("entry, reach, said", [
+    # `from .x import ...` names nothing a blacklist matches (gap 3), two hops down.
+    ("traen/analytics/environment/resolve.py", "from ..load import metrics", "traen.analytics.load"),
+    # A temperature must never be one line from mutating a plan.
+    ("traen/analytics/environment/resolve.py", "from traen.coach.write import put_week", "traen.coach"),
+    ("traen/analytics/environment/models.py", "from traen.db.coach import migrate_to_head", "traen.db.coach"),
+    # The schemas model, added when the boundary models moved down a layer.
+    ("traen/schemas/conditions.py", "from traen.db.session import session_scope", "traen.db.session"),
+], ids=["resolve-relative", "resolve-plan-write", "models", "schemas"])
+def test_environment_purity_catches_an_entry_module_reaching_the_store(offender, entry, reach, said):
+    package = entry.rsplit("/", 1)[0]
+    offender(f"{package}/_offender_reach.py", f"{reach}  # noqa: F401\n")
+    name = reach.rsplit(" ", 1)[1]
     result = _with_prepended_import(
-        "traen/analytics/environment/resolve.py",
-        "from traen.analytics.environment._offender_session import session_scope  # noqa: F401\n",
+        entry, f"from {package.replace('/', '.')}._offender_reach import {name}  # noqa: F401\n",
         domain_rules.check_environment_purity,
     )
     assert not result.ok
-    assert "traen.db.session" in result.detail
-
-
-def test_environment_purity_catches_MODELS_reaching_a_session(offender):
-    """The second entry point, tested separately for gap 5's reason.
-
-    `ENVIRONMENT_PURE_MODULES` is a tuple, and a test that only offends through
-    `resolve.py` would pass just as well had `models.py` never been added to it.
-    """
-    offender(
-        "traen/analytics/environment/_offender_models.py",
-        "from traen.db.coach import migrate_to_head  # noqa: F401\n",
-    )
-    result = _with_prepended_import(
-        "traen/analytics/environment/models.py",
-        "from traen.analytics.environment._offender_models import migrate_to_head  # noqa: F401\n",
-        domain_rules.check_environment_purity,
-    )
-    assert not result.ok
-    assert "traen.db.coach" in result.detail
-
-
-def test_environment_purity_catches_a_RELATIVE_reach_two_hops_down(offender):
-    """`from .x import ...` names nothing a blacklist matches — gap 3's finding."""
-    offender(
-        "traen/analytics/environment/_offender_rel.py",
-        "from ..load import metrics  # noqa: F401\n",
-    )
-    result = _with_prepended_import(
-        "traen/analytics/environment/resolve.py",
-        "from traen.analytics.environment._offender_rel import metrics  # noqa: F401\n",
-        domain_rules.check_environment_purity,
-    )
-    assert not result.ok
-    assert "traen.analytics.load" in result.detail
-
-
-def test_environment_purity_catches_a_reach_to_the_PLAN_WRITE(offender):
-    """A temperature must never be one line from mutating a plan: "you are a coach, not a
-    clinician" is a prompt rule everywhere else and structural here."""
-    offender(
-        "traen/analytics/environment/_offender_write.py",
-        "from traen.coach.write import put_week  # noqa: F401\n",
-    )
-    result = _with_prepended_import(
-        "traen/analytics/environment/resolve.py",
-        "from traen.analytics.environment._offender_write import put_week  # noqa: F401\n",
-        domain_rules.check_environment_purity,
-    )
-    assert not result.ok
-    assert "traen.coach" in result.detail
+    assert said in result.detail
 
 
 @pytest.mark.usefixtures("scratch_tree")
@@ -492,28 +400,6 @@ def test_environment_purity_does_NOT_flag_an_ordinary_string_or_bool():
         domain_rules.check_environment_purity,
     )
     assert result.ok, result.detail
-
-
-def test_environment_purity_catches_the_SCHEMAS_model_reaching_a_session(offender):
-    """The third entry point, added when the boundary models moved down a layer.
-
-    `ENVIRONMENT_PURE_MODULES` gained `traen/schemas/conditions.py` so that
-    satisfying the analytics->schemas dependency rule did not move the models
-    out of the guard protecting them. A test that only offends through
-    `resolve.py` would pass just as well had the new entry never been added —
-    gap 5's finding, third time.
-    """
-    offender(
-        "traen/schemas/_offender_conditions.py",
-        "from traen.db.session import session_scope  # noqa: F401\n",
-    )
-    result = _with_prepended_import(
-        "traen/schemas/conditions.py",
-        "from traen.schemas._offender_conditions import session_scope  # noqa: F401\n",
-        domain_rules.check_environment_purity,
-    )
-    assert not result.ok
-    assert "traen.db.session" in result.detail
 
 
 # ── gap 14 — the life-stage boundary ────────────────────────────────────────
