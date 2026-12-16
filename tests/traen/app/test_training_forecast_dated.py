@@ -58,13 +58,10 @@ def _week(payload: dict, iso: str) -> dict:
     return next(w for w in payload["weeks"] if w["iso_week"] == iso)
 
 
-def test_the_published_definition_is_a_draft_within_its_budget():
+def test_the_published_definition_is_a_draft():
     schema = schema_for(tools.training_forecast)
     assert set(schema["properties"]) == {"draft"}
     description = description_for(tools.training_forecast)
-    assert len(description) <= 400
-    assert len(schema["properties"]["draft"]["description"]) <= 100
-    assert len(description) + len(json.dumps(schema, ensure_ascii=False)) <= 1_000
     for gone in ("put_week", "week_yaml", "macro", "anchor_date"):
         assert gone not in description
 

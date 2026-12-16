@@ -150,12 +150,13 @@ def test_no_engine_sends_json_that_is_not_json(build):
 # ── 2. every string at the tool boundary ─────────────────────────────────────
 
 BAD = {"nul": MARKER + chr(0), "surrogate": MARKER + chr(0xD800)}
-PUBLISHED = [name for name, _ in tools.iter_tools()]
 
 
 @pytest.mark.parametrize("bad", BAD.values(), ids=BAD.keys())
-@pytest.mark.parametrize("tool", PUBLISHED)
-def test_every_tool_refuses_a_string_that_cannot_be_stored(sent, tool, bad):
+# One read and one gated write: the refusal is the shared handler's, before any tool's own validation
+# (``traen.app.mcp.toolspec._make_handler``), so every published tool meets it alike.
+@pytest.mark.parametrize("tool", ["plan_brief", "put_sessions"])
+def test_a_tool_refuses_a_string_that_cannot_be_stored(sent, tool, bad):
     said = refused(tool, {"any": [{"nested": bad}]})
     assert said.startswith("ERROR: FORMAT: ") and "cannot be stored" in said
     assert MARKER not in said and sent == []

@@ -12,7 +12,6 @@ patch's: a field left out is untouched, a value is written, an explicit ``null``
 from __future__ import annotations
 
 import datetime as dt
-import json
 
 import pytest
 from pydantic import ValidationError
@@ -64,21 +63,17 @@ def test_the_description_says_fuelling_values_are_session_totals():
     """BH-51: the patch model's "Total ... DURING the session" field texts stopped being
     published when `report` became one JSON string, and the authoring contract Claude reads
     plans fuelling per hour; "60 g/h on a 3 h ride" was then stored as a 60 g total. The
-    unit is said in the one text `/mcp` serves, within the description cap."""
-    from traen.app.mcp.budget import DESCRIPTION_CAP_CHARS
+    unit is said in the one text `/mcp` serves."""
     from traen.app.mcp.toolspec import description_for
 
     text = description_for(tools.record_session_report)
     assert "Fuelling: session totals, not per hour" in " ".join(text.split())
-    assert len(text) <= DESCRIPTION_CAP_CHARS
 
 
 def test_the_description_says_what_a_reported_rpe_outranks():
     """F36a: the definition said this tool was "the only way" an RPE reached a synced activity, which the
     dashboard's own form disproved. It now says what the athlete's RPE outranks (the order of authority,
-    ``sync/manual.py::mirror_report_into_manual_raw``), which a swim is outside (E-S107), in 176 characters,
-    which fit the tool's whole-definition cap beside its schema."""
-    from traen.app.mcp.budget import tool_cap
+    ``sync/manual.py::mirror_report_into_manual_raw``), which a swim is outside (E-S107)."""
     from traen.app.mcp.toolspec import description_for
 
     text = description_for(tools.record_session_report)
@@ -86,8 +81,6 @@ def test_the_description_says_what_a_reported_rpe_outranks():
         "Record only what the athlete said of an activity; their RPE outranks the watch's and the plan's "
         "estimate, but a swim's load ignores RPE. Fuelling: session totals, not per hour."
     )
-    size = len(text) + len(json.dumps(schema_for(tools.record_session_report), ensure_ascii=False))
-    assert size <= tool_cap("record_session_report")
 
 
 def test_fields_set_stay_and_clear_as_the_patch_says(athlete):

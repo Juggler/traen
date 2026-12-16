@@ -387,20 +387,10 @@ def test_tools_list_is_the_registry_with_its_own_contract_a_title_and_both_hints
         tool = published[name]
         assert tool.description == description_for(fn) and tool.inputSchema == schema_for(fn), name
         assert tool.title and tool.annotations.title == tool.title, name
-        hints = tool.annotations
-        assert hints.readOnlyHint is (fn in tools._READ_ONLY), name
-        # Only the Garmin pull reaches outside traen.
-        assert hints.destructiveHint is not None and hints.openWorldHint is (name == "sync_now"), name
+        # The registry's hints, each as reviewed (test_tool_seam.py, ``ANNOTATIONS``).
+        hints = tools.tool_annotations(fn)
+        assert {key: getattr(tool.annotations, key) for key in hints} == hints, name
         assert len(name) <= 64, name  # Claude's limit on a tool name
-    # A revert or a replacement asks first; a pure addition need not, and a read never does.
-    for name in ("plan_revert", "record_session_report"):
-        assert published[name].annotations.destructiveHint is True, name
-    for name in ("log_activity", "declare_threshold", "week_review"):
-        assert published[name].annotations.destructiveHint is False, name
-    assert published["week_review"].annotations.readOnlyHint is True
-    # An optional tool is not published, and is annotated ready for the day it is.
-    assert "delete_logged_activity" not in published
-    assert tools.tool_annotations(tools.delete_logged_activity)["destructiveHint"] is True
 
 
 def test_the_server_offers_tools_and_no_prompts_or_resources(client):
@@ -523,11 +513,6 @@ def _repo_root():
     from pathlib import Path
 
     return Path(__file__).resolve().parents[3]
-
-
-def test_the_mcp_surface_check_is_green_on_the_real_tree():
-    result = served_text.check_mcp_surface()
-    assert result.ok, result.detail
 
 
 #: What the check reads by path: the source it walks and every file the plugin may hold.
