@@ -318,8 +318,8 @@ def _check(check_id: str, run: Callable[[], CheckResult], tier: str = "both") ->
 #: Every check, in the order the gate runs them: the cheap ones (tier ``both``) first and the
 #: full tier last, so a guard's verdict prints in the first minute rather than after a
 #: twenty-minute suite (a test holds the order). A new check is one line here, in the module
-#: its subject belongs to (`testing.md`). Its id must be the name its `CheckResult` carries
-#: (a test holds the two equal).
+#: its subject belongs to (`check_repo.py` says how one is written). Its id must be the name its
+#: `CheckResult` carries (a test holds the two equal).
 REGISTRY: tuple[Check, ...] = (
     _check("ruff", _ruff),
     # Before pytest deliberately: two heads make every test error at setup, so this
