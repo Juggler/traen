@@ -16,8 +16,8 @@ locals {
   # reads. Held by the `runtime-secrets` harness check (scripts/harness/ci_infra.py), whose
   # docstring says what it can and cannot see; a row's reasons are here.
   #   app          `traen serve`.
-  #   mirror-sync  cron/run.sh's `sync` slot: `traen sync --all` reads the runtime role's URL
-  #                and the Garmin vault key, `traen doctor --all` the URL.
+  #   mirror-sync  cron/run.sh's `sync` slot: `traen sync --all` reads the runtime role's URL,
+  #                the Garmin vault key and the token freshener's key, `traen doctor --all` the URL.
   #   evening-push cron/run.sh's `evening` slot: `traen notify remind --all` reads the runtime
   #                role's URL and signs its pushes with the VAPID pair.
   #   migrate      `traen db wait-idle && traen coach upgrade`: Alembic and the grant steps run
@@ -27,15 +27,16 @@ locals {
   # A variable's secret is the one of its name, but for the app's APP_DATABASE_URL and
   # DB_PROBE_URL, which var.app_database_endpoint places (below). CLAUDE_READONLY_URL is for
   # agents, never a runtime; OPENAI_API_KEY reaches none while no model ref names OpenAI.
-  # FRESHENER_KEY reaches none since the Garmin token freshener went (WORKLOG D272): the secret is
-  # protected, so it stays until it is deleted in the console.
+  # FRESHENER_KEY is the Bearer the app and mirror-sync present to the Garmin token freshener, the
+  # Cloudflare Worker that trades a Personal API key for its token (WORKLOG D290); the Worker holds
+  # the same value. It is the retired sign-in's freshener secret (D272), kept.
   runtime_secrets = {
     app = [
-      "APP_DATABASE_URL", "DB_PROBE_URL", "SESSION_SECRET", "GARMIN_VAULT_KEY",
+      "APP_DATABASE_URL", "DB_PROBE_URL", "SESSION_SECRET", "GARMIN_VAULT_KEY", "FRESHENER_KEY",
       "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ANTHROPIC_API_KEY",
       "VAPID_PRIVATE_KEY", "VAPID_SUBJECT",
     ]
-    "mirror-sync"  = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"]
+    "mirror-sync"  = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY", "FRESHENER_KEY"]
     "evening-push" = ["APP_DATABASE_URL", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]
     migrate        = ["DATABASE_URL", "APP_DATABASE_URL", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]
   }

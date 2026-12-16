@@ -43,6 +43,10 @@ class TraenSettings(BaseSettings):
     # at rest in `garmin_credentials`. Required to store a key or sync; set a real
     # secret in production. None → the vault refuses to encrypt/decrypt.
     garmin_vault_key: str | None = None
+    # The shared Bearer secret of the Garmin token freshener, the Cloudflare Worker that trades a
+    # Personal API key for its token (`traen.garmin.personal_api.exchange_token`, WORKLOG D290). Set →
+    # every exchange goes through it; None → straight to Garmin (dev, tests, a home machine).
+    freshener_key: str | None = None
     # How far back every sync RE-LISTS activities, independent of the incremental
     # window. Garmin's listing filters on activity START DATE while data arrives by
     # UPLOAD time, so a session uploaded days late lands behind an incremental window

@@ -416,6 +416,7 @@ SECRET_READERS: dict[str, tuple[str, ...]] = {
     "DB_PROBE_URL": ("traen.app.db_probe.start_db_probe",),
     "SESSION_SECRET": ("traen.app.server", "traen.app.mcp.oauth", "traen.app.mcp.brief_token"),
     "GARMIN_VAULT_KEY": ("traen.garmin.vault",),
+    "FRESHENER_KEY": ("traen.garmin.personal_api",),
     "GOOGLE_CLIENT_ID": ("traen.app.web_login",),
     "GOOGLE_CLIENT_SECRET": ("traen.app.web_login",),
     "VAPID_PRIVATE_KEY": ("traen.integrations.webpush",),

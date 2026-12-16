@@ -67,6 +67,36 @@ def test_a_failed_exchange_raises_without_quoting_the_answer(answer, error):
     assert "the-key" not in str(caught.value) and "boom" not in str(caught.value)
 
 
+def test_with_the_freshener_set_the_exchange_goes_through_it_and_data_calls_stay_direct(monkeypatch):
+    """Since 2026-12-16 Garmin's token endpoint answers Scaleway an empty 500 (WORKLOG D290): the
+    server's own exchange cannot be the one production makes."""
+    monkeypatch.setenv("FRESHENER_KEY", "relay-secret")
+    seen: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if str(request.url) == personal_api.FRESHENER_URL:
+            assert request.headers["Authorization"] == "Bearer relay-secret"
+            assert request.headers["X-Garmin-Key"] == "the-key"
+            return httpx.Response(200, text=_JWT)
+        assert request.url.host == "personal.connectapi.garmin.com"
+        return httpx.Response(200, json={"activityId": 7})
+
+    http = httpx.Client(base_url=personal_api.BASE_URL, transport=httpx.MockTransport(handler))
+    with PersonalApiClient("the-key", http=http) as c:
+        assert c.get_activity(7) == {"activityId": 7}
+    assert [str(r.url) for r in seen][0] == personal_api.FRESHENER_URL
+    assert seen[1].headers["Authorization"] == f"Bearer {_JWT}"
+
+
+def test_a_freshener_refusing_its_caller_is_not_a_refused_key(monkeypatch):
+    monkeypatch.setenv("FRESHENER_KEY", "stale-secret")
+    http = httpx.Client(base_url=personal_api.BASE_URL, transport=httpx.MockTransport(lambda r: httpx.Response(403)))
+    with pytest.raises(PersonalApiError) as caught:
+        exchange_token("the-key", http=http)
+    assert type(caught.value) is PersonalApiError and "through the freshener" in str(caught.value)
+
+
 def test_a_refused_key_is_not_a_generic_failure():
     assert issubclass(KeyRefused, PersonalApiError)
 

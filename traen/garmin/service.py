@@ -1,6 +1,6 @@
 """The current athlete's Garmin pull, through Garmin's Personal API with the key they stored on the
 Profile screen (``traen.garmin.personal_api``; the one route since WORKLOG D272, when the unofficial
-sign-in and its token freshener went). ``sync_current_athlete`` pulls into Postgres via
+sign-in went). ``sync_current_athlete`` pulls into Postgres via
 ``SyncService``; it assumes the caller has already entered the athlete's scope (``use_athlete`` /
 ``athlete_context``). Nothing is written back: the key does not rotate, and each pull exchanges it
 for a fresh 24-hour token.

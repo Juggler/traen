@@ -23,10 +23,17 @@ The endpoint list and shapes are Garmin's OpenAPI description, "Garmin Connect P
 official client, ``garmin/connect-personal-api-python``. Garmin publishes no rate limit and may
 throttle without notice: a 429, like any failure, raises, and the fetch treats it as a vendor gap.
 
-The key is every athlete's one route since WORKLOG D272: the unofficial sign-in, its token
-freshener and the side-by-side check that proved this route (the same activities, every FIT byte
-for byte and every settled wellness reading equal, over two weeks of real data, D233) are gone. An
-athlete with no key stored is not connected.
+The key exchange goes through the token freshener (``FRESHENER_URL``, a Cloudflare Worker in
+``infra/garmin-token-freshener``) wherever ``FRESHENER_KEY`` is set, as it is in production (WORKLOG
+D290): since 2026-12-04 Garmin's token endpoint answers an empty 500 to many datacenter addresses
+while it still answers a home connection and Cloudflare's network, and Scaleway's joined them on
+2026-12-16. A token got that way reads every data path from the server as before, so only the
+exchange moves; every other call stays here.
+
+The key is every athlete's one route since WORKLOG D272: the unofficial sign-in, its refresh
+grant (the freshener Worker's first job) and the side-by-side check that proved this route (the
+same activities, every FIT byte for byte and every settled wellness reading equal, over two weeks
+of real data, D233) are gone. An athlete with no key stored is not connected.
 """
 
 from __future__ import annotations
@@ -36,10 +43,15 @@ from typing import Any
 
 import httpx
 
+from traen.config import get_settings
+
 BASE_URL = "https://personal.connectapi.garmin.com"
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 #: Where the athlete creates a key (Garmin's Personal API page names it).
 CREATE_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken"
+#: The token freshener: it trades the key at ``TOKEN_PATH`` from Cloudflare's network and answers
+#: Garmin's own status and body (``infra/garmin-token-freshener/src/worker.js``).
+FRESHENER_URL = "https://garmin-relay.traen.org/token"
 
 #: Per-request timeout. Garmin's official client uses 30 s.
 TIMEOUT_S = 30.0
@@ -59,19 +71,25 @@ class KeyRefused(PersonalApiError):
 
 
 def exchange_token(key: str, *, http: httpx.Client) -> str:
-    """The 24-hour access token for ``key``. Raises :class:`KeyRefused` on a 401, and
+    """The 24-hour access token for ``key``, through the token freshener when ``FRESHENER_KEY`` is
+    set (the module docstring), else from Garmin directly. Raises :class:`KeyRefused` on a 401, and
     :class:`PersonalApiError` on any other failure (the status code only, never a body: an
     error page may echo the request)."""
+    freshener_key = get_settings().freshener_key
+    if freshener_key:
+        where = "Garmin's token endpoint (through the freshener)"
+        url, headers = FRESHENER_URL, {"Authorization": f"Bearer {freshener_key}", "X-Garmin-Key": key}
+    else:
+        where = "Garmin's token endpoint"
+        url, headers = TOKEN_PATH, {"Accept": "*/*", "Authorization": f"ApiKey {key}"}
     try:
-        response = http.post(
-            TOKEN_PATH, headers={"Accept": "*/*", "Authorization": f"ApiKey {key}"}, timeout=TIMEOUT_S
-        )
+        response = http.post(url, headers=headers, timeout=TIMEOUT_S)
     except httpx.HTTPError as exc:
-        raise PersonalApiError(f"Garmin's token endpoint could not be reached ({type(exc).__name__})") from None
+        raise PersonalApiError(f"{where} could not be reached ({type(exc).__name__})") from None
     if response.status_code == 401:
         raise KeyRefused("Garmin refused the key (401)")
     if response.status_code != 200:
-        raise PersonalApiError(f"Garmin's token endpoint answered {response.status_code}")
+        raise PersonalApiError(f"{where} answered {response.status_code}")
     token = response.text.strip()
     if token.count(".") != 2:  # a JWT, as plain text
         raise PersonalApiError("Garmin's token endpoint did not answer a token")
