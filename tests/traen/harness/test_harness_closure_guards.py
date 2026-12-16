@@ -770,17 +770,6 @@ _THREE_MODES_IN_ONE_MAPPING = (
     "  intensity: {percent: 106.0, of: ftp}      # percent mode\n"
     '  intensity: {offset: "+5s/100m", of: css}  # offset mode\n'
 )
-#: A frontmatter example, as the wiki pages' section served one: markdown behind YAML
-#: frontmatter, a document STREAM by YAML's own rules.
-_FRONTMATTER_HEADING = "## A page with frontmatter"
-_FRONTMATTER_SECTION = (
-    f"\n{_FRONTMATTER_HEADING}\n\n```yaml\n---\n"
-    "type: synthesis\n"
-    "revision: 2                # integer; bump on every content change\n"
-    "---\n\n# page body markdown\n```\n"
-)
-
-
 def _with(section: str) -> str:
     """The real served contract with ``section`` appended."""
     return _served_contract() + section
@@ -810,56 +799,6 @@ def test_the_example_guard_catches_a_DUPLICATE_MAPPING_KEY_fence():
 
     problems = served_text.authoring_contract_example_problems(reverted)
     assert any("Intensity targets" in p and "duplicate key 'intensity'" in p for p in problems), problems
-
-
-def test_no_served_section_is_a_frontmatter_example_since_the_wiki_left_the_contract():
-    assert served_text.CONTRACT_FRONTMATTER_SECTIONS == frozenset()
-    assert served_text.check_authoring_contract_examples().ok
-
-
-def test_the_frontmatter_exception_is_NARROW_not_a_blanket_swallow():
-    """A registered frontmatter fence is exempt from the document COUNT only: parsed as a
-    stream by the same strict loader, so a duplicate key inside it still fails the build."""
-    broken = _with(_FRONTMATTER_SECTION.replace(
-        "revision: 2                # integer; bump on every content change\n",
-        "revision: 2                # integer; bump on every content change\nrevision: 3\n",
-    ))
-    problems = served_text.authoring_contract_example_problems(
-        broken, frontmatter_sections=frozenset({_FRONTMATTER_HEADING})
-    )
-    assert any("A page with frontmatter" in p and "duplicate key 'revision'" in p for p in problems), problems
-    # Registered and well-formed, it passes.
-    assert not served_text.authoring_contract_example_problems(
-        _with(_FRONTMATTER_SECTION), frontmatter_sections=frozenset({_FRONTMATTER_HEADING})
-    )
-
-
-def test_the_frontmatter_exception_is_drawn_by_REGISTRATION():
-    """Not by a leading `---`, and not by catching the error: an unregistered section's
-    fence fails single-document parsing like any other."""
-    problems = served_text.authoring_contract_example_problems(_with(_FRONTMATTER_SECTION))
-    assert any("A page with frontmatter" in p and "another document" in p for p in problems), problems
-
-
-def test_a_RENAMED_frontmatter_section_drops_out_of_its_registration():
-    """A rename must re-declare the exemption rather than inherit it — and the
-    renamed section is meanwhile parsed as an ordinary single document."""
-    renamed = _with(_FRONTMATTER_SECTION.replace(_FRONTMATTER_HEADING, "## A page"))
-    problems = served_text.authoring_contract_example_problems(
-        renamed, frontmatter_sections=frozenset({_FRONTMATTER_HEADING})
-    )
-    assert any("serves no yaml example" in p for p in problems), problems
-    assert any("A page" in p and "not parseable YAML" in p for p in problems), problems
-
-
-def test_the_frontmatter_registration_cannot_SILENCE_an_ordinary_fence():
-    """Registering a section that is not frontmatter would exempt it from the
-    single-document rule, so the registration is checked in both directions."""
-    problems = served_text.authoring_contract_example_problems(
-        _served_contract(),
-        frontmatter_sections=frozenset({"## Session envelope (every sport)"}),
-    )
-    assert any("Session envelope" in p and "is not a frontmatter example" in p for p in problems), problems
 
 
 # ── the test-discovery guard (issue #284) ────────────────────────────────────
