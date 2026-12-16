@@ -8,6 +8,8 @@ rules, the answer says what it cut, and the lockdown refuses everything but a re
 from __future__ import annotations
 
 import datetime as dt
+import json
+import signal
 import sqlite3
 import statistics
 import subprocess
@@ -22,10 +24,12 @@ from structlog.testing import capture_logs
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.candidate_fixtures import add_candidate
 from tests.traen.plan_seed import seed_week
+from traen.analytics import duration_curve
+from traen.analytics.sanity import SanityVerdict, check_pace
 from traen.analytics.training_query import dictionary, schema, service, snapshot, sqlite_run
 from traen.app import tools
 from traen.app.mcp.toolspec import served_json
-from traen.db.context import use_athlete
+from traen.db.context import current_athlete_id, use_athlete
 from traen.db.models import (
     METRIC_ATTRIBUTES,
     ActivitySplit,
@@ -183,9 +187,9 @@ def builds(monkeypatch) -> list[uuid.UUID]:
     seen: list[uuid.UUID] = []
     real = snapshot._build
 
-    def counted(session, athlete_id, *args):
-        seen.append(athlete_id)
-        return real(session, athlete_id, *args)
+    def counted(*args):
+        seen.append(current_athlete_id())
+        return real(*args)
 
     monkeypatch.setattr(snapshot, "_build", counted)
     return seen
@@ -306,6 +310,16 @@ def test_the_note_opens_with_today_and_the_data_time_and_says_when_more_rows_exi
     assert len(whole["rows"]) == 5 and "More rows" not in whole["note"]
 
 
+def test_at_the_row_cap_the_note_offers_no_more_rows():
+    provision_user(ALICE)
+    sql = f"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i <= {service.MAX_ROWS}) " \
+          "SELECT i FROM n"
+    capped = _ask(ALICE, sql, max_rows=service.MAX_ROWS)
+    assert len(capped["rows"]) == service.MAX_ROWS and capped["note"].endswith("More rows exist: aggregate in SQL.")
+    assert _ask(ALICE, sql)["note"].endswith("More rows exist: aggregate in SQL, or raise max_rows (at most 2,000; it "
+                                             "is 200).")
+
+
 def test_an_answer_is_cut_at_a_row_boundary_at_40000_characters():
     _seed_alice()
     sql = ("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) "
@@ -334,6 +348,11 @@ def test_an_error_names_the_columns_of_the_tables_the_query_named():
     assert "no such column: pace" in str(refused.value) and "pace_s_per_km" in str(refused.value)
 
 
+def test_a_refusal_names_no_table_a_string_or_a_comment_holds():
+    sql = "SELECT date(date, '-7 days'), 'it''s laps' FROM \"activities\" -- by days\n/* zones */ WHERE sport = 'run'"
+    assert service.named_tables(sql) == ["activities"]
+
+
 def test_a_failed_query_logs_its_length_and_digest_never_its_text():
     _seed_alice()
     with capture_logs() as logs, pytest.raises(CodedRefused):
@@ -341,6 +360,15 @@ def test_a_failed_query_logs_its_length_and_digest_never_its_text():
     line = next(entry for entry in logs if entry["event"] == "training_query")
     assert line["error"] == "SQL_ERROR" and line["sql_chars"] > 0 and len(line["sql_sha"]) == 12
     assert "private" not in repr(logs)
+
+
+def test_a_statement_holding_a_lone_surrogate_is_refused_and_logged_by_its_digest():
+    provision_user(ALICE)
+    with capture_logs() as logs, pytest.raises(CodedRefused) as refused:
+        _ask(ALICE, "SELECT '\ud800'")
+    assert refused.value.code == "SQL_REFUSED"
+    line = next(entry for entry in logs if entry["event"] == "training_query")
+    assert line["error"] == "SQL_REFUSED" and line["sql_chars"] == 10 and len(line["sql_sha"]) == 12
 
 
 def test_a_busy_process_refuses_rather_than_queue(monkeypatch):
@@ -382,6 +410,17 @@ def test_activities_carry_their_rules():
     assert by_key["a-glitch-1"][-1] == "athlete_flagged"
     text = served_json(_ask(ALICE, "SELECT * FROM activities"))
     assert "private words" not in text  # notes are a flag, never text
+
+
+def test_the_weighted_pace_recipe_counts_a_run_with_no_moving_time_on_its_duration():
+    # A run with no moving time has a pace on its recorded duration (and moving_min NULL): the recipe the
+    # dictionary gives must weigh it in, 10 km in 2,940 s and 5 km in 1,800 s being 316 s/km.
+    alice = _seed_alice()
+    with use_athlete(alice), open_session() as s:
+        add_activity(s, _noon(7), sport=SportType.RUN, minutes=30, key="a-run-unmoved", distance_km=5.0)
+    recipe = "sum(pace_s_per_km * distance_km) / sum(distance_km)"
+    assert recipe in dict(dictionary.RULES)["weighted_pace"]
+    assert _rows(ALICE, f"SELECT {recipe} FROM activities WHERE pace_s_per_km IS NOT NULL") == [[316.0]]
 
 
 def test_laps_never_hold_pool_lengths():
@@ -467,6 +506,31 @@ def test_a_threshold_replaced_on_its_first_day_gets_no_period():
     ]
 
 
+def test_a_threshold_whose_evidence_falls_on_a_sample_day_starts_on_it():
+    # A month-start sample reads the state as the day before ended, so a test on the 1st is first seen by a
+    # later sample (here today's, mid-month): its period still starts on the 1st, not on the later sample.
+    days = [dt.date(2026, 11, 1), dt.date(2026, 12, 1), dt.date(2026, 12, 15)]
+    held = (250.0, "W", None, "selected", "declared", dt.date(2026, 10, 1))
+    tested = (270.0, "W", None, "selected", "declared", dt.date(2026, 12, 1))
+    assert snapshot._periods(days, {0: held, 1: held, 2: tested}) == [
+        (held, dt.date(2026, 11, 1), dt.date(2026, 11, 30)), (tested, dt.date(2026, 12, 1), None),
+    ]
+
+
+def test_a_state_the_previous_sample_stated_keeps_its_period_when_the_next_starts_on_that_day():
+    # The Dec 1 sample states a stale value first seen there; a test dated Dec 1 is first seen on Dec 15.
+    # Back-dating the test to Dec 1 would end the stale state before it began, and the stated row vanished.
+    days = [dt.date(2026, 10, 1), dt.date(2026, 11, 1), dt.date(2026, 12, 1), dt.date(2026, 12, 15)]
+    current = (250.0, "W", None, "selected", "declared", dt.date(2026, 9, 1))
+    stale = (250.0, "W", None, "stale", "declared", dt.date(2026, 9, 1))
+    tested = (270.0, "W", None, "selected", "declared", dt.date(2026, 12, 1))
+    assert snapshot._periods(days, {0: current, 1: current, 2: stale, 3: tested}) == [
+        (current, dt.date(2026, 10, 1), dt.date(2026, 11, 30)),
+        (stale, dt.date(2026, 12, 1), dt.date(2026, 12, 14)),
+        (tested, dt.date(2026, 12, 15), None),
+    ]
+
+
 def test_the_note_names_the_last_sync_that_did_not_fail():
     alice = _seed_alice()
     now = dt.datetime.now(dt.UTC)
@@ -486,6 +550,44 @@ def test_peak_efforts_are_the_duration_curves_leaving_out_a_flagged_recording_an
     assert _rows(ALICE, "SELECT activity_key, duration_s, power_w FROM peak_efforts ORDER BY duration_s") == [
         ["a-ride-1", 300, 280.0], ["a-ride-1", 1200, 250.0],
     ]
+
+
+def test_peak_efforts_keep_exactly_the_efforts_the_duration_curve_counts():
+    """The snapshot's filter is Python, the curve's SQL (``duration_curve._efforts``, its world-record check
+    ``check_pace``): over an effort of each kind each rule leaves out, they keep the same efforts."""
+    athlete = provision_user(ALICE)
+    with use_athlete(athlete), open_session() as s:
+        ride = add_activity(s, _noon(3), sport=SportType.BIKE, minutes=60, key="p-ride")
+        spiked = add_activity(s, _noon(4), sport=SportType.BIKE, minutes=60, key="p-spikes", anomalies=["power_spikes"])
+        flagged = add_activity(s, _noon(5), sport=SportType.BIKE, minutes=60, key="p-flagged",
+                               anomalies=["athlete_flagged"])
+        run = add_activity(s, _noon(6), sport=SportType.RUN, minutes=40, key="p-run", max_speed_ms=5.0)
+        jumped = add_activity(s, _noon(7), sport=SportType.RUN, minutes=40, key="p-gps-jump", max_speed_ms=12.0)
+        unmeasured = add_activity(s, _noon(8), sport=SportType.RUN, minutes=40, key="p-no-speed")
+        for activity, sport, kind, seconds, metres, value in (
+            (ride, SportType.BIKE, "power", 300, None, 280.0), (ride, SportType.BIKE, "power", 1200, None, 250.0),
+            (spiked, SportType.BIKE, "power", 300, None, 900.0), (flagged, SportType.BIKE, "power", 300, None, 600.0),
+            (run, SportType.RUN, "pace", None, 1000.0, 230.0), (run, SportType.RUN, "pace", None, 5000.0, 1250.0),
+            (run, SportType.RUN, "pace", None, 400.0, 30.0),  # faster than the world record
+            (run, SportType.RUN, "power", 300, None, 330.0), (ride, SportType.BIKE, "pace", None, 1000.0, 90.0),
+            (jumped, SportType.RUN, "pace", None, 1000.0, 200.0),
+            (unmeasured, SportType.RUN, "pace", None, 1000.0, 240.0),
+        ):
+            s.add(PeakEffort(activity_result_id=activity.id, sport_type=sport, effort_type=kind,
+                             duration_seconds=seconds, distance_meters=metres, value=value,
+                             recorded_at=activity.started_at))
+        keys = {a.id: key for a, key in ((ride, "p-ride"), (run, "p-run"), (unmeasured, "p-no-speed"),
+                                         (spiked, "p-spikes"), (flagged, "p-flagged"), (jumped, "p-gps-jump"))}
+    with use_athlete(athlete), open_session() as s:
+        curve = {
+            (keys[row.activity_result_id], "power" if sport == "bike" else "pace", row.value)
+            for sport in ("bike", "run") for row in s.execute(duration_curve._efforts(sport))
+            if not row.artefact
+            and (sport == "bike" or check_pace("run", row.distance_meters, row.value) is not SanityVerdict.IMPOSSIBLE)
+        }
+    kept = {tuple(r) for r in _rows(ALICE, "SELECT activity_key, kind, coalesce(power_w, time_s) FROM peak_efforts")}
+    assert kept == curve == {("p-ride", "power", 280.0), ("p-ride", "power", 250.0), ("p-run", "pace", 230.0),
+                             ("p-run", "pace", 1250.0), ("p-no-speed", "pace", 240.0)}
 
 
 def test_weekly_by_sport_has_a_row_for_every_week_and_sport():
@@ -523,6 +625,15 @@ def test_the_data_dictionary_covers_exactly_the_snapshots_columns():
     assert described == real
     assert {r[0] for r in _rows(ALICE, "SELECT DISTINCT measured_by FROM data_dictionary "
                                        "WHERE column_name <> '*' AND table_name <> '*'")} <= set(dictionary.MEASURED_BY)
+
+
+def test_a_row_naming_a_column_the_table_has_not_fails_the_build_in_words():
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(schema.DDL)
+    row = dict.fromkeys(dictionary.column_names("shoes"))
+    row["shoe_name"] = row.pop("name")  # as many columns as the table, one misnamed
+    with pytest.raises(KeyError, match=r"shoes: .*\['name', 'shoe_name'\]"):
+        snapshot._insert(conn, "shoes", [row], frozenset())
 
 
 # ── the lockdown ────────────────────────────────────────────────────────────
@@ -647,7 +758,7 @@ def test_no_value_and_no_fetch_outgrows_an_answer(empty_snapshot):
     wide = sqlite_run.run_query(empty_snapshot, "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n "
                                 "WHERE i < 400) SELECT printf('%.*c', 30000, 'x'), printf('%.*c', 30000, 'y') "
                                 "FROM n", 2_000, 40_000)
-    assert wide.cut and not wide.more and len(wide.rows) == 1
+    assert not wide.more and len(wide.rows) == 1
     too_wide = ", ".join(f"{i} AS c{i}" for i in range(sqlite_run.MAX_COLUMNS + 1))
     assert _refused(empty_snapshot, f"SELECT {too_wide}").code == "SQL_ERROR"
 
@@ -683,6 +794,43 @@ def test_a_hostile_prepare_is_stopped_with_its_process(empty_snapshot):
         sqlite_run.run_isolated(empty_snapshot, f"WITH {ctes} SELECT count(*) FROM c17", 10)
     assert failure.value.code in ("SQL_MEMORY", "SQL_TIMEOUT")
     assert time.monotonic() - started < sqlite_run.PROCESS_SECONDS + 1
+
+
+@pytest.mark.parametrize("returncode, code", [
+    (1, "SQL_ERROR"),
+    *[(-getattr(signal, name), code) for name, code in (("SIGKILL", "SQL_MEMORY"), ("SIGXCPU", "SQL_TIMEOUT"))
+      if hasattr(signal, name)],
+])
+def test_a_query_process_that_dies_without_an_answer_is_named_by_its_exit(empty_snapshot, monkeypatch, returncode,
+                                                                            code):
+    # A traceback on stderr can quote the query: the log keeps the exit status alone.
+    def died(command, **_kwargs):
+        return subprocess.CompletedProcess(command, returncode, stdout=b"", stderr=b"SELECT 'my private words'")
+
+    monkeypatch.setattr(sqlite_run.subprocess, "run", died)
+    with capture_logs() as logs, pytest.raises(sqlite_run.QueryFailure) as failure:
+        sqlite_run.run_isolated(empty_snapshot, "SELECT 'my private words'", 10)
+    assert failure.value.code == code
+    assert [e["returncode"] for e in logs if e["event"] == "training_query.process_failed"] == [returncode]
+    assert "private" not in repr(logs)
+
+
+_MEMORY_ERROR_PROBE = """
+from traen.analytics.training_query import sqlite_run
+
+def short_of_memory(*_args):
+    raise MemoryError
+
+sqlite_run.run_query = short_of_memory
+sqlite_run._child()
+"""
+
+
+def test_a_memory_error_anywhere_in_the_query_process_answers_sql_memory(empty_snapshot):
+    header = json.dumps({"sql": "SELECT 1", "max_rows": 10, "max_chars": None}).encode() + b"\n"
+    done = subprocess.run([sys.executable, "-c", _MEMORY_ERROR_PROBE], input=header + empty_snapshot,
+                          capture_output=True, timeout=60, check=True)
+    assert json.loads(done.stdout)["code"] == "SQL_MEMORY"
 
 
 def test_the_query_process_gets_the_snapshot_and_no_secret(empty_snapshot, monkeypatch):

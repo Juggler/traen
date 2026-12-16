@@ -56,6 +56,7 @@ from traen.coach.items.write import (
     Placed,
     PlanItemsRefused,
     after_call_fault,
+    canonical_of,
     check_reason,
     land,
     lock_items,
@@ -71,7 +72,7 @@ from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.session import session_scope
 from traen.plan.items_read import revision_count
 from traen.plan.revision import item_token
-from traen.schemas.plan_items import RETIRED_KINDS, ItemFormat, canonical, parse_item
+from traen.schemas.plan_items import RETIRED_KINDS, ItemFormat, canonical, is_item_id, parse_item
 from traen.timezone import athlete_today
 
 
@@ -132,7 +133,7 @@ def _undoing_writes(session: Session, write_id: str) -> list[str]:
     first = func.min(PlanItemRevision.ts)
     return [undo for undo, _ts in session.execute(
         select(PlanItemRevision.write_id, first).where(PlanItemRevision.reverts_write_id == write_id)
-        .group_by(PlanItemRevision.write_id).order_by(first)
+        .group_by(PlanItemRevision.write_id).order_by(first, PlanItemRevision.write_id)
     ).all()]
 
 
@@ -162,7 +163,7 @@ def _was_exempt(session: Session, undo: PlanItemRevision) -> bool:
     :data:`UNDO_CHAIN_MAX` (``UNDO_CHAIN``). A reopened verdict needs no case here: every reopen by an
     undo is the top-level ``reopening`` exemption, and closing an open hypothesis (a redo of a reopen)
     is refused by no rule."""
-    for _depth in range(UNDO_CHAIN_MAX + 1):
+    for _depth in range(UNDO_CHAIN_MAX):
         if undo.reverts_write_id is None:
             return False
         undone = _revision_of(session, undo.reverts_write_id, undo.item_id)
@@ -174,7 +175,7 @@ def _was_exempt(session: Session, undo: PlanItemRevision) -> bool:
         if undone.reverts_write_id is None:
             return False
         original = _revision_of(session, undone.reverts_write_id, undo.item_id)
-        if original is None or dict(original.content) != dict(undo.content):
+        if original is None or canonical_of(original.content) != canonical_of(undo.content):
             return False
         undo = undone
     raise refuse(Fault(code="UNDO_CHAIN", message=f"a chain of more than {UNDO_CHAIN_MAX} undos"))
@@ -207,7 +208,7 @@ def undo_item_write(
             raise refuse(Fault(code="UNKNOWN_ID", message=f"{write_id} names no item write of this plan"))
         current = {row.id: row for row in s.execute(
             select(PlanItem).where(PlanItem.id.in_([rev.item_id for rev in rows]))).scalars()}
-        changed = [rev.item_id for rev in rows if dict(current[rev.item_id].content) != dict(rev.content)]
+        changed = [rev.item_id for rev in rows if stored_content(current[rev.item_id]) != canonical_of(rev.content)]
         if changed:
             in_force = _undo_in_force(s, write_id)
             if in_force is not None:
@@ -222,11 +223,12 @@ def undo_item_write(
                 f"write {write_id} cannot be undone whole: {', '.join(changed)} changed since (by "
                 f"{', '.join(later)}); undo the newer write first, or restore one item at a time")))
 
+        reverted = {r.reverts_write_id for r in rows if r.reverts_write_id}
         originals = {
-            (rev.write_id, rev.item_id): dict(rev.content) for rev in s.execute(select(PlanItemRevision).where(
-                PlanItemRevision.write_id.in_({r.reverts_write_id for r in rows if r.reverts_write_id}),
+            (rev.write_id, rev.item_id): canonical_of(rev.content) for rev in s.execute(select(PlanItemRevision).where(
+                PlanItemRevision.write_id.in_(reverted),
                 PlanItemRevision.item_id.in_([r.item_id for r in rows]))).scalars()
-        }
+        } if reverted else {}
         landings: list[Landing] = []
         outcomes: list[UndoneItem] = []
         for rev in rows:
@@ -254,7 +256,7 @@ def undo_item_write(
             # Undoing an undo: back to exactly what the original write landed, and only where that undo's
             # own restore of this item was itself exempt (``_was_exempt``).
             redoing = (rev.reverts_write_id is not None
-                       and originals.get((rev.reverts_write_id, rev.item_id)) == dict(prior.content)
+                       and originals.get((rev.reverts_write_id, rev.item_id)) == after
                        and _was_exempt(s, rev))
             fault = checks.sealed(before, after, kind=item.kind)
             if fault is None and not (reopening or redoing):
@@ -288,6 +290,9 @@ def revert_item(
     """Restore one item's content at ``revision`` as a new revision, checked by the item rules alone
     (the module docstring). Unchanged when the item already holds that content."""
     check_reason(reason)
+    if not is_item_id(item_id):  # as the undo's write id: no lock taken, no query, for what names no item
+        raise refuse(Fault(code="UNKNOWN_ID", message=f"{shown_id(item_id)} names no item of this plan"),
+                     item_id=item_id)
     with session_scope(engine) as s:
         lock_items(s)
         today = athlete_today()

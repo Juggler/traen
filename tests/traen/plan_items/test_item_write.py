@@ -171,6 +171,21 @@ def test_two_new_weeks_of_one_iso_week_in_one_call_are_a_format_fault(engine):
     assert "two week items for 2026-W49 in one call" in message and "i_" not in message
 
 
+def test_a_week_moved_onto_another_week_of_the_same_call_is_a_format_fault(engine):
+    """Every week item of the call counts, moved as well as new: two of one ISO week are a FORMAT fault, never a
+    STALE_ITEM naming an id this call would only have minted, or a week as held that nothing stores."""
+    held_id, held_token = create(engine, {**MINIMAL["week"], "week": "2026-W50"})
+    other_id, other_token = create(engine, {**MINIMAL["week"], "week": "2026-W51", "intent": "other"})
+    moved = ({**MINIMAL["week"], "id": held_id, "week": "2026-W49"}, held_token)
+    for items in (
+        (new({**MINIMAL["week"], "week": "2026-W49", "intent": "new"}), moved),
+        (moved, new({**MINIMAL["week"], "week": "2026-W49", "intent": "new"})),
+        (moved, ({**MINIMAL["week"], "id": other_id, "week": "2026-W49", "intent": "other"}, other_token)),
+    ):
+        message = refused(engine, *items, code="FORMAT")
+        assert "two week items for 2026-W49 in one call" in message, message
+
+
 def test_unknown_id_in_a_ref_the_reason_confirm_or_the_item_itself(engine):
     rule = {**MINIMAL["rule"], "episode": "i_zzzzzzzzzzzz"}
     refused(engine, new(rule), code="UNKNOWN_ID", tool="plan_items")
@@ -257,6 +272,14 @@ def test_verdict_rewritten(engine):
     # Anything else of a closed hypothesis is frozen.
     refused(engine, ({**base, "status": "supported", "outcome": "made-up", "evidence": "x"}, token),
              code="FROZEN_PAST")
+
+
+def test_a_withdrawn_hypothesis_is_no_verdict_so_its_status_is_frozen_not_rewritten(engine):
+    hypothesis_id, token = create(engine, MINIMAL["hypothesis"])
+    base = {**MINIMAL["hypothesis"], "id": hypothesis_id}
+    token = put(engine, ({**base, "status": "withdrawn"}, token)).items[0].base_revision
+    refused(engine, ({**base, "status": "open"}, token), code="FROZEN_PAST")
+    refused(engine, ({**base, "status": "supported", "outcome": "made-up"}, token), code="FROZEN_PAST")
 
 
 # ── the retired gate kind (WORKLOG D260) ─────────────────────────────────────
@@ -434,6 +457,17 @@ def test_the_reason_links_items_and_sessions_in_order(engine):
     assert rev.reason_links == [{"kind": "session", "id": "s_itemlink01"}, {"kind": "item", "id": goal_id}]
 
 
+def test_the_reason_links_follow_each_ids_own_place_not_a_longer_word_that_holds_it(engine):
+    """An id inside a longer word is not that id: the links follow where each id stands as a word."""
+    with time_machine.travel(CLOCK, tick=False):
+        seed_week(week_yaml("2026-W48", [endurance_session(sport="run", day="thu", minutes=40, workout_type="easy",
+                                                           sid="s_itemlink02", title="Easy")]))
+    goal_id, _ = create(engine, MINIMAL["goal"])
+    result = put(engine, new(MINIMAL["note"]), reason=f"ref_{goal_id}; moved s_itemlink02 for {goal_id}")
+    (rev,) = revisions(engine, result.items[0].id)
+    assert rev.reason_links == [{"kind": "session", "id": "s_itemlink02"}, {"kind": "item", "id": goal_id}]
+
+
 def test_a_moved_parent_lists_its_weeks_and_future_sessions(engine):
     with time_machine.travel(CLOCK, tick=False):
         seed_week(week_yaml("2026-W49", [endurance_session(sport="run", day="tue", minutes=40, workout_type="easy",
@@ -450,6 +484,16 @@ def test_a_moved_parent_lists_its_weeks_and_future_sessions(engine):
     # A change that moves no date lists none.
     assert put(engine, ({**MINIMAL["phase"], "id": phase_id, "ends_on": "2026-12-27", "purpose": "x"},
                          moved.items[0].base_revision)).dependants == []
+
+
+def test_a_withdrawn_week_in_a_moved_parents_span_is_no_dependant(engine):
+    """A withdrawn week says nothing about its week (it only keeps the key), so it is never one to re-confirm."""
+    open_id, _ = create(engine, {**MINIMAL["week"], "week": "2026-W50"})
+    withdrawn_id, token = create(engine, {**MINIMAL["week"], "week": "2026-W49"})
+    put(engine, ({**MINIMAL["week"], "id": withdrawn_id, "week": "2026-W49", "status": "withdrawn"}, token))
+    phase_id, token = _phase(engine)
+    moved = put(engine, ({**MINIMAL["phase"], "id": phase_id, "ends_on": "2026-12-27"}, token))
+    assert [d.id for d in moved.dependants if d.kind == "week"] == [open_id]
 
 
 def test_a_stored_session_whose_day_reads_as_no_date_never_breaks_a_phase_edit(engine):
@@ -491,6 +535,18 @@ def test_the_warnings_restated_threshold_interval_pattern_and_duplicate_text(eng
     assert all(o.status == "created" for o in result.items)  # warned, still written
     quiet = put(engine, new({**MINIMAL["note"], "title": "Bike 2", "text": "ride at 300 W, steady"}))
     assert quiet.warnings == []  # 300 W is not within 1 % of 280 W
+
+
+def test_a_threshold_in_a_unit_of_its_own_is_restated_only_in_that_unit():
+    """A unit with no pattern of its own (D' in m) matches only as a whole word: 180 min and 180 ml are not 180 m."""
+    from traen.coach.items.checks import AnchorShown, restates_threshold
+    from traen.schemas.plan_items import parse_item
+
+    anchors = [AnchorShown(anchor="d_prime", display_value="180", display_unit="m")]
+    for words in ("an easy 180 min run", "drink 180 ml an hour"):
+        assert restates_threshold(parse_item({**MINIMAL["note"], "text": words}), anchors) == [], words
+    (warning,) = restates_threshold(parse_item({**MINIMAL["note"], "text": "a reserve of 180 m"}), anchors)
+    assert warning.code == "RESTATES_THRESHOLD" and warning.path == "text"
 
 
 # ── the measures stamp (C1) ──────────────────────────────────────────────────

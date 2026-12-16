@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
 from tests.traen.plan_items.item_writes import CLOCK, create, item_row, new, put, revisions, state
-from tests.traen.plan_items.seed import seed_gate
+from tests.traen.plan_items.seed import seed_gate, seed_stored
 from traen.analytics import plan_measures as pm
 from traen.coach.items.undo import revert_item, undo_item_write
 from traen.coach.items.write import PlanItemsRefused
@@ -214,6 +214,52 @@ def test_a_chain_of_undos_past_its_cap_is_refused(engine, monkeypatch):
     monkeypatch.setattr(undo_module, "UNDO_CHAIN_MAX", 0)
     message = _refused(engine, lambda: _undo(engine, first.write_id), code="UNDO_CHAIN")
     assert "chain of more than 0 undos" in message
+
+
+def test_a_chain_of_redos_is_followed_to_its_cap_and_refused_past_it(engine, monkeypatch):
+    """A redo's chain is walked down (``_was_exempt``) as far as an undo's is walked up (``undo_in_force``): a
+    chain of ``UNDO_CHAIN_MAX`` undos is followed, one undo more is refused."""
+    from traen.coach.items import undo as undo_module
+
+    monkeypatch.setattr(undo_module, "UNDO_CHAIN_MAX", 2)
+    write = put(engine, new(MINIMAL["note"]))
+    first = _undo(engine, write.write_id)
+    second = _undo(engine, first.write_id)  # its chain: one undo
+    third = _undo(engine, second.write_id)  # two
+    assert third.changed
+    message = _refused(engine, lambda: _undo(engine, third.write_id), code="UNDO_CHAIN")  # three
+    assert "chain of more than 2 undos" in message
+
+
+#: A week as it was stored before its format gained the fields it has now (``after_the_fact`` among them).
+OLD_SHAPE_WEEK = {"kind": "week", "status": "set", "week": "2026-W48", "role": "hold", "intent": "keep the long run"}
+
+
+def test_a_field_the_format_gained_since_is_no_change_since(engine):
+    """The undo compares stored content as its format reads it now, as the write does: a confirm that re-lands an
+    item stored before its format gained a field changes nothing, so the write that created it still undoes."""
+    with session_scope(engine) as s:
+        created = seed_stored(s, "i_oldshape0001", OLD_SHAPE_WEEK, is_open=True)
+    put(engine, confirm=["i_oldshape0001"])
+    assert _undo(engine, created).changed and item_row(engine, "i_oldshape0001").status == "withdrawn"
+
+
+def test_a_redo_of_a_create_stored_in_an_older_shape_stays_exempt_once_past(engine):
+    """The redo's chain is compared as the format reads it now: the create stored before its format gained a field
+    is what the redo brought back, so undoing that redo once the week is past is still the create's withdrawal."""
+    with session_scope(engine) as s:
+        created = seed_stored(s, "i_oldshape0002", OLD_SHAPE_WEEK, is_open=True)
+    first = _undo(engine, created)
+    redo = _undo(engine, first.write_id)
+    again = _undo(engine, redo.write_id, clock=dt.datetime(2026, 12, 2, 12, tzinfo=dt.UTC))
+    assert again.changed and item_row(engine, "i_oldshape0002").status == "withdrawn"
+
+
+def test_a_revert_of_an_id_not_shaped_as_an_items_reads_nothing(engine):
+    """The id's shape is checked before the transaction, as an undo's write id is: no lock, no query."""
+    with pytest.raises(PlanItemsRefused) as caught:
+        revert_item(None, "s_zzzzzzzzzz", 1, author="mcp", reason="made-up revert", stamp_measures=pm.stamp)
+    assert caught.value.code == "UNKNOWN_ID"
 
 
 def test_undo_and_revert_reasons_are_capped_and_a_bad_write_id_is_not_echoed(engine):

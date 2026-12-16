@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from traen.analytics.swim_pace import SWIM_PACE_BASIS
+from traen.enums import SportType
 from traen.transformers.base import DATA_TIERS
 
 DEVICE = "device"
@@ -26,6 +27,16 @@ ATHLETE = "athlete"
 
 #: Who measured a column: the watch or sensor, Garmin's own model, traen's derivation, the athlete.
 MEASURED_BY = (DEVICE, GARMIN, TRAEN, ATHLETE)
+
+#: The snapshot's numbers the text below states, here so the text and the code read one value: a title's
+#: characters (``snapshot``), the days ``days`` runs past today, the months of threshold samples, and the
+#: values ``median()`` and ``stdev()`` take at most (``sqlite_run``).
+TITLE_CHARS = 60
+FUTURE_DAYS = 28
+THRESHOLD_MONTHS = 24
+MAX_AGGREGATE_VALUES = 100_000
+#: Every sport, in ``SportType``'s order: what a sport column holds and the per-sport columns are of.
+SPORTS: tuple[str, ...] = tuple(s.value for s in SportType)
 
 
 class Column(NamedTuple):
@@ -46,12 +57,12 @@ class Table(NamedTuple):
     columns: tuple[Column, ...]
 
 
-def _c(name: str, type_: str, unit: str | None, meaning: str, measured_by: str, allowed: str | None = None) -> Column:
-    return Column(name, type_, unit, meaning, measured_by, allowed)
+#: ``Column``, by a name short enough for the tables below.
+_c = Column
 
 
 _BINARY = "0, 1"
-_SPORTS = "run, bike, swim, strength, other"
+_SPORTS = ", ".join(SPORTS)
 _WEEKDAYS = "Mon, Tue, Wed, Thu, Fri, Sat, Sun"
 
 
@@ -77,7 +88,7 @@ def _load_state(prefix: str, scope: str) -> tuple[Column, ...]:
 TABLES: tuple[Table, ...] = (
     Table(
         "days", "table",
-        "One row per day on the athlete's calendar, from the first activity to 28 days ahead "
+        f"One row per day on the athlete's calendar, from the first activity to {FUTURE_DAYS} days ahead "
         "(further when a session is planned later).",
         "date",
         "Any table's date, morning_date or week_start.",
@@ -117,7 +128,7 @@ TABLES: tuple[Table, ...] = (
                "Connect, self_report logged in traen, import from the athlete's pre-device log.", TRAEN,
                "device, typed_in, self_report, import"),
             _c("device", "TEXT", None, "Garmin's id of the recording device; NULL when none is stored.", DEVICE),
-            _c("title", "TEXT", None, "The session's name, first 60 characters.", ATHLETE),
+            _c("title", "TEXT", None, f"The session's name, first {TITLE_CHARS} characters.", ATHLETE),
             _c("duration_min", "INTEGER", "min", "Recorded duration, whole minutes.", DEVICE),
             _c("moving_min", "REAL", "min", "Moving time; NULL when the device recorded none.", DEVICE),
             _c("distance_km", "REAL", "km", "Distance.", DEVICE),
@@ -139,7 +150,8 @@ TABLES: tuple[Table, ...] = (
             _c("avg_power_w", "INTEGER", "W", "Average power.", DEVICE),
             _c("normalized_power_w", "INTEGER", "W", "Normalized (weighted) power.", TRAEN),
             _c("max_power_w", "INTEGER", "W", "Highest power.", DEVICE),
-            _c("pace_s_per_km", "REAL", "s/km", "Runs only: moving time over distance.", TRAEN),
+            _c("pace_s_per_km", "REAL", "s/km", "Runs only: moving time over distance, the recorded duration "
+               "where moving_min is NULL.", TRAEN),
             _c("pace_s_per_100m", "REAL", "s/100m", f"Swims only: {SWIM_PACE_BASIS}; NULL with no distance, or "
                "for a self-report with no swim report or an untimed rep in it.", TRAEN),
             _c("avg_cadence_per_min", "REAL", "1/min", "Average cadence: rpm on the bike, steps a minute "
@@ -281,8 +293,7 @@ TABLES: tuple[Table, ...] = (
             _c("iso_week", "TEXT", None, "ISO week of date.", TRAEN),
             _c("week_start", "TEXT", None, "Monday of that ISO week.", TRAEN),
             *_load_state("", "all sports"),
-            *(column for sport in ("run", "bike", "swim", "strength", "other")
-              for column in _load_state(sport, f"{sport} only")),
+            *(column for sport in SPORTS for column in _load_state(sport, f"{sport} only")),
         ),
     ),
     Table(
@@ -295,7 +306,7 @@ TABLES: tuple[Table, ...] = (
             _c("date", "TEXT", None, "Day it is planned for.", ATHLETE),
             *_calendar("date"),
             _c("sport", "TEXT", None, "Sport.", ATHLETE, _SPORTS),
-            _c("title", "TEXT", None, "Title, first 60 characters.", ATHLETE),
+            _c("title", "TEXT", None, f"Title, first {TITLE_CHARS} characters.", ATHLETE),
             _c("intent", "TEXT", None, "Its workout type (easy, long, threshold, vo2max, endurance, "
                "sweet_spot …).", ATHLETE),
             _c("intensity", "TEXT", None, "Its effective intensity, the stricter of the type's and the "
@@ -308,9 +319,9 @@ TABLES: tuple[Table, ...] = (
     Table(
         "thresholds", "table",
         "One row per threshold anchor and period it stood at one value and status, as the selection "
-        "pipeline stated it (what thresholds states) on each month start over the last 24 months and today. "
-        "A period starts on its evidence_date when that falls between two samples, else on the sample that "
-        "first saw it.",
+        f"pipeline stated it (what thresholds states) on each month start over the last {THRESHOLD_MONTHS} months "
+        "and today. A period starts on its evidence_date when that falls between two samples, else on the sample "
+        "that first saw it.",
         "sport, anchor, valid_from",
         "activities by sport and date BETWEEN valid_from AND coalesce(valid_to, date).",
         (
@@ -381,7 +392,7 @@ TABLES: tuple[Table, ...] = (
             _c("block_index", "INTEGER", None, "Block in the planned session, from 0.", ATHLETE),
             _c("item_index", "INTEGER", None, "Exercise within the block, from 0.", ATHLETE),
             _c("set_index", "INTEGER", None, "Set of the exercise, from 1.", ATHLETE),
-            _c("exercise", "TEXT", None, "The exercise's name, first 60 characters.", ATHLETE),
+            _c("exercise", "TEXT", None, f"The exercise's name, first {TITLE_CHARS} characters.", ATHLETE),
             _c("exercise_id", "TEXT", None, "The exercise's stable id across sessions (program: or "
                "prescription:); NULL when it has none, then only exercise names it.", ATHLETE),
             _c("status", "TEXT", None, "How the athlete logged the set.", ATHLETE, "as_prescribed, done, skipped"),
@@ -463,14 +474,14 @@ RULES: tuple[tuple[str, str], ...] = (
     ("units", "A unit ends its column's name: "
               + ", ".join(f"{suffix} ({unit})" for unit, suffix in UNIT_SUFFIXES.items()) + "."),
     ("weighted_pace", "A pace over several sessions or laps is total time over total distance: runs "
-                      "sum(moving_min * 60) / sum(distance_km); swims sum(pace_s_per_100m * distance_km) / "
-                      "sum(distance_km) over the rows with a pace, though rows on different clocks (pool recording, "
-                      "report, timer) are not one swum pace; laps sum(duration_s) / sum(distance_m) * 1000. "
-                      "avg(pace_s_per_km) weights a short lap like a long one."),
+                      "sum(pace_s_per_km * distance_km) / sum(distance_km) over the rows with a pace; swims "
+                      "sum(pace_s_per_100m * distance_km) / sum(distance_km) over the rows with a pace, though rows on "
+                      "different clocks (pool recording, report, timer) are not one swum pace; laps sum(duration_s) / "
+                      "sum(distance_m) * 1000. avg(pace_s_per_km) weights a short lap like a long one."),
     ("one_zone_basis", "zones holds a ride's hr and power zones as separate rows: sum time_min over one basis "
                        "(basis = 'hr', or is_primary = 1), never over both."),
     ("functions", "median(x) and stdev(x) (sample standard deviation) are added, as aggregates and window "
-                  "functions, each over at most 100,000 values."),
+                  f"functions, each over at most {MAX_AGGREGATE_VALUES:,} values."),
 )
 
 
