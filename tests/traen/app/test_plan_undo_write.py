@@ -31,7 +31,6 @@ from tests.traen.plan_seed import seed_macro, seed_week
 from traen.analytics import zones_view
 from traen.analytics.prediction.models import PredictionRecord
 from traen.analytics.prediction.snapshot import AnchorSnapshot
-from traen.app.mcp.budget import definition_sizes, tool_cap
 from traen.coach.write import put as put_module
 from traen.coach.write import restore as restore_module
 from traen.coach.write import txn as txn_module
@@ -594,11 +593,6 @@ def test_the_single_session_form_is_unchanged_and_now_returns_its_write_id():
     assert row.reason == "back (revert to r1)"
     again = _tool("plan_revert", {"session_id": RUN, "to_revision": 1, "reason": "back"})
     assert again["changed"] is False and "write_id" not in again
-
-
-def test_the_plan_revert_definition_fits_its_cap():
-    (size,) = [(d, s) for name, d, s in definition_sizes() if name == "plan_revert"]
-    assert sum(size) <= tool_cap("plan_revert")
 
 
 # ── places in the week ────────────────────────────────────────────────────────

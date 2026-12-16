@@ -12,11 +12,10 @@ Each ``expect_response`` asserts what the server stored rather than what the opt
 
 from __future__ import annotations
 
-import re
-
 from playwright.sync_api import expect
 
 from tests.traen.e2e.conftest import SMOKE_EMAIL, week_yaml_for
+from tests.traen.e2e.page_checks import TIMEOUT, sign_in
 from tests.traen.plan_seed import seed_week
 from traen.db.context import use_athlete
 from traen.db.tenancy import provision_user
@@ -24,7 +23,6 @@ from traen.plan.dates import iso_week_of
 from traen.timezone import athlete_today
 
 #: See ``test_dashboard_smoke.py``: the first paint waits on a real snapshot computed from Postgres.
-TIMEOUT = 20_000
 RIDE_ID = "s_5c0ffee002"
 STRENGTH_ID = "s_5c0ffee003"
 WORDS = "legs heavy, and these are the words I want back"
@@ -75,9 +73,7 @@ def _seed(week_yaml_of) -> None:
 
 
 def _open_session(page, base_url: str, session_id: str):
-    page.goto(f"{base_url}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-    page.goto(f"{base_url}/#/session/{session_id}")
+    sign_in(page, base_url, f"#/session/{session_id}")
     detail = page.locator("div.detail")
     expect(detail).to_be_visible(timeout=TIMEOUT)
     return detail

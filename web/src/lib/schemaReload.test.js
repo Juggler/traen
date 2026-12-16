@@ -43,21 +43,21 @@ describe("reloadForNewerSchema", () => {
 
 describe("tabStorage", () => {
   it("is the tab's session storage, null where there is none, and null where reading it throws", () => {
+    const kept = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
     const storage = memoryStorage();
-    vi.stubGlobal("sessionStorage", storage);
     try {
+      vi.stubGlobal("sessionStorage", storage);
       expect(tabStorage()).toBe(storage);
-    } finally {
+      vi.stubGlobal("sessionStorage", undefined);
+      expect(tabStorage()).toBeNull();
       vi.unstubAllGlobals();
-    }
-    expect(tabStorage()).toBeNull(); // the test runner has none
-    Object.defineProperty(globalThis, "sessionStorage", {
-      configurable: true, get: () => { throw new Error("SecurityError"); },
-    });
-    try {
+      Object.defineProperty(globalThis, "sessionStorage", {
+        configurable: true, get: () => { throw new Error("SecurityError"); },
+      });
       expect(tabStorage()).toBeNull();
     } finally {
-      delete globalThis.sessionStorage;
+      vi.unstubAllGlobals();
+      Object.defineProperty(globalThis, "sessionStorage", kept);
     }
   });
 });

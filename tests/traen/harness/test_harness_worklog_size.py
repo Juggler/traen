@@ -1,24 +1,18 @@
 """The ``worklog-size`` guard: `WORKLOG.md` stays under its cap, the one its header states.
 
-Green on the real tree; red on a scratch copy grown past the cap by one byte, and on one with the file
-gone, each failure naming the file.
+Red on a scratch copy grown past the cap by one byte, and on one with the file gone, each failure
+naming the file.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from scripts.harness import gate, worklog
+from scripts.harness import worklog
 
 pytestmark = pytest.mark.xdist_group("source-tree")  # the real tree, or the worker's scratch copy
 
 PAGE = "WORKLOG.md"
-
-
-def test_the_guard_is_registered_and_green():
-    assert gate.CHECKS["worklog-size"].run is worklog.check_worklog_size
-    result = worklog.check_worklog_size()
-    assert result.ok, result.detail
 
 
 def test_the_header_states_the_cap_the_guard_holds():

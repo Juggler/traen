@@ -1,6 +1,6 @@
 """The ``activity-flag-kept`` guard must catch what it claims (WP11, WORKLOG D31).
 
-Green on the served tree, red on a planted offender in a scratch ``traen/`` tree: the check takes ``root``
+Red on a planted offender in a scratch ``traen/`` tree: the check takes ``root``
 for exactly this, so the served package is never edited by a test.
 """
 
@@ -10,19 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from scripts.harness import data_kept, gate
+from scripts.harness import data_kept
 
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def test_the_served_tree_passes():
-    result = data_kept.check_activity_flag_kept()
-    assert result.ok, result.detail
-
-
-def test_the_guard_is_in_the_harness():
-    """A check nothing runs guards nothing."""
-    assert gate.CHECKS["activity-flag-kept"].run is data_kept.check_activity_flag_kept
 
 
 def _scratch(tmp_path: Path) -> Path:
@@ -84,12 +74,6 @@ def test_the_legitimate_shapes_pass(tmp_path):
 
 
 @pytest.mark.parametrize("rel, text, says", [
-    # named outside the module that owns it: in an import, as a name, off a module, the table by name
-    ("commands/flag.py", "from traen.db.models import ActivityFlag\n", "names ActivityFlag outside its module"),
-    ("sync/service.py", "from traen.db import models\ndef r(s):\n    return s.get(models.ActivityFlag, 1)\n",
-     "names ActivityFlag outside its module"),
-    ("commands/flag.py", "def r(metadata):\n    return metadata.tables['activity_flags']\n",
-     "names the table outside its module"),
     # SQL, anywhere, whichever way it is spelled
     ("sync/service.py", "def r(s):\n    s.execute(text('DELETE FROM activity_flags'))\n",
      "erases activity_flags in SQL"),

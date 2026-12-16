@@ -20,7 +20,7 @@ import datetime as dt
 import re
 import secrets
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -92,15 +92,17 @@ def start_timer(s: Session, session_id: str) -> dict:
     pressing start twice must never lose the first press. A finished timer is
     overwritten: starting again means starting again."""
     row = _timer_row(s, session_id)
-    if row is not None and row.ended_at is None:
-        return _timer(row)
     if row is None:
-        row = SessionTimer(session_id=session_id, started_at=utc_stamp())
-        s.add(row)
-    else:
+        # ``ON CONFLICT DO NOTHING``: a concurrent first press makes this insert wait for it, then
+        # land nothing; the timer it started is then read and returned, running.
+        s.execute(
+            pg_insert(SessionTimer).values(session_id=session_id, started_at=utc_stamp()).on_conflict_do_nothing()
+        )
+        return _timer(_timer_row(s, session_id))
+    if row.ended_at is not None:
         row.started_at = utc_stamp()
         row.ended_at = None
-    s.flush()
+        s.flush()
     return _timer(row)
 
 
@@ -215,7 +217,11 @@ def create_check_in(
     must not put the same question on the dashboard twice: an active or pending check-in
     (daily or session) with the same normalised prompt and kind is returned as it stands
     (``created`` False), its window and its schedule unchanged. An ended one does not count —
-    asking again after a check-in ended is a new check-in."""
+    asking again after a check-in ended is a new check-in. Two calls at once wait on one
+    transaction-scoped advisory lock (the athlete's), so the second looks once the first has
+    committed and finds its row."""
+    key = func.hashtextextended(func.concat("traen.check_ins:", func.current_setting("app.athlete_id")), 0)
+    s.execute(select(func.pg_advisory_xact_lock(key)))
     wanted = normalised_prompt(prompt)
     running = s.execute(
         select(Question)
@@ -444,8 +450,6 @@ def answers_between(
 def latest_answer_day(s: Session, start: dt.date, end: dt.date) -> dt.date | None:
     """The latest day in ``start`` … ``end`` any check-in holds an answer for, or None: a date only,
     never the answer (the session write's answer, ``traen.coach.dose``)."""
-    from sqlalchemy import func
-
     day = s.execute(select(func.max(Answer.answer_date)).where(
         Answer.answer_date >= start.isoformat(), Answer.answer_date <= end.isoformat(),
     )).scalar_one_or_none()

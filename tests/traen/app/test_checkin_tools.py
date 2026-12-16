@@ -14,8 +14,6 @@ each day named below is one unambiguous day.
 from __future__ import annotations
 
 import datetime as dt
-import json
-import re
 import threading
 import time
 
@@ -28,8 +26,7 @@ from sqlalchemy.orm import Session as SASession
 
 from tests.traen.activity_fixtures import add_activity
 from traen.app import tools
-from traen.app.mcp.budget import tool_cap
-from traen.app.mcp.toolspec import build_specs, description_for, schema_for
+from traen.app.mcp.toolspec import build_specs
 from traen.app.surface import use_tool_caller
 from traen.db.coach_models import PlanSession, PlanWeek
 from traen.db.context import use_athlete
@@ -266,6 +263,7 @@ FLAGGED = [
     ("can't shake the flu", "health", ["flu"]),  # a modal's "n't" negates nothing here
     ("both knees? the left one hurts", "health", ["hurts"]),
     ("no improvement in the pain", "health", ["pain"]),  # a negation of the change, not the pain
+    ("shoulder pain freestyle, fine on backstroke", "health", ["pain"]),  # "freestyle" is no "pain free"
     ("starving after every session lately", "energy", ["starving"]),
     ("missed my period again this month", "energy", ["missed my period"]),
     # The running-problem words and a man's energy signs (WORKLOG D258).
@@ -321,6 +319,7 @@ FLAGGED = [
 NOT_FLAGGED = [
     # Negations, in the word's own clause.
     "no chest pain", "my knee doesn't hurt anymore", "knee doesn’t hurt", "didn't have a fever",
+    "no sign of chest pain",  # the phrase is negated, so the word inside it is too
     "neither fever nor pain", "free of pain since Monday", "wasn't dizzy at all", "knee pain 0/10 today",
     "tested negative for covid", "ingen smerter i dag", "ikke syg længere", "knæet gør ikke ondt",
     "hverken feber eller smerter", "fri for smerter", "smerter 0/10", "ikke svimmel",
@@ -418,6 +417,21 @@ def test_the_same_question_again_returns_the_one_already_scheduled(aid):
         tools.update_check_in(first["id"], end=True)
         anew = tools.create_check_in("Left knee pain 0-10?", "scale_0_10", active_to=_day(13))
     assert anew["id"] != first["id"] and not anew["existing"]
+
+
+def test_the_same_question_twice_at_once_is_scheduled_once(aid):
+    """A retried call overlapping the first: the second waits on the athlete's check-in lock
+    (``store.create_check_in``) until the first commits, then finds its row and returns it."""
+
+    def _create(s) -> bool:
+        _row, created = store.create_check_in(
+            s, prompt="Left knee pain 0-10?", kind="scale_0_10", active_from=_day(0), active_to=_day(13), why=None,
+            source="mcp", today=TODAY,
+        )
+        return created
+
+    assert _overlapping(aid, _create, _create) is False
+    assert _count(aid, Question) == 1
 
 
 @pytest.mark.parametrize(("kwargs", "match"), [
@@ -708,19 +722,18 @@ def test_another_athlete_sees_none_of_the_answer_history(aid):
     assert _count(other, AnswerHistory) == 0
 
 
-def _overlapping_changes(aid, question_id: str, first: str, second: str) -> dict:
-    """Two real, overlapping transactions on one answer: the first changes it to ``first`` and
-    holds its transaction open; the second, sending ``second``, must wait on the answer's row lock
-    until the first commits (seen in ``pg_locks`` as an ungranted lock), then proceed. Returns the
-    second request's result."""
+def _overlapping(aid, first, second):
+    """Two real, overlapping transactions: ``first(s)`` runs and holds its transaction open;
+    ``second(s)`` must wait on a lock the first holds (seen in ``pg_locks`` as an ungranted lock in
+    this database) until the first commits, then proceed. Returns what ``second`` returned."""
     holding, release = threading.Event(), threading.Event()
     errors: list[BaseException] = []
-    second_out: dict = {}
+    second_out: list = []
 
     def _first() -> None:
         try:
             with use_athlete(aid), open_session() as s:
-                store.record_check_in_answer(s, question_id, first, _day(-1), source="dashboard", today=TODAY)
+                first(s)
                 holding.set()
                 release.wait(timeout=20)
         except BaseException as exc:  # noqa: BLE001 - surfaced by the assertion below
@@ -730,8 +743,7 @@ def _overlapping_changes(aid, question_id: str, first: str, second: str) -> dict
     def _second() -> None:
         try:
             with use_athlete(aid), open_session() as s:
-                second_out.update(
-                    store.record_check_in_answer(s, question_id, second, _day(-1), source="mcp", today=TODAY))
+                second_out.append(second(s))
         except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
 
@@ -743,7 +755,10 @@ def _overlapping_changes(aid, question_id: str, first: str, second: str) -> dict
         waited = False
         for _ in range(100):
             with get_engine().connect() as c:
-                if c.execute(sa_text("SELECT count(*) FROM pg_locks WHERE NOT granted")).scalar_one():
+                if c.execute(sa_text(
+                    "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
+                    " WHERE NOT l.granted AND a.datname = current_database()"
+                )).scalar_one():
                     waited = True
                     break
             time.sleep(0.05)
@@ -755,7 +770,17 @@ def _overlapping_changes(aid, question_id: str, first: str, second: str) -> dict
         if two.ident is not None:
             two.join(timeout=20)
     assert not errors, errors
-    return second_out
+    return second_out[0]
+
+
+def _overlapping_changes(aid, question_id: str, first: str, second: str) -> dict:
+    """Two overlapping answers for one day (:func:`_overlapping`): the first changes it to ``first``,
+    the second, sending ``second``, waits on the answer's row lock. Returns the second's result."""
+    return _overlapping(
+        aid,
+        lambda s: store.record_check_in_answer(s, question_id, first, _day(-1), source="dashboard", today=TODAY),
+        lambda s: store.record_check_in_answer(s, question_id, second, _day(-1), source="mcp", today=TODAY),
+    )
 
 
 def test_two_overlapping_changes_keep_each_replaced_answer_once(aid):
@@ -856,50 +881,3 @@ def test_the_attended_surfaces_record_the_athletes_answer(aid, caller):
     result = _answer_through_a_handler(check_in["id"], caller=caller)
     assert not result.is_error, result.output
     assert [(a.value, a.source) for a in _answers(aid, check_in["id"])] == [("3", caller)]
-
-
-# ── the registry ────────────────────────────────────────────────────────────
-
-CHECK_IN_VERBS = ("create_check_in", "update_check_in", "answer_check_in")
-WP5_TOOLS = ("list_interactions", *CHECK_IN_VERBS)
-
-
-def test_the_check_in_verbs_are_published_and_the_question_verbs_are_not():
-    published = dict(tools.iter_tools())
-    optional = dict(tools.iter_optional_tools())
-    assert set(WP5_TOOLS) <= set(published)
-    assert not {"list_questions", "create_question", "reschedule_question", "end_question"} & set(published)
-    assert not {"checkin_load_history", "rehab_load_history"} & (set(optional) | set(published))
-    hints = {name: tools.tool_annotations(published[name]) for name in WP5_TOOLS}
-    assert hints["list_interactions"]["readOnlyHint"] is True
-    assert hints["create_check_in"] | {} == {
-        "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False,
-    }
-    for name in ("update_check_in", "answer_check_in"):  # each can replace what is there
-        assert (hints[name]["destructiveHint"], hints[name]["idempotentHint"]) == (True, True), name
-
-
-def test_each_definition_fits_its_cap_and_names_only_published_tools():
-    published = dict(tools.iter_tools())
-    named = [(name, published[name]) for name in WP5_TOOLS]
-    # Every adapter a registry module holds, published or not, and every tool name the
-    # registry has ever held: a description naming an unpublished one sends the caller to a
-    # tool it does not have.
-    from tests.traen.app.tool_sets import DROPPED_TOOLS, MERGED_AWAY
-
-    adapters = {
-        obj.__name__ for obj in vars(tools).values()
-        if callable(obj) and getattr(obj, "__module__", "").startswith("traen.app.tools.")
-    } | DROPPED_TOOLS | MERGED_AWAY
-    unpublished = adapters - set(published)
-    assert {"create_question", "list_questions", "rehab_load_history", "checkin_load_history"} <= unpublished
-    for name, fn in named:
-        description, schema = description_for(fn), schema_for(fn)
-        size = len(description) + len(json.dumps(schema, ensure_ascii=False))
-        assert size <= tool_cap(name), (name, size)
-        assert len(description) <= 400, (name, len(description))  # one tight paragraph (the runbook's §2)
-        texts = [description] + [p.get("description", "") for p in schema["properties"].values()]
-        for text in texts:
-            assert not set(re.findall(r"\b[a-z]+(?:_[a-z0-9]+)+\b", text)) & unpublished, (name, text)
-        for param, spec in schema["properties"].items():
-            assert len(spec.get("description", "")) <= 100, (name, param)

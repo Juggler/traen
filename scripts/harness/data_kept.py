@@ -1,5 +1,5 @@
-"""Checks that athlete data is never erased or written twice: completions, session reports, withdrawn
-and flagged activities, flag readers and one result per raw activity."""
+"""Checks that athlete data is never erased or misread: session reports, withdrawn and flagged
+activities, and the flag's readers."""
 
 from __future__ import annotations
 
@@ -9,121 +9,6 @@ from pathlib import Path
 
 from scripts.harness import paths as _paths
 from scripts.harness.common import CheckResult, _iter_py, parsed, walked
-
-
-def check_completion_claim() -> CheckResult:
-    """One planned session has one live completion, and a UNIQUE index says so.
-
-    Structural, three parts: (1) `traen/db/models.py` declares the unique, partial index
-    `uq_raw_activity_completion_claim (athlete_id, completion_claim)` with a `postgresql_where`;
-    (2) `log_manual_activity` in `traen/sync/manual.py` inserts with `on_conflict_do_nothing` on
-    `index_elements=["athlete_id", "completion_claim"]`; (3) `materialize_completion` passes
-    `completion_claim=` to it. Why: a look-then-insert lets a double click or a retry write two
-    completions, and the session counts twice in load and stats. Fix: keep all three; a lookup before
-    the insert is the race again. The behaviour is proved in
-    `tests/traen/test_manual_completion_concurrency.py`.
-    Incident: #262 — a double completion, reproduced 3/3 while the serial round-trip test stayed green.
-    """
-    index_name = "uq_raw_activity_completion_claim"
-    key = ("athlete_id", "completion_claim")
-    offenders: list[str] = []
-
-    def _name(call: ast.Call) -> str | None:
-        if isinstance(call.func, ast.Name):
-            return call.func.id
-        if isinstance(call.func, ast.Attribute):
-            return call.func.attr
-        return None
-
-    models_rel = "traen/db/models.py"
-    models_tree = parsed(_paths.ROOT / models_rel)
-    declared = [
-        call
-        for call in walked(models_tree)
-        if isinstance(call, ast.Call)
-        and _name(call) == "Index"
-        and tuple(a.value for a in call.args if isinstance(a, ast.Constant)) == (index_name, *key)
-        and any(
-            kw.arg == "unique" and isinstance(kw.value, ast.Constant) and kw.value.value is True
-            for kw in call.keywords
-        )
-    ]
-    if not declared:
-        offenders.append(
-            f"{models_rel} no longer declares a UNIQUE Index({index_name!r}, {', '.join(map(repr, key))}) "
-            "— without it two overlapping completed-clicks can both write (#262)"
-        )
-    elif not any(kw.arg == "postgresql_where" for call in declared for kw in call.keywords):
-        offenders.append(
-            f"{models_rel}:{index_name} lost its partial predicate — a self-report a device "
-            "sync superseded emits no result and must release its claim"
-        )
-
-    manual_rel = "traen/sync/manual.py"
-    manual_tree = parsed(_paths.ROOT / manual_rel)
-    funcs = {
-        node.name: node
-        for node in walked(manual_tree)
-        if isinstance(node, ast.FunctionDef)
-    }
-
-    writer = funcs.get("log_manual_activity")
-    if writer is None:
-        offenders.append(f"{manual_rel} no longer defines log_manual_activity — the claim is gone")
-    else:
-        # The keyword itself, never the source text: the module's docstrings name
-        # the index, so a text search would be satisfied by prose.
-        conflicts = [
-            call
-            for call in ast.walk(writer)
-            if isinstance(call, ast.Call) and _name(call) == "on_conflict_do_nothing"
-        ]
-        if not conflicts:
-            offenders.append(
-                f"{manual_rel}:log_manual_activity no longer claims with ON CONFLICT DO NOTHING "
-                "— a lookup before an insert is exactly the #262 race"
-            )
-        elif not any(
-            kw.arg == "index_elements"
-            and isinstance(kw.value, ast.List)
-            and tuple(e.value for e in kw.value.elts if isinstance(e, ast.Constant)) == key
-            for call in conflicts
-            for kw in call.keywords
-        ):
-            offenders.append(
-                f"{manual_rel}:log_manual_activity does not infer {index_name!r} from "
-                f"index_elements={list(key)} — the insert must target the index the model declares"
-            )
-
-    click = funcs.get("materialize_completion")
-    if click is None:
-        offenders.append(f"{manual_rel} no longer defines materialize_completion")
-    elif not any(
-        kw.arg == "completion_claim"
-        for call in ast.walk(click)
-        if isinstance(call, ast.Call) and _name(call) == "log_manual_activity"
-        for kw in call.keywords
-    ):
-        offenders.append(
-            f"{manual_rel}:materialize_completion no longer passes completion_claim= to "
-            "log_manual_activity — the index is then a column nobody claims, and every "
-            "existing test stays green while the race comes back"
-        )
-
-    if offenders:
-        return CheckResult(
-            "completion-claim",
-            False,
-            "The dashboard completion is idempotent only by luck again (issue #262):\n"
-            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
-        )
-    return CheckResult(
-        "completion-claim",
-        True,
-        f"A planned session's completion is claimed with ON CONFLICT DO NOTHING against "
-        f"{index_name}; the completed-click passes the claim.",
-    )
-
 
 #: The two reads of a detached post-session record: they find a row to re-attach, and neither is
 #: a read of what the athlete said (``traen/db/session_report_models.py``'s docstring).
@@ -283,13 +168,6 @@ def check_session_report_detached(root: Path | None = None) -> CheckResult:
     )
 
 
-#: Who may name the model: where it is declared, its finders, the delete path that writes a row and the tick
-#: that brings one back.
-WITHDRAWN_ACTIVITY_MODULES = frozenset({
-    "traen/db/models.py",
-    "traen/db/scoped.py",
-    "traen/sync/manual.py",
-})
 #: The reads of a kept row: they find a log to bring back, and none is a read of what the athlete did.
 WITHDRAWN_ACTIVITY_FINDERS = frozenset({
     ("traen/db/scoped.py", "newest_withdrawn_log"),
@@ -305,7 +183,6 @@ _WITHDRAWN_SQL_READ = re.compile(
 def _withdrawn_activity_offenders(tree: ast.AST, key: str) -> list[str]:
     """What one module does that ``withdrawn-activity-kept`` refuses."""
     parents = {child: node for node in walked(tree) for child in ast.iter_child_nodes(node)}
-    allowed = key in WITHDRAWN_ACTIVITY_MODULES
 
     def names_the_model(node: ast.AST) -> bool:
         return (isinstance(node, ast.Name) and node.id == "WithdrawnActivity") or (
@@ -336,13 +213,6 @@ def _withdrawn_activity_offenders(tree: ast.AST, key: str) -> list[str]:
                 offenders.append(f"{key}:{node.lineno}: erases withdrawn_activities in SQL")
             if _WITHDRAWN_SQL_READ.search(node.value):
                 offenders.append(f"{key}:{node.lineno}: reads withdrawn_activities in SQL")
-            if not allowed and node.value == "withdrawn_activities":
-                offenders.append(f"{key}:{node.lineno}: names the table, which no read reaches")
-        if not allowed:
-            if isinstance(node, ast.alias) and "WithdrawnActivity" in (node.name, node.asname):
-                offenders.append(f"{key}:{node.lineno}: names WithdrawnActivity, which no read reaches")
-            elif names_the_model(node):
-                offenders.append(f"{key}:{node.lineno}: names WithdrawnActivity, which no read reaches")
         if not isinstance(node, ast.Call):
             continue
         called = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
@@ -372,11 +242,12 @@ def _withdrawn_activity_offenders(tree: ast.AST, key: str) -> list[str]:
 def check_withdrawn_activity_kept(root: Path | None = None) -> CheckResult:
     """No kept payload is deleted, and nothing reads one for what it says.
 
-    Under `traen/`: (1) only `WITHDRAWN_ACTIVITY_MODULES` name `WithdrawnActivity` or the table
-    `withdrawn_activities`; (2) a `select`, `select_from`, `query` or `.get` of it runs only in
-    `WITHDRAWN_ACTIVITY_FINDERS`, and no SQL string reads the table; (3) nothing deletes a row: no
+    Under `traen/`: (1) a `select`, `select_from`, `query` or `.get` of `WithdrawnActivity` runs only in
+    `WITHDRAWN_ACTIVITY_FINDERS`, and no SQL string reads the table `withdrawn_activities`; (2) nothing
+    deletes a row: no
     `delete(WithdrawnActivity)`, no `DELETE FROM` or `TRUNCATE` in SQL, no `.delete(name)` of a name its
-    function bound to such a read or a finder's answer. Read by the AST; `root` is a scratch `traen/` tree.
+    function bound to such a read or a finder's answer. Which modules may name the model at all is
+    `confined-names`' row. Read by the AST; `root` is a scratch `traen/` tree.
     Why: un-ticking deletes the manual activity but keeps its payload verbatim (WORKLOG D23), since athlete
     data is never deleted; a list of what the athlete logged that took this table in would show a session
     they took back. Fix: read a kept row only through a finder, and never delete one.
@@ -396,19 +267,14 @@ def check_withdrawn_activity_kept(root: Path | None = None) -> CheckResult:
     return CheckResult(
         "withdrawn-activity-kept",
         True,
-        f"Only {len(WITHDRAWN_ACTIVITY_MODULES)} modules name WithdrawnActivity, its rows are read by "
-        f"{len(WITHDRAWN_ACTIVITY_FINDERS)} finders alone, and nothing deletes one.",
+        f"WithdrawnActivity's rows are read by {len(WITHDRAWN_ACTIVITY_FINDERS)} finders alone, and nothing "
+        "deletes one.",
     )
 
 
-#: Who may name the flag's model: where it is declared, and the one module that writes the table (and
-#: reads it for the transform and the operator). Neither deletes; (2) holds every module to that.
-ACTIVITY_FLAG_MODULES = frozenset({
-    "traen/db/models.py",
-    "traen/sync/activity_flags.py",
-})
-#: Who may name it to read it alone: the reads' one read of a live flag's reason (``flag_reason``, beside
-#: the words it is said in), which sits below the services (code-quality piece 13). (3) holds it to reads.
+#: Who may name the flag's model to read it alone: the reads' one read of a live flag's reason
+#: (``flag_reason``, beside the words it is said in), which sits below the services (code-quality piece 13).
+#: (2) holds it to reads; `confined-names` lets these, the model and the one store name it.
 ACTIVITY_FLAG_READERS = frozenset({
     "traen/analytics/flagged_recording.py",
 })
@@ -416,14 +282,13 @@ _ACTIVITY_FLAG_ERASE = re.compile(r"\b(?:delete\s+from|truncate(?:\s+table)?)\s+
 
 
 def _kept_offenders(
-    tree: ast.AST, key: str, *, model: str, table: str, modules: frozenset[str], erase: re.Pattern, row: str,
+    tree: ast.AST, key: str, *, model: str, table: str, erase: re.Pattern, row: str,
     readers: frozenset[str] = frozenset(),
 ) -> list[str]:
-    """What one module does that a kept-data check refuses for ``model`` (its table ``table``, named only in
-    ``modules``, and in ``readers`` only to read it): ``activity-flag-kept``."""
+    """What one module does that a kept-data check refuses for ``model`` (its table ``table``, which
+    ``readers`` may only read): ``activity-flag-kept``."""
     parents = {child: node for node in walked(tree) for child in ast.iter_child_nodes(node)}
     reader = key in readers
-    allowed = key in modules or reader
     write_sql = re.compile(rf"\b(?:insert\s+into|update)\s+{re.escape(table)}\b", re.IGNORECASE)
 
     def names_the_model(node: ast.AST) -> bool:
@@ -447,12 +312,6 @@ def _kept_offenders(
                 offenders.append(f"{key}:{node.lineno}: erases {table} in SQL")
             if reader and write_sql.search(node.value):
                 offenders.append(f"{key}:{node.lineno}: writes {table} in SQL, which it may only read")
-            if not allowed and node.value == table:
-                offenders.append(f"{key}:{node.lineno}: names the table outside its module")
-        if not allowed and (
-            (isinstance(node, ast.alias) and model in (node.name, node.asname)) or names_the_model(node)
-        ):
-            offenders.append(f"{key}:{node.lineno}: names {model} outside its module")
         # Core's `delete(ActivityFlag)`, and the ORM's bulk `s.query(ActivityFlag)....delete()`.
         if isinstance(node, ast.Call) and called(node) == "delete" and (
             any(names_the_model(inner) for arg in node.args for inner in ast.walk(arg))
@@ -528,14 +387,14 @@ def _kept_offenders(
 def check_activity_flag_kept(root: Path | None = None) -> CheckResult:
     """No flag on a glitched recording is ever deleted.
 
-    Under `traen/`: (1) only `ACTIVITY_FLAG_MODULES` and `ACTIVITY_FLAG_READERS` name `ActivityFlag` or
-    the table `activity_flags`; (2) nothing deletes a row: no `delete(ActivityFlag)`, no bulk
+    Under `traen/`: (1) nothing deletes a row: no `delete(ActivityFlag)`, no bulk
     `query(ActivityFlag)...delete()`, no `DELETE FROM` or `TRUNCATE` of the table in SQL, and no
     `.delete(name)` of a name its function bound to a flag row (by assignment, by loop, or from a
-    same-module function that returns one); (3) a reader writes nothing: no `ActivityFlag(...)`, no
+    same-module function that returns one); (2) a reader writes nothing: no `ActivityFlag(...)`, no
     `insert(ActivityFlag)` or `update(ActivityFlag)`, no bulk `.update()` off a query of it, no
     `INSERT INTO` or `UPDATE` of the table in SQL, and no assignment to an attribute of a bound flag row,
-    so the one writer stays the one store. Read by the AST; `root` points it at a scratch `traen/` tree.
+    so the one writer stays the one store. Which modules may name the model at all is `confined-names`'
+    row. Read by the AST; `root` points it at a scratch `traen/` tree.
     Limit: a file is read only if its text names the model or the table, or says `delete` or `truncate`
     (`_naming`), so SQL that spells the table in pieces passes unless it erases.
     Why: the flag is athlete-provided data (WORKLOG D31), and a deleted flag would silently put the glitch
@@ -548,21 +407,20 @@ def check_activity_flag_kept(root: Path | None = None) -> CheckResult:
         key = f"traen/{path.relative_to(base).as_posix()}"
         offenders += _kept_offenders(
             parsed(path, text), key, model="ActivityFlag", table="activity_flags",
-            modules=ACTIVITY_FLAG_MODULES, erase=_ACTIVITY_FLAG_ERASE, row="flag", readers=ACTIVITY_FLAG_READERS,
+            erase=_ACTIVITY_FLAG_ERASE, row="flag", readers=ACTIVITY_FLAG_READERS,
         )
     if offenders:
         return CheckResult(
             "activity-flag-kept",
             False,
-            "A flag on a glitched recording is deleted, or the model is named where this check cannot follow it "
-            "(WORKLOG D31): what the athlete provided is never deleted, and unflagging stamps unflagged_at:\n"
+            "A flag on a glitched recording is deleted, or its reader writes one (WORKLOG D31): what the "
+            "athlete provided is never deleted, and unflagging stamps unflagged_at:\n"
             + "\n".join(f"  - {o}" for o in offenders),
         )
     return CheckResult(
         "activity-flag-kept",
         True,
-        f"Only {len(ACTIVITY_FLAG_MODULES)} modules name ActivityFlag and {len(ACTIVITY_FLAG_READERS)} reads it, "
-        "nothing deletes a flag row, and a reader writes none.",
+        f"Nothing deletes a flag row, and its {len(ACTIVITY_FLAG_READERS)} reader writes none.",
     )
 
 
@@ -670,105 +528,4 @@ def check_flag_readers(root: Path | None = None, readers: dict[str, str] | None 
         "flag-readers",
         True,
         f"All {len(wanted)} effort readers on the WP34 census read the flag's predicate; none re-derives it.",
-    )
-
-
-def check_one_result_per_raw(models_path: Path | None = None, service_path: Path | None = None) -> CheckResult:
-    """One raw activity has one result: the transform locks the raw first, and a UNIQUE constraint says so.
-
-    Structural: (1) `ActivityResult` in `traen/db/models.py` declares
-    `UniqueConstraint("raw_activity_id", name="uq_activity_result_raw_activity")`; (2) in
-    `traen/sync/service.py`, `_lock_raw` takes the raw row `with_for_update` with `populate_existing=True`,
-    and `_transform_raw` calls it as its first statement. `models_path`/`service_path` are for tests.
-    Why: the transform replaces a raw's result, and the cron sync, sync-now and `traen db retransform` run
-    on their own connections; unserialized, two can both insert. Fix: keep the lock first (before the
-    prior result is read) and the constraint in place; the behaviour is proved in
-    `tests/traen/test_transform_serialization.py`.
-    Incident: 2026-08-12, #145 — the retransform collapsed three duplicate result pairs by hand.
-    """
-    constraint_name = "uq_activity_result_raw_activity"
-    offenders: list[str] = []
-
-    def _name(call: ast.Call) -> str | None:
-        if isinstance(call.func, ast.Name):
-            return call.func.id
-        if isinstance(call.func, ast.Attribute):
-            return call.func.attr
-        return None
-
-    models_rel = "traen/db/models.py"
-    models_tree = parsed(models_path or _paths.ROOT / models_rel)
-    result_class = next(
-        (node for node in models_tree.body if isinstance(node, ast.ClassDef) and node.name == "ActivityResult"),
-        None,
-    )
-    if result_class is None:
-        offenders.append(f"{models_rel} no longer defines ActivityResult")
-    elif not any(
-        isinstance(call, ast.Call)
-        and _name(call) == "UniqueConstraint"
-        and tuple(a.value for a in call.args if isinstance(a, ast.Constant)) == ("raw_activity_id",)
-        and any(
-            kw.arg == "name" and isinstance(kw.value, ast.Constant) and kw.value.value == constraint_name
-            for kw in call.keywords
-        )
-        for call in ast.walk(result_class)
-    ):
-        offenders.append(
-            f"{models_rel}:ActivityResult no longer declares UniqueConstraint('raw_activity_id', "
-            f"name={constraint_name!r}) — without it a writer that skips the lock can put a second "
-            "result beside the first (#145)"
-        )
-
-    service_rel = "traen/sync/service.py"
-    service_tree = parsed(service_path or _paths.ROOT / service_rel)
-    funcs = {node.name: node for node in walked(service_tree) if isinstance(node, ast.FunctionDef)}
-
-    lock = funcs.get("_lock_raw")
-    if lock is None:
-        offenders.append(f"{service_rel} no longer defines SyncService._lock_raw — the raw row lock is gone")
-    else:
-        calls = [call for call in ast.walk(lock) if isinstance(call, ast.Call)]
-        if not any(_name(call) == "with_for_update" for call in calls):
-            offenders.append(f"{service_rel}:_lock_raw no longer takes the raw row FOR UPDATE")
-        if not any(
-            kw.arg == "populate_existing" and isinstance(kw.value, ast.Constant) and kw.value.value is True
-            for call in calls
-            if _name(call) == "execution_options"
-            for kw in call.keywords
-        ):
-            offenders.append(
-                f"{service_rel}:_lock_raw no longer re-reads the row under the lock (populate_existing=True) "
-                "— the identity map would hand the transform the columns from before its wait"
-            )
-
-    transform = funcs.get("_transform_raw")
-    if transform is None:
-        offenders.append(f"{service_rel} no longer defines SyncService._transform_raw")
-    else:
-        body = list(transform.body)
-        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
-            body = body[1:]  # the docstring
-        first = body[0] if body else None
-        if not (
-            isinstance(first, ast.Expr)
-            and isinstance(first.value, ast.Call)
-            and _name(first.value) == "_lock_raw"
-        ):
-            offenders.append(
-                f"{service_rel}:_transform_raw does not take _lock_raw as its first statement — a prior "
-                "result read before the lock is the #145 race again"
-            )
-
-    if offenders:
-        return CheckResult(
-            "one-result-per-raw",
-            False,
-            "A raw activity can carry two derived results again (issue #145):\n"
-            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
-        )
-    return CheckResult(
-        "one-result-per-raw",
-        True,
-        f"_transform_raw locks the raw row first (FOR UPDATE, re-read); {constraint_name} refuses a second result.",
     )

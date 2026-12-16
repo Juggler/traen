@@ -19,7 +19,7 @@ from sqlalchemy import select, update
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import SMOKE_EMAIL
-from tests.traen.e2e.page_checks import FOCUS_RING, OVERFLOW, UNNAMED
+from tests.traen.e2e.page_checks import FOCUS_RING, TIMEOUT, assert_floor, sign_in
 from traen.db.coach_models import PlanSession
 from traen.db.context import use_athlete
 from traen.db.session import open_session
@@ -27,25 +27,19 @@ from traen.db.shoe_models import SessionShoe, Shoe
 from traen.db.tenancy import provision_user
 from traen.shoes.store import session_content_hash
 
-TIMEOUT = 30_000
 PHONE = {"width": 390, "height": 844}
 WARNING = "Cushion pair has reached 800 km, the limit you set."
 
 
 def _open(page_factory, base: str, route: str):
     page = page_factory(viewport=PHONE)
-    page.goto(f"{base}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-    page.goto(f"{base}/{route}")
+    sign_in(page, base, route)
     return page
 
 
 def _floor(page, where: str) -> None:
     page.wait_for_load_state("networkidle")
-    overflow = page.evaluate(OVERFLOW)
-    assert overflow <= 1, f"{where} scrolls horizontally at 390 px by {overflow}px"
-    unnamed = page.evaluate(UNNAMED)
-    assert not unnamed, f"controls on {where} with no accessible name:\n" + "\n".join(unnamed)
+    assert_floor(page, where)
 
 
 def _put(path_end: str):

@@ -1,4 +1,4 @@
-"""Checks on what traen serves the athlete's Claude: the contract's phrases and examples, the tool
+"""Checks on what traen serves the athlete's Claude: banned wording, the contract's examples, the tool
 names it may cite, write authorship, the surface itself and its budget, the plugin's skill, the
 strength and zone doctrine."""
 
@@ -19,26 +19,9 @@ def _flat(text: str) -> str:
     return re.sub(r"\s+", " ", text)
 
 
-# ── Served-text integrity ────────────────────────────────────────────────────
-# The one document traen serves (`read_authoring_contract`) carries the rules the plan
-# writes are held to; a rewrite that drops one fails silently. Each entry: (file, list
-# of phrases that must survive verbatim). Keep phrases short enough to survive honest
-# rewording of the surrounding text, long enough to be unambiguous.
-#
-# A phrase is guarded where it is CANONICAL, not everywhere it could appear. The coaching
-# procedures, skills and doctrine this guarded until 2026-10-29 left with the in-app
-# agents (the final-design cleanup, D3); a tool's own rules travel in its description.
-MUST_SURVIVE_PHRASES: dict[str, list[str]] = {
-    # Served as a tool (read_authoring_contract) to the athlete's own Claude: the one
-    # document `/mcp` serves.
-    "docs/mcp/authoring-contract.md": [
-        "STRUCTURE_IN_PROSE",
-        "structured field",
-    ],
-}
-
-# The inverse of MUST_SURVIVE_PHRASES: wording that must never re-enter a served
-# prompt. Both families read as harmless tightening and both cost quality.
+# ── Banned wording ───────────────────────────────────────────────────────────
+# Wording that must never re-enter a served prompt. Both families read as harmless
+# tightening and both cost quality.
 #
 # 1. Thinking suppression. How much a model reasons is its own effort setting. A
 #    prompt that says "reply directly" or "don't think about this" degrades the turns
@@ -66,41 +49,6 @@ BANNED_PROMPT_PHRASES: dict[str, str] = {
 }
 
 
-def check_prompt_phrases() -> CheckResult:
-    """The served text keeps every phrase in `MUST_SURVIVE_PHRASES`.
-
-    Today that is `docs/mcp/authoring-contract.md` (served by `read_authoring_contract`), which must
-    contain `STRUCTURE_IN_PROSE` and `structured field`; a listed file that is missing fails too. The
-    plugin's skill and Project block carry no pin since plugin 3.0.0: traen ships no safety text
-    (the owner's D119 and D120).
-    Matching is whitespace-normalised on both sides (`_flat`),
-    so a re-wrap passes. Why: the contract carries the rules plan writes are held to, and a rewrite that
-    drops one fails silently.
-    Fix: restore the phrase; if the rule itself changed, update `MUST_SURVIVE_PHRASES` with it.
-    """
-    # Whitespace-normalised on both sides: the contract is hand-wrapped prose, so a
-    # guarded phrase can straddle a line break, and a re-wrap that changed no meaning
-    # must not fail the build (its tempting repair is to weaken the guard). What must
-    # survive is the sentence, not its line breaks.
-    missing: list[str] = []
-    for rel, phrases in MUST_SURVIVE_PHRASES.items():
-        path = _paths.ROOT / rel
-        if not path.exists():
-            missing.append(f"{rel}: FILE MISSING")
-            continue
-        text = _flat(path.read_text(encoding="utf-8"))
-        for phrase in phrases:
-            if _flat(phrase) not in text:
-                missing.append(f"{rel}: lost required phrase {phrase!r}")
-    if missing:
-        return CheckResult(
-            "prompt-phrases",
-            False,
-            "Required phrases missing from the served text:\n" + "\n".join(f"  - {m}" for m in missing),
-        )
-    return CheckResult("prompt-phrases", True, "All required phrases present in the served text.")
-
-
 def check_banned_prompt_phrases(
     contract: Path | None = None, definitions: list[tuple[str, Callable]] | None = None,
     skills: Path | None = None,
@@ -112,10 +60,9 @@ def check_banned_prompt_phrases(
     `_served_definitions`: each published or optional tool's description and parameter descriptions),
     lower-cased with whitespace runs collapsed (`_flat`, so a phrase wrapped across a line break still
     counts), for any phrase in `BANNED_PROMPT_PHRASES` ("don't think", "double-check", "verify your
-    work", "projected readiness", …); a missing contract fails too. The inverse of
-    `check_prompt_phrases`. Why: reasoning depth is the model's effort setting, not prose, and the
-    write gates are the verification; each entry carries its own reason. Fix: remove the wording.
-    `contract`, `definitions` and `skills` are for the check's own test.
+    work", "projected readiness", …); a missing contract fails too. Why: reasoning depth is the model's
+    effort setting, not prose, and the write gates are the verification; each entry carries its own
+    reason. Fix: remove the wording. `contract`, `definitions` and `skills` are for the check's own test.
     """
     texts: list[tuple[str, str]] = []
     offenders: list[str] = []
@@ -401,19 +348,6 @@ CONTRACT_PRESCRIPTION_SECTIONS = {
     "## Run / bike / swim prescriptions": "run",
     "## Strength — a different shape": "strength",
 }
-# The sections whose yaml fence is deliberately NOT a single YAML document: a
-# frontmatter example (markdown behind YAML FRONTMATTER opens with `---` and closes
-# the frontmatter with a second `---` before the body — by YAML's own rules a document
-# STREAM, which single-document parsing stops at). None is served since the MCP pivot
-# took the wiki pages' section out of the contract (WP3b); the registration stays the
-# only way one could be.
-#
-# The exception is drawn by REGISTRATION, never by catching the error: a fence here
-# is still parsed under the same strict loader, just as a stream — so a duplicate key
-# or a syntax error inside the frontmatter still fails the build — and every OTHER
-# fence must be one document. A frontmatter example, or a rename of a registered
-# heading, fails until it is declared here rather than being served unchecked.
-CONTRACT_FRONTMATTER_SECTIONS: frozenset[str] = frozenset()
 
 
 #: The contract's part on the plan store, one `### <kind>` heading and one example per kind.
@@ -452,9 +386,7 @@ def _markdown_yaml_fences(text: str) -> list[tuple[str, int, str]]:
     return fences
 
 
-def _contract_fence_parse_problems(
-    fences: list[tuple[str, int, str]], frontmatter_sections: frozenset[str]
-) -> list[str]:
+def _contract_fence_parse_problems(fences: list[tuple[str, int, str]]) -> list[str]:
     """Every served yaml fence must PARSE, under the plan's own strict loader.
 
     Validating only the fences that happen to be complete prescriptions left the
@@ -466,59 +398,27 @@ def _contract_fence_parse_problems(
 
     `PlanYamlLoader` rather than `yaml.safe_load`, because that is the loader a real
     put runs: a duplicate mapping key is a defect here for the same reason it is a
-    refusal there. `frontmatter_sections` names the one section whose fence is a
-    document STREAM; it is parsed with the same loader over `load_all`, so the
-    exception is to the document COUNT and to nothing else. It is a PARAMETER rather
-    than a read of the module constant so a test can exercise the rule that draws the
-    exception, not only the document it is drawn on.
+    refusal there. A frontmatter example (a document stream) would fail it: none is
+    served since the wiki pages' section left the contract (WP3b).
     """
-    import yaml
-
-    from traen.plan.file_io import PlanLoadError, PlanYamlLoader, yaml_load_text
+    from traen.plan.file_io import PlanLoadError, yaml_load_text
 
     problems: list[str] = []
     for heading, line, body in fences:
         where = f"{heading!r} (line {line})"
-        if heading in frontmatter_sections:
-            try:
-                documents = list(yaml.load_all(body, Loader=PlanYamlLoader))
-            except yaml.YAMLError as exc:
-                problems.append(f"{where}: the frontmatter example does not parse: {exc}")
-                continue
-            # Registered as frontmatter, so it has to BE frontmatter: a mapping,
-            # then the page body behind a second `---`. Otherwise the registration
-            # is silencing an ordinary fence.
-            if len(documents) < 2 or not isinstance(documents[0], dict):
-                problems.append(
-                    f"{where}: registered in CONTRACT_FRONTMATTER_SECTIONS but is not a "
-                    "frontmatter example (a mapping, then the page body behind a second "
-                    "`---`) — un-register it so it is parsed as a single document"
-                )
-            continue
         try:
             yaml_load_text(body, source=f"{AUTHORING_CONTRACT} line {line}")
         except PlanLoadError as exc:
             problems.append(f"{where}: is not parseable YAML — {exc}")
-
-    served_headings = {heading for heading, _line, _body in fences}
-    for heading in sorted(frontmatter_sections - served_headings):
-        problems.append(
-            f"{heading!r} is registered in CONTRACT_FRONTMATTER_SECTIONS but serves no "
-            "yaml example — a renamed section must be re-declared, not silently exempted"
-        )
     return problems
 
 
-def authoring_contract_example_problems(
-    text: str, *, frontmatter_sections: frozenset[str] | None = None
-) -> list[str]:
+def authoring_contract_example_problems(text: str) -> list[str]:
     """Everything wrong with the examples in a served authoring contract.
 
     Split from its check so the guard can be exercised against a mutated copy of
     the real served document — the only way to prove it catches the drift it
-    claims to (see tests/traen/harness/test_harness_closure_guards.py). For the same
-    reason `frontmatter_sections` overrides `CONTRACT_FRONTMATTER_SECTIONS`: the
-    registration IS the frontmatter exception, so a test has to be able to move it.
+    claims to (see tests/traen/harness/test_harness_closure_guards.py).
     """
     import datetime as dt
 
@@ -526,14 +426,12 @@ def authoring_contract_example_problems(
     from traen.plan.schema import PlannedSession, WeekFile
     from traen.plan.validation import check_structure_in_prose, submission_blockers
 
-    if frontmatter_sections is None:
-        frontmatter_sections = frozenset(CONTRACT_FRONTMATTER_SECTIONS)
     fences = _markdown_yaml_fences(text)
     # The floor under everything below: an example that does not PARSE teaches
     # nothing, whatever it would have validated as. Every fence, not only the
     # complete prescriptions — which is why the two defects this catches survived
     # the first version of the guard.
-    problems: list[str] = _contract_fence_parse_problems(fences, frontmatter_sections)
+    problems: list[str] = _contract_fence_parse_problems(fences)
 
     # A COMPLETE prescription example is a fence whose document root is the
     # `prescription` key; every other fence in the contract is a fragment (a
@@ -692,7 +590,7 @@ def check_authoring_contract_examples() -> CheckResult:
     """The examples the authoring contract SERVES must parse, and be writable.
 
     Reads `docs/mcp/authoring-contract.md` itself. Every `yaml` fence parses through the plan's strict loader
-    (a duplicate key fails); a section in `CONTRACT_FRONTMATTER_SECTIONS` (none today) parses as a stream.
+    (a duplicate key fails).
     In the part "Plan items" (`CONTRACT_ITEMS_SECTION`) each kind of `ItemKind` serves exactly one example,
     which runs through the item write's checks (`_plan_item_example_problems`).
     `CONTRACT_ENVELOPE_SECTION` serves exactly one example, and each `CONTRACT_PRESCRIPTION_SECTIONS` heading

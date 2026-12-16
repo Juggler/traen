@@ -474,13 +474,13 @@ def test_the_dry_run_fills_the_questions_and_a_follow_up_brings_its_first_questi
 
 
 
-@pytest.mark.parametrize("quiz", [dq, hq], ids=["data-quiz", "hard-quiz"])
-def test_a_report_with_a_character_the_console_lacks_still_prints(quiz, monkeypatch):
+def test_a_report_with_a_character_the_console_lacks_still_prints(monkeypatch):
     # The first hard round crashed printing its report on a Windows console piped as cp1252 (a minus sign, U+2212).
+    # Both quizzes print through data_quiz.printable_console.
     console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
     monkeypatch.setattr(sys, "stdout", console)
-    monkeypatch.setattr(quiz, "dry_run", lambda tasks, today: "HRV \u22121.9 ms \u2192 lower")
-    assert quiz.main(["--dry-run", "--today", "2026-12-01"]) == 0
+    monkeypatch.setattr(hq, "dry_run", lambda tasks, today: "HRV \u22121.9 ms \u2192 lower")
+    assert hq.main(["--dry-run", "--today", "2026-12-01"]) == 0
     console.flush()
     assert console.buffer.getvalue().decode("cp1252") == "HRV ?1.9 ms ? lower\n"
 

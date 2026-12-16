@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.candidate_fixtures import add_candidate
+from traen.analytics import periods
 from traen.analytics.distribution import (
     BIKE_BANDS,
     RUN_BANDS,
@@ -168,6 +169,15 @@ class TestFormatPaceLabel:
         label = format_pace_label(1, [2.6, 3.0, 3.5], unit="km")
         assert "/km" in label
         assert "-" in label
+
+
+def test_a_period_label_and_window_read_by_week_and_by_month():
+    """The bucketing ``distribution`` and ``benchmarks`` share (``traen/analytics/periods.py``)."""
+    assert periods.period_label("2026-11-02", "week") == "W45 (Nov 2–Nov 8)"
+    assert periods.period_label("2026-12-28", "week") == "W53 (Dec 28–Jan 3)"
+    assert periods.period_label("2026-11-01", "month") == "Nov 2026"
+    assert periods.compute_window(date(2026, 11, 4), 4, "week") == (date(2026, 10, 12), date(2026, 11, 8))
+    assert periods.compute_window(date(2026, 2, 10), 3, "month") == (date(2025, 12, 1), date(2026, 2, 28))
 
 
 # ---------------------------------------------------------------------------

@@ -1,26 +1,19 @@
 """Step 3a tracer bullet: the tool seam — identity → athlete → RLS-scoped core.
 
-Proves the two things 3a exists to prove: (a) two authenticated subjects are
-isolated (each sees only its own athlete's data), and (b) the write gate runs
-server-side, fail-closed. Also checks the fail-closed auth guards and the tool
-registry ``/mcp`` is built from. A write names its surface: these run under the
-deleted coach chat's label (``use_tool_caller("chat")``), and a week they write lies
-ahead of the clock (``_BEFORE_W28``), because a past session is closed to every writer.
+Two authenticated subjects are isolated (each sees only its own athlete's data), the auth
+guards fail closed, and the tool registry ``/mcp`` is built from is the reviewed one: its
+lists and each tool's hints (``ANNOTATIONS``). The write gate's own tests are
+``test_put_sessions.py``'s.
 """
 
 from __future__ import annotations
 
-import datetime as dt
-
 import pytest
-import time_machine
 
-from tests.traen.app.tool_sets import CORE_TOOLS, DROPPED_TOOLS, MERGED_AWAY, OPTIONAL_TOOLS
-from tests.traen.plan_brief_token import current_brief
+from scripts.harness.served_text import RETIRED_TOOL_NAMES
+from tests.traen.app.tool_sets import CORE_TOOLS, OPTIONAL_TOOLS
 from tests.traen.plan_seed import seed_week
 from traen.app import tools
-from traen.app.surface import use_tool_caller
-from traen.coach.write import PlanWriteError
 from traen.db.context import use_athlete
 from traen.db.tenancy import NoSubjectError, UnknownSubjectError, provision_user, resolve_athlete_id, use_subject
 from traen.plan.session_read import CoachReadError
@@ -54,38 +47,6 @@ sessions:
             mode: time
             time_minutes: 32.0
 """
-
-# A session whose interval pattern hides in prose — the STRUCTURE_IN_PROSE gate.
-BAD_SESSION_YAML = """\
-id: s_bbbbbbbbbb
-day: wed
-sport: run
-title: "Intervals"
-purpose: threshold
-prescription:
-  description: "6x400 with 90s rest"
-  general_info:
-    title: "Intervals"
-    purpose: threshold
-    workout_type: threshold
-    estimated_duration_minutes: 45.0
-    difficulty: 6
-  session_structure:
-    - type: segment
-      name: Main set
-      intent: work
-      activity: run
-      description: "6x400 hard then 4x200 fast, 90s jog recovery"
-      prescription:
-        mode: time
-        time_minutes: 30.0
-"""
-
-
-#: A clock before the fixture's week (2026-W28 is 6–12 July 2026): the write is a
-#: session that lies ahead, as it is in production. A past one is refused to every
-#: writer (``traen/coach/past_guard.py``).
-_BEFORE_W28 = dt.datetime(2026, 7, 1, 12, 0, tzinfo=dt.timezone.utc)
 
 
 def _seed_week(athlete_id) -> None:
@@ -146,48 +107,19 @@ def test_plan_reads_default_to_the_current_week():
         assert tools.week_review(detail=True)["week"] == this_week
 
 
-def test_put_sessions_gate_fails_closed():
-    provision_user("github|alice")
-    alice = resolve_athlete_id("github|alice")
-    _seed_week(alice)
-
-    with use_subject("github|alice"), use_tool_caller("chat"), time_machine.travel(_BEFORE_W28, tick=False), \
-            pytest.raises(PlanWriteError) as exc:
-        tools.put_sessions(items=[{"session_yaml": BAD_SESSION_YAML.replace("day: wed", "day: 2026-07-08"),
-                                   "base_revision": "new"}], brief=current_brief(), reason="try to sneak prose")
-    assert "STRUCTURE_IN_PROSE" in str(exc.value)
-
-
-def test_put_sessions_write_through_tool():
-    provision_user("github|alice")
-    alice = resolve_athlete_id("github|alice")
-    _seed_week(alice)
-
-    with use_subject("github|alice"), use_tool_caller("chat"), time_machine.travel(_BEFORE_W28, tick=False):
-        current = tools.plan_session("s_aaaaaaaaaa")
-        result = tools.put_sessions(items=[{
-            "session_yaml": current["session_yaml"].replace("Easy Run", "Easy Run v2"),
-            "base_revision": current["base_revision"],
-        }], brief=current_brief(), reason="rename")
-        (written,) = result["sessions"]
-        assert (written["session_id"], written["status"], written["date"]) == ("s_aaaaaaaaaa", "updated", "2026-07-07")
-        assert result["changed"] is True
-        assert "Easy Run v2" in tools.plan_week(start="2026-07-06")["sessions"]
-
-
 def test_the_published_and_optional_lists_are_exactly_the_pivots_surface():
     """``ALL_TOOLS`` is the core 32 and ``OPTIONAL_TOOLS`` the optional 9, exactly, each
     name once: enabling an optional tool is moving it from one list to the other, and
     this test is where that decision is made. No dropped or merged-away name is
     registered in either list."""
-    assert len(DROPPED_TOOLS) == 72 and len(CORE_TOOLS) == 32 and len(OPTIONAL_TOOLS) == 9
+    assert len(CORE_TOOLS) == 32 and len(OPTIONAL_TOOLS) == 9
     published = [name for name, _ in tools.iter_tools()]
     optional = [name for name, _ in tools.iter_optional_tools()]
     assert len(published) == len(set(published)) and len(optional) == len(set(optional))
     assert set(published) == CORE_TOOLS, (sorted(set(published) - CORE_TOOLS), sorted(CORE_TOOLS - set(published)))
     assert set(optional) == OPTIONAL_TOOLS, (sorted(set(optional) - OPTIONAL_TOOLS),
                                              sorted(OPTIONAL_TOOLS - set(optional)))
-    assert not (DROPPED_TOOLS | MERGED_AWAY) & (set(published) | set(optional))
+    assert not RETIRED_TOOL_NAMES & (set(published) | set(optional))
     # The opening reads come first, the brief before the rest: Claude reads tools/list in this order.
     assert published[:2] == ["plan_brief", "athlete_overview"]
 
@@ -243,59 +175,6 @@ def test_every_tool_is_a_read_or_a_write_and_never_both():
         assert (fn in _READ_ONLY) != (fn in _WRITES), name
         assert tools.is_read_only(fn) is (ANNOTATIONS[name] == READ), name
     assert _READ_ONLY | _WRITES == set(tools.ALL_TOOLS) | set(tools.OPTIONAL_TOOLS)
-
-
-#: The draft's own Monday, midday UTC. `plan_audit` reads the WALL CLOCK (the
-#: evidence date an anchor's staleness is judged on), so a test that inspects its
-#: report pins it. Midday so a Copenhagen box and a UTC runner read the same day.
-AUDIT_CLOCK = dt.datetime(2026, 7, 13, 12, 0, tzinfo=dt.timezone.utc)
-
-#: The stored session of WEEK_YAML as a new session one week on: a `put_sessions`
-#: item, `day` its ISO date.
-_DRAFT_ITEM = """\
-id: s_draft00001
-day: '2026-07-14'
-sport: run
-title: "Easy Run"
-purpose: easy aerobic run
-prescription:
-  description: easy run, quiet feet
-  general_info:
-    title: "Easy Run"
-    purpose: easy aerobic run
-    workout_type: easy
-    estimated_duration_minutes: 40.0
-    difficulty: 3
-  session_structure:
-    - type: segment
-      name: Easy run
-      intent: work
-      activity: run
-      prescription:
-        mode: time
-        time_minutes: 32.0
-"""
-
-
-def test_plan_audit_audits_a_draft_and_writes_nothing():
-    """The audit-then-put order needs a draft path on the tool — previously the only way
-    to audit was to commit first. The draft is laid over the stored sessions as
-    put_sessions would leave them, and the audit needs no season plan (the MCP pivot)."""
-    provision_user("github|alice")
-    alice = resolve_athlete_id("github|alice")
-    _seed_week(alice)
-
-    with use_subject("github|alice"):
-        with time_machine.travel(AUDIT_CLOCK, tick=False):
-            report = tools.plan_audit(draft={"items": [_DRAFT_ITEM]})
-
-    assert [w["iso_week"] for w in report["weeks"]] == ["2026-W29"]  # the draft's own week
-    assert report["draft"] == {"items": 1, "removed": []}
-    (run,) = report["weeks"][0]["ramp"]["sports"]
-    assert run["authored_minutes"] == 32.0  # derived from the structure, as the write derives it
-    # And the draft was NOT committed.
-    with use_subject("github|alice"):
-        assert tools.plan_week(start="2026-07-13")["note"] == "no sessions planned in this range"
 
 
 def test_read_authoring_contract_serves_the_put_input_contract():

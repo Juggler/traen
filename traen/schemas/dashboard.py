@@ -17,7 +17,7 @@ series are columns from a start (``WeekBarsPlot``, ``TrendPlot``, ``LoadSeries``
 object per point, so ten years of history stay a few hundred kilobytes. The horizon rule is in the
 data, not the renderer: a week has numbers only where they exist (done for past and current weeks,
 planned for drafted ones), so no chart can extrapolate. No chart reads the season plan: its
-blocks, races, targets and exit criteria are on none (``season-row-dormant``); the plan above the
+blocks, races, targets and exit criteria are on none (``confined-names``); the plan above the
 sessions is the Plan screen's payload (``PlanScreenPayload``), read from the plan store.
 
 Bump `schema_version` on any breaking change.

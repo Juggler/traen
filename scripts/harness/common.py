@@ -49,10 +49,10 @@ def parsed(path: Path, text: str | None = None) -> ast.Module:
     40% of its time. The cache is keyed on the file AND its text, never on an mtime: the
     `scratch_tree` fixture restores a planted file with its original mtime, and two plants of one
     size written in one clock tick share one, so only the text says whether a tree still holds. Nor
-    on the text alone: a guard may tell files apart by their nodes (`life-stage-boundary` sanctions
-    node ids of named files), and two files of equal text would share them. The file is named
-    relative to `paths.ROOT` when it lies under it, so a scratch copy's file shares the tree of the
-    real one it copies (one root is read at a time), and by its absolute path otherwise.
+    on the text alone: a guard may tell files apart by their nodes, and two files of equal text would
+    share them. The file is named relative to `paths.ROOT` when it lies under it, so a scratch copy's
+    file shares the tree of the real one it copies (one root is read at a time), and by its absolute
+    path otherwise.
 
     The tree is shared, so a guard reads it and never changes it. ``text`` is the file's content
     when the caller has read it already. A syntax error raises, naming the file. Once the cache holds

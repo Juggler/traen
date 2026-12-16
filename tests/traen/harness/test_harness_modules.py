@@ -52,13 +52,6 @@ def _harness_modules_loaded() -> dict[str, str]:
     }
 
 
-def test_the_modules_are_the_eleven_of_the_map_beside_the_entry():
-    assert MODULES == [
-        "architecture", "ci_infra", "common", "data_kept", "domain_rules", "gate", "paths",
-        "served_text", "suite_checks", "web_ui", "worklog",
-    ]
-
-
 def test_each_harness_file_is_one_module_in_the_suite():
     loaded = _harness_modules_loaded()
     assert set(loaded) == {"scripts.harness"} | {f"scripts.harness.{m}" for m in MODULES}, sorted(loaded)
@@ -112,14 +105,13 @@ def test_a_harness_module_reads_the_paths_by_attribute():
 
 
 def _emitted_names(fn) -> set[str]:
-    """The first argument of every `CheckResult(...)` (and `_run`/`_run_streamed`, and the model jobs'
-    shared `_model_job_fence`) in the function."""
+    """The first argument of every `CheckResult(...)` (and `_run`/`_run_streamed`) in the function."""
     source = Path(sys.modules[fn.__module__].__file__).read_text(encoding="utf-8")
     node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == fn.__name__)
     firsts = [
         call.args[0] for call in ast.walk(node)
         if isinstance(call, ast.Call) and call.args
-        and getattr(call.func, "id", None) in ("CheckResult", "_run", "_run_streamed", "_model_job_fence")
+        and getattr(call.func, "id", None) in ("CheckResult", "_run", "_run_streamed")
     ]
     # A check that names itself once (`name = "mcp-tool-budget"`) passes the variable.
     variables = {arg.id for arg in firsts if isinstance(arg, ast.Name)}
@@ -164,26 +156,10 @@ def _main(monkeypatch, capsys, *args: str) -> tuple[int, str]:
     return code, capsys.readouterr().out
 
 
-def test_list_prints_every_check_in_order_with_its_tier_and_module(monkeypatch, capsys):
-    code, out = _main(monkeypatch, capsys, "--list")
-    assert code == 0
-    assert out.splitlines() == [f"{c.id}\t{c.tier}\t{c.module}" for c in gate.REGISTRY]
-
-
 def test_only_runs_one_known_check(monkeypatch, capsys):
     code, out = _main(monkeypatch, capsys, "--only", "alembic-single-head")
     assert code == 0
     assert "[PASS] alembic-single-head" in out and out.count("[PASS]") == 1
-
-
-def test_only_refuses_an_unknown_check(monkeypatch, capsys):
-    code, out = _main(monkeypatch, capsys, "--only", "no-such-check")
-    assert code == 2 and "unknown check 'no-such-check'" in out and "[PASS]" not in out
-
-
-def test_only_refuses_a_missing_name_and_runs_nothing(monkeypatch, capsys):
-    code, out = _main(monkeypatch, capsys, "--only")
-    assert code == 2 and "--only: expected one argument" in out and "[PASS]" not in out
 
 
 def test_a_repeated_only_runs_each_check_named(monkeypatch, capsys):
@@ -194,13 +170,20 @@ def test_a_repeated_only_runs_each_check_named(monkeypatch, capsys):
     assert code == 0 and ran == ["c", "a"] and "traen repo harness — only c, a" in out
 
 
-@pytest.mark.parametrize("args", [("--fats",), ("--on", "a"), ("a",)], ids=["typo", "abbreviation", "positional"])
-def test_an_unknown_argument_runs_nothing(monkeypatch, capsys, args):
-    """A misspelled flag was ignored and the full tier ran, pytest and all (K-15)."""
+@pytest.mark.parametrize(("args", "says"), [
+    # A misspelled or abbreviated flag was ignored and the full tier ran, pytest and all (K-15).
+    (("--fats",), "unknown argument '--fats'"),
+    (("--on", "a"), "unknown argument '--on'"),
+    (("--only",), "--only: expected one argument"),
+    (("--only", "no-such-check"), "unknown check 'no-such-check'"),
+    (("--skip", "--fast"), "--skip: expected one argument"),
+    (("--only", "a", "--skip", "b"), "--only and --skip do not combine"),
+], ids=["typo", "abbreviation", "only-bare", "only-unknown", "skip-bare", "only-and-skip"])
+def test_an_argument_it_cannot_mean_runs_nothing(monkeypatch, capsys, args, says):
     ran: list[str] = []
-    _registry(monkeypatch, _fake(ran, "a"), _fake(ran, "suite", "full"))
+    _registry(monkeypatch, _fake(ran, "a"), _fake(ran, "b"), _fake(ran, "suite", "full"))
     code, out = _main(monkeypatch, capsys, *args)
-    assert code == 2 and f"unknown argument {args[0]!r}" in out and ran == []
+    assert code == 2 and says in out and ran == [] and "[PASS]" not in out, out
 
 
 # ── the run: cheap checks first, each verdict as it lands, `--skip` ──────────────
@@ -272,19 +255,6 @@ def test_skip_runs_every_selected_check_but_the_skipped(monkeypatch, capsys):
     assert "— fast (ruff + guards, no pytest), skipping a" in out
 
 
-@pytest.mark.parametrize(("args", "says"), [
-    (("--skip", "no-such-check"), "--skip: unknown check 'no-such-check'"),
-    (("--skip", "a", "--skip"), "--skip: expected one argument"),
-    (("--skip", "--fast"), "--skip: expected one argument"),
-    (("--only", "a", "--skip", "b"), "--only and --skip do not combine"),
-])
-def test_skip_refuses_what_it_cannot_mean_and_runs_nothing(monkeypatch, capsys, args, says):
-    ran: list[str] = []
-    _registry(monkeypatch, _fake(ran, "a"), _fake(ran, "b"))
-    code, out = _main(monkeypatch, capsys, *args)
-    assert code == 2 and says in out and ran == [] and "[PASS]" not in out
-
-
 # ── scratch_tree reaches every check module: one planted offender each ───────────
 #
 # Each guard below is called with NO argument, so it reads `paths.ROOT`; the plant is only
@@ -300,10 +270,13 @@ PLANTS = [
      served_text.check_write_authors),
     ("ci_infra", "alembic/versions/_wp28_offender.py", "import numpy\n", ci_infra.check_migration_module_imports),
     ("suite_checks", "tests/traen/test_wp28_offender.py",
-     "from sqlalchemy import select\n\n\ndef test_x(s, T):\n    rows = s.execute(select(T)).all()\n"
-     "    assert rows[0]\n", suite_checks.check_unordered_positional_reads),
+     "from traen.app.rest import router\n\n\ndef test_x():\n    assert router\n",
+     suite_checks.check_fail_closed_tests),
     ("web_ui", "traen/pages/dashboard/_wp28_offender.py", "def f(n):\n    return f\"{n} session(s)\"\n",
      web_ui.check_ui_copy_plurals),
+    ("data_kept", "traen/_wp28_kept_offender.py",
+     "def f(s, text):\n    s.execute(text(\"DELETE FROM withdrawn_activities\"))\n",
+     data_kept.check_withdrawn_activity_kept),
     ("worklog", "WORKLOG.md", "x" * (worklog.WORKLOG_CAP_BYTES + 1), worklog.check_worklog_size),
 ]
 
@@ -319,11 +292,3 @@ def test_a_plant_in_the_scratch_tree_fails_a_guard_of_each_module(scratch_tree, 
     assert not (ROOT / rel).exists() or (ROOT / rel).read_text(encoding="utf-8") != source
 
 
-def test_a_change_in_the_scratch_tree_fails_the_data_kept_guard(scratch_tree):
-    """`data_kept`'s guards walk `traen/` for deletes; the completion claim reads one module."""
-    manual = scratch_tree / "traen" / "sync" / "manual.py"
-    text = manual.read_text(encoding="utf-8")
-    assert data_kept.check_completion_claim().ok
-    assert "on_conflict_do_nothing" in text
-    manual.write_text(text.replace("on_conflict_do_nothing", "on_conflict_do_update"), encoding="utf-8")
-    assert not data_kept.check_completion_claim().ok

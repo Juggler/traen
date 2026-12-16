@@ -54,8 +54,6 @@ def test_the_three_tools_are_optional_reads_mcp_is_not_built_with():
     # Merged away: the recovery read is neither published, optional nor a read of its own.
     assert "session_recovery" not in names | optional
     assert not hasattr(toolkit_reads, "session_recovery")
-    for name in TOOLKIT_II:
-        assert tools.tool_annotations(getattr(tools, name))["readOnlyHint"] is True, name
     # Unpublished: /mcp is not built with one.
     assert build_specs("toolkit@example.invalid", caller="mcp", allow=set(TOOLKIT_II)) == []
     # The compare's statistics are the same text session_stats takes, validated into the same spec.

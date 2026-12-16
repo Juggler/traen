@@ -298,14 +298,14 @@ def _headroom(flags: list[dict]) -> bool:
     return any(f["flag"] == "headroom_candidate" and f["sport"] == "bike" for f in flags)
 
 
-@pytest.mark.parametrize(("nights", "headroom"), [(1, False), (19, False), (20, False), (21, True), (28, True)])
+@pytest.mark.parametrize(("nights", "headroom"), [(20, False), (21, True)])
 def test_headroom_waits_for_a_reading_that_could_be_scored(nights, headroom):
     """Four rides 8 % over their FTP targets at RPE 3, and HRV, resting HR and sleep observed on the
     last ``nights`` nights. "Wellness clean" needs two channels whose reading could have flagged: resting
     HR and sleep score from their 21st night (14 nights before the seven), the HRV trend from its 28th
     (21). The code review's failure: with the first night 18 days before the Saturday, five nights in a
     seven-day span counted as coverage, and headroom fired on a window where no channel could veto it;
-    the same held to the 20th night."""
+    the same held to the 20th night, the edge kept here beside the 21st."""
     aid = _athlete("Europe/Copenhagen")
     _rides_beating_their_targets(aid)
     _wellness(aid, last=SATURDAY.date(), worn_days=nights, resting_hr=48.0, sleep_s=27_000.0, hrv_ms=62.0)

@@ -62,8 +62,8 @@ def put_session_report(
     dashboard, the calling surface for a tool): it says who ENTERED the record and is stamped on
     creation only; a later write never rewrites it (the agent design's G2: a daily relaying a
     check-in answer into a report the athlete typed on the dashboard does not relabel it).
-    ``updated_by`` (default: ``source``) names the latest writer; a write by the app
-    (``input_log.APP``) that created the record or changed a value is noted as the athlete's input.
+    ``updated_by`` (default: ``source``) names the latest writer that created the record or changed a
+    value, and such a write by the app (``input_log.APP``) is noted as the athlete's input.
 
     Fields the caller mentioned are written; fields it did not are left alone;
     an explicit ``null`` clears. Does not commit — the caller's session does.
@@ -152,10 +152,13 @@ def put_session_report(
         db.add(report)
     elif patch.is_empty():
         return build_view(db, raw, report)
-    report.updated_by = updated_by or source
 
     assignments = patch.assignments()
     changed = created or bool(carried) or any(getattr(report, name) != value for name, value in assignments.items())
+    if changed:
+        # Only a write that changes something names its writer: a stamp alone would move
+        # ``updated_at`` and list the record as written again.
+        report.updated_by = updated_by or source
     for name, value in assignments.items():
         setattr(report, name, value)
     db.flush()

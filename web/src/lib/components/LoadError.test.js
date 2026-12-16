@@ -1,12 +1,12 @@
-// The error card (m003 UX-017), server-rendered: who it blames is read from the error's type and
+// The error card (m003 UX-017), drawn: who it blames is read from the error's type and
 // status (api.js's typed errors), never from its words.
 import { describe, expect, it } from "vitest";
-import { render } from "svelte/server";
+import { markup } from "../testing.js";
 
 import { HttpError, MalformedResponseError, NetworkError, TimeoutError } from "../api.js";
 import LoadError from "./LoadError.svelte";
 
-const card = (error) => render(LoadError, { props: { error, onretry: () => {} } }).body;
+const card = (error) => markup(LoadError, { error, onretry: () => {} });
 const SERVER = "The server didn’t answer as it should";
 const REFUSED = "The server refused this request.";
 const CONNECTION = "Check your connection and try again.";

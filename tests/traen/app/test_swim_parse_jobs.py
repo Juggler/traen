@@ -41,6 +41,7 @@ from traen.db.tenancy import resolve_athlete_id
 from traen.interactions import swim_jobs
 from traen.llm.swim_parse import SwimParseError, SwimParseTruncatedError, SwimParseUnavailableError
 from traen.schemas.swim_report import ParseFlag
+from traen.sync.manual import SessionMoved
 
 
 def _gated_parse(monkeypatch, gate: threading.Event, report, *, progress_before_gate=(1, 3)):
@@ -402,6 +403,61 @@ def test_a_reply_cut_short_is_retried_and_never_blamed_on_the_wording(
         assert "max_output_tokens" in swim_jobs.get_job(s, job["id"]).error_detail
 
 
+def test_a_session_that_moved_weeks_during_the_write_is_handed_back_not_failed(client, swim_athlete, monkeypatch):
+    """The session moving to another week while the write waited for its week (``SessionMoved``) is
+    busy, as the confirm and the tick answer it, never a refusal: the pump failed the job with it. It
+    hands the job back now, and the next attempt writes it under the week the session is in."""
+    calls: list[str] = []
+
+    async def _fake(text, *, subject, css_seconds_per_100m=None, progress=None, **kw):
+        calls.append(text)
+        return _canned_report().model_copy(update={"text": text})
+
+    monkeypatch.setattr(swim_jobs, "parse_swim_report", _fake)
+    real_materialize = swim_jobs.materialize_completion
+    moved: list[bool] = []
+
+    def _moved_once(s, session_id, **kw):
+        if not moved:
+            moved.append(True)
+            raise SessionMoved("this session moved to another week while it was being marked; mark it again")
+        return real_materialize(s, session_id, **kw)
+
+    monkeypatch.setattr(swim_jobs, "materialize_completion", _moved_once)
+    assert client.post(f"/api/sessions/{SESSION}/swim-report", json={"text": SWIM_TEXT}).status_code == 202
+    queued = _wait_until(
+        lambda: (j := _job(client)) and j["status"] == "queued" and j["attempts"] == 1 and j,
+        what="the first attempt handing the job back",
+    )
+    assert queued["error"] is None
+    assert _activities(client) == []
+    assert client.portal.call(swim_jobs.JOBS.adopt_orphans) == 1
+    job = settle(client)
+    assert (job["status"], job["attempts"]) == ("written", 2)
+    assert len(_activities(client)) == 1
+    assert len(calls) == 2
+
+
+def test_a_session_still_moving_on_the_last_attempt_says_so_never_reword(client, swim_athlete, monkeypatch):
+    """On the last attempt a moved session fails the job with its own sentence: the athlete's wording
+    did not fail, so the answer never asks them to reword it."""
+    async def _fake(text, *, subject, css_seconds_per_100m=None, progress=None, **kw):
+        return _canned_report().model_copy(update={"text": text})
+
+    def _moved(s, session_id, **kw):
+        raise SessionMoved("this session moved to another week while it was being marked; mark it again")
+
+    monkeypatch.setattr(swim_jobs, "parse_swim_report", _fake)
+    monkeypatch.setattr(swim_jobs, "materialize_completion", _moved)
+    monkeypatch.setattr(swim_jobs, "MAX_ATTEMPTS", 1)
+    assert client.post(f"/api/sessions/{SESSION}/swim-report", json={"text": SWIM_TEXT}).status_code == 202
+    job = settle(client)
+    assert job["status"] == "failed"
+    assert job["error"] == "this session moved to another week while it was being marked; mark it again"
+    assert "reword" not in job["error"]
+    assert _activities(client) == []
+
+
 def test_the_parse_is_accounted_to_the_athletes_own_login(client, swim_athlete, monkeypatch):
     """The cost ledger resolves the subject it is handed against `users.subject`.
     The job used to hand it the athlete's UUID, which resolves to nobody, so no swim
@@ -645,6 +701,44 @@ def test_the_jobs_table_is_athlete_scoped_with_forced_rls():
         ).one()
         assert row.relrowsecurity is True
         assert row.relforcerowsecurity is True
+
+
+def test_a_finished_pumps_reap_leaves_the_next_pump_for_its_job_tracked():
+    """A pump's done-callback runs a loop step after the pump ends, and a pump for the same job can be
+    spawned in between (``is_running`` is already False): the callback popped the job id and untracked
+    the new pump. It lets go of its own task only."""
+
+    async def _scenario() -> None:
+        registry = swim_jobs.SwimJobRegistry()
+        gates = [asyncio.Event(), asyncio.Event()]
+
+        async def _pump(_athlete_id, _job_id) -> None:
+            await gates.pop(0).wait()
+
+        registry._pump = _pump
+        registry.spawn(None, "spj_000000000001")
+        first_gate, second_gate = gates
+        first_gate.set()
+        # The first pump ends in the next loop step; this spawn runs in that same step, before the
+        # first pump's done-callback.
+        asyncio.get_running_loop().call_soon(registry.spawn, None, "spj_000000000001")
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert registry.is_running("spj_000000000001")
+        second_gate.set()
+        await asyncio.sleep(0)
+
+    asyncio.run(_scenario())
+
+
+def test_a_cancel_of_a_job_this_process_runs_no_pump_for_keeps_no_mark(client, swim_athlete):
+    """The Cancel marks a job settled here so this process's pump does not hand it back; with no pump
+    here (one on another machine, or none yet), nothing ever cleared the mark."""
+    with use_athlete(swim_athlete), open_session() as s:
+        job = swim_jobs.create_job(s, session_id=SESSION, text=SWIM_TEXT, css_seconds_per_100m=None)
+    view = client.portal.call(partial(swim_jobs.JOBS.cancel, athlete_id=swim_athlete, session_id=SESSION))
+    assert (view["id"], view["status"]) == (job.id, "cancelled")
+    assert job.id not in swim_jobs.JOBS._settled_locally
 
 
 def test_job_view_is_one_shape_in_every_state():

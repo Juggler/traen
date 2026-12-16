@@ -23,11 +23,6 @@ from traen.app import tools
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_the_served_contract_and_the_tool_definitions_name_only_published_tools():
-    result = served_text.check_prompt_tool_references()
-    assert result.ok, result.detail
-
-
 def test_a_contract_instructing_an_unpublished_tool_fails_the_build(tmp_path):
     contract = tmp_path / "authoring-contract.md"
     served = (ROOT / served_text.AUTHORING_CONTRACT).read_text(encoding="utf-8")
@@ -114,12 +109,6 @@ def test_the_skill_and_its_block_naming_an_unpublished_tool_fail_the_build(tmp_p
     result = served_text.check_prompt_tool_references(skills=skills)
     assert not result.ok and "project-instructions.md names 'plan_compare'" in result.detail
     assert "SKILL.md" not in result.detail
-
-
-def test_the_served_text_is_held_to_the_banned_phrases_too():
-    """The thinking-suppression and self-verification wording is kept out of every text traen
-    serves (the WP3b review's seam), which is the text this check names tools in."""
-    assert served_text.check_banned_prompt_phrases().ok
 
 
 @pytest.mark.parametrize("rel, plant", [

@@ -8,7 +8,6 @@ from the module, so the no-holes proof is not the module checking itself.
 from __future__ import annotations
 
 import itertools
-import re
 import uuid
 
 import pytest
@@ -189,22 +188,7 @@ def test_the_rules_version_rises_with_the_table():
         "version changes.")
 
 
-# ── the line beside a pick: every line it can produce (WP46, science pre-review 3 and 6) ──
-
-#: Words no line beside a pick may hold (the reviewer's lists, pre-review 3 and 6).
-LINE_BANNED = ("grip", "unsuitable", "protect", "risk", "wear", "faster", "better", "best", "right",
-               "recommended", "suits", "lasts")
-_EVERY_LINE = sorted({rule_line(row, picked) for row in RuleRow for picked in [*ShoeType, None]})
-
-
-def test_the_line_scan_covers_every_kind_and_every_type():
-    assert len(_EVERY_LINE) > len(RuleRow)
-
-
-@pytest.mark.parametrize("line", _EVERY_LINE)
-def test_no_line_holds_a_banned_word(line):
-    words = set(re.findall(r"[a-z]+", line.lower()))
-    assert not [w for w in LINE_BANNED if w in words or w in line.lower()]
+# ── the line beside a pick (its words: test_shoe_wording.py) ──
 
 
 @pytest.mark.parametrize("row", list(ORDERS), ids=lambda row: row.value)

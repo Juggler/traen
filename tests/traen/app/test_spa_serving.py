@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 import anyio
 import pytest
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 
 from traen.app.server import build_app
@@ -177,6 +178,32 @@ def test_unknown_paths_under_the_api_and_assets_stay_404(spa_client, path):
     response = spa_client.get(path)
     assert CANARY not in response.text
     assert response.status_code == 404
+
+
+#: The API prefixes no route may sit under any more (decision D5): the in-app coach chat's (2026-10-28),
+#: and those of the dashboard routes that served only the dormant agents (2026-10-29): Today's coach
+#: cards, the weekly health screen, and the Profile's coach log, standing instructions, routine pause,
+#: wiki editor, system report and illness form.
+REMOVED_PREFIXES = (
+    "/api/chat", "/api/inbox", "/api/coverage", "/api/decisions", "/api/messages", "/api/health-screens",
+    "/api/logs", "/api/directives", "/api/routines", "/api/wiki", "/api/system-report", "/api/illness-episodes",
+)
+
+
+def test_no_route_lies_under_a_removed_prefix(spa_client):
+    """Each removed route answers as an unknown API path does: nothing under its prefix is mounted, a read
+    is the API's 404 and never the shell, and a write meets only the shell's GET catch-all, which takes no
+    other method."""
+    # `iter_route_contexts`, not `app.routes`: an included router is one opaque entry there, with no path,
+    # so a scan of `app.routes` would pass with a removed router back in.
+    paths = {ctx.path for ctx in iter_route_contexts(spa_client.app.routes) if ctx.path}
+    assert {"/api/today", "/api/questions/{question_id}/answers", "/api/seen"} <= paths, (
+        "the walk must reach the included routers' own routes")
+    assert sorted(p for p in paths if p.startswith(REMOVED_PREFIXES)) == []
+    for prefix in REMOVED_PREFIXES:
+        read, write = spa_client.get(f"{prefix}/x"), spa_client.post(f"{prefix}/x", json={})
+        assert (read.status_code, write.status_code) == (404, 405), prefix
+        assert SHELL not in read.text + write.text, prefix
 
 
 # ── caching and media types (m003 ARCH-007, TEST-008) ─────────────────────────

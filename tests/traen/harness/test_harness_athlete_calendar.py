@@ -1,7 +1,7 @@
 """The ``athlete-calendar`` guard must catch what it claims, in both directions.
 
 Red on a planted ``a.started_at.date()`` (and on each other shape it names), green on
-the same read through ``traen.timezone``, green on the served tree. The check takes
+the same read through ``traen.timezone``. The check takes
 ``root`` (a directory standing for the repository) and ``allowlist`` for exactly this:
 the served package is never edited by a test.
 
@@ -58,11 +58,6 @@ def _tree(tmp_path: Path, **modules: str) -> Path:
 
 def _check(root: Path, allowlist: dict | None = None):
     return architecture.check_athlete_calendar(root=root, allowlist={} if allowlist is None else allowlist)
-
-
-def test_the_served_tree_keys_days_and_clocks_on_the_athletes_calendar():
-    result = architecture.check_athlete_calendar()
-    assert result.ok, result.detail
 
 
 def test_the_instant_names_are_read_off_the_models():

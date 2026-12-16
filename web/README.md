@@ -51,7 +51,7 @@ the SPA from Vite and proxies `/api`, `/me` and the login routes to `traen serve
 ## Tests
 
 ```bash
-npm --prefix web test           # vitest: the unit suite, then the browser-compiled suite (jsdom)
+npm --prefix web test           # vitest: one suite, compiled for the browser, run in jsdom
 ```
 
 The repository's gate (`python scripts/harness/check_repo.py`) runs this as `web-tests`. The

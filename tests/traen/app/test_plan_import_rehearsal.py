@@ -4,7 +4,8 @@ A move of invented items at the size of paper test 1 (its counts and lengths per
 else): every kind, the import prompt's order, batches of at most 50 through the handler ``/mcp``
 runs, a redo after a dropped answer, the undo of a batch and its redo, and an undone batch corrected
 and written again (a past week by the update of its withdrawn item, any other kind as new items). It
-runs at the 38 rules in force paper test 1 counted and at the 21 a pruned import brings. Then what
+runs at the 38 rules in force paper test 1 counted; a pruned import brings 21, and each check below is a
+bound that fewer rules only loosen. Then what
 the athlete and their Claude get: the brief's never-cut part within its mark, a sub-sport limit, "not stated"
 sports and an arrangement unchanged and uncut in it, and the Plan page with its time. Paper test 1's 29 gates
 are a retired kind (WORKLOG D260): their text is written into the phases' methods, where a step that waits on
@@ -52,8 +53,6 @@ CHARS = {"fact": 3_936, "episode": 1_049, "goal": 1_927, "phase": 10_053, "rule"
 GATE_CHARS = 6_235
 #: Of the 78 rules: 38 in force holding 7,646 characters (13 restrictions), the rest closed history.
 RULES_IN_FORCE, RESTRICTIONS, RULES_IN_FORCE_CHARS = 38, 13, 7_646
-#: After the pruning (21): the same length per rule and the same share of restrictions.
-PRUNED_RULES_IN_FORCE = 21
 
 SUB_SPORT = "No open-water swims before the marina reopens; swims in the pool are not covered by this."
 UNSTATED_SPORTS = "Nothing is booked on the last evening before a travel day, whatever was planned for it."
@@ -118,16 +117,15 @@ def _phases() -> list[dict]:
     } for n, (start, end) in enumerate(spans)]
 
 
-def _rules(rules_in_force: int) -> list[dict]:
+def _rules() -> list[dict]:
     in_force_text = RULES_IN_FORCE_CHARS // RULES_IN_FORCE
-    closed_text = (CHARS["rule"] - in_force_text * rules_in_force) // (COUNTS["rule"] - rules_in_force)
-    restrictions = round(RESTRICTIONS * rules_in_force / RULES_IN_FORCE)
+    closed_text = (CHARS["rule"] - in_force_text * RULES_IN_FORCE) // (COUNTS["rule"] - RULES_IN_FORCE)
     named = {0: ("No open water", ["swim"], SUB_SPORT), 1: ("Travel eve", NOT_STATED, UNSTATED_SPORTS),
              2: ("Second club ride", ["bike"], ARRANGEMENT)}
     out = []
     for n in range(COUNTS["rule"]):
-        in_force = n < rules_in_force
-        restriction = n < restrictions
+        in_force = n < RULES_IN_FORCE
+        restriction = n < RESTRICTIONS
         size = (in_force_text if in_force else closed_text) // (5 if restriction else 3)
         title, sports, limit = named.get(n, (f"Rule {n}", ["run"], _text(size, f"limit {n}")))
         out.append({
@@ -263,8 +261,7 @@ def _undo_correct_and_rewrite(
 
 
 @pytest.mark.timeout(300)
-@pytest.mark.parametrize("rules_in_force", [RULES_IN_FORCE, PRUNED_RULES_IN_FORCE])
-def test_the_import_works_at_real_size(rules_in_force):
+def test_the_import_works_at_real_size():
     athlete = provision_user(SUBJECT)
     with time_machine.travel(CLOCK, tick=True):
         imported = _Import()
@@ -276,7 +273,7 @@ def test_the_import_works_at_real_size(rules_in_force):
         episode_write = imported.writes[-1]
         ids = imported.write(_goals() + _phases())
         phases = ids[COUNTS["goal"]:]
-        rules = imported.write(_rules(rules_in_force))
+        rules = imported.write(_rules())
         imported.write(_weeks())
         week_write = imported.writes[-1]
         hypotheses = imported.write(_hypotheses())
@@ -320,7 +317,7 @@ def test_the_import_works_at_real_size(rules_in_force):
             assert f"limit: {limit}" in served["brief"].split("\n"), limit
         header = next(line for line in served["brief"].split("\n") if line.startswith(f"{rules[1]} restriction"))
         assert f" · {NOT_STATED} · review" in header
-        assert all(f"{rule} " in served["brief"] for rule in rules[:rules_in_force])
+        assert all(f"{rule} " in served["brief"] for rule in rules[:RULES_IN_FORCE])
         assert all(f"{item} " in served["brief"] for item in rewritten)
 
         with use_athlete(athlete), open_session() as session:
@@ -331,10 +328,10 @@ def test_the_import_works_at_real_size(rules_in_force):
             body = page.model_dump_json()
             page_seconds = time.perf_counter() - started
 
-    print(f"rehearsal at {rules_in_force} rules in force: {sum(COUNTS.values())} items in {len(imported.writes)} "
+    print(f"rehearsal at {RULES_IN_FORCE} rules in force: {sum(COUNTS.values())} items in {len(imported.writes)} "
           f"batches; brief {served['chars']:,} "
           f"chars (never-cut {brief.fixed_chars:,}, mark {FIXED_MARK_CHARS:,}, over_budget {served['over_budget']}, "
           f"cuts {brief.cut}); Plan page {page_seconds * 1000:.0f} ms, {len(body):,} bytes", file=sys.stderr)
     assert brief.fixed_chars <= FIXED_MARK_CHARS and served["over_budget"] is False
-    assert len(page.rules) == rules_in_force and page.unreadable == 0
+    assert len(page.rules) == RULES_IN_FORCE and page.unreadable == 0
     assert page_seconds < 5  # far over the measured time: a build that went quadratic, not a slow runner

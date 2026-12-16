@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { render } from "svelte/server";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import SessionChanges from "./SessionChanges.svelte";
-import { bare } from "../testing.js";
+import { bare, markup } from "../testing.js";
+import { flushSync, mount, unmount } from "svelte";
 
 // The session's changes (plan-store package 1, PR D), a row of the record card: how many, the latest's
 // day and author, and, folded, the latest reason (clamped to two lines by its style). Opened, newest
@@ -12,7 +12,9 @@ const change = (n, extra = {}) => ({
   day: `2026-11-${String(n).padStart(2, "0")}`, time: "09:05", author: "Your Claude", kind: "changed",
   reason: `Reason ${n}`, ...extra,
 });
-const show = (changes) => bare(render(SessionChanges, { props: { changes } }).body);
+const show = (changes) => bare(markup(SessionChanges, { changes }));
+/** The markup as elements to query. */
+const parsed = (html) => Object.assign(document.createElement("div"), { innerHTML: html });
 
 describe("the session's changes", () => {
   it("lists each change with its kind, who, when and its reason, in the order given", () => {
@@ -49,7 +51,8 @@ describe("the session's changes", () => {
     expect(body.match(/<li class="change/g)).toHaveLength(30);
     expect(body).toMatch(/<button type="button" class="fold[^"]*" aria-expanded="false" aria-controls="([^"]+)"[^>]*>\s*<span>27 earlier changes<\/span>/);
     const id = body.match(/class="fold[^"]*" aria-expanded="false" aria-controls="([^"]+)"/)[1];
-    expect(body).toMatch(new RegExp(`<ol class="list[^"]*" id="${id}" hidden=""`));
+    const earlier = parsed(body).querySelector(`#${id}`);
+    expect([earlier.matches("ol.list"), earlier.hidden]).toEqual([true, true]);
     // The newest three sit before the fold, the 27 after it.
     const [before, after] = body.split("earlier changes</span>");
     expect(before.match(/<li class="change/g)).toHaveLength(3);
@@ -77,8 +80,52 @@ describe("the session's changes", () => {
 
   it("shows markup in a reason as text, never as markup", () => {
     const body = show([change(17, { reason: "<b>x</b><img src=x onerror=alert(1)>" })]);
-    expect(body).toContain("&lt;b>x&lt;/b>&lt;img src=x onerror=alert(1)>");
+    const reason = parsed(body).querySelector(".reason");
+    expect([reason.textContent, reason.children.length]).toEqual(["<b>x</b><img src=x onerror=alert(1)>", 0]);
     expect(body).not.toContain("<b>x</b>");
     expect(body).not.toContain("<img");
+  });
+});
+
+// The fold, mounted: its control opens and closes the earlier changes, and says which it is.
+describe("the session's changes, mounted", () => {
+  const change = (n) => ({ day: `2026-11-${String(n).padStart(2, "0")}`, time: "09:05", author: "Your Claude",
+                           kind: "changed", reason: `Reason ${n}` });
+
+  let app;
+  let target;
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="page"></div>';
+    target = document.querySelector("#page");
+  });
+  afterEach(() => { if (app) unmount(app); app = null; });
+
+  it("opens from its row: the folded reason gives way to the full list, and comes back when closed", () => {
+    app = mount(SessionChanges, { target, props: { changes: [5, 4].map(change) } });
+    const row = target.querySelector("button.row");
+    const all = target.querySelector(`#${row.getAttribute("aria-controls")}`);
+    const peek = () => target.querySelector(".peek")?.textContent ?? null;
+    expect([row.getAttribute("aria-expanded"), all.hidden, peek()]).toEqual(["false", true, "Reason 5"]);
+    row.click();
+    flushSync();
+    expect([row.getAttribute("aria-expanded"), all.hidden, peek()]).toEqual(["true", false, null]);
+    expect([...all.querySelectorAll(".reason")].map((p) => p.textContent)).toEqual(["Reason 5", "Reason 4"]);
+    row.click();
+    flushSync();
+    expect([row.getAttribute("aria-expanded"), all.hidden, peek()]).toEqual(["false", true, "Reason 5"]);
+  });
+
+  it("opens and closes the earlier changes from one control", () => {
+    app = mount(SessionChanges, { target, props: { changes: [5, 4, 3, 2, 1].map(change) } });
+    const fold = target.querySelector("button.fold");
+    const list = target.querySelector(`#${fold.getAttribute("aria-controls")}`);
+    expect([fold.textContent.trim(), fold.getAttribute("aria-expanded"), list.hidden]).toEqual(["2 earlier changes", "false", true]);
+    fold.click();
+    flushSync();
+    expect([fold.getAttribute("aria-expanded"), list.hidden]).toEqual(["true", false]);
+    expect([...list.querySelectorAll(".reason")].map((p) => p.textContent)).toEqual(["Reason 2", "Reason 1"]);
+    fold.click();
+    flushSync();
+    expect([fold.getAttribute("aria-expanded"), list.hidden]).toEqual(["false", true]);
   });
 });

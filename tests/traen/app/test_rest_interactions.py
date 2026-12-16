@@ -8,14 +8,17 @@ un-marking deletes it again.
 from __future__ import annotations
 
 import datetime as dt
+import threading
+import time
 from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
+from sqlalchemy import text as sa_text
 
 from tests.traen.plan_seed import seed_week
 from traen.db.context import use_athlete
-from traen.db.session import open_session
+from traen.db.session import get_engine, open_session
 from traen.db.tenancy import provision_user
 from traen.interactions import store
 
@@ -325,26 +328,16 @@ def _stored_answers(aid, qid: str) -> list[tuple[str, str, str]]:
             select(Answer).where(Answer.question_id == qid).order_by(Answer.answer_date)).scalars()]
 
 
-@pytest.mark.parametrize(
-    ("kind", "value", "day", "reason"),
-    [
-        ("scale_0_10", "3", "2026-09-11", "has not happened yet"),
-        ("scale_0_10", "3", "2026-09-06", "outside the check-in's window"),
-        ("scale_0_10", "11", "2026-09-10", "whole number from 0 to 10"),
-        ("scale_0_10", "lots", "2026-09-10", "whole number from 0 to 10"),
-        ("bool", "maybe", "2026-09-10", "takes yes or no"),
-    ],
-    ids=["future-day", "outside-window", "scale-above-10", "scale-not-a-number", "yes-no-other-word"],
-)
-def test_a_card_answer_the_tool_would_refuse_is_refused_and_stores_nothing(client, monkeypatch, kind, value, day,
-                                                                          reason):
+def test_a_card_answer_the_tool_would_refuse_is_refused_and_stores_nothing(client, monkeypatch):
+    """One of the writer's refusals, as the route answers each: the writer's rules themselves are
+    pinned at the tool (``test_checkin_tools.py``) and at the writer (below)."""
     aid = provision_user("dev@example.com")
     monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
-    qid = _gate_check_in(aid, kind)
+    qid = _gate_check_in(aid)
     with time_machine.travel(GATE_NOON, tick=False):
-        r = client.post(f"/api/questions/{qid}/answers", json={"value": value, "date": day})
+        r = client.post(f"/api/questions/{qid}/answers", json={"value": "3", "date": "2026-09-11"})
     assert r.status_code == 409
-    assert isinstance(r.json()["detail"], str) and reason in r.json()["detail"]
+    assert isinstance(r.json()["detail"], str) and "has not happened yet" in r.json()["detail"]
     assert _stored_answers(aid, qid) == []
 
 
@@ -390,34 +383,6 @@ def test_a_card_answer_changed_on_the_dashboard_keeps_the_earlier_one(client, mo
                    for h in s.execute(select(AnswerHistory)).scalars()]
     assert history == [(qid, "2026-09-10", "7", "dashboard", GATE_NOON.isoformat())]
     assert _stored_answers(aid, qid) == [("2026-09-10", "4", "dashboard")]
-
-
-def test_a_card_answer_for_a_basic_format_day_is_stored_as_the_iso_day(client, monkeypatch):
-    """``20260909`` is 9 September: stored as ``2026-09-09``, as the tool stores it, so the
-    day's one answer is one row, and the gates compare that day, not its spelling."""
-    aid = provision_user("dev@example.com")
-    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
-    qid = _gate_check_in(aid)
-    with time_machine.travel(GATE_NOON, tick=False):
-        r = client.post(f"/api/questions/{qid}/answers", json={"value": "3", "date": "20260909"})
-        again = client.post(f"/api/questions/{qid}/answers", json={"value": "3", "date": "2026-09-09"})
-        late = client.post(f"/api/questions/{qid}/answers", json={"value": "3", "date": "20260914"})
-    assert (r.status_code, r.json()["date"]) == (201, "2026-09-09")
-    assert (again.status_code, again.json()["changed"]) == (201, False)
-    assert late.status_code == 409 and "has not happened yet" in late.json()["detail"]
-    assert _stored_answers(aid, qid) == [("2026-09-09", "3", "dashboard")]
-
-
-@pytest.mark.parametrize("day", ["yesterday", "2026-09-31", "2026-W37", ""])
-def test_a_card_answer_for_a_day_that_is_not_a_date_is_refused(client, monkeypatch, day):
-    aid = provision_user("dev@example.com")
-    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
-    qid = _gate_check_in(aid)
-    with time_machine.travel(GATE_NOON, tick=False):
-        r = client.post(f"/api/questions/{qid}/answers", json={"value": "3", "date": day})
-    assert r.status_code == 409
-    assert "date must be" in r.json()["detail"]
-    assert _stored_answers(aid, qid) == []
 
 
 def test_the_writer_itself_normalises_the_day_and_refuses_one_that_is_not_a_date():
@@ -499,6 +464,51 @@ def test_session_timer_start_stop_and_restore(client, monkeypatch):
     # Starting a finished session again is a fresh clock.
     restarted = client.post("/api/sessions/s_1123abcd45/timer/start").json()
     assert restarted["running"] is True and restarted["started_at"] != body["started_at"]
+
+
+def test_two_first_starts_at_once_return_the_one_running_timer():
+    """Two first presses overlapping: both looked, found no timer and inserted, and the second failed
+    on the timer's key once the first committed. The second's insert now waits on the first's, lands
+    nothing, and returns the timer the first started."""
+    aid = provision_user("dev@example.com")
+    holding, release = threading.Event(), threading.Event()
+    timers: list[dict] = []
+    errors: list[BaseException] = []
+
+    def _press(hold: bool) -> None:
+        try:
+            with use_athlete(aid), open_session() as s:
+                timers.append(store.start_timer(s, "s_1123abcd45"))
+                if hold:
+                    holding.set()
+                    release.wait(timeout=20)
+        except BaseException as exc:  # noqa: BLE001 - surfaced by the assertion below
+            errors.append(exc)
+            holding.set()
+
+    def _second_waits() -> bool:
+        with get_engine().connect() as c:
+            return bool(c.execute(sa_text(
+                "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
+                " WHERE NOT l.granted AND a.datname = current_database()"
+            )).scalar_one())
+
+    first, second = threading.Thread(target=_press, args=(True,)), threading.Thread(target=_press, args=(False,))
+    first.start()
+    try:
+        assert holding.wait(timeout=10)
+        second.start()
+        for _ in range(100):
+            if not second.is_alive() or _second_waits():
+                break
+            time.sleep(0.05)
+    finally:
+        release.set()
+        first.join(timeout=20)
+        if second.ident is not None:
+            second.join(timeout=20)
+    assert not errors, errors
+    assert [(t["started_at"], t["running"]) for t in timers] == [(timers[0]["started_at"], True)] * 2
 
 
 def test_session_timer_discard_and_missing(client, monkeypatch):

@@ -7,8 +7,8 @@ Garmin lap pace (``transformers.garmin._pace_label``), WP8's swim clock
 (``threshold_state.formatters.format_display``), WP10's benchmarks pace
 (``analytics.benchmarks._seconds_to_pace``) and distribution labels
 (``analytics.distribution._speed_to_pace``). The seconds formatters are one function now,
-``traen.clock_text.clock_text`` (``tests/traen/test_clock_text.py`` holds it to every former
-copy); the two speed formatters still compose it with their units, and agree with it over 0 to
+``traen.clock_text.clock_text`` (``tests/traen/test_clock_text.py`` holds its rounding
+edges); the two speed formatters still compose it with their units, and agree with it over 0 to
 6 000 s in 0.1-s steps, given the speed those seconds per km or per 100 m make.
 """
 

@@ -521,7 +521,7 @@ def test_the_context_carries_nothing_from_a_dropped_store_and_points_only_at_pub
 
     # Nor does any other string it serves write a tool the caller cannot call as a call: the
     # comparables' provenance ref once read `session_history(<signature>)`.
-    from tests.traen.app.tool_sets import DROPPED_TOOLS, MERGED_AWAY
+    from scripts.harness.served_text import RETIRED_TOOL_NAMES
 
     def strings(node):
         if isinstance(node, dict):
@@ -533,7 +533,7 @@ def test_the_context_carries_nothing_from_a_dropped_store_and_points_only_at_pub
         elif isinstance(node, str):
             yield node
 
-    every_tool = published | {name for name, _ in tools.iter_optional_tools()} | DROPPED_TOOLS | MERGED_AWAY
+    every_tool = published | {name for name, _ in tools.iter_optional_tools()} | RETIRED_TOOL_NAMES
     called = {name for text in strings(served) for name in re.findall(r"\b([a-z]+_[a-z_]+)\(", text)}
     unpublished = (called & every_tool) - published
     assert not unpublished, sorted(unpublished)

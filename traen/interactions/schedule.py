@@ -16,7 +16,7 @@ in ``list_interactions`` (``traen.interactions.athlete_input``), the push when a
 created or moved (``traen.app.tools.interactions``) and the plan measure of a check-in's answers
 (``traen.analytics.plan_measures.print_checkin_answers``). Before this module each kept its own
 copy of the rule, and each fix of one copy left the others wrong (the window moved forward, the
-UTC "yesterday", the one-offs hidden only in the browser): the harness check ``checkin-schedule``
+UTC "yesterday", the one-offs hidden only in the browser): the harness check ``confined-names``
 fails a module outside this one and the store that reads ``cadence`` or the ``on_*`` columns.
 
 **Each asked day before today has one state** (:class:`DayState`), never folded together (E-S125:
@@ -225,8 +225,6 @@ def _session_schedule(
     states, and the first asked day after today. A day whose session was done today and is not
     answered yet is left out while :func:`asked_today` asks the check-in (the one rule): today's
     answer is that day's answer, so it is not missing yet."""
-    if last < lo:
-        return Schedule(asked_on="sessions", past=[], next_asked=None)
     matching = _matching_sessions(s, question, lo, last)
     past_sessions = [(day, row) for day, row in matching if day < today]
     done = _done_on(s, lo, min(last, today - dt.timedelta(days=1))) if past_sessions else {}
