@@ -144,7 +144,7 @@ def _dated_document(row: PlanSession, day: _dt.date) -> SessionDocument:
 
 
 def _row_date(row: PlanSession) -> _dt.date | None:
-    return _date_or_none(row.iso_week, row.day)
+    return date_or_none(row.iso_week, row.day)
 
 
 def _check_range(start: _dt.date, end: _dt.date, *, max_days: int) -> None:
@@ -223,7 +223,7 @@ def planned_range(start: _dt.date, end: _dt.date) -> PlannedRange:
         weeks, rows, dated = dated_rows(s, start, end)
         extent = [
             day for iso_week, stored_day in s.execute(select(PlanSession.iso_week, PlanSession.day)).all()
-            if (day := _date_or_none(iso_week, stored_day)) is not None
+            if (day := date_or_none(iso_week, stored_day)) is not None
         ]
         drifts = {week: since_authored(s, week, [r for r in rows if r.iso_week == week]) for week in weeks}
     summaries: list[PlannedWeek] = []
@@ -257,7 +257,9 @@ def general_info(row: PlanSession) -> dict:
     return info if isinstance(info, dict) else {}
 
 
-def _date_or_none(iso_week: str, day: str | None) -> _dt.date | None:
+def date_or_none(iso_week: str, day: str | None) -> _dt.date | None:
+    """A stored session's date (``traen.plan.dates.session_date``), or None when its week or
+    its ``day`` does not parse."""
     try:
         return session_date(iso_week, str(day))
     except ValueError:

@@ -87,7 +87,7 @@ def test_each_refusal_answers_its_status_and_sentence_and_writes_nothing(client,
 # ── an error the route never mapped stays unmapped ──────────────────────────────
 #
 # Each route maps a refusal only from the calls it always mapped it from: the press, from the
-# planned-session check (``planned_swim_date``); the confirm, from the write (``write_report``).
+# planned-session check (``planned_swim_date``); the confirm, from the write (``swim_jobs._record``).
 # A ManualLogError from anywhere else, here the job submit and the drafts' settle, is the
 # server error it was before the rules moved (the sport-science review of WP29 step 5).
 
@@ -121,4 +121,4 @@ def test_a_manual_log_error_from_settling_the_drafts_is_not_mapped(unraised_clie
     before = _rows(athlete)
     r = unraised_client.post(f"/api/sessions/{SWIM}/swim-report/confirm", json=GOOD)
     assert r.status_code == 500
-    assert _rows(athlete) == before + 1  # the write landed before the settle failed, as it always did
+    assert _rows(athlete) == before  # the write and the settle are one transaction: they fail together
