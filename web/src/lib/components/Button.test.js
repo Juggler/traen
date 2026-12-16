@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
@@ -66,22 +66,6 @@ describe("Button", () => {
       .flatMap(([, selector]) => selector.split(",").map((s) => s.trim()));
     expect(pressed.length).toBeGreaterThan(0);
     for (const s of pressed) expect(s).toContain(':not([aria-disabled="true"])');
-  });
-
-  it("draws no disabled button of any component with a dashed edge (DESIGN.md, Disabled buttons)", () => {
-    // A component's own disabled button (aria-disabled, or :disabled on a button-like class) follows
-    // the same rule; a disabled field (input, select, textarea) keeps its dashed edge.
-    const dashed = [];
-    for (const file of readdirSync(import.meta.dirname).filter((f) => f.endsWith(".svelte"))) {
-      const css = (readFileSync(join(import.meta.dirname, file), "utf8").match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "")
-        .replace(/\/\*[\s\S]*?\*\//g, "");
-      for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
-        const parts = selector.split(",").map((s) => s.trim())
-          .filter((s) => /aria-disabled="true"|:disabled/.test(s) && !/^(input|select|textarea)\b/.test(s));
-        if (parts.length && /dashed/.test(body)) dashed.push(`${file}: ${parts.join(", ")}`);
-      }
-    }
-    expect(dashed).toEqual([]);
   });
 });
 

@@ -822,7 +822,8 @@ def test_the_running_week_is_named_so_far_only_once_it_has_any_time(page_factory
 
 
 def test_the_index_lists_the_chapters_and_goes_to_a_card(page_factory, dashboard_url, shared_seed):
-    """The index stays on both screens: every card under its chapter, and a row goes to its card."""
+    """The index stays on both screens: every card under its chapter, in a sheet the window's height less a
+    48 px strip (a list to work through, not the half-height sheet), and a row goes to its card."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
     page, errors = _open(page_factory, dashboard_url, "#/stats", WIDE)
     page.get_by_role("button", name="Index", exact=True).click()
@@ -830,6 +831,8 @@ def test_the_index_lists_the_chapters_and_goes_to_a_card(page_factory, dashboard
     expect(dialog).to_be_visible(timeout=TIMEOUT)
     expect(dialog.locator("h3")).to_have_text(CHAPTERS)
     expect(dialog.locator(".row")).to_have_count(len(CARDS))
+    height = dialog.bounding_box()["height"]
+    assert abs(height - (WIDE["viewport"]["height"] - 48)) <= 1, f"the index is {height:.0f} px high"
     dialog.get_by_role("button", name="Year by year", exact=True).click()
     expect(page.locator('[data-view="vol.year_by_year"]')).to_be_in_viewport(timeout=TIMEOUT)
     expect(page).to_have_url(re.compile(r"#/stats/vol\.year_by_year$"))

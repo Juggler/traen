@@ -189,17 +189,10 @@ describe("SessionHero, the opened session's card (UX-003, UX-004, TASK-011)", ()
     expect(without).not.toContain("<picture");
     expect(without).toMatch(/class="sweep/);
     // The corner, photo or sweep, comes first and floats, the text flowing round its curve (UI review
-    // 2026-12-02: a long title ran down a narrow column beside the photo).
+    // 2026-12-02: a long title ran down a narrow column beside the photo). The figure beside the curve
+    // is measured in the browser: test_screen_floor.py, a long caption.
     expect(withPhoto.indexOf('class="photo')).toBeLessThan(withPhoto.indexOf('class="text'));
     expect(without.indexOf('class="sweep')).toBeLessThan(without.indexOf('class="text'));
-    for (const corner of [".photo", ".sweep"]) {
-      expect(rule("SessionHero", corner)).toMatch(/float:\s*right/);
-      expect(rule("SessionHero", corner)).toMatch(/shape-outside:\s*ellipse\(100% 100% at 100% 0%\)/);
-    }
-    // The figures run inline, side by side wherever the curve leaves them room.
-    expect(rule("SessionHero", ".figs :global(.fig)")).toMatch(/display:\s*inline-flex/);
-    // At most half the column, so a long caption wraps beside the curve (layout: test_screen_floor.py).
-    expect(rule("SessionHero", ".figs :global(.fig)")).toMatch(/max-width:\s*50%/);
     // A display title's word space is the token's ("Easy run" read as "Easyrun").
     expect(rule("SessionHero", ".title")).toContain("word-spacing: var(--display-word-space)");
   });

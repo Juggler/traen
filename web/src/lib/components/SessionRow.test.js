@@ -78,18 +78,10 @@ describe("SessionRow state", () => {
   });
 
   // The round-1 hard fail (UX-014): on the panel colour, the partial word (--partial) falls just under
-  // 4.5:1. Wherever a row sits on the panel (today's band), that word takes ink and only the mark keeps
-  // the colour (the grid's selected tile does the same: CalendarGrid.test.js).
+  // 4.5:1 (the harness's ui-token-contrast holds the pair as a mark only, tokens.pairs.json). Wherever a
+  // row sits on the panel (today's band), that word takes ink and only the mark keeps the colour (the
+  // grid's selected tile does the same, in GridTile.svelte).
   test("on the panel colour, the words that miss 4.5:1 there take ink", () => {
-    const tokens = readFileSync(join(import.meta.dirname, "..", "tokens.css"), "utf8");
-    const hex = (name) => tokens.match(new RegExp(`${name}:#([0-9A-Fa-f]{6})`))[1];
-    const lum = (h) => {
-      const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
-        .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-    expect(ratio(hex("--partial"), hex("--surface-2"))).toBeLessThan(4.5);
     const agenda = readFileSync(join(import.meta.dirname, "WeekAgenda.svelte"), "utf8");
     expect(agenda).toMatch(/\.day\.today :global\(\.st\.partial\), \.day\.today :global\(\.st\.modified\) \{ color: var\(--ink-1\); \}/);
   });

@@ -1,9 +1,5 @@
-// Every `var(--name)` the dashboard reads must be defined somewhere it can
-// inherit from. An undefined custom property fails silently: the declaration
-// computes to its initial value, so a border simply vanishes and a fill goes
-// transparent. SessionReportCard shipped that way — `--rule`, `--surface-0`,
-// `--surface-1` exist nowhere, so the post-session card and its fields rendered
-// as bare text on the page. Nothing else would ever notice; this does.
+// The design rules that hold across the whole dashboard, read from its sources: each one a drift that
+// shipped once and that no single component's test would notice.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -17,7 +13,14 @@ function files(dir) {
     return /\.(svelte|css|js)$/.test(name) && !name.endsWith(".test.js") ? [path] : [];
   });
 }
+/** A Svelte file's stylesheet, comments out. */
+const style = (text) => [...text.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n")
+  .replace(/\/\*[\s\S]*?\*\//g, "");
 
+// Every `var(--name)` the dashboard reads must be defined somewhere it can inherit from. An undefined
+// custom property fails silently: the declaration computes to its initial value, so a border simply
+// vanishes and a fill goes transparent. SessionReportCard shipped that way: `--rule`, `--surface-0`,
+// `--surface-1` exist nowhere, so the post-session card and its fields rendered as bare text on the page.
 describe("CSS custom properties", () => {
   it("are all defined before they are read", () => {
     const defined = new Set();
@@ -134,5 +137,74 @@ describe("a photo", () => {
       .filter((path) => /<PhotoFrame\b|<img\b|<picture\b/.test(readFileSync(path, "utf8")))
       .map((path) => relative(SRC, path));
     expect(drawers.sort()).toEqual(["lib/components/SessionHero.svelte", "lib/components/Today.svelte"]);
+  });
+});
+
+// One caption rule (DESIGN.md, non-negotiable 3; m003 UX-002, UX-013): uppercase belongs only to the
+// screen title (TopBar) and the wordmark (SideNav), and an in-card caption is app.css's one `.cap`, so no
+// component restates its look. A module's heading is SectionHeader's.
+describe("captions", () => {
+  const sources = files(SRC).filter((path) => /\.(svelte|css)$/.test(path))
+    .map((path) => ({ rel: relative(SRC, path), text: readFileSync(path, "utf8") }));
+
+  it("are never set in capitals: uppercase is the screen title's and the wordmark's", () => {
+    const upper = sources.filter((f) => /text-transform:\s*uppercase/.test(f.text)).map((f) => f.rel).sort();
+    expect(upper).toEqual(["lib/components/SideNav.svelte", "lib/components/TopBar.svelte"]);
+  });
+
+  it("are never typed in capitals either (a short abbreviation such as RPE aside): only the wordmark is", () => {
+    const typed = sources.filter((f) => f.rel.endsWith(".svelte"))
+      .flatMap((f) => [...f.text.replace(/<style>[\s\S]*?<\/style>/g, "").matchAll(/>\s*([A-Z]{4,}(?: [A-Z]{2,})*)\s*</g)]
+        .map((m) => m[1]).filter((word) => word !== "TRAEN").map((word) => `${f.rel}: ${word}`));
+    expect(typed).toEqual([]);
+  });
+
+  it("take their look from app.css's one rule: the activity screens, the Profile family, the chart kit and the session tables restate none", () => {
+    const owned = sources.filter((f) => /^lib\/components\/(activity|stats)\//.test(f.rel)
+      || /^lib\/components\/(Profile|Zones|Notifications|Suggest|SideNav|ShoesCard|ExpectedLine|ZoneCompareBar|SwimReportTable|SetTableCompare)\.svelte$/.test(f.rel));
+    const restated = owned.filter((f) => /\.cap\b[^{]*\{[^}]*\b(font|color)\s*:/.test(style(f.text))).map((f) => f.rel);
+    expect(restated).toEqual([]);
+    expect(readFileSync(join(SRC, "app.css"), "utf8")).toMatch(/\n\.cap \{/);
+  });
+});
+
+// DESIGN.md, Disabled buttons: a disabled button is a flat panel, never a dashed edge (UI review 2026-12-02).
+// A component's own disabled button (aria-disabled, or :disabled on a button-like class) follows Button's
+// rule; a disabled field (input, select, textarea) keeps its dashed edge.
+describe("a disabled button", () => {
+  it("has no dashed edge, in any component", () => {
+    const dashed = [];
+    for (const path of files(SRC).filter((p) => p.endsWith(".svelte"))) {
+      for (const [, selector, body] of style(readFileSync(path, "utf8")).matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        const parts = selector.split(",").map((s) => s.trim())
+          .filter((s) => /aria-disabled="true"|:disabled/.test(s) && !/^(input|select|textarea)\b/.test(s));
+        if (parts.length && /dashed/.test(body)) dashed.push(`${relative(SRC, path)}: ${parts.join(", ")}`);
+      }
+    }
+    expect(dashed).toEqual([]);
+  });
+});
+
+// Two iPhone guards live in app.css, and nothing but a real iPhone would notice either one going missing.
+// 1. iOS Safari zooms the page when a focused text field or dropdown computes under 16px, and never zooms
+//    back out. The coarse-pointer backstop lifts every keyboard-opening control to 16px; `select` was once
+//    missing from it, which left every dropdown in the app at 14px.
+// 2. iOS Safari enlarges text when the phone turns sideways unless `-webkit-text-size-adjust` says not to,
+//    and the Stats reel's immersive mode is exactly a phone turned sideways.
+describe("app.css on an iPhone", () => {
+  const css = readFileSync(join(SRC, "app.css"), "utf8");
+
+  it("lifts every keyboard-opening control to 16px on a touch screen", () => {
+    const block = css.match(/@media \(pointer: coarse\)\s*\{([\s\S]*?)\}\s*\}/)?.[1] ?? "";
+    const [selectors = "", body = ""] = block.split("{");
+    const list = selectors.split(",").map((s) => s.trim());
+    expect(list).toContain("textarea");
+    expect(list).toContain("select");
+    expect(list.some((s) => s.startsWith("input"))).toBe(true);
+    expect(body).toMatch(/font-size:\s*16px\s*!important/);
+  });
+
+  it("stops iOS enlarging text when the phone turns sideways", () => {
+    expect(css).toMatch(/html\s*\{[^}]*-webkit-text-size-adjust:\s*100%/);
   });
 });

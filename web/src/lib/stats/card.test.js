@@ -1,6 +1,6 @@
 // What a Stats card takes from its payload: the card shape, the option its chips choose, which chips
 // can choose from there, the range it shows and what the option says at that range. No card has a
-// photo (WP24): `tokens.test.js` holds where photos are drawn.
+// photo (WP24): `designRules.test.js` holds where photos are drawn.
 import { describe, expect, it } from "vitest";
 import {
   cardViews, chipLines, chipRows, chosenOption, chosenRange, drawable, isCard, optionText, rememberChoice,

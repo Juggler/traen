@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
+import Calendar from "./Calendar.svelte";
 import Today from "./Today.svelte";
 import { inbox } from "../inbox.svelte.js";
 import { grey, planned, soft } from "../fixtures/shoes.js";
@@ -122,8 +123,7 @@ describe("Today's sessions (m003 UX-007, FEAT-008)", () => {
     p.weeks[0].unplanned = [{ date: "2026-09-28", sport: "run", duration_min: 20 }];
     const body = bare(markup(Today, { plan: p }));
     expect(body).toMatch(/1:20<\/span><span class="unit[^"]*">h<\/span>.*?<span class="cap[^"]*">Trained</s);
-    const calendar = readFileSync(join(import.meta.dirname, "Calendar.svelte"), "utf8");
-    expect(calendar).toMatch(/figures\.done\.unit\} size="normal" caption="Trained"/);
+    expect(bare(markup(Calendar, { plan: p }))).toMatch(/1:20<\/span><span class="unit[^"]*">h<\/span>.*?<span class="cap[^"]*">Trained</s);
   });
 
   test("reads in order: the day's sessions in the plan's order, the check-ins, then the week", () => {
