@@ -15,6 +15,9 @@ to a UTC timestamp.
 - `requests/<state>__<screen>.json`: every request a FRESH 390 px phone made for that
   screen, with its type and bytes. These are the evidence for the byte budgets
   (ARCH-017) and for the same-origin rule (SEC-001).
+- `<state>/<screen>__390x844.html`: that phone's screen as `scripts/ui_review/snapshot.js`
+  takes it, for `render.py shoot` and a sketch (DESIGN.md, "Reviewing a screen"). The
+  `busy-day` state is the UI review's athlete.
 - `index.html`: the contact sheet. With `GALLERY_COMPARE=<a previous run's directory>`,
   each picture sits beside that run's.
 
@@ -50,6 +53,7 @@ SETTLE_MS = 800
 
 OUT = ROOT / ".gallery" / (os.environ.get("GALLERY_LABEL") or dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ"))
 COMPARE = Path(os.environ["GALLERY_COMPARE"]) if os.environ.get("GALLERY_COMPARE") else None
+SNAPSHOT_JS = (ROOT / "scripts" / "ui_review" / "snapshot.js").read_text(encoding="utf-8")
 
 STATS_VIEWS = (
     ("stats-weekly-load", "load.weekly"),
@@ -183,7 +187,7 @@ _READS = re.compile(r"/api/(today|snapshot|plan|plan/weeks|plan/grid|plan/sessio
 
 
 def _shoot(page, base: str, route: str, stem: Path, *, fail_snapshot: bool = False,
-           hold_snapshot: bool = False) -> None:
+           hold_snapshot: bool = False, snapshot: bool = False) -> None:
     stem.parent.mkdir(parents=True, exist_ok=True)
     held: list = []
     if fail_snapshot:
@@ -206,6 +210,8 @@ def _shoot(page, base: str, route: str, stem: Path, *, fail_snapshot: bool = Fal
         page.wait_for_timeout(SETTLE_MS)
     else:
         _settle(page)
+    if snapshot:
+        stem.with_suffix(".html").write_text(page.evaluate(SNAPSHOT_JS), encoding="utf-8")
     page.screenshot(path=str(stem.with_suffix(".png")))
     page.evaluate(_EXPAND)
     page.wait_for_timeout(200)
@@ -283,7 +289,7 @@ def _capture(chromium, base: str, state: str, screens: list[tuple[str, str]], *,
             # and a builtin method takes none.
             page.on("request", lambda req: seen.append(req))
             _shoot(page, base, route, OUT / state / f"{name}__{width}x{height}", fail_snapshot=fail_snapshot,
-                   hold_snapshot=hold_snapshot)
+                   hold_snapshot=hold_snapshot, snapshot=True)
             log = _request_log(seen, base)
             (OUT / "requests").mkdir(parents=True, exist_ok=True)
             (OUT / "requests" / f"{state}__{name}.json").write_text(json.dumps(log, indent=1), encoding="utf-8")
@@ -349,6 +355,23 @@ def test_gallery_full_and_error_states(chromium, dashboard_url):
     _capture(chromium, dashboard_url, "full", full_screens())
     _capture(chromium, dashboard_url, "error", ERROR_SCREENS, fail_snapshot=True)
     print(f"\nscreen gallery: {OUT / 'index.html'}")
+
+
+#: The UI review's screens (DESIGN.md, "Reviewing a screen"), on its athlete's busy day.
+BUSY_SCREENS = [
+    ("today", "#/today"), ("week", "#/calendar"), ("plan", "#/plan"),
+    ("session-run", f"#/session/{seed.TODAY_RUN}"), ("session-swim", f"#/session/{seed.BUSY_SWIM}"),
+    ("session-ride", f"#/session/{seed.PLANNED_RIDE}"), ("session-strength-done", f"#/session/{seed.BUSY_STRENGTH}"),
+    ("activity-run", f"#/activity/{seed.RUN_KEY}"), ("activities", "#/activities"),
+    ("stats", "#/stats/load.weekly"), ("profile", "#/profile"),
+]
+
+
+def test_gallery_busy_day(chromium, dashboard_url):
+    """The UI review's athlete: a training camp's day of three sessions, long notes, shoes and the plan,
+    every value invented, so its snapshots may go to a reviewer of another vendor."""
+    seed.seed_gallery_athlete(SMOKE_EMAIL, busy_day=True, long_text=True, shoes=True, plan_items=True)
+    _capture(chromium, dashboard_url, "busy-day", BUSY_SCREENS)
 
 
 def test_gallery_empty_state(chromium, dashboard_url):

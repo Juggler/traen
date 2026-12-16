@@ -1,8 +1,8 @@
 """Draw, measure and compare screens for the UI review (DESIGN.md, "Reviewing a screen").
 
 A screen enters as a standalone HTML file: a snapshot `snapshot.js` took of the real app (the
-synthetic athlete's, from `tests/traen/e2e/test_ui_review.py`, or production's, through a browser
-tool), or a sketch an agent edited from one. Every picture is drawn here by the same path, so the
+synthetic athlete's, from the gallery, `tests/traen/e2e/test_gallery.py`, or production's, through a
+browser tool), or a sketch an agent edited from one. Every picture is drawn here by the same path, so the
 current screen and each sketch are compared like for like:
 
     python scripts/ui_review/render.py shoot DIR/today.html DIR/today-b.html [--width 390] [--scale 2]

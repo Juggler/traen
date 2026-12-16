@@ -324,8 +324,8 @@ How a screen is judged and a redesign chosen (D209), with `scripts/ui_review/` (
 says how to run it):
 
 1. **Capture**: `snapshot.js` and `render.py shoot`, measured by `measure.js`. Production captures
-   go to Claude reviewers only and stay outside git; the synthetic athlete (`pytest -m ui_review`)
-   stands in for everyone else (on 12-02 the two scored alike).
+   go to Claude reviewers only and stay outside git; the synthetic athlete (the gallery's `busy-day`
+   snapshots, `pytest -m gallery`) stands in for everyone else (on 12-02 the two scored alike).
 2. **Diagnose, blind**: three fresh Claude runs (`panel.py`) on `questions.md`'s *Diagnose*, and the
    advisors (`CLAUDE.md`) on the synthetic picture only.
 3. **Read the agreement**: a finding most reviewers name is acted on; one reviewer's only when a
