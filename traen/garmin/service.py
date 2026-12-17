@@ -159,8 +159,9 @@ def _pull(api_key: str, days: int | None, *, relay_url: str | None = None, token
     """The pull through Garmin's Personal API with the athlete's stored key
     (``sync_current_athlete``), reading with the kept ``token`` when there is one and otherwise a new
     one (through ``relay_url`` when stored), which is kept. A refused or unreachable exchange is a
-    failed sign-in, recorded so the feed alarm raises, and surfaced as Garmin refusing; a pull that
-    Garmin answered 401 drops the kept token, so the next one asks again."""
+    failed sign-in, recorded so the feed alarm raises, and surfaced as Garmin refusing. A pull Garmin
+    answered 401 drops the kept token; when that token was a kept one, the pull runs once more with a
+    new one."""
     try:
         client = personal_api.PersonalApiClient(api_key, token=token, relay_url=relay_url)
     except personal_api.KeyRefused as exc:
@@ -174,12 +175,20 @@ def _pull(api_key: str, days: int | None, *, relay_url: str | None = None, token
         raise GarminAuthError(f"Garmin's Personal API could not be signed in to: {exc}") from None
     if client.token != token:
         with open_session() as s:
-            store.put_token(s, token=client.token, expires_at=personal_api.token_expires_at(client.token))
+            store.put_token(
+                s, key=api_key, token=client.token, expires_at=personal_api.token_expires_at(client.token)
+            )
     try:
         with client, open_session() as s:
             return SyncService(s, match_plan=True).sync(garmin_client=client, days=days)
     except Exception as exc:
-        if _token_refused(exc):
-            with open_session() as s:
-                store.drop_token(s)
-        raise
+        if not _token_refused(exc):
+            raise
+        with open_session() as s:
+            store.drop_token(s)
+        if token is None:
+            raise
+        # Garmin stopped taking the kept token before its end (a key rotated in Garmin Connect): the
+        # failed run is recorded, and a new token reads the pull it missed.
+        logger.info("kept garmin token refused; asking for a new one")
+    return _pull(api_key, days, relay_url=relay_url)

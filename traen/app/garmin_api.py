@@ -103,9 +103,9 @@ def _status(check: Literal["accepted", "unchecked"] | None = None) -> GarminStat
     )
 
 
-def _keep(token: str) -> None:
+def _keep(key: str, token: str) -> None:
     with open_session() as s:
-        store.put_token(s, token=token, expires_at=personal_api.token_expires_at(token))
+        store.put_token(s, key=key, token=token, expires_at=personal_api.token_expires_at(token))
 
 
 @router.get("")
@@ -137,7 +137,7 @@ def put_garmin_key(body: GarminKeyIn, athlete_id: uuid.UUID = Depends(require_at
         with open_session() as s:
             store.put_api_key(s, key=body.key, expires_on=body.expires_on)
         if token is not None:
-            _keep(token)
+            _keep(body.key, token)
         logger.info("garmin key stored", check=check)
         return _status(check)
 
@@ -179,7 +179,7 @@ def put_garmin_relay(body: GarminRelayIn, athlete_id: uuid.UUID = Depends(requir
         with open_session() as s:
             store.put_relay_url(s, url=body.url)
         if token is not None:
-            _keep(token)
+            _keep(key, token)
         logger.info("garmin relay stored", check=check)
         return _status(check)
 

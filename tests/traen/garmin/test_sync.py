@@ -185,28 +185,52 @@ def test_the_relay_is_handed_to_the_client():
     assert _FakePersonalClient.made[0].relay_url == "https://script.google.com/macros/s/AKfycbInvented123/exec"
 
 
-def test_a_token_garmin_stopped_taking_is_dropped(monkeypatch):
-    """A kept token Garmin answers 401 to would fail every pull until it ran out; the next pull asks
-    for a new one instead."""
+def _refused_by_garmin():
+    """What a data call Garmin answered 401 raises through the pipeline: an error caused by it."""
+    request = httpx.Request("GET", "https://example.invalid/activity")
+    try:
+        raise httpx.HTTPStatusError("401", request=request, response=httpx.Response(401, request=request))
+    except httpx.HTTPStatusError as exc:
+        raise RuntimeError("the listing failed") from exc
 
+
+def test_a_kept_token_garmin_stopped_taking_is_replaced_and_the_pull_runs_again(monkeypatch):
+    """A kept token Garmin refused before its end (a key rotated in Garmin Connect) failed every pull
+    until it ran out (review of D290); the pull asks for a new one and reads again."""
+    kept = _jwt(dt.datetime.now(dt.UTC) + dt.timedelta(hours=20))
+
+    class _RefusesTheKept(_FakeSyncService):
+        def sync(self, garmin_client, days=None):
+            if garmin_client.token == kept:
+                _refused_by_garmin()
+            return super().sync(garmin_client, days)
+
+    monkeypatch.setattr(service, "SyncService", _RefusesTheKept)
+    aid = provision_user("athlete@example.com")
+    _store_key(aid)
+    with use_athlete(aid):
+        with open_session() as s:
+            store.put_token(s, key="pk-live", token=kept, expires_at=dt.datetime.now(dt.UTC) + dt.timedelta(hours=20))
+        assert service.sync_current_athlete()["new_activities"] == 2
+        with open_session() as s:
+            assert store.get_token(s) == _FRESH
+    assert [c.given for c in _FakePersonalClient.made] == [kept, None]
+
+
+def test_a_new_token_garmin_refuses_is_dropped_and_not_asked_for_again(monkeypatch):
     class _Refusing(_FakeSyncService):
         def sync(self, garmin_client, days=None):
-            request = httpx.Request("GET", "https://example.invalid/activity")
-            try:
-                raise httpx.HTTPStatusError("401", request=request, response=httpx.Response(401, request=request))
-            except httpx.HTTPStatusError as exc:
-                raise RuntimeError("the listing failed") from exc
+            _refused_by_garmin()
 
     monkeypatch.setattr(service, "SyncService", _Refusing)
     aid = provision_user("athlete@example.com")
     _store_key(aid)
     with use_athlete(aid):
-        with open_session() as s:
-            store.put_token(s, token=_FRESH, expires_at=dt.datetime.now(dt.UTC) + dt.timedelta(hours=20))
         with pytest.raises(RuntimeError):
             service.sync_current_athlete()
         with open_session() as s:
             assert store.get_token(s) is None
+    assert len(_FakePersonalClient.made) == 1
 
 
 def test_a_pull_that_failed_otherwise_keeps_the_token(monkeypatch):

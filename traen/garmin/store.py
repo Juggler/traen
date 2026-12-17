@@ -105,11 +105,14 @@ def get_token(s: Session, *, now: dt.datetime | None = None) -> str | None:
     return vault.decrypt(row.api_token_enc)
 
 
-def put_token(s: Session, *, token: str, expires_at: dt.datetime | None) -> None:
-    """Keep the access token until ``expires_at`` (UTC); one whose end is unknown is not kept, and
-    the row is left as it was. Writes only to a row that holds a key: a token is a key's."""
+def put_token(s: Session, *, key: str, token: str, expires_at: dt.datetime | None) -> None:
+    """Keep the access token obtained for ``key`` until ``expires_at`` (UTC). It is not kept, and the
+    row is left as it was, when its end is unknown or ``key`` is no longer the stored key (a pull that
+    overlapped the athlete replacing it): a token is its key's."""
     row = _row(s)
     if row is None or row.api_key_enc is None or expires_at is None:
+        return
+    if vault.decrypt(row.api_key_enc) != key.strip():
         return
     row.api_token_enc = vault.encrypt(token)
     row.api_token_expires_at = expires_at.astimezone(dt.UTC).isoformat()

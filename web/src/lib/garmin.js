@@ -17,11 +17,11 @@ import { count } from "./words.js";
 export const loadGarmin = () => fetchJson("/api/garmin", { cache: "no-store" });
 
 /** Send the key, and the day it expires ("YYYY-MM-DD", or null when not given). The server checks the key with
- *  Garmin before it answers, so the call waits as long as the slow reads do. Storing a key sets a state, so a
+ *  Garmin before it answers, through the athlete's relay and then directly (D290), so the call waits longest. Storing a key sets a state, so a
  *  replay after a dropped connection is safe (`retry`). An answer cut off resolves to `{}` (fetchJson). */
 export const saveGarminKey = (key, expiresOn) => fetchJson("/api/garmin/key", {
   method: "PUT", headers: { "content-type": "application/json" },
-  body: JSON.stringify({ key, expires_on: expiresOn || null }), timeout: 60000, retry: true,
+  body: JSON.stringify({ key, expires_on: expiresOn || null }), timeout: 120000, retry: true,
 });
 
 /** The expiry the form starts with: a year from the viewer's today, Garmin's longest choice. 365 days, so a year
@@ -70,7 +70,7 @@ export { RELAY_SCRIPT };
 export const NEW_SCRIPT_URL = "https://script.google.com/home/projects/create";
 
 /** Send the relay's address. The server asks the relay for a token before it answers, and Apps Script starts a cold
- *  script slowly, so the call may wait the longest of the card's. Storing it sets a state (`retry`). */
+ *  script slowly, so the call waits as long as a key's. Storing it sets a state (`retry`). */
 export const saveGarminRelay = (url) => fetchJson("/api/garmin/relay", {
   method: "PUT", headers: { "content-type": "application/json" },
   body: JSON.stringify({ url }), timeout: 120000, retry: true,

@@ -69,9 +69,10 @@ RELAY_ANSWER_HOST = "script.googleusercontent.com"
 #: What the relay script says it is, in every answer, so a page that is not it (Google's sign-in
 #: page, a script deployed for its owner only) is told apart from Garmin's answer.
 RELAY_NAME = "traen-garmin-token-relay"
-#: Apps Script starts a cold script in seconds and then asks Garmin: the relay's whole call may
-#: take longer than one Garmin request.
-RELAY_TIMEOUT_S = 60.0
+#: Per relay request (the POST, then its answer's GET). Apps Script starts a cold script in seconds
+#: and then asks Garmin; the bound keeps a key save that tries the relay and then Garmin directly
+#: (2 x 25 s + 30 s) inside the Profile card's two-minute wait.
+RELAY_TIMEOUT_S = 25.0
 #: Activities asked for per listing page, and the most pages one listing reads before it fails
 #: loudly rather than loop (a server that never answers a short page).
 LIST_PAGE = 100
