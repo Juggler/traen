@@ -42,7 +42,7 @@ def test_sync_skips_an_athlete_whose_pull_is_already_running(monkeypatch):
     free = provision_user("free@example.com")
     monkeypatch.setattr(service.store, "get_api_key", lambda s: "pk-test")
     fake = {"new_activities": 1, "transformed": 1, "transform_failed": 0, "wellness_days": 2}
-    monkeypatch.setattr(service, "_pull", lambda key, days: dict(fake))
+    monkeypatch.setattr(service, "_pull", lambda key, days, **kw: dict(fake))
 
     held = try_hold_advisory_lock(athlete_pull_lock_key(busy), what="test")
     try:

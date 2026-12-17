@@ -4,6 +4,11 @@
 // pasted, once: the server checks it with Garmin and answers the same body with `check` ("accepted", or
 // "unchecked" when Garmin could not be reached), or refuses it with a 422 whose `detail` is a sentence. The key
 // goes in the request's body only, never in a URL, a log or an answer.
+// The token relay (WORKLOG D290): a Google Apps Script web app in the athlete's own account that asks Garmin for the
+// day-long token traen's server is refused. The card hands over its script (garmin-token-relay.gs) and takes its
+// address: PUT /api/garmin/relay checks the relay with the stored key and answers the same body (a 422 sentence when
+// the address or the relay is wrong); DELETE /api/garmin/relay removes it. The address is never shown again.
+import RELAY_SCRIPT from "./garmin-token-relay.gs?raw";
 import { failureLine, fetchJson } from "./api.js";
 import { addDays, fullDate, localToday, shortDate } from "./dates.js";
 import { count } from "./words.js";
@@ -57,3 +62,19 @@ export function refusalLine(error, sent) {
 }
 
 export const KEY_MALFORMED = "That isn’t a whole Garmin key. Copy it again from Garmin Connect and paste it here.";
+
+/** The relay's script, as the athlete pastes it into Google Apps Script. */
+export { RELAY_SCRIPT };
+
+/** Google's page that starts a new Apps Script project. */
+export const NEW_SCRIPT_URL = "https://script.google.com/home/projects/create";
+
+/** Send the relay's address. The server asks the relay for a token before it answers, and Apps Script starts a cold
+ *  script slowly, so the call may wait the longest of the card's. Storing it sets a state (`retry`). */
+export const saveGarminRelay = (url) => fetchJson("/api/garmin/relay", {
+  method: "PUT", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ url }), timeout: 120000, retry: true,
+});
+
+/** Remove the relay: the next token is asked of Garmin directly. */
+export const removeGarminRelay = () => fetchJson("/api/garmin/relay", { method: "DELETE", retry: true });

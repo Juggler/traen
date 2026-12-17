@@ -2,8 +2,9 @@
 Profile screen (``traen.garmin.personal_api``; the one route since WORKLOG D272, when the unofficial
 sign-in and its token freshener went). ``sync_current_athlete`` pulls into Postgres via
 ``SyncService``; it assumes the caller has already entered the athlete's scope (``use_athlete`` /
-``athlete_context``). Nothing is written back: the key does not rotate, and each pull exchanges it
-for a fresh 24-hour token.
+``athlete_context``). The key does not rotate; the 24-hour access token it is exchanged for is kept
+(``traen.garmin.store``) and asked for again only near its end, through the athlete's token relay
+when they stored one (WORKLOG D290): with hourly syncs, an exchange per pull was 24 a day.
 """
 
 from __future__ import annotations
@@ -69,13 +70,15 @@ def sync_current_athlete(*, days: int | None = None) -> dict:
     try:
         with open_session() as s:
             key = store.get_api_key(s)
+            relay_url = store.get_relay_url(s)
+            token = store.get_token(s)
             before = _garmin_raw_ids(s)
         if key is None:
             raise GarminNotOnboarded("no Garmin key stored")
         # One batch of the athlete's writes: the web's page rebuilder waits for it to end rather
         # than rebuild pages mid-pull (traen.db.locks.athlete_batch).
         with athlete_batch(athlete_id):
-            result = _pull(key, days)
+            result = _pull(key, days, relay_url=relay_url, token=token)
         with open_session() as s:
             result["arrived"] = _arrivals(s, before)
         return result
@@ -140,12 +143,26 @@ def _record_sign_in_failure(exc: Exception, days: int | None) -> None:
         logger.warning("could not record the failed sign-in", error_type=error, sqlstate=sqlstate)
 
 
-def _pull(api_key: str, days: int | None) -> dict:
+def _token_refused(exc: BaseException) -> bool:
+    """Whether Garmin answered 401 to a data call anywhere in ``exc``'s causes: the kept token no
+    longer works."""
+    seen: BaseException | None = exc
+    while seen is not None:
+        response = getattr(seen, "response", None)
+        if getattr(response, "status_code", None) == 401:
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
+
+
+def _pull(api_key: str, days: int | None, *, relay_url: str | None = None, token: str | None = None) -> dict:
     """The pull through Garmin's Personal API with the athlete's stored key
-    (``sync_current_athlete``). A refused or unreachable exchange is a failed sign-in, recorded
-    so the feed alarm raises, and surfaced as Garmin refusing."""
+    (``sync_current_athlete``), reading with the kept ``token`` when there is one and otherwise a new
+    one (through ``relay_url`` when stored), which is kept. A refused or unreachable exchange is a
+    failed sign-in, recorded so the feed alarm raises, and surfaced as Garmin refusing; a pull that
+    Garmin answered 401 drops the kept token, so the next one asks again."""
     try:
-        client = personal_api.PersonalApiClient(api_key)
+        client = personal_api.PersonalApiClient(api_key, token=token, relay_url=relay_url)
     except personal_api.KeyRefused as exc:
         _record_sign_in_failure(exc, days)
         raise GarminAuthError(
@@ -155,5 +172,14 @@ def _pull(api_key: str, days: int | None) -> dict:
     except personal_api.PersonalApiError as exc:
         _record_sign_in_failure(exc, days)
         raise GarminAuthError(f"Garmin's Personal API could not be signed in to: {exc}") from None
-    with client, open_session() as s:
-        return SyncService(s, match_plan=True).sync(garmin_client=client, days=days)
+    if client.token != token:
+        with open_session() as s:
+            store.put_token(s, token=client.token, expires_at=personal_api.token_expires_at(client.token))
+    try:
+        with client, open_session() as s:
+            return SyncService(s, match_plan=True).sync(garmin_client=client, days=days)
+    except Exception as exc:
+        if _token_refused(exc):
+            with open_session() as s:
+                store.drop_token(s)
+        raise

@@ -6,6 +6,11 @@ with the expiry they chose and when they stored it. The key is stored **Fernet-e
 column holds ciphertext; the plaintext only ever exists inside ``traen.garmin.vault`` at the app
 boundary. RLS-scoped like every athlete-owned table. The retired unofficial sign-in's columns left
 the table with migration ``faa863afeb58`` (WORKLOG D272).
+
+Beside the key (WORKLOG D290): the address of the athlete's token relay, a Google Apps Script web app
+in their own account (``traen.garmin.personal_api``), Fernet-encrypted as the key is since it is the
+one way to call that script; and the last 24-hour access token with when it stops working, encrypted
+too, so a pull asks Garmin for a new one only near the old one's end.
 """
 
 from __future__ import annotations
@@ -32,3 +37,9 @@ class GarminCredential(Base):
     api_key_enc: Mapped[str | None] = mapped_column(Text)
     api_key_expires_on: Mapped[dt.date | None] = mapped_column(Date)
     api_key_saved_at: Mapped[str | None] = mapped_column(Text)  # ISO
+    # The token relay's address (Fernet ciphertext) and when it was stored; None while there is none.
+    relay_url_enc: Mapped[str | None] = mapped_column(Text)
+    relay_saved_at: Mapped[str | None] = mapped_column(Text)  # ISO
+    # The last access token (Fernet ciphertext) and when it stops working (ISO, UTC); None while none is kept.
+    api_token_enc: Mapped[str | None] = mapped_column(Text)
+    api_token_expires_at: Mapped[str | None] = mapped_column(Text)

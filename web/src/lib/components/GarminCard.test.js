@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, unmount } from "svelte";
 import GarminCard from "./GarminCard.svelte";
 import { addDays, localToday } from "../dates.js";
-import { garminDay, yearFromToday } from "../garmin.js";
+import { garminDay, NEW_SCRIPT_URL, RELAY_SCRIPT, yearFromToday } from "../garmin.js";
 import { json } from "../testing.js";
 
 // What GET /api/garmin serves: whether the scheduled sync reads Garmin through a key, what is known of a saved key
@@ -13,7 +13,9 @@ const today = localToday();
 const savedKey = (over = {}) => ({
   saved_on: addDays(today, -3), expires_on: addDays(today, 200), expires_in_days: 200, ...over,
 });
-const status = (route, key = null) => ({ route, key, create_key_url: PAGE });
+const status = (route, key = null, relay = null) => ({ route, key, relay, create_key_url: PAGE });
+// The token relay's address (WORKLOG D290): a capability, so the card never shows it once sent.
+const RELAY = "https://script.google.com/macros/s/AKfycbMadeUpDeployment0042/exec";
 
 let app;
 let target;
@@ -36,15 +38,20 @@ function type(input, value) {
   input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
-/** The server: GET answers `read()`, PUT /api/garmin/key answers `write(body)` (a Response). */
-function serve(read, write = () => json({}, 500)) {
+/** The server: GET answers `read()`, PUT /api/garmin/key answers `write(body)` and /api/garmin/relay answers
+ *  `relay(init)` (each a Response). */
+function serve(read, write = () => json({}, 500), relay = () => json({}, 500)) {
   vi.stubGlobal("fetch", vi.fn((url, init = {}) => Promise.resolve(
-    url === "/api/garmin/key" ? write(JSON.parse(init.body)) : json(read()),
+    url === "/api/garmin/key" ? write(JSON.parse(init.body))
+      : url === "/api/garmin/relay" ? relay(init) : json(read()),
   )));
 }
 const puts = () => fetch.mock.calls.filter(([url]) => url === "/api/garmin/key");
-async function open(read, write) {
-  serve(read, write);
+const relayCalls = () => fetch.mock.calls.filter(([url]) => url === "/api/garmin/relay");
+const relayForm = () => target.querySelectorAll("form")[1];
+const relayField = () => target.querySelector('input[type="url"]');
+async function open(read, write, relay) {
+  serve(read, write, relay);
   app = mount(GarminCard, { target });
   await vi.waitFor(() => expect(target.querySelector(".route")).not.toBeNull());
 }
@@ -217,5 +224,106 @@ describe("Profile's Garmin card", () => {
     fail = false;
     button("Try again").click();
     await vi.waitFor(() => expect(text(target.querySelector(".route"))).toBe("Synced through your Garmin key"));
+  });
+
+  describe("the Google script that fetches Garmin's token", () => {
+    /** Nothing on the card holds the relay's address once it is sent. */
+    function expectNoRelay() {
+      expect(target.innerHTML).not.toContain("AKfycbMadeUp");
+      expect([...target.querySelectorAll("input")].map((i) => i.value)).not.toContain(RELAY);
+    }
+
+    it("is offered only once a key is saved", async () => {
+      await open(() => status("none"));
+      expect(button("Set up the Google script")).toBeUndefined();
+      expect(relayField()).toBeNull();
+    });
+
+    it("with none set up, says what it is for and folds its steps", async () => {
+      await open(() => status("key", savedKey()));
+      expect(text(target.querySelector(".relay .how"))).toBe(
+        "If Garmin refuses to give traen's server its sign-in token, a small Google script in your account can fetch it instead.");
+      expect([button("Set up the Google script").getAttribute("aria-expanded"), relayForm().hidden]).toEqual(["false", true]);
+      button("Set up the Google script").click();
+      await vi.waitFor(() => expect(relayForm().hidden).toBe(false));
+      expect(relayForm().querySelectorAll(".steps li")).toHaveLength(4);
+      const link = relayForm().querySelector(".steps a");
+      expect([link.href, link.target, link.rel]).toEqual([NEW_SCRIPT_URL, "_blank", "noopener noreferrer"]);
+      expect(relayField().closest("label").querySelector(".flabel").textContent).toBe("Web app URL");
+    });
+
+    it("copies the script, or says the browser would not let it", async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+      await open(() => status("key", savedKey()));
+      button("Set up the Google script").click();
+      button("Copy script").click();
+      await vi.waitFor(() => expect(relayForm().textContent).toContain("Copied."));
+      expect(writeText).toHaveBeenCalledWith(RELAY_SCRIPT);
+      expect(RELAY_SCRIPT).toContain("traen-garmin-token-relay");
+      writeText.mockImplementation(() => Promise.reject(new Error("denied")));
+      button("Copy script").click();
+      await vi.waitFor(() => expect(relayForm().textContent).toContain("Your browser didn't allow copying."));
+    });
+
+    it("sends the address once, says the script fetched a token, and never shows the address again", async () => {
+      let current = status("key", savedKey());
+      await open(() => current, undefined, () => {
+        current = status("key", savedKey(), { saved_on: today });
+        return json({ ...current, check: "accepted" });
+      });
+      button("Set up the Google script").click();
+      type(relayField(), `  ${RELAY} `);
+      relayForm().querySelector("button[type=submit]").click();
+      await vi.waitFor(() => expect(text(target.querySelector(".relay .ok"))).toBe("Your script fetched a token from Garmin."));
+      const [[url, init]] = relayCalls();
+      expect([url, init.method, JSON.parse(init.body)]).toEqual(["/api/garmin/relay", "PUT", { url: RELAY }]);
+      expect(text(target.querySelector(".relay .spec"))).toBe("Token fetched by Your Google script");
+      expect([relayForm().hidden, button("Replace or remove the script")?.getAttribute("aria-expanded")]).toEqual([true, "false"]);
+      expectNoRelay();
+    });
+
+    it("says a script Garmin gave no token just now is asked again at the next sync", async () => {
+      await open(() => status("key", savedKey()), undefined,
+        () => json({ ...status("key", savedKey(), { saved_on: today }), check: "unchecked" }));
+      button("Set up the Google script").click();
+      type(relayField(), RELAY);
+      relayForm().querySelector("button[type=submit]").click();
+      await vi.waitFor(() => expect(target.querySelector(".relay .ok")).not.toBeNull());
+      expect(text(target.querySelector(".relay .ok"))).toBe(
+        "Script saved. Garmin gave it no token just now; it is asked again at the next sync.");
+    });
+
+    it("shows the server's refusal, keeps the form open and the address in its field", async () => {
+      const refusal = "The script didn't answer as traen's relay does.";
+      await open(() => status("key", savedKey()), undefined, () => json({ detail: refusal }, 422));
+      button("Set up the Google script").click();
+      type(relayField(), RELAY);
+      relayForm().querySelector("button[type=submit]").click();
+      await vi.waitFor(() => expect(relayForm().querySelector(".err")).not.toBeNull());
+      expect(text(relayForm().querySelector(".err"))).toBe(refusal);
+      expect([relayForm().hidden, relayField().value, document.activeElement]).toEqual([false, RELAY, relayField()]);
+      expect(target.querySelector(".relay .spec")).toBeNull();
+    });
+
+    it("pressed with an empty field, says what it needs and sends nothing", async () => {
+      await open(() => status("key", savedKey()));
+      button("Set up the Google script").click();
+      relayForm().querySelector("button[type=submit]").click();
+      await vi.waitFor(() => expect(relayForm().querySelector(".err")).not.toBeNull());
+      expect(text(relayForm().querySelector(".err"))).toBe("Paste the web app URL first.");
+      expect(relayCalls()).toHaveLength(0);
+    });
+
+    it("removes a saved script", async () => {
+      await open(() => status("key", savedKey(), { saved_on: addDays(today, -1) }), undefined,
+        () => json(status("key", savedKey())));
+      button("Replace or remove the script").click();
+      button("Remove the script").click();
+      await vi.waitFor(() => expect(text(target.querySelector(".relay .ok"))).toBe("Script removed. Garmin is asked directly."));
+      expect(relayCalls()[0][1].method).toBe("DELETE");
+      expect(target.querySelector(".relay .spec")).toBeNull();
+      expect(button("Set up the Google script")).toBeDefined();
+    });
   });
 });

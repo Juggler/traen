@@ -1,9 +1,14 @@
-"""The per-athlete pull through the stored Garmin key (WORKLOG D219, D272), with fake clients: the
-key is the one route, a row holding only the retired sign-in is not one, and a refused key is a
-failed sign-in the feed check sees."""
+"""The per-athlete pull through the stored Garmin key (WORKLOG D219, D272, D290), with fake clients:
+the key is the one route, a row holding only the retired sign-in is not one, a refused key is a
+failed sign-in the feed check sees, and the 24-hour token is kept between pulls."""
 
 from __future__ import annotations
 
+import base64
+import datetime as dt
+import json
+
+import httpx
 import pytest
 from cryptography.fernet import Fernet
 from sqlalchemy import text
@@ -29,11 +34,23 @@ class _FakeSyncService:
         pass
 
 
+def _jwt(ends: dt.datetime) -> str:
+    """An invented token shaped like Garmin's: a JWT whose ``exp`` claim is ``ends``."""
+    claims = base64.urlsafe_b64encode(json.dumps({"exp": int(ends.timestamp())}).encode()).decode().rstrip("=")
+    return f"eyJhbGciOiJub25lIn0.{claims}.c2ln"
+
+
+_FRESH = _jwt(dt.datetime.now(dt.UTC) + dt.timedelta(hours=24))
+
+
 class _FakePersonalClient:
     made: list = []
 
-    def __init__(self, key):
+    def __init__(self, key, *, token=None, relay_url=None):
         self.key = key
+        self.relay_url = relay_url
+        self.given = token
+        self.token = token or _FRESH
         self.closed = False
         _FakePersonalClient.made.append(self)
 
@@ -109,7 +126,7 @@ def test_a_refused_key_is_a_failed_sign_in_the_feed_check_sees(monkeypatch):
     from traen.garmin.personal_api import KeyRefused
     from traen.sync.service import SyncService
 
-    def _refuse(key):
+    def _refuse(key, **kw):
         raise KeyRefused("Garmin refused the key (401)")
 
     monkeypatch.setattr(service.personal_api, "PersonalApiClient", _refuse)
@@ -132,7 +149,7 @@ def test_an_unreachable_token_endpoint_is_a_failed_sign_in(monkeypatch):
 
     recorded = []
 
-    def _unreachable(key):
+    def _unreachable(key, **kw):
         raise PersonalApiError("Garmin's token endpoint answered 503")
 
     monkeypatch.setattr(service.personal_api, "PersonalApiClient", _unreachable)
@@ -143,3 +160,65 @@ def test_an_unreachable_token_endpoint_is_a_failed_sign_in(monkeypatch):
         with pytest.raises(service.GarminAuthError, match="answered 503"):
             service.sync_current_athlete()
     assert recorded == ["PersonalApiError"]
+
+
+def test_a_kept_token_is_read_with_and_a_new_one_is_kept():
+    """Hourly syncs (D286) exchanged the key 24 times a day; the token lasts 24 hours (D290)."""
+    aid = provision_user("athlete@example.com")
+    _store_key(aid)
+    with use_athlete(aid):
+        service.sync_current_athlete()
+        with open_session() as s:
+            assert store.get_token(s) == _FRESH
+        service.sync_current_athlete()
+    first, second = _FakePersonalClient.made
+    assert (first.given, second.given) == (None, _FRESH)
+
+
+def test_the_relay_is_handed_to_the_client():
+    aid = provision_user("athlete@example.com")
+    _store_key(aid)
+    with use_athlete(aid):
+        with open_session() as s:
+            store.put_relay_url(s, url="https://script.google.com/macros/s/AKfycbInvented123/exec")
+        service.sync_current_athlete()
+    assert _FakePersonalClient.made[0].relay_url == "https://script.google.com/macros/s/AKfycbInvented123/exec"
+
+
+def test_a_token_garmin_stopped_taking_is_dropped(monkeypatch):
+    """A kept token Garmin answers 401 to would fail every pull until it ran out; the next pull asks
+    for a new one instead."""
+
+    class _Refusing(_FakeSyncService):
+        def sync(self, garmin_client, days=None):
+            request = httpx.Request("GET", "https://example.invalid/activity")
+            try:
+                raise httpx.HTTPStatusError("401", request=request, response=httpx.Response(401, request=request))
+            except httpx.HTTPStatusError as exc:
+                raise RuntimeError("the listing failed") from exc
+
+    monkeypatch.setattr(service, "SyncService", _Refusing)
+    aid = provision_user("athlete@example.com")
+    _store_key(aid)
+    with use_athlete(aid):
+        with open_session() as s:
+            store.put_token(s, token=_FRESH, expires_at=dt.datetime.now(dt.UTC) + dt.timedelta(hours=20))
+        with pytest.raises(RuntimeError):
+            service.sync_current_athlete()
+        with open_session() as s:
+            assert store.get_token(s) is None
+
+
+def test_a_pull_that_failed_otherwise_keeps_the_token(monkeypatch):
+    class _Failing(_FakeSyncService):
+        def sync(self, garmin_client, days=None):
+            raise RuntimeError("the listing failed")
+
+    monkeypatch.setattr(service, "SyncService", _Failing)
+    aid = provision_user("athlete@example.com")
+    _store_key(aid)
+    with use_athlete(aid):
+        with pytest.raises(RuntimeError):
+            service.sync_current_athlete()
+        with open_session() as s:
+            assert store.get_token(s) == _FRESH

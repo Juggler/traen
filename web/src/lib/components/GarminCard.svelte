@@ -4,6 +4,9 @@
   // The status is read when the card mounts and replaced by a save's answer, which carries the same body (garmin.js).
   // The key stays in its field only until Save is pressed: the field is emptied as the key is sent, and when the
   // form folds, so no answer, refusal or fold leaves it on the card, and no line on the card repeats it.
+  // Below the key, once one is saved, the token relay (WORKLOG D290): the Google script that fetches Garmin's token
+  // when Garmin refuses traen's server. Its steps hand over the script and take its web app's address, which the
+  // card never shows again; a saved relay can be replaced or removed.
   import { onMount, tick } from "svelte";
   import Button from "./Button.svelte";
   import Fold from "./Fold.svelte";
@@ -12,7 +15,8 @@
   import ShoeWarning from "./ShoeWarning.svelte";
   import { localToday } from "../dates.js";
   import {
-    expiryWarning, garminDay, loadGarmin, refusalLine, routeLine, saveGarminKey, yearFromToday,
+    expiryWarning, garminDay, loadGarmin, NEW_SCRIPT_URL, refusalLine, RELAY_SCRIPT, removeGarminRelay, routeLine,
+    saveGarminKey, saveGarminRelay, yearFromToday,
   } from "../garmin.js";
 
   const uid = $props.id();
@@ -61,6 +65,94 @@
     if (!pressed) {
       key = "";
       formError = null;
+    }
+  }
+
+  // The relay: its own form, outcome and fold, as the key's.
+  let relayUrl = $state("");
+  let relaySaving = $state(false);
+  let relayError = $state(null);
+  let relayOutcome = $state(null); // "accepted" | "unchecked" | "saved" | "removed"
+  let relayPressed = $state(null);
+  let copied = $state(null); // "copied" | "failed", after Copy script
+  let relayField = $state(null);
+
+  const relay = $derived(status?.relay ?? null);
+  const relayOpen = $derived(relayPressed ?? false);
+
+  const RELAY_OUTCOME = {
+    accepted: "Your script fetched a token from Garmin.",
+    unchecked: "Script saved. Garmin gave it no token just now; it is asked again at the next sync.",
+    saved: "Script saved.",
+    removed: "Script removed. Garmin is asked directly.",
+  };
+
+  function toggleRelay() {
+    relayPressed = !relayOpen;
+    relayOutcome = null;
+    copied = null;
+    if (!relayPressed) {
+      relayUrl = "";
+      relayError = null;
+    }
+  }
+
+  async function copyScript() {
+    try {
+      await navigator.clipboard.writeText(RELAY_SCRIPT);
+      copied = "copied";
+    } catch {
+      copied = "failed";
+    }
+  }
+
+  async function submitRelay(event) {
+    event.preventDefault();
+    if (relaySaving) return;
+    const sent = relayUrl.trim();
+    relayOutcome = null;
+    if (!sent) {
+      relayError = "Paste the web app URL first.";
+      relayField?.focus();
+      return;
+    }
+    relayError = null;
+    relaySaving = true;
+    try {
+      const answer = await saveGarminRelay(sent);
+      if (answer.route === undefined) {
+        relayOutcome = "saved";
+        await load();
+      } else {
+        status = answer;
+        relayOutcome = answer.check === "accepted" || answer.check === "unchecked" ? answer.check : "saved";
+      }
+      relayUrl = "";
+      relayPressed = false;
+      copied = null;
+    } catch (e) {
+      relayError = refusalLine(e, sent);
+      await tick();
+      relayField?.focus();
+    } finally {
+      relaySaving = false;
+    }
+  }
+
+  async function removeRelay() {
+    if (relaySaving) return;
+    relaySaving = true;
+    relayError = null;
+    try {
+      const answer = await removeGarminRelay();
+      if (answer.route === undefined) await load();
+      else status = answer;
+      relayOutcome = "removed";
+      relayPressed = false;
+    } catch (e) {
+      relayError = refusalLine(e);
+    } finally {
+      relaySaving = false;
     }
   }
 
@@ -149,6 +241,49 @@
           </div>
         </form>
       </div>
+
+      {#if saved}
+        <!-- The token relay, under the key it serves: what fetches the token, then the way to set one up. -->
+        <div class="paste relay">
+          {#if relay}
+            <div class="spec">
+              <span class="sl">Token fetched by</span>
+              <span class="sv">Your Google script</span>
+            </div>
+          {:else}
+            <p class="how">If Garmin refuses to give traen's server its sign-in token, a small Google script in your account can fetch it instead.</p>
+          {/if}
+          {#if relayOutcome}<p class="ok" aria-live="polite">{RELAY_OUTCOME[relayOutcome]}</p>{/if}
+          {#if relayError && !relayOpen}<p class="err" role="alert">{relayError}</p>{/if}
+          <Fold open={relayOpen} controls="{uid}-relay" ontoggle={toggleRelay}>{relay ? "Replace or remove the script" : "Set up the Google script"}</Fold>
+          <form class="form" id="{uid}-relay" hidden={!relayOpen} onsubmit={submitRelay} novalidate aria-label="Your Google script's address">
+            <ol class="steps">
+              <li><a href={NEW_SCRIPT_URL} target="_blank" rel="noopener noreferrer">Start a new Google Apps Script project<span class="sr">{" (opens in a new tab)"}</span></a>.</li>
+              <li>
+                Replace its code with traen's script.
+                <span class="copy">
+                  <Button type="button" variant="secondary" chevron={false} onclick={copyScript}>Copy script</Button>
+                  {#if copied === "copied"}<span class="ok" aria-live="polite">Copied.</span>{/if}
+                  {#if copied === "failed"}<span class="err" role="alert">Your browser didn't allow copying.</span>{/if}
+                </span>
+              </li>
+              <li>Choose Deploy, then New deployment, then Web app. Set Execute as to Me and Who has access to Anyone, deploy, and allow access when Google asks.</li>
+              <li>Copy the Web app URL and paste it here.</li>
+            </ol>
+            <label class="field">
+              <span class="flabel">Web app URL</span>
+              <input bind:this={relayField} type="url" bind:value={relayUrl} autocomplete="off" spellcheck="false" autocapitalize="off"
+                     placeholder="https://script.google.com/macros/s/…/exec"
+                     aria-invalid={relayError ? "true" : undefined} aria-describedby={relayError ? `${uid}-rerr` : undefined} />
+            </label>
+            {#if relayError}<p class="err" role="alert" id="{uid}-rerr">{relayError}</p>{/if}
+            <div class="acts">
+              <Button type="submit" variant="primary" chevron={false} busy={relaySaving}>{relaySaving ? "Checking…" : "Save script"}</Button>
+              {#if relay}<Button type="button" variant="quiet" chevron={false} onclick={removeRelay}>Remove the script</Button>{/if}
+            </div>
+          </form>
+        </div>
+      {/if}
     {/if}
   </section>
 {/if}
@@ -187,4 +322,11 @@
   .help { font: 400 var(--fs-caption)/1.4 var(--font-ui); color: var(--ink-2); }
   .err { margin: 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--missed); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  /* The relay's steps: a numbered list in the help text's voice, each link an underlined word in ink. */
+  .steps { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2);
+           font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-1); }
+  .steps a { color: var(--ink-0); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .steps a:hover { text-decoration-thickness: 2px; }
+  .steps a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
 </style>
