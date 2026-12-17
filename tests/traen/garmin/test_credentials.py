@@ -1,5 +1,5 @@
-"""The athlete's Garmin Personal API key at rest (WORKLOG D219, D272): Fernet-encrypted and
-athlete-scoped (RLS)."""
+"""The athlete's Garmin Personal API key, token relay and kept token at rest (WORKLOG D219, D272,
+D290): Fernet-encrypted and athlete-scoped (RLS)."""
 
 from __future__ import annotations
 
@@ -77,3 +77,52 @@ def test_vault_refuses_without_a_key(monkeypatch):
     monkeypatch.delenv("GARMIN_VAULT_KEY", raising=False)
     with pytest.raises(vault.VaultError):
         vault.encrypt("secret")
+
+
+_RELAY = "https://script.google.com/macros/s/AKfycbInventedDeployment123/exec"
+_NOW = dt.datetime(2026, 12, 17, 9, 0, tzinfo=dt.UTC)
+
+
+def test_a_relay_is_stored_as_ciphertext_and_removed():
+    """The relay's address (D290) is a capability: whoever holds it can ask Garmin through it."""
+    aid = provision_user("athlete@example.com")
+    with use_athlete(aid), open_session() as s:
+        assert store.get_relay_url(s) is None and store.relay_status(s) is None
+        store.put_relay_url(s, url=_RELAY)
+    with use_athlete(aid), open_session() as s:
+        row = s.execute(select(GarminCredential)).scalar_one()
+        assert "AKfycb" not in row.relay_url_enc and store.get_relay_url(s) == _RELAY
+        assert store.relay_status(s) == {"saved_at": row.relay_saved_at}
+        store.put_relay_url(s, url=None)
+    with use_athlete(aid), open_session() as s:
+        assert store.get_relay_url(s) is None and store.relay_status(s) is None
+
+
+def test_a_token_is_kept_until_its_margin_and_a_new_key_drops_it():
+    aid = provision_user("athlete@example.com")
+    with use_athlete(aid), open_session() as s:
+        store.put_api_key(s, key="pk-1", expires_on=None)
+        store.put_token(s, key="pk-1", token="aaa.bbb.ccc", expires_at=_NOW + dt.timedelta(hours=1))
+    with use_athlete(aid), open_session() as s:
+        row = s.execute(select(GarminCredential)).scalar_one()
+        assert "aaa.bbb.ccc" not in row.api_token_enc
+        assert store.get_token(s, now=_NOW) == "aaa.bbb.ccc"
+        assert store.get_token(s, now=_NOW + dt.timedelta(minutes=31)) is None  # inside the margin
+        store.put_api_key(s, key="pk-2", expires_on=None)
+    with use_athlete(aid), open_session() as s:
+        assert store.get_token(s, now=_NOW) is None
+
+
+def test_a_token_needs_its_own_key_and_a_known_end():
+    aid = provision_user("athlete@example.com")
+    with use_athlete(aid), open_session() as s:
+        store.put_token(s, key="pk-1", token="aaa.bbb.ccc", expires_at=_NOW + dt.timedelta(hours=1))
+        assert s.execute(text("SELECT count(*) FROM garmin_credentials")).scalar_one() == 0
+        store.put_api_key(s, key="pk-1", expires_on=None)
+        store.put_token(s, key="pk-1", token="aaa.bbb.ccc", expires_at=None)
+        assert store.get_token(s, now=_NOW) is None
+        store.put_token(s, key="pk-0", token="aaa.bbb.ccc", expires_at=_NOW + dt.timedelta(hours=1))
+        assert store.get_token(s, now=_NOW) is None  # a pull that overlapped a key replacement: the old key's
+        store.put_token(s, key="pk-1", token="aaa.bbb.ccc", expires_at=_NOW + dt.timedelta(hours=1))
+        store.drop_token(s)
+        assert store.get_token(s, now=_NOW) is None

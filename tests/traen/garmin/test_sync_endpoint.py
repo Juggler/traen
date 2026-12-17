@@ -16,8 +16,8 @@ _KEY = Fernet.generate_key().decode()
 
 
 class _FakePersonalClient:
-    def __init__(self, key):
-        pass
+    def __init__(self, key, *, token=None, relay_url=None):
+        self.token = token or "aaa.bbb.ccc"
 
     def __enter__(self):
         return self
@@ -168,7 +168,7 @@ def test_the_pull_lock_is_released_after_a_garmin_error(client, monkeypatch):
     athlete_id = _with_key(monkeypatch)
     pulls = _counting_sync(monkeypatch)
 
-    def refused(key):
+    def refused(key, **kw):
         raise KeyRefused("Garmin refused the key (401)")
 
     with monkeypatch.context() as m:

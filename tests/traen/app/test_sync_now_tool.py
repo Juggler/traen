@@ -71,7 +71,7 @@ def _pull(monkeypatch, effect, *, stats=None) -> list:
     with the pull lock and the arrivals diff it holds."""
     calls: list = []
 
-    def fake(key, days):
+    def fake(key, days, **kw):
         calls.append(days)
         if isinstance(effect, Exception):
             raise effect
