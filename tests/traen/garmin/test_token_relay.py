@@ -60,6 +60,7 @@ def test_the_relay_hands_back_garmins_token():
     [
         (None, "https://accounts.google.com/ServiceLogin?continue=x", RelayError),  # deployed for its owner only
         (None, "http://script.googleusercontent.com/macros/echo", RelayError),
+        (None, "https://[::1]@script.googleusercontent.com/macros/echo", RelayError),  # unreadable to urlsplit
         (httpx.Response(200, text="<html>Sign in</html>"), _ANSWER, RelayError),
         (httpx.Response(200, json={"status": 200, "token": _JWT}), _ANSWER, RelayError),  # not traen's script
         (httpx.Response(404, text="the-key"), _ANSWER, RelayError),
@@ -125,7 +126,9 @@ def test_a_client_given_a_token_asks_for_none():
 def test_a_tokens_end_is_read_from_its_exp_claim():
     claims = base64.urlsafe_b64encode(json.dumps({"exp": 1797152400}).encode()).decode().rstrip("=")
     assert personal_api.token_expires_at(f"eyJ.{claims}.sig") == dt.datetime(2026, 12, 13, 9, 0, tzinfo=dt.UTC)
-    for unreadable in ("aaa.bbb.ccc", "no-dots", "a.e30.c", f"a.{base64.urlsafe_b64encode(b'[1]').decode()}.c"):
+    huge = base64.urlsafe_b64encode(json.dumps({"exp": 10**18}).encode()).decode().rstrip("=")
+    listed = base64.urlsafe_b64encode(b"[1]").decode()
+    for unreadable in ("aaa.bbb.ccc", "no-dots", "a.e30.c", f"a.{listed}.c", f"a.{huge}.c"):
         assert personal_api.token_expires_at(unreadable) is None
 
 

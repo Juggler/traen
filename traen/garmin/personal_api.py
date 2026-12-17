@@ -128,7 +128,7 @@ def exchange_token_via_relay(key: str, relay_url: str, *, http: httpx.Client) ->
             if target.scheme != "https" or target.hostname != RELAY_ANSWER_HOST:
                 raise RelayError("the relay sent traen elsewhere: is the script deployed for anyone?")
             response = http.get(target.geturl(), timeout=RELAY_TIMEOUT_S, follow_redirects=False)
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, ValueError) as exc:  # ValueError: a Location urlsplit cannot read
         raise RelayError(f"the relay could not be reached ({type(exc).__name__})") from None
     if response.status_code != 200:
         raise RelayError(f"the relay answered {response.status_code}")
@@ -189,7 +189,7 @@ def token_expires_at(token: str) -> dt.datetime | None:
         payload = token.split(".")[1]
         claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
         return dt.datetime.fromtimestamp(int(claims["exp"]), dt.UTC)
-    except (IndexError, ValueError, KeyError, TypeError, OverflowError, binascii.Error):
+    except (IndexError, ValueError, KeyError, TypeError, OverflowError, OSError, binascii.Error):
         return None
 
 
