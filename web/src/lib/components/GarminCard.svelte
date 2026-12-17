@@ -267,7 +267,7 @@
                   {#if copied === "failed"}<span class="err" role="alert">Your browser didn't allow copying.</span>{/if}
                 </span>
               </li>
-              <li>Choose Deploy, then New deployment, then Web app. Set Execute as to Me and Who has access to Anyone, deploy, and allow access when Google asks.</li>
+              <li>Choose Deploy, then New deployment, then Web app. Set Execute as to Me and Who has access to Anyone (not Anyone with Google account), deploy, and allow access when Google asks.</li>
               <li>Copy the Web app URL and paste it here.</li>
             </ol>
             <label class="field">

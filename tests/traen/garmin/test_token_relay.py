@@ -14,7 +14,7 @@ import httpx
 import pytest
 
 from traen.garmin import personal_api
-from traen.garmin.personal_api import KeyRefused, PersonalApiError, RelayError
+from traen.garmin.personal_api import KeyRefused, PersonalApiError, RelayError, RelayNotPublic
 
 _RELAY = "https://script.google.com/macros/s/AKfycbInventedDeployment123/exec"
 _ANSWER = "https://script.googleusercontent.com/macros/echo?user_content_key=invented&lib=x"
@@ -31,6 +31,8 @@ def _relay(answer: httpx.Response | None = None, *, location: str = _ANSWER, dir
             seen.append(request)
         if str(request.url) == _RELAY:
             assert request.method == "POST" and json.loads(request.content) == {"key": "the-key"}
+            if location is None:  # /exec answers itself, as it does to a caller Google wants signed in
+                return answer
             return httpx.Response(302, headers={"location": location})
         if request.url.host == "script.googleusercontent.com":
             assert request.method == "GET"
@@ -58,12 +60,15 @@ def test_the_relay_hands_back_garmins_token():
 @pytest.mark.parametrize(
     ("answer", "location", "error"),
     [
-        (None, "https://accounts.google.com/ServiceLogin?continue=x", RelayError),  # deployed for its owner only
+        (None, "https://accounts.google.com/ServiceLogin?continue=x", RelayNotPublic),  # deployed for its owner only
+        (None, "https://example.com/macros/echo", RelayError),
         (None, "http://script.googleusercontent.com/macros/echo", RelayError),
         (None, "https://[::1]@script.googleusercontent.com/macros/echo", RelayError),  # unreadable to urlsplit
         (httpx.Response(200, text="<html>Sign in</html>"), _ANSWER, RelayError),
         (httpx.Response(200, json={"status": 200, "token": _JWT}), _ANSWER, RelayError),  # not traen's script
         (httpx.Response(404, text="the-key"), _ANSWER, RelayError),
+        (httpx.Response(401, text="Unauthorized"), None, RelayNotPublic),  # for signed-in users only (12-17)
+        (httpx.Response(403, text="Forbidden"), None, RelayNotPublic),
         (_said(401), _ANSWER, KeyRefused),
         (_said(500), _ANSWER, PersonalApiError),
         (_said(200, token="<html>the-key</html>"), _ANSWER, PersonalApiError),
