@@ -163,17 +163,19 @@ def test_a_relay_garmin_did_not_answer_just_now_is_stored_unchecked(client, monk
 
 
 @pytest.mark.parametrize(
-    "outcome",
+    ("outcome", "says"),
     [
-        personal_api.RelayError("the relay's address answers something other than traen's script"),
-        personal_api.KeyRefused("Garmin refused the key (401)"),
+        (personal_api.RelayError("the relay's address answers something other than traen's script"), "didn't answer"),
+        # The owner's first set-up, 12-17: deployed for signed-in users, which Google answers 401.
+        (personal_api.RelayNotPublic("the relay answered 401: it is not deployed for anyone"), "Who has access"),
+        (personal_api.KeyRefused("Garmin refused the key (401)"), "Garmin"),
     ],
 )
-def test_a_failed_relay_or_a_refused_key_stores_nothing(client, monkeypatch, outcome):
+def test_a_failed_relay_or_a_refused_key_stores_nothing(client, monkeypatch, outcome, says):
     _store_key(client)
     _check_relay(monkeypatch, outcome)
     r = client.put("/api/garmin/relay", json={"url": _RELAY})
-    assert r.status_code == 422 and "AKfycb" not in r.text
+    assert r.status_code == 422 and "AKfycb" not in r.text and says in r.json()["detail"]
     with use_athlete(client.athlete_id), open_session() as s:
         assert store.get_relay_url(s) is None
 

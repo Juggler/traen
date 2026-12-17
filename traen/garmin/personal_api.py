@@ -93,6 +93,15 @@ class RelayError(PersonalApiError):
     answer. Garmin was not asked, or its answer did not come back."""
 
 
+class RelayNotPublic(RelayError):
+    """Google asked for a sign-in before it would run the relay (a 401 or 403, or a redirect to its
+    sign-in page): the web app is deployed for signed-in users only, not for anyone."""
+
+
+#: Where Google sends a caller that must sign in first.
+GOOGLE_SIGN_IN_HOST = "accounts.google.com"
+
+
 def exchange_token(key: str, *, http: httpx.Client) -> str:
     """The 24-hour access token for ``key``. Raises :class:`KeyRefused` on a 401, and
     :class:`PersonalApiError` on any other failure (the status code only, never a body: an
@@ -125,11 +134,15 @@ def exchange_token_via_relay(key: str, relay_url: str, *, http: httpx.Client) ->
         response = http.post(relay_url, json={"key": key}, timeout=RELAY_TIMEOUT_S, follow_redirects=False)
         if response.is_redirect:
             target = urlsplit(response.headers.get("location", ""))
+            if target.hostname == GOOGLE_SIGN_IN_HOST:
+                raise RelayNotPublic("the relay asked for a sign-in: it is not deployed for anyone")
             if target.scheme != "https" or target.hostname != RELAY_ANSWER_HOST:
-                raise RelayError("the relay sent traen elsewhere: is the script deployed for anyone?")
+                raise RelayError("the relay sent traen elsewhere")
             response = http.get(target.geturl(), timeout=RELAY_TIMEOUT_S, follow_redirects=False)
     except (httpx.HTTPError, ValueError) as exc:  # ValueError: a Location urlsplit cannot read
         raise RelayError(f"the relay could not be reached ({type(exc).__name__})") from None
+    if response.status_code in (401, 403):
+        raise RelayNotPublic(f"the relay answered {response.status_code}: it is not deployed for anyone")
     if response.status_code != 200:
         raise RelayError(f"the relay answered {response.status_code}")
     try:

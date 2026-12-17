@@ -146,6 +146,11 @@ _RELAY_NOT_APPS_SCRIPT = (
     "That isn't a Google Apps Script web app address. Copy the Web app URL that ends in /exec from the deployment."
 )
 _RELAY_NO_KEY = "Save your Garmin key first: the relay is checked with it."
+_RELAY_NOT_PUBLIC = (
+    "Google asked for a sign-in before running the script. In Deploy, Manage deployments, set Who has access "
+    "to Anyone (not Anyone with Google account), deploy a new version, and save again. If Anyone isn't offered, "
+    "your Google account's admin blocks it: make the script in a personal Google account."
+)
 _RELAY_FAILED = (
     "The script didn't answer as traen's relay does. Check that it is deployed as a web app that anyone can "
     "open, and that you pasted the whole script."
@@ -166,6 +171,9 @@ def put_garmin_relay(body: GarminRelayIn, athlete_id: uuid.UUID = Depends(requir
         try:
             token = personal_api.check_relay(key, body.url)
             check: Literal["accepted", "unchecked"] = "accepted"
+        except personal_api.RelayNotPublic as exc:
+            logger.info("garmin relay refused at save", reason=str(exc))
+            raise HTTPException(status_code=422, detail=_RELAY_NOT_PUBLIC) from None
         except personal_api.RelayError as exc:
             logger.info("garmin relay refused at save", reason=str(exc))
             raise HTTPException(status_code=422, detail=_RELAY_FAILED) from None
