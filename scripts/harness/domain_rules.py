@@ -548,7 +548,8 @@ PLAN_LINK_WRITERS = {
 #: (module, function, the call the week lock precedes, whether the lock must sit outside every
 #: ``try`` of the function): the match and the tick before their plan read, the match's outside its
 #: best-effort ``try``; the supersession verdict before it judges; and the writers that hold a
-#: self-report's rows before its transform, which take its week first (the lock order).
+#: self-report's rows before its transform or its removal, which take its week first (the lock order,
+#: ``traen.db.locks``: the form's save and the un-tick took its record and raw in opposite orders, 40P01).
 PLAN_LINK_LOCKS = (
     ("traen/sync/plan_match.py", "match_and_score_adherence", "prescribed_sessions_in", True),
     ("traen/sync/service.py", "_judge_after_pass", "supersede_overlapping_manual", False),
@@ -557,6 +558,8 @@ PLAN_LINK_LOCKS = (
     ("traen/sync/manual.py", "refreeze_strength_plan_loads", "transform_one", False),
     ("traen/interactions/session_report_write.py", "put_session_report", "carried_words", False),
     ("traen/sync/activity_flags.py", "_lock", "execute", False),
+    ("traen/sync/manual.py", "_delete_rows_for_raw", "execute", False),
+    ("traen/sync/manual.py", "remove_completion", "_delete_rows_for_raw", False),
 )
 #: In the transform, the match (which takes the lock) comes before every later step that carries a link.
 PLAN_LINK_MATCH_FIRST = (
@@ -571,9 +574,10 @@ def check_plan_link_week_lock() -> CheckResult:
     Structural, under `traen/`: (1) the stored link is assigned (`<x>.planned_session_id = ...`, or a
     `planned_session_id=` keyword to `ActivityResult(...)` or `.values(...)`) only in the modules of
     `PLAN_LINK_WRITERS`; (2) each function of `PLAN_LINK_LOCKS` calls `lock_plan_week` before the call it
-    names, the match's outside its `try`; (3) in `SyncService._transform_raw` the match comes before the
-    steps that carry a link. Name-based: a call is read by the name it calls. Who calls a writing step is
-    not followed: the race tests prove each path takes its week.
+    names, the match's outside its `try`, and a removal's before it locks a self-report's record or raw; (3)
+    in `SyncService._transform_raw` the match comes before the steps that carry a link. Name-based: a call is
+    read by the name it calls. Who calls a writing step is not followed: the race tests prove each path
+    takes its week.
     Why: a plan write locks the week, runs the past/done guard and commits (`traen/coach/past_guard.py`);
     a link committed between its guard and its commit let it change a done session (WORKLOG D266). Fix:
     decide a new link inside the transform, after the match, or take `lock_plan_week` first and read its

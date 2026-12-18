@@ -268,5 +268,6 @@ def delete_logged_activity(
     from traen.db.session import open_session
     from traen.sync.manual import delete_manual_activity
 
-    with athlete_context(), open_session() as session:
+    # The delete waits for the activity's week (`traen.db.locks`), bounded: one that runs out is BUSY.
+    with refused_when_busy("delete_logged_activity"), athlete_context(), open_session() as session:
         return delete_manual_activity(session, activity_key)

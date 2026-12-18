@@ -99,11 +99,10 @@ def put_session_report(
     leaves a record row with the field empty, which also ends the rating resolver's read of
     the carried RPE.
 
-    **A recording's raw is locked before its record whenever the write may race a sync** —
-    a release, or a recording's first record (``traen.sync.manual.lock_recording``): the
-    sync's own order, recording raw, then record, then result. **A self-report's plan week
-    is locked before its record** whenever the mirror may retransform it, as the sync takes
-    that week before it re-points the self-report's record (``traen.sync.plan_match.lock_plan_week``).
+    **Its locks, in the order of** ``traen.db.locks``: a recording's raw before its record
+    whenever the write may race a sync (a release, or a recording's first record:
+    ``traen.sync.manual.lock_recording``); a self-report's plan week before its record whenever
+    the mirror may retransform it (``traen.sync.plan_match.lock_plan_week``).
     """
     from traen.sync.manual import (
         carried_words,

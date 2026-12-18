@@ -8,18 +8,17 @@ unowned while it is ``queued`` or ``running`` with a heartbeat older than the qu
 process died holding it, and the next sweep adopts it. Everything else (what a job reads, how it
 settles, how often it sweeps, whether it reports progress) stays in its own module.
 
-**Ownership is the attempt.** A claim returns the attempt number it set, and every later write of that
-claimant (its beat, its settle, its hand-back) matches the row only while it is ``running`` at that
-attempt (:func:`owned`). A claimant that was only slow, whose row a later claim adopted as stale,
-therefore beats, settles and hands back nothing: its next write tells it the row is gone. Each of those
-writes is an UPDATE, so it also locks the row until its transaction ends. A job that writes athlete data
-takes that lock first (:func:`hold`), writes, and settles in the same transaction: a cancel or an
-adoption that comes meanwhile waits on the row and finds it settled, and one that came first leaves
-nothing written. The limit: this holds while an attempt number is never handed out twice, and the shoe
-pick sets ``attempts`` back to 0 when it queues a settled job again (``traen.shoes.pick_job``). A claimant
-stalled past ``stale_s`` while its row was adopted, settled, queued again and claimed back to its number
-would own the row again; its pick still meets the job's own re-read of the session (``pick_job._current``).
-Closing that takes a claim token on the row, a migration.
+**Ownership is the claim.** Each row also has ``claim_token``, which every claim advances by one and nothing
+else writes, so no two claims of a row ever hold the same token; ``attempts`` is the queue's retry counter only,
+which the shoe pick sets back to 0 when it queues a settled job again (``traen.shoes.pick_job``). A claim returns
+both (:class:`Claim`), and every later write of that claimant (its beat, its settle, its hand-back) matches the
+row only while it is ``running`` at that token (:func:`owned`). A claimant that was only slow, whose row a later
+claim adopted as stale (and that one may have settled it, and the queue claimed it again since), therefore
+beats, settles and hands back nothing: its next write tells it the row is gone. Each of those writes is an
+UPDATE, so it also locks the row until its transaction ends. A job that writes athlete data takes that lock
+first (:func:`hold`), writes, and settles in the same transaction: a cancel or an adoption that comes meanwhile
+waits on the row and finds it settled, and one that came first leaves nothing written. Where a job row sits in
+the lock order: ``traen.db.locks``.
 """
 
 from __future__ import annotations
@@ -27,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import uuid
+from typing import NamedTuple
 
 import anyio
 from sqlalchemy import ColumnElement, func, select, update
@@ -44,48 +44,56 @@ def unowned(job, stale_s: float) -> ColumnElement[bool]:
     return (job.status == QUEUED) | ((job.status == RUNNING) & (job.heartbeat_at < stale))
 
 
-def claim(db: Session, job, job_id: str, *, stale_s: float, **values) -> int | None:
-    """Take ownership: ``queued`` (or stale ``running``) → ``running``, one attempt more, the heartbeat now
-    and ``values`` (a queue's own reset, such as the swim parse's progress). The attempt number, or None
-    when the row is not claimable (someone else got there, or it settled)."""
+class Claim(NamedTuple):
+    """What a claim took: ``token``, which binds the claimant's later writes (:func:`owned`), and ``attempt``,
+    the row's retry count with this claim, which the queue bounds."""
+
+    token: int
+    attempt: int
+
+
+def claim(db: Session, job, job_id: str, *, stale_s: float, **values) -> Claim | None:
+    """Take ownership: ``queued`` (or stale ``running``) → ``running``, the claim token advanced, one attempt
+    more, the heartbeat now and ``values`` (a queue's own reset, such as the swim parse's progress). The
+    :class:`Claim`, or None when the row is not claimable (someone else got there, or it settled)."""
     row = db.execute(
         update(job)
         .where(job.id == job_id, unowned(job, stale_s))
-        .values(status=RUNNING, attempts=job.attempts + 1, started_at=func.coalesce(job.started_at, func.now()),
-                heartbeat_at=func.now(), **values)
-        .returning(job.attempts)
+        .values(status=RUNNING, claim_token=job.claim_token + 1, attempts=job.attempts + 1,
+                started_at=func.coalesce(job.started_at, func.now()), heartbeat_at=func.now(), **values)
+        .returning(job.claim_token, job.attempts)
     ).first()
-    return None if row is None else int(row[0])
+    return None if row is None else Claim(int(row[0]), int(row[1]))
 
 
-def owned(job, job_id: str, attempt: int) -> ColumnElement[bool]:
-    """The row ``job_id`` while the claim that returned ``attempt`` still holds it: running, and claimed
-    by no one since."""
-    return (job.id == job_id) & (job.status == RUNNING) & (job.attempts == attempt)
+def owned(job, job_id: str, token: int) -> ColumnElement[bool]:
+    """The row ``job_id`` while the claim that took ``token`` still holds it: running, and claimed by no
+    one since."""
+    return (job.id == job_id) & (job.status == RUNNING) & (job.claim_token == token)
 
 
-def _update_owned(db: Session, job, job_id: str, attempt: int, **values) -> bool:
-    row = db.execute(update(job).where(owned(job, job_id, attempt)).values(**values).returning(job.id)).first()
+def _update_owned(db: Session, job, job_id: str, token: int, **values) -> bool:
+    row = db.execute(update(job).where(owned(job, job_id, token)).values(**values).returning(job.id)).first()
     return row is not None
 
 
-def hold(db: Session, job, job_id: str, attempt: int, **values) -> bool:
+def hold(db: Session, job, job_id: str, token: int, **values) -> bool:
     """The claimant's beat: the heartbeat now and ``values`` (a queue's own, such as the swim parse's
     progress), the row locked until the transaction ends. False when the row is no longer this
-    attempt's: settled, cancelled, or adopted by a later claim."""
-    return _update_owned(db, job, job_id, attempt, heartbeat_at=func.now(), **values)
+    claim's: settled, cancelled, or adopted by a later claim."""
+    return _update_owned(db, job, job_id, token, heartbeat_at=func.now(), **values)
 
 
-def settle(db: Session, job, job_id: str, attempt: int, **values) -> bool:
+def settle(db: Session, job, job_id: str, token: int, **values) -> bool:
     """Land the claimant's outcome: ``values`` (the queue's settled status and what it says) and
-    ``finished_at`` now. False when the row is no longer this attempt's; the outcome is then dropped."""
-    return _update_owned(db, job, job_id, attempt, finished_at=func.now(), **values)
+    ``finished_at`` now. False when the row is no longer this claim's; the outcome is then dropped."""
+    return _update_owned(db, job, job_id, token, finished_at=func.now(), **values)
 
 
-def requeue(db: Session, job, job_id: str, attempt: int) -> bool:
+def requeue(db: Session, job, job_id: str, token: int) -> bool:
     """Hand a running job back (shutdown, or a failure worth another try). The heartbeat is cleared so the
-    next sweep adopts it at once. False when the row is no longer this attempt's."""
-    return _update_owned(db, job, job_id, attempt, status=QUEUED, heartbeat_at=None)
+    next sweep adopts it at once. False when the row is no longer this claim's."""
+    return _update_owned(db, job, job_id, token, status=QUEUED, heartbeat_at=None)
 
 
 def orphan_ids(db: Session, job, *, stale_s: float) -> list[str]:

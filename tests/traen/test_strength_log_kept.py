@@ -558,6 +558,54 @@ def test_two_unticks_at_once_keep_one_row(athlete):
     assert len(_kept(athlete)) == 1
 
 
+def test_an_untick_and_a_form_save_with_words_never_deadlock(athlete, monkeypatch):
+    """The form's save on a ticked session (``complete_session``) holds the session's week and the raw it
+    rewrites, then writes the record; the un-tick held the record (``_delete_rows_for_raw``) and then waited
+    for the raw, so the two waited on each other and Postgres killed one (40P01). Forced here in that order:
+    the save stops after its raw, the un-tick starts and waits, then the save writes its words. Each takes the
+    self-report's week first now (``traen.db.locks``): the un-tick waits there holding nothing, and keeps the
+    record as the save left it."""
+    from traen.interactions import completion
+
+    with use_athlete(athlete), open_session() as s:
+        completion.complete_session(s, STRENGTH, strength=_capture(_squat(1), rpe=6))
+    raw_held, go = threading.Event(), threading.Event()
+    real = completion.put_session_report
+
+    def write_words_later(*args, **kwargs):
+        raw_held.set()
+        go.wait(30)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(completion, "put_session_report", write_words_later)
+    outcome: dict = {}
+
+    def run(name, work) -> threading.Thread:
+        def call() -> None:
+            try:
+                with use_athlete(athlete), open_session() as s:
+                    outcome[name] = work(s)
+            except BaseException as exc:  # noqa: BLE001 — reported to the test, not swallowed
+                outcome[name] = exc
+        thread = _concurrently(call)
+        thread.start()
+        return thread
+
+    saving = run("save", lambda s: completion.complete_session(s, STRENGTH, strength=_capture(_squat(1), rpe=8)))
+    assert raw_held.wait(30)
+    taking_back = run("untick", lambda s: remove_completion(s, STRENGTH))
+    try:
+        assert blocked_on_a_lock(lambda: not taking_back.is_alive()), "the un-tick did not wait for the save"
+    finally:
+        go.set()
+        saving.join(timeout=60)
+        taking_back.join(timeout=60)
+
+    assert not any(isinstance(result, BaseException) for result in outcome.values()), outcome
+    assert outcome["untick"]["detached_session_report"]["session_rpe"] == 8
+    assert [(r["raw_activity_id"], r["session_rpe"]) for r in _reports(athlete)] == [(None, 8)]
+
+
 # ── a plain tick brings the log back ────────────────────────────────────────
 
 

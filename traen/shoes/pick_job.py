@@ -470,26 +470,26 @@ def enqueue(db: Session, *, retry_no_shoe: bool = False, repick_only: bool = Fal
     return report
 
 
-def claim(db: Session, job_id: str) -> int | None:
-    """``queued`` (or stale ``running``) → ``running``: the attempt number, or None when someone else has it."""
+def claim(db: Session, job_id: str) -> job_queue.Claim | None:
+    """``queued`` (or stale ``running``) → ``running``: the claim, or None when someone else has it."""
     return job_queue.claim(db, ShoePickJob, job_id, stale_s=STALE_S)
 
 
-def finish(db: Session, job_id: str, attempt: int, *, status: str, outcome: str,
+def finish(db: Session, job_id: str, token: int, *, status: str, outcome: str,
            rule_row: RuleRow | None = None) -> bool:
-    """Settle a job this attempt still owns (``job_queue.settle``), at the present prompt revision unless it never
+    """Settle a job this claim still owns (``job_queue.settle``), at the present prompt revision unless it never
     reached the model (``UNREACHED``: those keep the revision they had, and are retried on their own clock)."""
     values = {"status": status, "outcome": outcome, "rule_row": rule_row.value if rule_row else None}
     if rule_row is None and outcome == SKIPPED:
         del values["rule_row"]  # a job skipped before its call keeps the kind the model read for this content
     if outcome not in UNREACHED:
         values["prompt_revision"] = PROMPT_REVISION
-    return job_queue.settle(db, ShoePickJob, job_id, attempt, **values)
+    return job_queue.settle(db, ShoePickJob, job_id, token, **values)
 
 
-def requeue(db: Session, job_id: str, attempt: int) -> bool:
+def requeue(db: Session, job_id: str, token: int) -> bool:
     """Hand a running job back for another try."""
-    return job_queue.requeue(db, ShoePickJob, job_id, attempt)
+    return job_queue.requeue(db, ShoePickJob, job_id, token)
 
 
 class _Job(BaseModel):
@@ -522,24 +522,24 @@ def _login_of(db: Session, athlete_id: uuid.UUID) -> str:
     return job_queue.login_of(db, athlete_id) or str(athlete_id)
 
 
-def _land(db: Session, job_id: str, attempt: int, job: _Job, row: RuleRow, *,
+def _land(db: Session, job_id: str, token: int, job: _Job, row: RuleRow, *,
           kind_source: str = FROM_MODEL) -> str | None:
     """The row named (by the model, or ``test`` by the plan's workout type), turned into a shoe and stored, and the
     job settled, in ``db``'s one transaction under the row's lock (``job_queue.hold``); the outcome, or None with
-    nothing stored when the job is no longer this attempt's."""
-    if not job_queue.hold(db, ShoePickJob, job_id, attempt):
+    nothing stored when the job is no longer this claim's."""
+    if not job_queue.hold(db, ShoePickJob, job_id, token):
         return None
     session = _current(db, job.session_id, job.content_hash)
     if session is None:
-        finish(db, job_id, attempt, status=DONE, outcome=SKIPPED, rule_row=row)
+        finish(db, job_id, token, status=DONE, outcome=SKIPPED, rule_row=row)
         return SKIPPED
     picked = _pick_for(db, session, row, active_candidates(db), open_pins(read_pins(db)))
     if picked is None:
-        finish(db, job_id, attempt, status=DONE, outcome=NO_SHOE, rule_row=row)
+        finish(db, job_id, token, status=DONE, outcome=NO_SHOE, rule_row=row)
         return NO_SHOE
     store_job_pick(db, job.session_id, picked.id, row, job.content_hash, shoes_hash=shoes_fingerprint(db),
                    kind_source=kind_source)
-    finish(db, job_id, attempt, status=DONE, outcome=PICKED, rule_row=row)
+    finish(db, job_id, token, status=DONE, outcome=PICKED, rule_row=row)
     return PICKED
 
 
@@ -763,9 +763,10 @@ class ShoePickRegistry:
                     return fn(s)
             return _call
 
-        attempt = await run(_scoped(lambda s: claim(s, job_id)))
-        if attempt is None:
+        claimed = await run(_scoped(lambda s: claim(s, job_id)))
+        if claimed is None:
             return False
+        token, attempt = claimed
         hand_back = False
         settle: tuple[str, str] | None = None  # (status, outcome) when the job ends without a row named
         job: _Job | None = None
@@ -789,7 +790,7 @@ class ShoePickRegistry:
             elif planned_kind is RuleRow.TEST:
                 # R7 in code: a session filed as a test is `test`, and the model is not asked.
                 outcome = await run(_scoped(
-                    lambda s: _land(s, job_id, attempt, job, RuleRow.TEST, kind_source=FROM_PLAN)))
+                    lambda s: _land(s, job_id, token, job, RuleRow.TEST, kind_source=FROM_PLAN)))
                 _log_landed(job_id, attempt, outcome, RuleRow.TEST)
             else:
                 async with asyncio.timeout(ATTEMPT_CEILING_S):
@@ -797,7 +798,7 @@ class ShoePickRegistry:
                 if not model_may_name(row, planned_kind):
                     # Words alone never make a test (R7): the answer is invalid, and the plan's kind is taken.
                     raise ShoePickError(INVALID, "test is named only by the plan's workout type")
-                outcome = await run(_scoped(lambda s: _land(s, job_id, attempt, job, row)))
+                outcome = await run(_scoped(lambda s: _land(s, job_id, token, job, row)))
                 if _log_landed(job_id, attempt, outcome, row) and planned_kind is not None and row is not planned_kind:
                     # A run worth reading: the model and the plan's workout type disagree (in structure only:
                     # ids and codes, never the session's words).
@@ -827,11 +828,11 @@ class ShoePickRegistry:
             with anyio.CancelScope(shield=True):
                 try:
                     if hand_back:
-                        await run(_scoped(lambda s: requeue(s, job_id, attempt)))
+                        await run(_scoped(lambda s: requeue(s, job_id, token)))
                     elif settle is not None:
                         status, outcome = settle
                         settled = await run(_scoped(
-                            lambda s: finish(s, job_id, attempt, status=status, outcome=outcome)))
+                            lambda s: finish(s, job_id, token, status=status, outcome=outcome)))
                         if settled and outcome in NO_KIND and job is not None and planned_kind is not None:
                             # The model gave no kind: the plan's workout type gives it (the module docstring).
                             landed = await run(_scoped(lambda s: _land_plan_kind(s, job, planned_kind)))
