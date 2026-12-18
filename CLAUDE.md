@@ -70,7 +70,7 @@ subagents in worktrees, on Opus (Sonnet for simple tasks), their briefs carrying
 The owner's outside advisors advise on architecture and sports science when a project brief asks;
 they never write code, commit or touch production, and no other model stands in for one that
 cannot run. They run only on his Windows PC, from a Remote Control session, through his local
-`peer-agents` plugin: Astra is Codex on `gpt-6.2-astra`, Neon is `agy` on `gemini-4-neon-xhigh`
+`peer-agents` plugin: Astra is Codex on `gpt-6.3-astra`, Neon is `agy` on `gemini-4-neon-xhigh`
 (name both models on every run), Fable an `Explore` subagent on `fable` told to consult no advisor
 tool. They read `~\Documents\GitHub\traen-advisors`, a clone with its push URL disabled that
 nobody pulls or checks out in: each consult fetches `origin main`, adds a detached worktree of its
