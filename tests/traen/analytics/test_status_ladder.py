@@ -297,7 +297,6 @@ def _run(steps: list[dict], *, minutes: float | None, title: str = "Easy run", d
          sport: str = "run", **general) -> PlannedSession:
     return PlannedSession.model_validate({
         "id": "s_ladder0001", "day": "tue", "sport": sport, "title": title, "purpose": "aerobic base",
-        "export_to_garmin": False,
         "prescription": {
             "description": description,
             "general_info": {"title": title, "purpose": "aerobic base", "workout_type": "easy",

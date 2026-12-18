@@ -51,7 +51,7 @@ from traen.plan.drift import is_removal, marked_removed, same_session
 from traen.plan.file_io import pydantic_error_message
 from traen.plan.revision import NEW, session_token_for
 from traen.plan.schema import PlannedSession
-from traen.plan.session_row import CONTENT_FIELDS
+from traen.plan.session_row import CONTENT_FIELDS, revision_content
 from traen.plan.validation import (
     require_fuelling_structured,
     require_intensity_targets_valid,
@@ -160,10 +160,10 @@ def _inverses(s: Session, rows: Sequence[PlanRevision]) -> list[_Inverse]:
         prior = _prior_revision(s, row.entity_id, row.revision)
         created = prior is None or _is_removal(s, prior)
         out.append(_Inverse(
-            session_id=row.entity_id, write_revision=row.revision, write_content=copy.deepcopy(row.content),
-            write_removed=_is_removal(s, row),
+            session_id=row.entity_id, write_revision=row.revision,
+            write_content=copy.deepcopy(revision_content(row.content)), write_removed=_is_removal(s, row),
             from_revision=None if created else prior.revision,
-            content=None if created else copy.deepcopy(prior.content),
+            content=None if created else copy.deepcopy(revision_content(prior.content)),
         ))
     return out
 

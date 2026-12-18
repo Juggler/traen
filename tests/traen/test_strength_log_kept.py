@@ -89,7 +89,6 @@ def _strength(
     sport: strength
     title: {title}
     purpose: maintain force capacity
-    export_to_garmin: false
     prescription:
       description: restrained lower-body dose
       general_info:
@@ -159,7 +158,6 @@ _SWIM = f"""\
     sport: swim
     title: CSS sets
     purpose: aerobic sets
-    export_to_garmin: false
     prescription:
       description: aerobic swim
       general_info: {{title: CSS sets, purpose: aerobic, workout_type: aerobic_endurance,

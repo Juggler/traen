@@ -5,8 +5,6 @@ sessions:
     sport: bike
     title: Z2 Endurance Ride
     purpose: aerobic base
-    export_to_garmin: true
-    export_zwo: false
     prescription:
       description: Easy Z2 ride, stay below 75% FTP.
       general_info:

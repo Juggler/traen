@@ -51,6 +51,7 @@ from traen.plan.dates import WEEKDAY_NAMES, iso_week_of, monday_of, week_monday,
 from traen.plan.loader import PlanLoadError
 from traen.plan.match_source import prescribed_sessions_for_date, prescribed_sessions_in
 from traen.plan.schema import ISO_WEEK_RE
+from traen.refusal import Refused
 from traen.schemas.execution import WeekExecutionReport
 from traen.timezone import athlete_day, athlete_today, athlete_zone
 
@@ -342,13 +343,13 @@ def _checked_iso_week(iso_week: str) -> str:
     Raises ValueError on a bad format or a week that does not exist."""
     m = ISO_WEEK_RE.match(iso_week.strip())
     if not m:
-        raise ValueError(
+        raise Refused(
             f"Invalid ISO week format: {iso_week!r}. Expected 'YYYY-Www' (e.g. '2026-W24')."
         )
     try:
         return iso_week_of(week_monday(iso_week.strip()))
     except ValueError as exc:
-        raise ValueError(
+        raise Refused(
             f"Invalid ISO week: {iso_week!r} — week {int(m.group(2))} does not exist in year {int(m.group(1))}."
         ) from exc
 
@@ -616,8 +617,8 @@ def _build_planned_summary(
 
     Self-reported sessions (the dashboard tick, ``log_activity``) are real manual
     ``ActivityResult`` rows (traen/sync/manual.py), so they arrive in ``activities`` and match like any
-    synced activity — non-tracked sessions (rehab/strength,
-    ``export_to_garmin: false``) register as done through the same path.
+    synced activity — sessions no device records (rehab/strength) register as done through the
+    same path.
 
     A missing/empty week yields an empty summary carrying a ``note``. A
     malformed stored week is reported in the note rather than raised, so the

@@ -196,11 +196,13 @@ def build_recovery_section(
     training_days: Collection[dt.date],
     occurrences: Sequence[CommitmentOccurrence] = (),
     vo2_by_structure: Collection[int] = frozenset(),
+    untimed: Collection[int] = frozenset(),
     today: dt.date | None = None,
     done: Collection[str] = frozenset(),
 ) -> RecoverySection:
     """``vo2_by_structure`` holds ``id(session)`` of each session of ``week`` whose
-    structure the prescription analysis reads as vo2max (the assembler's analyses).
+    structure the prescription analysis reads as vo2max (the assembler's analyses), and
+    ``untimed`` of each whose load estimate left work it could not time (``SessionEstimate.untimed``).
     ``training_days`` are the training days around the week, both sides of ``today`` resolved
     (the module's docstring); ``done`` the ids of the week's sessions an activity matched, which
     with ``today`` give each day's sessions their status."""
@@ -282,7 +284,8 @@ def build_recovery_section(
         rest_days_other=rest_days_other or None,
         days=[
             _planned_day(d, sessions_on.get(d, []), [o for o in occurrences if o.day == d],
-                         rest=d not in training_on, load=daily_tss.get(d, 0.0), today=today, done=done)
+                         rest=d not in training_on, load=daily_tss.get(d, 0.0), today=today, done=done,
+                         untimed=untimed)
             for d in span
         ],
     )
@@ -295,13 +298,17 @@ def _status(day: dt.date, session: PlannedSession, *, today: dt.date | None,
     return "missed" if today is not None and day < today else None
 
 
-def _day_session(day: dt.date, session: PlannedSession, *, today: dt.date | None, done: Collection[str]) -> DaySession:
+def _day_session(day: dt.date, session: PlannedSession, *, today: dt.date | None, done: Collection[str],
+                 untimed: bool) -> DaySession:
     """One session as the day line prints it: an endurance session with its effective class, a
-    strength one with its workout type and authored difficulty, rehab by its type alone."""
+    strength one with its workout type and authored difficulty, rehab by its type alone. ``untimed``:
+    its load estimate left work it could not time, so its minutes are unresolved (None) whatever the
+    row stores: a write stores such a session's partial sum (``estimator.minutes_to_store``), a lower
+    bound that is not its duration."""
     info = getattr(session.prescription, "general_info", None)
     return DaySession(
         sport=session.sport,
-        minutes=planned_minutes(session),
+        minutes=None if untimed else planned_minutes(session),
         intensity=effective_intensity(session) if session.sport in ENDURANCE_SPORTS else None,
         workout_type=workout_type(session),
         difficulty=getattr(info, "difficulty", None) if session.sport == "strength" else None,
@@ -312,15 +319,15 @@ def _day_session(day: dt.date, session: PlannedSession, *, today: dt.date | None
 
 def _planned_day(
     day: dt.date, sessions: Sequence[PlannedSession], occurrences: Sequence[CommitmentOccurrence], *, rest: bool,
-    load: float, today: dt.date | None, done: Collection[str],
+    load: float, today: dt.date | None, done: Collection[str], untimed: Collection[int],
 ) -> PlannedDay:
     """One day as planned: its sessions, its commitments named apart, their minutes, and their
     estimated load (the sessions' ``daily_tss`` and each occurrence's own estimate); a session whose
-    duration is unresolved adds no minutes (``PlannedDay.lower_bound``)."""
+    duration is unresolved (``untimed`` among them) adds only what is timed (``PlannedDay.lower_bound``)."""
     return PlannedDay(
         date=day,
         rest=rest,
-        sessions=[_day_session(day, s, today=today, done=done) for s in sessions],
+        sessions=[_day_session(day, s, today=today, done=done, untimed=id(s) in untimed) for s in sessions],
         commitments=[DayCommitment(sport=o.sport, minutes=o.duration_minutes) for o in occurrences],
         minutes=sum(session_minutes(s) for s in sessions) + sum(o.duration_minutes for o in occurrences),
         load=load + sum(o.estimated_load or 0.0 for o in occurrences),

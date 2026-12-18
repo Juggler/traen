@@ -92,7 +92,6 @@ def _rich_run(sid: str = "s_dvo0000004") -> dict:
     structure[1]["children"][1]["recovery"] = {"style": "jog", "guidance": "easy jog to the line"}
     structure[1]["children"][0]["targets"]["cadence_spm"] = {"min": 170, "max": 180}
     session["prescription"]["general_info"]["estimated_distance_km"] = 13.0
-    session["export_to_garmin"] = True
     return session
 
 
@@ -263,7 +262,7 @@ def _mutations(session: dict) -> Iterator[tuple[tuple, str, dict]]:
                 shrunk = copy.deepcopy(session)
                 _get(shrunk, path).pop()
                 yield path, "shrunk", shrunk
-    for key, value in (("purpose", "an added purpose"), ("export_zwo", True)):
+    for key, value in (("purpose", "an added purpose"),):
         if key not in session:
             edited = copy.deepcopy(session)
             edited[key] = value
@@ -291,8 +290,8 @@ def test_an_authored_change_to_any_content_field_is_never_derived_only(maker, be
         tried.add(path[:2])
         where = f"{'.'.join(map(str, path))} {how}"
         assert change_kind(stored, written, like) == "authored", where
-    # Every authored part of a session was reached: its day, sport, title, purpose and
-    # export flags, and the prescription's description, general info and structure.
+    # Every authored part of a session was reached: its day, sport, title and purpose, and
+    # the prescription's description, general info and structure.
     for part in [("day",), ("title",), ("purpose",), ("prescription", "description"),
                  ("prescription", "general_info"), ("prescription", "session_structure")]:
         assert part in tried, part

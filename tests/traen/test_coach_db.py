@@ -5,11 +5,11 @@ created by Alembic, in production and in tests alike.
 """
 
 import pytest
-from sqlalchemy import inspect
+from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
 
 from traen.db.coach import migrate_to_head
-from traen.db.coach_models import PlanSession, PlanWeek
+from traen.db.coach_models import RETIRED_SESSION_COLUMNS, PlanSession, PlanWeek
 from traen.db.scoped import get_plan_session
 from traen.db.session import get_engine, session_scope
 
@@ -56,8 +56,6 @@ def test_models_round_trip_a_session_row(tmp_path):
                 sport="run",
                 title="D07 PM — Cadence 5 km",
                 purpose="quiet feet",
-                export_to_garmin=True,
-                export_zwo=False,
                 prescription=prescription,
                 revision=1,
             )
@@ -67,6 +65,12 @@ def test_models_round_trip_a_session_row(tmp_path):
         assert row is not None
         assert row.iso_week == "2026-W28"
         assert row.prescription == prescription  # verbatim tree survives storage
+
+
+def test_the_orm_selects_none_of_the_retired_session_columns():
+    """The running image names no retired column, so a later migration can drop them (D105)."""
+    assert {c.name for c in select(PlanSession).selected_columns}.isdisjoint(RETIRED_SESSION_COLUMNS)
+    assert set(RETIRED_SESSION_COLUMNS) <= set(PlanSession.__table__.c.keys())  # still the table's (alembic)
 
 
 def test_foreign_keys_are_enforced(tmp_path):

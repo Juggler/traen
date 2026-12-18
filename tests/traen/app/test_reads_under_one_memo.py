@@ -102,6 +102,15 @@ READS = [
     ("session_stats", {"activity_key": gallery_seed.RIDE_KEY, "segments": ["steady"],
                        "channels": ["power", "hr"], "stats": ["mean", "sd", "time_in_band"]},
      lambda a: a["rows"]),
+    # Optional tools whose memo or bounds the entry changed (traen.app.tools.entry).
+    # The gallery holds no intent-classified session: its substance is the anchor notes, the memo's part.
+    ("benchmarks", {"sport": "bike"}, lambda a: a["notes"]),
+    ("session_series", {"activity_key": gallery_seed.RIDE_KEY, "channels": ["power", "hr"], "window": ["steady"]},
+     lambda a: a["points"]),
+    ("session_kinetics", {"activity_key": gallery_seed.RIDE_KEY, "segment": "steady", "channel": "hr"},
+     lambda a: a["status"] == "ok"),
+    ("session_compare", {"activity_key": gallery_seed.RIDE_KEY, "a": "steady", "b": "steady",
+                         "channels": ["power", "hr"], "stats": ["mean"]}, lambda a: a["deltas"]),
 ]
 
 
@@ -109,7 +118,7 @@ READS = [
 def test_a_read_answers_the_same_however_its_reads_are_made(athlete, monkeypatch, tool, kwargs, substance):
     from traen.app import tools
 
-    fn = dict(tools.iter_tools())[tool]
+    fn = dict([*tools.iter_tools(), *tools.iter_optional_tools()])[tool]
     kwargs = kwargs() if callable(kwargs) else kwargs
     answer = fn(**kwargs)
     with whole_table_reads(monkeypatch):

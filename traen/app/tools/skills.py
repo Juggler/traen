@@ -10,7 +10,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from traen.db.tenancy import athlete_context
+from traen.app.tools.entry import athlete_scope
 
 # repo root: traen/app/tools/skills.py -> parents[3]
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -32,5 +32,5 @@ def read_authoring_contract() -> dict:
     description) and each plan item kind's YAML put_plan_items takes, with the measures an item may
     name. Also the draft plan_audit reads and log_activity's strength-set format. Read it before
     your first write of either."""
-    with athlete_context():
+    with athlete_scope():
         return {"text": _contract_text()}

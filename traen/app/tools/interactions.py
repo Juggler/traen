@@ -16,8 +16,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from traen.app.surface import write_channel
-from traen.db.session import open_session
-from traen.db.tenancy import athlete_context
+from traen.app.tools.entry import athlete_scope, scoped_session, tool_entry
 from traen.interactions import schedule, store
 from traen.notifications.dispatch import notify_check_in, notify_check_in_changed, notify_later
 from traen.refusal import Refused
@@ -50,7 +49,7 @@ def list_interactions(
     from traen.interactions import athlete_input
 
     start = dt.date.fromisoformat(store.iso_date(since, "since")) if since is not None else None
-    with athlete_context(), open_session() as s:
+    with tool_entry() as s:
         today = athlete_today()
         view = athlete_input.list_interactions(s, start or today - dt.timedelta(days=DEFAULT_SINCE_DAYS), today=today)
         return _each_question_once(view.model_dump(mode="json", exclude_none=True))
@@ -143,7 +142,7 @@ def create_check_in(
     why = (why or "").strip() or None
     on = _on_session(on_session)
     on = None if on is store.UNCHANGED else on
-    with athlete_context() as athlete_id, open_session() as s:
+    with athlete_scope() as athlete_id, scoped_session() as s:
         today = athlete_today()
         if active_to < today.isoformat():
             raise Refused(f"active_to {active_to} has passed (today is {today}): an ended check-in asks nothing")
@@ -187,7 +186,7 @@ def update_check_in(
     first = store.iso_date(active_from, "active_from") if active_from is not None else None
     last = store.iso_date(active_to, "active_to") if active_to is not None else None
     on = _on_session(on_session)
-    with athlete_context() as athlete_id, open_session() as s:
+    with athlete_scope() as athlete_id, scoped_session() as s:
         today = athlete_today()
         before = store.get_question(s, question_id)
         was_on_today = before is not None and schedule.asked_today(s, before, today=today)
@@ -214,7 +213,7 @@ def answer_check_in(
     be in its window and not in the future; a 0-10 check-in takes a whole number, a yes/no one yes or no. Answering a
     day again replaces its answer."""
     day = store.iso_date(date, "date") if date is not None else None
-    with athlete_context(), open_session() as s:
+    with tool_entry() as s:
         today = athlete_today()
         return store.record_check_in_answer(
             s, question_id, value, day or today.isoformat(), source=write_channel(), today=today,

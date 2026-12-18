@@ -1442,7 +1442,7 @@ def build_session_summary(
         description=dump.get("description") or "", workout_type=gi.get("workout_type"),
         difficulty=gi.get("difficulty"),
         status=status,
-        key=is_key_session(ps.sport, gi), export_to_garmin=ps.export_to_garmin,
+        key=is_key_session(ps.sport, gi),
         duration_min=gi.get("estimated_duration_minutes") or dump.get("duration_minutes"),
         actual_duration_min=next((d.actual for d in report.deltas if d.metric == "duration_min"), None)
         if report else None,
@@ -1512,7 +1512,6 @@ def build_session_view(
         difficulty=gi.get("difficulty"),
         status=status,
         key=is_key_session(ps.sport, gi),
-        export_to_garmin=ps.export_to_garmin,
         duration_min=duration_min,
         distance_label=fmt_distance_label(ps.sport, gi),
         estimated_distance_label=estimated_distance_label(ps, gi, status, speed_book, metrics, zone_sets),

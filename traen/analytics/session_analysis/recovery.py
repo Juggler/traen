@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from traen.analytics.session_analysis.subject import SessionSubject
 from traen.analytics.session_analysis.windows import Sample, bin_at, resolve_segment, samples_in
+from traen.refusal import Refused
 from traen.schemas.segment_id import is_span_id
 from traen.schemas.session_analysis import (
     KineticsPoint,
@@ -99,7 +100,7 @@ def build_recovery(subject: SessionSubject, structure: SessionStructure, *, rest
     start_s, end_s, rest = resolve_segment(structure, rest_segment)
     if is_span_id(rest_segment) or rest is None or not is_rest(rest):
         rests = ", ".join(s.id for s in structure.segments if s.kind in REST_KINDS) or "(none)"
-        raise ValueError(
+        raise Refused(
             f"a recovery is read over a rest segment (rest:N or recovery:N); {rest_segment!r} is "
             f"{'a span' if is_span_id(rest_segment) else 'a ' + str(getattr(rest, 'kind', 'segment'))}. "
             f"This session's rests: {rests}"

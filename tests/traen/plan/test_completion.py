@@ -102,8 +102,8 @@ def aid():
         s.flush()
         for ordinal, (sid, (day, sport, minutes, _key)) in enumerate(SESSIONS.items()):
             s.add(PlanSession(id=sid, iso_week=WEEK, ordinal=ordinal, day=day.isoformat(), sport=sport,
-                              title=f"{sport} steady", purpose="aerobic base", export_to_garmin=False,
-                              export_zwo=False, revision=1, prescription=_prescription(sport, minutes)))
+                              title=f"{sport} steady", purpose="aerobic base", revision=1,
+                              prescription=_prescription(sport, minutes)))
         s.flush()
         for key, day, sport, minutes, link in ACTIVITIES:
             add_activity(s, dt.datetime.combine(day, dt.time(7), tzinfo=dt.UTC), sport=sport, minutes=minutes,

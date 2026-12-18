@@ -159,17 +159,18 @@ def test_a_bare_value_error_a_library_raises_deep_in_a_read_is_an_error(monkeypa
     assert _only_row().outcome == "error"
 
 
-def test_a_bare_value_error_is_a_refusal_only_where_traen_raised_it():
-    """The core's own ``raise ValueError(...)`` (here the check-in's answer gate) is a refusal;
-    the same type raised outside traen (this test module) is not."""
+def test_the_class_alone_says_refusal_wherever_it_was_raised():
+    """The core's own refusal (here the check-in's answer gate) is ``refused``; a bare ``ValueError``
+    is an error even when traen's own code raised it."""
     from traen.interactions import store
+    from traen.zone_defaults import get_defaults
 
-    with pytest.raises(ValueError) as caught:
+    with pytest.raises(Refused) as caught:
         store.answer_value("scale_0_10", "eleven")
-    assert type(caught.value) is ValueError and outcome_of(caught.value) == "refused"
+    assert outcome_of(caught.value) == "refused"
     with pytest.raises(ValueError) as caught:
-        raise ValueError("raised outside traen")
-    assert outcome_of(caught.value) == "error"
+        get_defaults("rowing", "power")  # traen's own raise, marking a call no caller can make
+    assert type(caught.value) is ValueError and outcome_of(caught.value) == "error"
 
 
 def test_the_logs_own_check_on_what_the_caller_sent_is_a_refusal():
@@ -200,7 +201,7 @@ def test_an_unexpected_exception_or_a_database_error_is_an_error(monkeypatch, ex
 
 @pytest.mark.parametrize("exc, outcome", [
     (Refused("unknown sport"), "refused"),
-    (ValueError("never raised, so no traceback"), "error"),
+    (ValueError("a bare one"), "error"),
     (PlanWriteConflict("moved"), "refused"),
     (PastOrDoneRefused("past"), "refused"),
     (CoachReadError("no session"), "refused"),
@@ -255,7 +256,7 @@ def test_a_classification_that_raises_is_an_error_and_never_replaces_the_answer(
         def __instancecheck__(cls, instance):
             raise RuntimeError("classification broke")
 
-    monkeypatch.setattr(calls, "SQLAlchemyError", Trap("Trap", (Exception,), {}))
+    monkeypatch.setattr(calls, "Refused", Trap("Trap", (Exception,), {}))
     assert outcome_of(Odd()) == "error"
 
     import traen.coach.write as write
@@ -314,8 +315,8 @@ def _prose() -> PlanWriteError:
     return caught.value
 
 
-class AClassNameFarLongerThanTheColumnTakesError(ValueError):
-    pass
+class AClassCodeFarLongerThanTheColumnTakes(Refused):
+    code = "A_CLASS_CODE_FAR_LONGER_THAN_THE_COLUMN_TAKES"
 
 
 class CodeThatBreaksError(CodedRefused):
@@ -344,13 +345,14 @@ class CodeThatBreaksError(CodedRefused):
     (lambda: SessionReportError("bad report"), "SESSION_REPORT_ERROR"),
     (lambda: ManualLogError("bad log"), "MANUAL_LOG_ERROR"),
     (lambda: Refused("unknown sport"), "REFUSED"),
-    (lambda: ValueError("traen's own"), "VALUE_ERROR"),
-    # A code that is not one falls back to the class's name, never to the text.
-    (lambda: CodedRefused("stale brief", "lower case"), "CODED_REFUSED"),
-    (lambda: CodedRefused(MARKER, "free text"), "CODED_REFUSED"),
+    (lambda: Refused("unknown sport", code="UNKNOWN_SPORT"), "UNKNOWN_SPORT"),
+    # A code that is not one falls back to the class's own, never to the text.
+    (lambda: CodedRefused("stale brief", "lower case"), "REFUSED"),
+    (lambda: CodedRefused(MARKER, "free text"), "REFUSED"),
     (lambda: PlanWriteError("x", code="BUSY\n"), "PLAN_WRITE_ERROR"),
     (lambda: PlanWriteError("x", code="A" * 41), "PLAN_WRITE_ERROR"),
-    (lambda: AClassNameFarLongerThanTheColumnTakesError("x"), None),
+    (lambda: AClassCodeFarLongerThanTheColumnTakes("x"), None),
+    (lambda: ValueError("not a refusal"), None),
     (lambda: CodeThatBreaksError("NO_BRIEF", "x"), None),  # never raises
 ])
 def test_each_refusal_has_its_code(make, code):
@@ -363,7 +365,7 @@ def test_a_coded_write_refusal_reads_as_it_did_before():
     assert str(stale).startswith("CONFLICT: ") and "STALE_BASE_REVISION" not in str(stale)
     assert str(prose).startswith("validation blocked the write (fail-closed):\n  [STRUCTURE_IN_PROSE] ")
     assert stale.args == (str(stale),) and prose.args == (str(prose),)
-    assert PlanWriteError("plain").code is None
+    assert PlanWriteError("plain").code == "PLAN_WRITE_ERROR"
 
 
 def test_through_the_handler_each_refusal_is_recorded_with_its_code():
@@ -800,3 +802,12 @@ def test_through_mcp_a_new_fingerprint_is_logged_once_with_names_only(client, mo
     assert seen[0]["family"] == "claude-code" and seen[0]["ua_products"] == ["claude-code"]
     assert "claudecode/tooluseid" in seen[0]["meta_keys"] and "user-agent" in seen[0]["header_names"]
     assert MARKER not in json.dumps(seen[0]) and token["access_token"] not in json.dumps(seen[0])
+
+
+def test_a_logged_date_that_does_not_parse_is_the_log_tools_refusal():
+    """``log_activity`` turns an impossible date into its own refusal: the parse's bare ``ValueError``
+    would otherwise read as an error, now that only a ``Refused`` is a refusal."""
+    result = _call("log_activity", {"sport": "run", "title": "Easy run", "date": "2026-02-30",
+                                    "duration_minutes": 30})
+    assert result.is_error and result.output == "ERROR: day is out of range for month"
+    assert _only_row().outcome == "refused"

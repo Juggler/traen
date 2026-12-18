@@ -43,7 +43,6 @@ def _session(session_id: str, day: str, workout_type: str) -> str:
     sport: strength
     title: Lower strength
     purpose: keep force
-    export_to_garmin: false
     prescription:
       description: a lower-body dose
       general_info:

@@ -40,7 +40,7 @@ from pydantic import AfterValidator, Field
 from sqlalchemy.exc import DBAPIError
 
 from traen.db.errors import LOCK_NOT_AVAILABLE, error_fields
-from traen.refusal import CodedRefused
+from traen.refusal import CodedRefused, Refused
 from traen.schemas.plan_items import ID_MAX_CHARS
 from traen.schemas.storable import CANNOT_BE_STORED, storable
 
@@ -61,9 +61,9 @@ BriefToken = Annotated[
 
 def _an_id(value: str) -> str:
     if len(value) > ID_MAX_CHARS:
-        raise ValueError(f"an id is at most {ID_MAX_CHARS} characters")
+        raise Refused(f"an id is at most {ID_MAX_CHARS} characters")
     if not storable(value):
-        raise ValueError(f"an id holds {CANNOT_BE_STORED}")
+        raise Refused(f"an id holds {CANNOT_BE_STORED}")
     return value
 
 
@@ -111,11 +111,11 @@ def require_current_brief(tool: str, brief: str | None, athlete_id: UUID) -> Bri
     """The gate before a session write's own checks: the token, then its marks against the athlete's
     item revision count and input mark as they stand, under the item lock. Returns the marks, for
     :func:`brief_check` to compare again where it counts. Inside the athlete's scope."""
+    from traen.app.tools.entry import scoped_session
     from traen.coach.items.write import lock_items
-    from traen.db.session import open_session
 
     expected = signed_marks(tool, brief, athlete_id)
-    with refused_when_busy(tool), open_session() as session:
+    with refused_when_busy(tool), scoped_session() as session:
         lock_items(session)
         _compare(tool, session, expected, athlete_id)
     return expected

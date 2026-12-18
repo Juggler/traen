@@ -67,8 +67,6 @@ def _session_yaml(session_id: str, day: str, title: str) -> str:
     sport: run
     title: "{title}"
     purpose: easy aerobic run
-    export_to_garmin: true
-    export_zwo: false
     prescription:
       description: easy run, quiet feet
       general_info:

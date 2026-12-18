@@ -41,12 +41,15 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from traen.db.models import ActivityFlag, ActivityResult, RawActivity
+from traen.refusal import Refused
 from traen.timezone import athlete_day, athlete_local
 
 _CFG = ConfigDict(extra="forbid")
 
-class FlagError(ValueError):
+class FlagError(Refused):
     """The request names no activity to flag, or a flag that cannot change as asked. Nothing was written."""
+
+    code = "FLAG_ERROR"
 
 
 class FlagRequest(BaseModel):

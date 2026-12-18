@@ -50,7 +50,6 @@ def _strength_week(day) -> str:
         "    sport: strength\n"
         f"    title: {TITLE}\n"
         "    purpose: maintain force capacity\n"
-        "    export_to_garmin: false\n"
         "    prescription:\n"
         "      description: restrained lower-body dose\n"
         "      general_info:\n"

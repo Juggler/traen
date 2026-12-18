@@ -10,6 +10,7 @@ from traen.analytics.overview import sections_training as training
 from traen.analytics.overview.collect import OverviewData
 from traen.analytics.overview.models import DEPTH_LADDER, AthleteOverview, OverviewDepth, OverviewSection
 from traen.analytics.overview.prepare import Prepared
+from traen.refusal import Refused
 
 #: The marker that closes an overview cut at the hard limit (the last resort).
 TRUNCATION_MARKER = "\n[overview truncated at the character budget]\n"
@@ -47,7 +48,7 @@ def select(names: Iterable[str]) -> tuple[Composer, ...]:
     wanted = set(names)
     unknown = sorted(wanted - SECTIONS.keys())
     if unknown:
-        raise ValueError(f"unknown overview section {unknown[0]!r}; the sections are {', '.join(SECTION_NAMES)}")
+        raise Refused(f"unknown overview section {unknown[0]!r}; the sections are {', '.join(SECTION_NAMES)}")
     return tuple(composer for name, composer in SECTIONS.items() if name in wanted)
 
 

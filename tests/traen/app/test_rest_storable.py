@@ -55,6 +55,6 @@ def test_a_body_holding_text_postgres_cannot_store_is_a_422(client, monkeypatch,
     provision_user(EMAIL)
     monkeypatch.setenv("DEV_SUBJECT", EMAIL)
     answer = client.request(method, path, content=body, headers={"content-type": "application/json"})
-    assert answer.status_code == 422, (answer.status_code, answer.text)
+    assert (answer.status_code, answer.json()["code"]) == (422, "UNSTORABLE"), answer.text
     assert "cannot be stored" in answer.text
     assert all("input" not in error for error in answer.json()["detail"])  # the 422 echoes none of it

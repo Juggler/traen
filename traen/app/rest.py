@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from starlette.responses import JSONResponse
 
 from traen.app.bootstrap_response import BrowserIdentity, TodayBootstrap, TodayFailure
+from traen.app.refusals import RefusalAnswer
 from traen.app.telemetry import record_page_cache, request_phase
 from traen.app.web_auth import Identity, require_athlete, require_identity
 from traen.db.context import use_athlete
@@ -27,6 +28,7 @@ from traen.db.session import open_session
 from traen.garmin.service import MAX_REPULL_DAYS
 from traen.pages.cache import PageName, PageRequest, ServedPage, serve_page
 from traen.plan.dates import week_monday
+from traen.refusal import Refused
 from traen.schemas.activity_detail import is_activity_key
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
@@ -168,11 +170,11 @@ def sync_now(
             stats.pop("arrived", None)
             return stats
         except PullAlreadyRunning as exc:
-            raise HTTPException(
-                status_code=423, detail="a Garmin pull for this athlete is already running; try again in a minute",
+            raise RefusalAnswer(
+                Refused("a Garmin pull for this athlete is already running; try again in a minute", code="PULL_RUNNING")
             ) from exc
         except GarminNotOnboarded as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
+            raise RefusalAnswer(Refused(str(exc), code="GARMIN_NOT_CONNECTED")) from exc
         except GarminAuthError as exc:
             raise HTTPException(status_code=502, detail=f"Garmin sync failed: {exc}") from exc
         except VaultError as exc:

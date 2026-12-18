@@ -84,7 +84,6 @@ sessions:
     sport: swim
     title: "D02 AM — Work sets"
     purpose: aerobic sets
-    export_to_garmin: false
     prescription:
       description: aerobic swim
       general_info: {title: Work sets, purpose: aerobic, workout_type: aerobic_endurance,
@@ -110,7 +109,6 @@ sessions:
     sport: strength
     title: Main lifts
     purpose: max strength
-    export_to_garmin: false
     prescription:
       description: main lifts
       general_info: {title: Main lifts, purpose: max strength, workout_type: strength,

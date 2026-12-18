@@ -49,6 +49,7 @@ from traen.analytics.threshold_state.maximality import credible_maximality
 from traen.analytics.threshold_state.vocabulary import SPORT_TYPES, sport_word
 from traen.db.models import ActivityResult, ActivityStream, AnchorId, AnchorSport
 from traen.enums import HrSource
+from traen.refusal import Refused
 from traen.schemas.streams import decode_stream
 
 # The reviewed path admits ONE sensor value. Owner decision, 2026-07-31: "we only
@@ -106,7 +107,7 @@ def review_lthr_window(session: Session, activity: ActivityResult, protocol_id: 
     rule = LTHR_WINDOW_RULES.get(protocol_id)
     if rule is None:
         declarable = ", ".join(sorted(LTHR_WINDOW_RULES))
-        raise ValueError(f"{protocol_id!r} has no LTHR window — protocols that do: {declarable}")
+        raise Refused(f"{protocol_id!r} has no LTHR window — protocols that do: {declarable}")
 
     evidence.anchor_id = rule.anchor_id
     evidence.sport = rule.sport

@@ -8,7 +8,7 @@ export const GRID_TODAY = "2026-12-09";
 
 const session = (id, date, weekday, sport, title, status, extra = {}) => ({
   id, date, weekday, part: null, sport, title, purpose: "aerobic floor", description: "", workout_type: null,
-  difficulty: null, status, key: false, export_to_garmin: true, duration_min: null, actual_duration_min: null,
+  difficulty: null, status, key: false, duration_min: null, actual_duration_min: null,
   distance_label: null, estimated_distance_label: null, preview: { steps: [], profile_unresolved: "no_steps" },
   execution: null, activity_key: null, shoe: null, ...extra,
 });

@@ -2,9 +2,10 @@
 
 Under the dashboard's own login (``require_athlete``) and row-level security; Pydantic at every boundary. The
 rules are ``traen.shoes`` (``rules`` for what a run wants, ``store`` for what a run's shoe is and each shoe's
-distance). A refusal is a 4xx with one sentence; another athlete's shoe, session or activity is simply not
-found. **No route deletes a shoe**: a shoe is retired (``PATCH`` with ``retired: true``), and clearing a planned
-or recorded run's shoe stores "no shoe" in place.
+distance). A refusal is a ``ShoeRefusal``, answered as a 4xx with its code and one sentence
+(``traen.app.refusals``); another athlete's shoe, session or activity is simply not found. **No route deletes
+a shoe**: a shoe is retired (``PATCH`` with ``retired: true``), and clearing a planned or recorded run's shoe
+stores "no shoe" in place.
 After a shoe or pin write the unconfirmed job picks are re-made in the same request (:func:`_repick_now`).
 """
 
@@ -18,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
+from traen.app.refusals import RefusalAnswer
 from traen.app.web_auth import require_athlete
 from traen.db.context import use_athlete
 from traen.db.errors import loggable_traceback, safe_text
@@ -64,10 +66,6 @@ class ActivityShoeOut(BaseModel):
 
     activity_key: str
     shoe_id: uuid.UUID | None
-
-
-def _refused(exc: ShoeRefusal) -> HTTPException:
-    return HTTPException(status_code=exc.status, detail=exc.sentence)
 
 
 def _repick_now(db: Session) -> None:
@@ -121,7 +119,7 @@ def change_shoe(
             _repick_now(s)
             return store.saved_view(s, shoe_id)
     except ShoeRefusal as exc:
-        raise _refused(exc) from exc
+        raise RefusalAnswer(exc) from exc
 
 
 @router.put("/shoes/kinds/{kind}", response_model=ShoeList)
@@ -129,14 +127,14 @@ def set_kind_shoe(kind: str, payload: ShoeChoiceIn, athlete_id: uuid.UUID = Depe
     """Use one shoe for every run of ``kind`` (the athlete's pin), or with ``null`` go back to traen's order.
     The answer is the shoes with the table as it now stands. A pin is ended, never deleted."""
     if not _KIND_RE.match(kind):
-        raise HTTPException(status_code=404, detail=store.NO_SUCH_KIND)
+        raise RefusalAnswer(ShoeRefusal("NO_SUCH_KIND", store.NO_SUCH_KIND))
     try:
         with use_athlete(athlete_id), open_session() as s:
             store.set_pin(s, kind, payload.shoe_id)
             _repick_now(s)
             return store.list_shoes(s)
     except ShoeRefusal as exc:
-        raise _refused(exc) from exc
+        raise RefusalAnswer(exc) from exc
 
 
 @router.put("/sessions/{session_id}/shoe", response_model=SessionShoeOut)
@@ -152,7 +150,7 @@ def set_session_shoe(
             return SessionShoeOut(session_id=pick.session_id, shoe_id=pick.shoe_id, chosen_by=pick.chosen_by,
                                   rule_row=pick.rule_row, offer=store.offer_for(s, pick))
     except ShoeRefusal as exc:
-        raise _refused(exc) from exc
+        raise RefusalAnswer(exc) from exc
 
 
 @router.put("/sessions/{session_id}/kind", response_model=SessionKindOut)
@@ -175,7 +173,7 @@ def set_session_kind(
                 kind_source=(pick.kind_source or "model") if shown else None,
             )
     except ShoeRefusal as exc:
-        raise _refused(exc) from exc
+        raise RefusalAnswer(exc) from exc
 
 
 @router.put("/activities/{activity_key}/shoe", response_model=ActivityShoeOut)
@@ -190,4 +188,4 @@ def set_activity_shoe(
             choice = store.set_activity_shoe(s, activity_key, payload.shoe_id)
             return ActivityShoeOut(activity_key=choice.provider_activity_id, shoe_id=choice.shoe_id)
     except ShoeRefusal as exc:
-        raise _refused(exc) from exc
+        raise RefusalAnswer(exc) from exc

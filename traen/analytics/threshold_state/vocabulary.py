@@ -44,6 +44,7 @@ from typing import get_args
 
 from traen.db.models import AnchorId, AnchorSport
 from traen.enums import SportType
+from traen.refusal import Refused
 from traen.schemas.anchor_names import AnchorName
 
 #: The activity sport each anchor sport governs: the one map between ``AnchorSport`` and
@@ -99,7 +100,7 @@ def anchor_for(name: str) -> AnchorId:
     names for anything else, a pipeline name (``lthr_cycling``) included."""
     found = _ANCHORS_BY_NAME.get(name)
     if found is None:
-        raise ValueError(f"unknown anchor {name!r} (valid: {', '.join(get_args(AnchorName))})")
+        raise Refused(f"unknown anchor {name!r} (valid: {', '.join(get_args(AnchorName))})")
     return found
 
 
@@ -107,7 +108,7 @@ def sport_for(word: str) -> AnchorSport:
     """The ``AnchorSport`` a published sport word stands for. Raises ``ValueError`` otherwise."""
     found = _SPORTS_BY_WORD.get(word)
     if found is None:
-        raise ValueError(f"unknown sport {word!r} (choose bike, run, or swim)")
+        raise Refused(f"unknown sport {word!r} (choose bike, run, or swim)")
     return found
 
 

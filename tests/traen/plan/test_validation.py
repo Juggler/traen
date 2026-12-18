@@ -92,7 +92,6 @@ def _make_swim_session(
         sport="swim",
         title=title,
         purpose="test",
-        export_to_garmin=False,
         prescription=SwimSession(
             description="test",
             general_info=SwimGeneralInfo(

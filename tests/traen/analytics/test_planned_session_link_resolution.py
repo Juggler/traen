@@ -174,8 +174,6 @@ def _session_yaml(session_id: str, day: str, title: str, *, test: bool = False) 
         "    sport: bike\n"
         f'    title: "{title}"\n'
         "    purpose: aerobic\n"
-        "    export_to_garmin: true\n"
-        "    export_zwo: false\n"
         "    prescription:\n"
         "      description: ride\n"
         "      general_info:\n"

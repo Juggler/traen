@@ -150,8 +150,6 @@ def test_planned_session_bike_valid():
     )
     assert session.sport == "bike"
     assert isinstance(session.prescription, BikeSession)
-    assert session.export_to_garmin is True
-    assert session.export_zwo is False
 
 
 def test_planned_session_sport_prescription_mismatch_raises():

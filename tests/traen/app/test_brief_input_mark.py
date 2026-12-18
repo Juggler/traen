@@ -57,7 +57,7 @@ def _session(sid: str, day: str, title: str) -> str:
 
 def _lift(sid: str, day: str) -> str:
     return (f"  - id: {sid}\n    day: {day}\n    sport: strength\n    title: Made-up lift\n    purpose: test\n"
-            "    export_to_garmin: false\n    prescription:\n      description: made-up lift\n"
+            "    prescription:\n      description: made-up lift\n"
             "      general_info:\n        title: Made-up lift\n        purpose: test\n        workout_type: lower\n"
             "        estimated_duration_minutes: 10.0\n        equipment_needed: [barbell]\n        difficulty: 5\n"
             "      blocks:\n        - block_type: main\n          title: Main lift\n"

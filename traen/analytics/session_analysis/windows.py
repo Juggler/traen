@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 
+from traen.refusal import Refused
 from traen.schemas.segment_id import is_span_id, parse_span_id, validate_segment_id
 from traen.schemas.session_analysis import Segment, SessionStructure
 from traen.schemas.streams import StreamPayload
@@ -37,21 +38,21 @@ def resolve_segment(structure: SessionStructure, segment_id: str) -> tuple[int, 
     if is_span_id(segment_id):
         start_s, end_s = parse_span_id(segment_id)
         if end_s > structure.total_s:
-            raise ValueError(
+            raise Refused(
                 f"{segment_id!r} runs past the session's end — its offsets run 0..{structure.total_s} s"
             )
         return start_s, end_s, None
     segment = structure.segment(segment_id)
     if segment is None:
         known = ", ".join(s.id for s in structure.segments) or "(none)"
-        raise ValueError(f"segment {segment_id!r} is not in this session's structure — it has: {known}")
+        raise Refused(f"segment {segment_id!r} is not in this session's structure — it has: {known}")
     return segment.start_s, segment.end_s, segment
 
 
 def resolve_hull(structure: SessionStructure, ids: list[str]) -> tuple[int, int]:
     """The span from the earliest start to the latest end of ``ids``."""
     if not ids:
-        raise ValueError("window needs at least one segment id")
+        raise Refused("window needs at least one segment id")
     bounds = [resolve_segment(structure, segment_id)[:2] for segment_id in ids]
     return min(b[0] for b in bounds), max(b[1] for b in bounds)
 

@@ -69,8 +69,8 @@ SPORT_ANCHOR_FIELDS: dict[str, tuple[str, ...]] = {
 }
 
 #: What of a session a prediction is computed from: :func:`predict` reads its sport and its
-#: prescription, and nothing else of it (its id, day, week, ordinal, title, purpose and export
-#: flags are not read). The prescription counts whole, its own title, description and notes
+#: prescription, and nothing else of it (its id, day, week, ordinal, title and purpose are not
+#: read). The prescription counts whole, its own title, description and notes
 #: included: naming the sub-fields the analysis and the forecast read would let a future
 #: reader of another one carry a stale record forward, and the whole errs toward a fresh
 #: record. The rest of what a record holds is the write's anchor snapshot.

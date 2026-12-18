@@ -11,7 +11,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from traen.db.tenancy import athlete_context
+from traen.app.tools.entry import tool_entry
 
 
 # What the zone governs, beyond the description: every day-keyed read converts the UTC
@@ -34,7 +34,6 @@ def set_athlete_timezone(
     keep the old zone until the operator runs `traen db retransform`. Returns the stored
     and the effective zone."""
     from traen.coach.athlete import set_athlete_timezone as _set
-    from traen.db.session import open_session
 
-    with athlete_context(), open_session() as session:
+    with tool_entry() as session:
         return _set(session, timezone).model_dump(mode="json")

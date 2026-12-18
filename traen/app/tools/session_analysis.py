@@ -39,9 +39,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from traen.db.session import open_session
-from traen.db.tenancy import athlete_context
-from traen.memo import analytics_memo, bounded_reads
+from traen.app.tools.entry import tool_entry
 from traen.schemas.segment_id import SegmentId
 from traen.schemas.stat_vocabulary import StatText, StatTextWithPattern
 
@@ -80,7 +78,7 @@ def session_context(
     from traen.analytics.session_analysis.toolkit_reads import session_context as read
     from traen.timezone import athlete_today
 
-    with athlete_context(), analytics_memo(), open_session() as session:
+    with tool_entry(memo="whole") as session:
         return read(session, activity_key=activity_key, as_of=athlete_today().isoformat())
 
 
@@ -111,7 +109,7 @@ def session_structure(
     planned reps not done. Read it before session_stats."""
     from traen.analytics.session_analysis.toolkit_reads import session_structure as read
 
-    with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
+    with tool_entry(memo="bounded") as session:
         return read(session, activity_key=activity_key)
 
 
@@ -135,7 +133,7 @@ def session_series(
     with the smallest step_s that fits."""
     from traen.analytics.session_analysis.toolkit_reads import session_series as read
 
-    with athlete_context(), analytics_memo(), open_session() as session:
+    with tool_entry(memo="bounded") as session:
         return read(
             session, activity_key=activity_key, channels=channels, window=window, step_s=step_s, smooth_s=smooth_s
         )
@@ -169,7 +167,7 @@ def session_stats(
     time_in_band(LO..HI), time_in_band(±P%)."""
     from traen.analytics.session_analysis.toolkit_reads import session_stats as read
 
-    with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
+    with tool_entry(memo="bounded") as session:
         return read(session, activity_key=activity_key, segments=segments, channels=channels, stats=stats)
 
 
@@ -205,7 +203,7 @@ def session_kinetics(
     30/60/120 s, the nadir, its length against the plan."""
     from traen.analytics.session_analysis.toolkit_reads import session_kinetics as read
 
-    with athlete_context(), analytics_memo(), open_session() as session:
+    with tool_entry(memo="bounded") as session:
         return read(session, activity_key=activity_key, segment=segment, channel=channel, fit=fit)
 
 
@@ -233,7 +231,7 @@ def session_compare(
     stats as in session_stats."""
     from traen.analytics.session_analysis.toolkit_reads import session_compare as read
 
-    with athlete_context(), analytics_memo(), open_session() as session:
+    with tool_entry(memo="bounded") as session:
         return read(
             session, activity_key=activity_key, a=a, b=b, channels=channels, stats=stats,
             b_activity_key=b_activity_key,
@@ -267,6 +265,6 @@ def session_history(
     from traen.analytics.session_analysis.toolkit_reads import session_history as read
     from traen.timezone import athlete_today
 
-    with athlete_context(), analytics_memo(), open_session() as session:
+    with tool_entry(memo="whole") as session:
         as_of = athlete_today().isoformat() if (signature and not activity_key) else None
         return read(session, activity_key=activity_key, signature=signature, months=months, as_of=as_of)

@@ -55,7 +55,7 @@ def _run(title: str, day: str, minutes: float, sid: str | None = None) -> str:
 def _strength(title: str, day: str, minutes: float = 20) -> str:
     """A strength session as an author sends it: no frozen load, which the write adds."""
     return json.dumps({
-        "day": day, "sport": "strength", "title": title, "purpose": "test", "export_to_garmin": False,
+        "day": day, "sport": "strength", "title": title, "purpose": "test",
         "prescription": {
             "description": title,
             "general_info": {"title": title, "workout_type": "lower", "estimated_duration_minutes": minutes,

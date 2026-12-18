@@ -30,14 +30,17 @@ from traen.plan.dates import iso_weeks_between, session_date, weekday_abbr
 from traen.plan.drift import DriftSummary, content_minutes, since_authored, summarize
 from traen.plan.revision import session_token
 from traen.plan.session_row import session_of
+from traen.refusal import Refused
 from traen.schemas.plan_vocabulary import EFFECTIVE_INTENSITY_FIELD
 from traen.schemas.yaml_keys import dump_yaml
 
 logger = structlog.get_logger(__name__)
 
 
-class CoachReadError(RuntimeError):
-    pass
+class CoachReadError(Refused):
+    """A coach read refused: an unknown or ambiguous handle, or arguments that do not fit together."""
+
+    code = "COACH_READ_ERROR"
 
 
 def _dump_yaml(data: dict) -> str:

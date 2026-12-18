@@ -35,7 +35,7 @@ from traen.db.session import session_scope
 from traen.plan.file_io import pydantic_error_message
 from traen.plan.revision import NEW, session_token_for
 from traen.plan.schema import PlannedSession
-from traen.plan.session_row import CONTENT_FIELDS
+from traen.plan.session_row import CONTENT_FIELDS, revision_content
 from traen.plan.validation import (
     require_fuelling_structured,
     require_intensity_targets_valid,
@@ -118,7 +118,7 @@ def revert(
         ).scalars().first()
         if rev is None or rev.content is None:
             raise PlanWriteError(f"no revision {to_revision} recorded for session {entity_id}")
-        content = dict(rev.content)
+        content = revision_content(rev.content)
         links = reason_links(s, reason, verb="plan_revert")
 
     reason = f"{reason} (revert to r{to_revision})"

@@ -32,6 +32,7 @@ from traen.db.scoped import bound_lock_wait, lock_week
 from traen.db.session import session_scope
 from traen.plan.revision import stale_reason
 from traen.plan.schema import PlannedSession
+from traen.refusal import Refused
 from traen.schemas.storable import CANNOT_BE_STORED, storable
 from traen.timezone import athlete_today, athlete_zone
 
@@ -116,15 +117,13 @@ def write_anchors(read_anchors: AnchorReader, models: Iterable[PlannedSession]) 
         return AnchorRead(anchors=({}, {}), failed=type(exc).__name__)
 
 
-class PlanWriteError(RuntimeError):
-    """A plan write refused, nothing written; the message is the whole answer. ``code``, when the raise
-    names one (``STALE_BASE_REVISION``, validation's first blocking code), is the refusal's stable code
-    for the call record (``traen.app.mcp.calls.refusal_code_of``), carried apart from the message, which
-    may also name it (validation's ``[STRUCTURE_IN_PROSE]``) or not; neither is read from the other."""
+class PlanWriteError(Refused):
+    """A plan write refused, nothing written; the message is the whole answer. A raise may name a more
+    specific code than the class's (``STALE_BASE_REVISION``, validation's first blocking code), carried
+    apart from the message, which may also name it (validation's ``[STRUCTURE_IN_PROSE]``) or not;
+    neither is read from the other."""
 
-    def __init__(self, *args: object, code: str | None = None) -> None:
-        super().__init__(*args)
-        self.code = code
+    code = "PLAN_WRITE_ERROR"
 
 
 class PlanWriteConflict(PlanWriteError):
@@ -135,11 +134,15 @@ class PlanWriteConflict(PlanWriteError):
     this athlete's own RLS-scoped rows.
     """
 
+    code = "PLAN_WRITE_CONFLICT"
+
 
 class PastOrDoneRefused(PlanWriteError):
     """The write would change a session dated before the athlete's today, or one that
     already has its matched activity (``traen.coach.past_guard``) — nothing written.
     Only the test seeds pass ``allow_past_or_done`` (``past-done-override``); no command or tool can."""
+
+    code = "PAST_OR_DONE_REFUSED"
 
 
 def executed_in(s: Session, read_executed: ExecutedReader) -> past_guard.ExecutedReader:

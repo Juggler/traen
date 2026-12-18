@@ -38,6 +38,7 @@ from traen.analytics.threshold_state.output_review import (
 )
 from traen.analytics.threshold_state.vocabulary import SPORT_TYPES, sport_word
 from traen.db.models import ATHLETE_FLAGGED, ActivityResult, ActivitySplit, AnchorId, AnchorSport
+from traen.refusal import Refused
 from traen.timezone import athlete_today
 from traen.transformers.base import LENGTH_IDLE_SPLIT_TYPE, LENGTH_SPLIT_TYPE, lap_splits, length_splits
 
@@ -273,7 +274,7 @@ def review_css(session: Session, activity: ActivityResult, protocol_id: str) -> 
     """
     rule = CSS_REVIEW_RULES.get(protocol_id)
     if rule is None:
-        raise ValueError(f"{protocol_id!r} is not a CSS protocol — reviewable: {', '.join(sorted(CSS_REVIEW_RULES))}")
+        raise Refused(f"{protocol_id!r} is not a CSS protocol — reviewable: {', '.join(sorted(CSS_REVIEW_RULES))}")
     long_m, short_m = rule.long_distance_m, rule.short_distance_m
     evidence = CssEvidence(
         protocol_id=protocol_id,

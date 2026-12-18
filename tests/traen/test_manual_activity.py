@@ -226,7 +226,6 @@ sessions:
     sport: strength
     title: Lower Strength
     purpose: test
-    export_to_garmin: false
     prescription:
       description: Lower body strength
       general_info:
@@ -259,7 +258,6 @@ sessions:
     sport: swim
     title: "D02 — CSS sets"
     purpose: aerobic sets
-    export_to_garmin: false
     prescription:
       description: aerobic swim
       general_info: {{title: CSS sets, purpose: aerobic, workout_type: aerobic_endurance,
@@ -1260,7 +1258,6 @@ sessions:
     sport: run
     title: Long day out
     purpose: endurance
-    export_to_garmin: false
     prescription:
       description: long and easy
       general_info: {{title: Long, purpose: endurance, workout_type: long,

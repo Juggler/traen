@@ -27,7 +27,7 @@ def test_plan_payload_round_trips_and_nests():
     sess = SessionView(
         id="s_catch00001", date=date(2026, 7, 1), weekday="Wed", part="AM",
         sport="swim", title="Catch I", purpose="set the catch", workout_type="drill",
-        difficulty=4, status="planned", key=False, export_to_garmin=False,
+        difficulty=4, status="planned", key=False,
         duration_min=62.0, distance_label="2,400 m", pool_length="50m",
         equipment=["snorkel"], rpe_overall="RPE 1–4", description="prose",
         structure=StructureView(kind="endurance", steps=[step]),
@@ -156,7 +156,6 @@ def test_strength_block_normalizer():
 def _swim_session():
     return PlannedSession.model_validate({
         "id": "s_catch00002", "day": "wed", "sport": "swim", "title": "D02 AM — Catch I", "purpose": "set the catch",
-        "export_to_garmin": False, "export_zwo": False,
         "prescription": {
             "description": "drill day",
             "general_info": {"title": "Catch I", "purpose": "catch", "workout_type": "drill",
@@ -182,7 +181,7 @@ def test_build_session_view_planned_swim():
                                report=None, today=dt.date(2026, 6, 17))
     assert sv.id == "s_catch00002"
     assert sv.date == dt.date(2026, 7, 1) and sv.weekday == "Wed" and sv.part == "AM"
-    assert sv.status == "planned" and sv.export_to_garmin is False
+    assert sv.status == "planned"
     assert sv.distance_label == "2,400 m" and sv.pool_length == "50m"
     assert sv.rpe_overall == "RPE 2–4"
     assert sv.equipment == ["fins", "snorkel"]
@@ -315,7 +314,6 @@ def test_build_plan_payload_end_to_end(tmp_path):
             sport: run
             title: "D01 PM — Shakeout"
             purpose: easy
-            export_to_garmin: true
             prescription:
               description: easy 5k
               general_info: {title: x, purpose: y, workout_type: easy,

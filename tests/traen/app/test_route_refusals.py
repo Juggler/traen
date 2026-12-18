@@ -2,9 +2,9 @@
 
 ``PUT /api/sessions/{id}/completion`` (``interactions.completion``), ``POST
 /api/sessions/{id}/swim-report`` and ``.../swim-report/confirm`` (``interactions.swim_jobs``):
-each handler maps the core's refusal to a status and passes its sentence through. The cases
-here are the ones no other test pinned at the route when the rules moved; each must answer its
-status and sentence, and write nothing.
+each handler maps the core's refusal to a status and passes its sentence and code through
+(``traen.app.refusals``). The cases here are the ones no other test pinned at the route when the rules
+moved; each must answer its status, code and sentence, and write nothing.
 """
 
 from __future__ import annotations
@@ -60,24 +60,27 @@ def _rows(aid) -> int:
 
 CASES = [
     ("PUT", f"/api/sessions/{RUN}/completion", {"completed": False, "strength": {"sets": []}}, 422,
-     "only accepted when completed is true"),
-    ("PUT", f"/api/sessions/{UNKNOWN}/completion", {"completed": False}, 404, "no plan session"),
-    ("PUT", f"/api/sessions/{LOCKED}/completion", {"completed": True}, 409, "already recorded by a synced activity"),
+     "INVALID_REQUEST", "only accepted when completed is true"),
+    ("PUT", f"/api/sessions/{UNKNOWN}/completion", {"completed": False}, 404, "NO_PLAN_SESSION", "no plan session"),
+    ("PUT", f"/api/sessions/{LOCKED}/completion", {"completed": True}, 409, "MANUAL_LOG_ERROR",
+     "already recorded by a synced activity"),
     ("PUT", f"/api/sessions/{RUN}/completion", {"completed": True, "strength": {"sets": []}}, 409,
-     "strength capture is only valid for a planned strength session"),
-    ("POST", f"/api/sessions/{UNKNOWN}/swim-report", {"text": "400 easy"}, 404, "no plan session"),
-    ("POST", f"/api/sessions/{UNKNOWN}/swim-report/confirm", GOOD, 404, "no plan session"),
-    ("POST", f"/api/sessions/{RUN}/swim-report/confirm", GOOD, 409, "only valid for a planned swim session"),
-    ("POST", f"/api/sessions/{FUTURE_SWIM}/swim-report/confirm", GOOD, 409, "after today"),
+     "MANUAL_LOG_ERROR", "strength capture is only valid for a planned strength session"),
+    ("POST", f"/api/sessions/{UNKNOWN}/swim-report", {"text": "400 easy"}, 404, "NO_SWIM_SESSION", "no plan session"),
+    ("POST", f"/api/sessions/{UNKNOWN}/swim-report/confirm", GOOD, 404, "NO_SWIM_SESSION", "no plan session"),
+    ("POST", f"/api/sessions/{RUN}/swim-report/confirm", GOOD, 409, "SESSION_REFUSED_ERROR",
+     "only valid for a planned swim session"),
+    ("POST", f"/api/sessions/{FUTURE_SWIM}/swim-report/confirm", GOOD, 409, "SESSION_REFUSED_ERROR", "after today"),
 ]
 
 
-@pytest.mark.parametrize(("method", "path", "body", "status", "words"), CASES, ids=[f"{c[1]}-{c[3]}" for c in CASES])
-def test_each_refusal_answers_its_status_and_sentence_and_writes_nothing(client, athlete, method, path, body,
-                                                                         status, words):
+@pytest.mark.parametrize(("method", "path", "body", "status", "code", "words"), CASES,
+                         ids=[f"{c[1]}-{c[3]}" for c in CASES])
+def test_each_refusal_answers_its_status_code_and_sentence_and_writes_nothing(client, athlete, method, path, body,
+                                                                              status, code, words):
     before = _rows(athlete)
     r = client.request(method, path, json=body)
-    assert r.status_code == status, r.text
+    assert (r.status_code, r.json()["code"]) == (status, code), r.text
     detail = r.json()["detail"]
     said = detail if isinstance(detail, str) else " ".join(d["msg"] for d in detail)
     assert words in said, said

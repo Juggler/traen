@@ -134,10 +134,10 @@ def test_test_cannot_be_pinned(athlete):
     for kind in ("test", "only_shoe"):
         with pytest.raises(ShoeRefusal) as refused, use_athlete(athlete), open_session() as s:
             set_pin(s, kind, daily)
-        assert refused.value.status == 422 and refused.value.sentence
+        assert refused.value.code == "TEST_NOT_PINNED" and str(refused.value)
     with pytest.raises(ShoeRefusal) as unknown, use_athlete(athlete), open_session() as s:
         set_pin(s, "sprint", daily)
-    assert unknown.value.status == 404
+    assert unknown.value.code == "NO_SUCH_KIND"
     assert _pins(athlete) == []
 
 
@@ -147,10 +147,10 @@ def test_a_retired_or_unknown_shoe_cannot_be_pinned(athlete):
         update_shoe(s, daily, ShoeChanges(retired=True))
     with pytest.raises(ShoeRefusal) as retired, use_athlete(athlete), open_session() as s:
         set_pin(s, "easy", daily)
-    assert retired.value.status == 409
+    assert retired.value.code == "SHOE_RETIRED"
     with pytest.raises(ShoeRefusal) as unknown, use_athlete(athlete), open_session() as s:
         set_pin(s, "easy", uuid.UUID(int=0xBAD))
-    assert unknown.value.status == 404
+    assert unknown.value.code == "NO_SUCH_SHOE"
 
 
 def test_replacing_and_removing_a_pin_end_it_and_never_delete_it(athlete):

@@ -16,13 +16,16 @@ from typing import Annotated
 
 from pydantic import Field
 
-from traen.db.tenancy import athlete_context
+from traen.app.tools.entry import athlete_scope
 from traen.garmin.service import MAX_REPULL_DAYS
+from traen.refusal import Refused
 
 
-class SyncRefused(RuntimeError):
+class SyncRefused(Refused):
     """The pull could not run: Garmin is not connected, Garmin refused, the vault is unusable,
     or another pull for the athlete is still running."""
+
+    code = "SYNC_REFUSED"
 
 
 # Wraps `sync_current_athlete` exactly as `POST /api/sync` does: GarminNotOnboarded (409
@@ -54,7 +57,7 @@ def sync_now(
     from traen.garmin.service import GarminAuthError, GarminNotOnboarded, PullAlreadyRunning, sync_current_athlete
     from traen.garmin.vault import VaultError
 
-    with athlete_context():
+    with athlete_scope():
         try:
             stats = sync_current_athlete(days=days)
         except PullAlreadyRunning as exc:

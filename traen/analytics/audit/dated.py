@@ -87,6 +87,7 @@ from traen.plan.validation import (
     run_session_checks,
     submission_blockers,
 )
+from traen.refusal import Refused
 from traen.schemas.plan_sessions import PlanDraft
 
 #: What the audit does with an anchor a session target may name, by whether its status is
@@ -124,10 +125,10 @@ def audit_weeks(
         start, end = (min(touched), max(touched)) if touched else (today, today)
     start, end = start or end, end or start
     if end < start:
-        raise ValueError(f"end ({end.isoformat()}) is before start ({start.isoformat()})")
+        raise Refused(f"end ({end.isoformat()}) is before start ({start.isoformat()})")
     weeks = iso_weeks_between(start, end)
     if len(weeks) > MAX_AUDIT_WEEKS:
-        raise ValueError(
+        raise Refused(
             f"{start.isoformat()} to {end.isoformat()} spans {len(weeks)} ISO weeks ({weeks[0]} to {weeks[-1]}); "
             f"an audit reads at most {MAX_AUDIT_WEEKS} — narrow the range"
         )
@@ -192,8 +193,11 @@ def _week_audit(
     spacing = build_spacing_section(
         week=derived, prev_week=derived_prev, occurrences=[*in_prev, *in_week],
     )
+    # The sessions whose estimate left work untimed (``no_duration``), as ``derived`` holds them: the day
+    # lines print their minutes unresolved, not the partial sum the write stored.
+    untimed = frozenset(id(d) for (_s, est), d in zip(estimates, derived.sessions, strict=True) if est.untimed)
     recovery = build_recovery_section(
-        week=derived, vo2_by_structure=vo2_by_structure,
+        week=derived, vo2_by_structure=vo2_by_structure, untimed=untimed,
         daily_tss=daily_tss, occurrences=in_week, training_days=training_days, today=today, done=done,
     )
     anchor_flags = build_anchor_flags(week=week, anchor_staleness=anchor_staleness)

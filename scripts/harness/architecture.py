@@ -157,11 +157,12 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # upward (#386: two schemas had already imported upward), and the leaves they read, which import
     # nothing from `traen` but each other: the enums, the athlete-zone clock (a manual activity's local
     # time), the served zone sets' bounds and the one intensity table per sport (the plan vocabulary's
-    # workout-type map), and the one home of ISO-week math (`iso-week-home`), whose package's `__init__`
-    # imports nothing. A schema that needs a model moves the model down into `traen/schemas/`.
+    # workout-type map), the one home of ISO-week math (`iso-week-home`), whose package's `__init__`
+    # imports nothing, and the named refusal every layer raises (`traen.refusal`). A schema that needs a
+    # model moves the model down into `traen/schemas/`.
     ("schemas", (
         "traen.schemas", "traen.enums", "traen.timezone", "traen.zone_defaults", "traen.intensity_domains",
-        "traen.plan.dates",
+        "traen.plan.dates", "traen.refusal",
     )),
     # The stores with their reads: the ORM and its sessions, the transform, the plan's model and the
     # reads of its sessions, items, commitments, revisions and drift, the athlete's own input, the
@@ -422,6 +423,18 @@ CONFINED: tuple[Confined, ...] = (
         "a transaction scoped by subject outside the call recorder",
         ("scope_transaction_to_subject",), "code", ("traen/app/mcp/calls.py",),
         "resolve the athlete and enter use_athlete (athlete_context)",
+    ),
+    # A tool enters its work one way, in one order: the athlete's scope, a read's request memo and its read
+    # bounds, the session (`traen.app.tools.entry`, whose docstring says which memo a tool takes). Forty-one
+    # tool bodies spelled that entry by hand, in some eight shapes, and took the memo and the bounds unevenly.
+    # The row binds the tools package alone: a tool's core opens its own sessions, inside the scope the tool
+    # entered. A primitive reached under a name the row does not list passes.
+    Confined(
+        "a tool's entry spelled by hand",
+        ("athlete_context", "use_athlete", "analytics_memo", "bounded_reads", "open_session", "session_scope",
+         "side_session"), "code", ("traen/app/tools/entry.py",),
+        "enter through traen.app.tools.entry (tool_entry; athlete_scope, scoped_session, request_memo)",
+        roots=("traen/app/tools",),
     ),
     # Which days a check-in is asked is one rule (issue 4 of the read-tool survey, 2026-11-23): Today, the
     # missing days, the push and the plan measure each kept a copy, and each fix of one left the others
@@ -1977,13 +1990,15 @@ def check_no_db_exception_text(root: Path | None = None) -> CheckResult:
     return CheckResult(name, True, "No handler that can catch a database error prints, logs or stores its text.")
 
 
-#: The athlete's text and login, by the attribute names the models give them: an activity's ``title``, a
-#: planned session's ``purpose``, ``notes`` and ``description``, a check-in's ``prompt``, a ``note``, a
-#: comment's or suggestion's ``body``, a stored ``text``, a ``why``, an ``email``. A call (``x.title()``)
-#: is not a read.
+#: The athlete's text, by the attribute names the models give it: an activity's ``title``, a planned
+#: session's ``purpose``, ``notes`` and ``description``, a check-in's ``prompt``, a ``note``, a comment's or
+#: suggestion's ``body``, a stored ``text``, a ``why``. A call (``x.title()``) is not a read.
 LOG_ATHLETE_TEXT_ATTRIBUTES = frozenset(
-    {"title", "purpose", "notes", "note", "prompt", "description", "body", "text", "why", "email"}
+    {"title", "purpose", "notes", "note", "prompt", "description", "body", "text", "why"}
 )
+#: The athlete's login, by the names code gives it, as an attribute, a variable or a keyword: a ``subject``
+#: (an email under Google sign-in) or an ``email``.
+LOG_LOGIN_NAMES = frozenset({"subject", "email"})
 #: The keys a Garmin payload carries the athlete's text or name under, read by subscript or ``.get``.
 LOG_ATHLETE_TEXT_KEYS = frozenset(
     {"activityName", "description", "locationName", "ownerFullName", "ownerDisplayName"}
@@ -1996,13 +2011,16 @@ LOG_METHODS = frozenset(
 
 
 def _athlete_text_reads(call: ast.Call) -> list[str]:
-    """The reads of the athlete's text among ``call``'s arguments (``check_log_no_athlete_text``)."""
+    """The reads of the athlete's text or login among ``call``'s arguments (``check_log_no_athlete_text``)."""
     called = {id(n.func) for n in ast.walk(call) if isinstance(n, ast.Call)}
-    found: list[str] = []
+    found = [f"{k.arg}=" for k in call.keywords if k.arg in LOG_LOGIN_NAMES]
     for value in [*call.args, *(k.value for k in call.keywords)]:
         for node in ast.walk(value):
-            if isinstance(node, ast.Attribute) and node.attr in LOG_ATHLETE_TEXT_ATTRIBUTES and id(node) not in called:
+            if isinstance(node, ast.Attribute) and node.attr in LOG_ATHLETE_TEXT_ATTRIBUTES | LOG_LOGIN_NAMES \
+                    and id(node) not in called:
                 found.append(f".{node.attr}")
+            if isinstance(node, ast.Name) and node.id in LOG_LOGIN_NAMES and id(node) not in called:
+                found.append(node.id)
             key = None
             if isinstance(node, ast.Subscript):
                 key = node.slice
@@ -2015,19 +2033,22 @@ def _athlete_text_reads(call: ast.Call) -> list[str]:
 
 
 def check_log_no_athlete_text(root: Path | None = None) -> CheckResult:
-    """No logger call under `traen/` or `scripts/` passes the athlete's text.
+    """No logger call under `traen/` or `scripts/` passes the athlete's text or login.
 
     A logger call is `<receiver>.<method>(...)` with a `LOG_METHODS` method on a receiver whose source
     names a log (`logger`, `log`, `structlog.get_logger()`). Its arguments may not read an attribute in
-    `LOG_ATHLETE_TEXT_ATTRIBUTES` (an activity's title, a session's purpose or notes, a check-in's prompt,
-    an email) or a payload key in `LOG_ATHLETE_TEXT_KEYS` (a Garmin activity's name or place). What it
-    cannot see: the text put in a variable first, a logger under a name without "log", a field it does not
-    name, and `print`/`typer.echo` (a command's output; the doctor's is held by its own test).
+    `LOG_ATHLETE_TEXT_ATTRIBUTES` (an activity's title, a session's purpose or notes, a check-in's prompt)
+    or a payload key in `LOG_ATHLETE_TEXT_KEYS` (a Garmin activity's name or place), nor name the login
+    (`LOG_LOGIN_NAMES`: a `subject` or an `email`, as an attribute, a variable or a keyword). What it
+    cannot see: the text put in a variable of another name first, a logger under a name without "log", a
+    field it does not name, and `print`/`typer.echo` (a command's output; the doctor's is held by its own
+    test).
     Why: a log line goes to the Scaleway Jobs' and the app's logs, which carry ids, counts and an
-    exception's type, never the athlete's text (AGENTS.md, "Production and athlete data"). The sync logged
-    a Garmin activity's name and a superseded self-report's title until 2026-12-12.
-    Fix: name the row by its id (`provider_activity_id`, a session id) and say its sport, day or counts.
-    A login passed as `subject` is not judged here yet: `record_seen` (`traen/db/tenancy.py`) logs one.
+    exception's type, never the athlete's text or login (AGENTS.md, "Production and athlete data"). The
+    sync logged a Garmin activity's name and a superseded self-report's title until 2026-12-12, and
+    `record_seen` (`traen/db/tenancy.py`) the subject until 2026-12-18.
+    Fix: name the row by its id (`provider_activity_id`, a session id, an athlete id) and say its sport,
+    day or counts.
     That the scheduled commands print no email, and the doctor no adherence detail, is held by
     `tests/traen/commands/test_job_log_names.py`. `root` is for tests.
     """
@@ -2049,10 +2070,10 @@ def check_log_no_athlete_text(root: Path | None = None) -> CheckResult:
     if offenders:
         return CheckResult(
             name, False,
-            "A logger call passes the athlete's text; a log carries ids, counts and types only. Name the row "
-            "by its id and say its sport, day or counts:\n" + "\n".join(f"  - {o}" for o in offenders),
+            "A logger call passes the athlete's text or login; a log carries ids, counts and types only. Name "
+            "the row by its id and say its sport, day or counts:\n" + "\n".join(f"  - {o}" for o in offenders),
         )
-    return CheckResult(name, True, "No logger call passes an activity's title or name or other athlete text.")
+    return CheckResult(name, True, "No logger call passes an activity's title or name, other athlete text or a login.")
 
 
 def _assigned(node: ast.stmt, name: str) -> ast.expr | None:
@@ -2074,9 +2095,10 @@ REFUSAL_CODE_PATTERN_NAME = "REFUSAL_CODE_PATTERN"
 #: The constructors that take a refusal's code, by name, with the code's position (or keyword ``code``).
 REFUSAL_CODE_CALLS: dict[str, int] = {
     "CodedRefused": 0, "refused": 1, "PlanItemsRefused": 0, "BriefTokenRefused": 0, "QueryFailure": 0,
+    "ShoeRefusal": 0,
 }
-#: The plan write errors, which take a code by keyword only (``traen.coach.write.txn.PlanWriteError``).
-REFUSAL_CODE_KEYWORD_CALLS = ("PlanWriteError", "PlanWriteConflict", "PastOrDoneRefused")
+#: The refusals that take a code by keyword only (``traen.refusal.Refused`` and the plan write errors).
+REFUSAL_CODE_KEYWORD_CALLS = ("Refused", "PlanWriteError", "PlanWriteConflict", "PastOrDoneRefused")
 #: The one function that forwards its own ``code`` parameter: its callers are held to the rule instead.
 REFUSAL_CODE_FORWARDERS = {("traen/app/tools/plan_gate.py", "refused")}
 #: The coded refusals whose ``.code`` a handler passes on, as ``except <one> as exc: ... exc.code``.

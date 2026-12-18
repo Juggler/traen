@@ -98,6 +98,7 @@ from traen.db.models import (
     RawActivity,
     ThresholdAnchorCandidate,
 )
+from traen.refusal import Refused
 from traen.timezone import athlete_today, utc_bounds_for_local_days
 
 # Canonical unit per anchor_id — mirrors the same assumptions as candidates.py
@@ -139,7 +140,7 @@ def _parse_number_string(anchor_id: AnchorId, text: str) -> float | None:
         return None
     unit = _CANONICAL_UNIT.get(anchor_id, "")
     if m.group(2) and m.group(2).lower() != unit.lower():
-        raise ValueError(f"{anchor_name(anchor_id)} is in {unit}, not {m.group(2)}: got {text!r}")
+        raise Refused(f"{anchor_name(anchor_id)} is in {unit}, not {m.group(2)}: got {text!r}")
     return float(m.group(1))
 
 
@@ -148,25 +149,25 @@ def _parse_pace_string(anchor_id: AnchorId, text: str) -> float:
     m = _PACE_STR.match(text)
     if not m:
         if anchor_id in _RUN_PACE_ANCHORS or anchor_id in _SWIM_PACE_ANCHORS:
-            raise ValueError(
+            raise Refused(
                 f"could not parse {text!r} — pace strings are 'M:SS/km' (run) or 'M:SS/100m' (swim)"
             )
         unit = _CANONICAL_UNIT.get(anchor_id, "")
-        raise ValueError(
+        raise Refused(
             f"could not parse {text!r} — {anchor_name(anchor_id)} takes a number in {unit}, like 300 or '300 {unit}'"
         )
     seconds = int(m.group(1)) * 60 + int(m.group(2))
     if seconds <= 0:
-        raise ValueError(f"pace {text!r} is not a positive duration")
+        raise Refused(f"pace {text!r} is not a positive duration")
     per = m.group(3)
     if per == "km":
         if anchor_id not in _RUN_PACE_ANCHORS:
-            raise ValueError(
+            raise Refused(
                 f"'/km' pace given for anchor '{anchor_name(anchor_id)}' — expected a /100m or numeric value"
             )
         return 1000.0 / seconds
     if anchor_id not in _SWIM_PACE_ANCHORS:
-        raise ValueError(f"'/100m' pace given for anchor '{anchor_name(anchor_id)}' — expected a /km or numeric value")
+        raise Refused(f"'/100m' pace given for anchor '{anchor_name(anchor_id)}' — expected a /km or numeric value")
     return 100.0 / seconds
 
 
@@ -185,7 +186,7 @@ def normalize_declared_value(anchor_id: AnchorId, value: float | str) -> tuple[f
     else:
         canonical = float(number)
         if not math.isfinite(canonical):
-            raise ValueError(f"{anchor_name(anchor_id)} = {canonical:g} is not a number traen can declare")
+            raise Refused(f"{anchor_name(anchor_id)} = {canonical:g} is not a number traen can declare")
         # A bare number for a swim-pace anchor may be s/100m (coaches speak in
         # both). >= 30 is unambiguously s/100m; the 3-30 gap is unphysical in
         # either unit and rejected below by the band check.
@@ -207,11 +208,11 @@ def normalize_declared_value(anchor_id: AnchorId, value: float | str) -> tuple[f
             # printing (a subnormal speed's pace is infinite, a tiny one's runs to hundreds of digits).
             pace_s = 100 / canonical if canonical > 0 else math.inf
             pace = f" ({clock_text(pace_s)} per 100 m)" if pace_s < _PACE_SHOWN_MAX_S else ""
-            raise ValueError(
+            raise Refused(
                 f"{anchor_name(anchor_id)} = {canonical:g} {unit}{pace} is "
                 f"outside the band traen accepts for CSS ({css_band_paces()}){hint}"
             )
-        raise ValueError(
+        raise Refused(
             f"{anchor_name(anchor_id)} = {canonical:g} {unit} is outside the plausible "
             f"{lo:g}-{hi:g} {unit} band{hint}"
         )
@@ -244,16 +245,16 @@ def validate_declared_protocol(sport: AnchorSport, anchor_id: AnchorId, protocol
     entry = DECLARABLE_TEST_PROTOCOLS.get(protocol_id)
     if entry is None:
         valid = ", ".join(declarable_protocols_for(sport))
-        raise ValueError(f"unknown test protocol {protocol_id!r} — valid for {sport_word(sport)}: {valid}")
+        raise Refused(f"unknown test protocol {protocol_id!r} — valid for {sport_word(sport)}: {valid}")
     protocol_sport, measured = entry
     if protocol_sport is not sport:
         valid = ", ".join(declarable_protocols_for(sport))
-        raise ValueError(
+        raise Refused(
             f"{protocol_id!r} is a {sport_word(protocol_sport)} protocol, not {sport_word(sport)} — valid: {valid}"
         )
     if anchor_id not in measured:
         names = ", ".join(sorted(anchor_names(measured)))
-        raise ValueError(f"{protocol_id!r} does not measure {anchor_name(anchor_id)} (it measures: {names})")
+        raise Refused(f"{protocol_id!r} does not measure {anchor_name(anchor_id)} (it measures: {names})")
 
 
 # How far a declared bpm may sit from the recomputed window mean. Two bpm is
@@ -310,13 +311,13 @@ def verify_against_activity(
 
     if anchor_id not in _reviewed_anchor_ids():
         names = ", ".join(sorted(anchor_names(_reviewed_anchor_ids())))
-        raise ValueError(
+        raise Refused(
             f"{anchor_name(anchor_id)} has no reviewed tier — no server-side recomputation exists for it "
             f"(reviewable: {names}); declare it with the protocol alone"
         )
     activity = load_activity_for_review(session, activity_id)
     if activity is None:
-        raise ValueError(f"activity {activity_id!r} not found (or ambiguous)")
+        raise Refused(f"activity {activity_id!r} not found (or ambiguous)")
     if anchor_id in REVIEW_ONLY_ANCHORS:
         evidence = review_lthr_window(session, activity, protocol_id)
         computed, unit, tolerance = evidence.lthr_bpm, "bpm", DECLARED_BPM_TOLERANCE
@@ -325,17 +326,17 @@ def verify_against_activity(
         computed, unit = evidence.value, evidence.unit or ""
         tolerance = (computed or 0.0) * DECLARED_OUTPUT_TOLERANCE
     if evidence.anchor_id is not anchor_id:
-        raise ValueError(
+        raise Refused(
             f"{protocol_id!r} reviewed from an activity yields {anchor_name(evidence.anchor_id)}, "
             f"not {anchor_name(anchor_id)}"
         )
     if not evidence.usable:
-        raise ValueError(
+        raise Refused(
             f"activity {activity_id!r} does not support a reviewed {anchor_name(anchor_id)}: "
             + "; ".join(evidence.refusals)
         )
     if abs(value - computed) > tolerance:
-        raise ValueError(
+        raise Refused(
             f"declared {value:g} {unit} does not match the {computed:g} {unit} computed from the "
             f"activity's own samples (tolerance {tolerance:g} {unit}) — declare the computed "
             "value, or decline if you do not trust the test"
@@ -364,28 +365,28 @@ def verify_battery(
 
     rule = BATTERY_REVIEW_RULES.get(protocol_id)
     if rule is None:
-        raise ValueError(
+        raise Refused(
             f"{protocol_id!r} is not a multi-trial battery — trial activity_keys are for "
             f"{', '.join(sorted(BATTERY_REVIEW_RULES))}; a single-activity protocol takes one activity_key"
         )
     if anchor_id not in rule.anchor_ids:
         names = ", ".join(anchor_names(rule.anchor_ids))
-        raise ValueError(f"{protocol_id!r} reviewed from its trials yields {names}, not {anchor_name(anchor_id)}")
+        raise Refused(f"{protocol_id!r} reviewed from its trials yields {names}, not {anchor_name(anchor_id)}")
     activities = []
     for handle in activity_ids:
         activity = load_activity_for_review(session, handle)
         if activity is None:
-            raise ValueError(f"activity {handle!r} not found (or ambiguous)")
+            raise Refused(f"activity {handle!r} not found (or ambiguous)")
         activities.append(activity)
     evidence = review_battery(session, activities, protocol_id)
     if not evidence.usable:
-        raise ValueError(
+        raise Refused(
             f"the activities passed do not support a reviewed {anchor_name(anchor_id)}: " + "; ".join(evidence.refusals)
         )
     computed, unit = evidence.values[anchor_id], evidence.units[anchor_id]
     tolerance = computed * DECLARED_OUTPUT_TOLERANCE
     if abs(value - computed) > tolerance:
-        raise ValueError(
+        raise Refused(
             f"declared {value:g} {unit} does not match the {computed:g} {unit} fitted from the "
             f"trials' own samples (tolerance {tolerance:g} {unit}) — declare the computed "
             "value, or decline if you do not trust the battery"
@@ -546,9 +547,9 @@ def record_declared_candidate(
     """
     reviewed = activity_id is not None or activity_ids is not None
     if reviewed and protocol_id is None:
-        raise ValueError("a reviewed activity needs the protocol it was run under — name the protocol too")
+        raise Refused("a reviewed activity needs the protocol it was run under — name the protocol too")
     if activity_id is not None and activity_ids is not None:
-        raise ValueError(
+        raise Refused(
             "pass one activity_key for a single-activity protocol or the trial activity_keys for a battery, not both"
         )
     unit = _CANONICAL_UNIT.get(anchor_id, "")
@@ -643,7 +644,7 @@ def record_declared_candidate(
     else:
         validate_declared_protocol(sport, anchor_id, protocol_id)
         if anchor_id in REVIEW_ONLY_ANCHORS:
-            raise ValueError(
+            raise Refused(
                 f"{anchor_name(anchor_id)} can only be declared from a reviewed activity — pass the completed "
                 f"{protocol_id} session's activity_key. A reported HR number is not evidence: "
                 "the sensor, the window and the steadiness all have to be checked against the samples"
@@ -860,9 +861,9 @@ def declare_threshold_value(
     try:
         anchor_enum = anchor_for(anchor)
     except ValueError as exc:
-        raise ValueError(f"unknown anchor {anchor!r} (valid for {sport}: {valid})") from exc
+        raise Refused(f"unknown anchor {anchor!r} (valid for {sport}: {valid})") from exc
     if anchor_enum not in SPORT_ANCHORS[sport_enum]:
-        raise ValueError(f"anchor {anchor!r} does not belong to {sport} (valid for {sport}: {valid})")
+        raise Refused(f"anchor {anchor!r} does not belong to {sport} (valid for {sport}: {valid})")
 
     canonical, conversion = normalize_declared_value(anchor_enum, value)
     # An explicit date is the caller's own historical anchor, parsed here so a malformed one is

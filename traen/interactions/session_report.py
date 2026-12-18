@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from traen.db.models import ActivityResult, RawActivity
 from traen.db.session_report_models import SessionReport
+from traen.refusal import Refused
 from traen.schemas.activity_detail import is_activity_key
 from traen.schemas.session_report import (
     SessionFuelling,
@@ -22,8 +23,10 @@ from traen.schemas.session_report import (
 from traen.timezone import athlete_local
 
 
-class SessionReportError(ValueError):
+class SessionReportError(Refused):
     """A record was refused (unknown activity)."""
+
+    code = "SESSION_REPORT_ERROR"
 
 
 # ── resolution ───────────────────────────────────────────────────────────────

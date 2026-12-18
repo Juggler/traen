@@ -50,7 +50,6 @@ _SECOND_WEEK_YAML = _STRENGTH_WEEK_YAML + """\
     sport: strength
     title: Upper Strength
     purpose: test
-    export_to_garmin: false
     prescription:
       description: Upper body strength
       general_info:

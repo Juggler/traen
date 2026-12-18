@@ -23,7 +23,6 @@ def _session() -> PlannedSession:
         "sport": "strength",
         "title": "Lower strength",
         "purpose": "Maintain force capacity",
-        "export_to_garmin": False,
         "prescription": {
             "description": "Two precise working sets",
             "general_info": {
