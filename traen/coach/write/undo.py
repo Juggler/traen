@@ -360,12 +360,13 @@ def undo_write(
         if in_force is not None:
             return UndoResult(undid=write_id, write_id=in_force, changed=False)
         _validate_restores(inverses, verb=verb)
-        anchor_read = _derive_restores(inverses, read_anchors, verb=verb)
+    anchor_read = _derive_restores(inverses, read_anchors, verb=verb)  # it reads in a session of its own
 
+    with session_scope(engine) as s:
         # ── places, then the past/done guard over them, with no override ──
         placements = _place_inverses(s, inverses, live)
         touches, kept = _undo_touches(inverses, live, anchor_read)
-        guard_past_or_done(touches, verb=verb, read_executed=read_executed, allow=False)
+        guard_past_or_done(touches, verb=verb, s=s, read_executed=read_executed, allow=False)
         weeks_touched, layout = _weeks_judged(s, placements, live)
 
     restoring = {inv.session_id: inv for inv in inverses if inv.model is not None}
@@ -384,7 +385,7 @@ def undo_write(
         # No plan row moved, but a session may have been matched to an activity since the first pass:
         # the past/done guard again, over the same changes (one activity-match read), naming too the
         # sessions the undo leaves as authored that are the record, which keep their stored values.
-        record = guard_past_or_done(touches, verb=verb, read_executed=read_executed, allow=False, kept=kept)
+        record = guard_past_or_done(touches, verb=verb, s=s, read_executed=read_executed, allow=False, kept=kept)
 
         stamp = Stamp(author=author, reason=reason, write_id=new_write_id(), reason_links=links,
                        reverts_write_id=write_id)

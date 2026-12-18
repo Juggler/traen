@@ -14,7 +14,7 @@ What makes the job survive the process as well as the connection:
 - **The row is the truth, the task is a worker.** A job is ``queued`` until a
   pump claims it, ``running`` while one owns it, and settles to ``draft``,
   ``written``, ``failed`` or ``cancelled``. Every transition is a conditional
-  UPDATE, and a pump's own are bound to the attempt it claimed (``job_queue``
+  UPDATE, and a pump's own are bound to the claim it took (``job_queue``
   says how), so two pumps cannot both own a row and a cancelled row cannot be
   resurrected by the pump that was still parsing it. The write of a clean
   report is the last look, the activity and the settle in one transaction
@@ -131,7 +131,7 @@ class SessionBusyError(Exception):
 
 
 class _Abandoned(Exception):
-    """The row stopped being this attempt's mid-parse (cancelled, or adopted by
+    """The row stopped being this claim's mid-parse (cancelled, or adopted by
     another pump). Unwinds the parse; the row is settled or someone else's, so
     there is nothing to write."""
 
@@ -178,39 +178,39 @@ def active_job(s: Session, session_id: str) -> SwimParseJob | None:
     return latest_job(s, session_id, ACTIVE)
 
 
-def claim(s: Session, job_id: str) -> int | None:
-    """Take ownership (``job_queue.claim``), the progress counted again from 0. The attempt
-    number, or None when the row is not claimable."""
+def claim(s: Session, job_id: str) -> job_queue.Claim | None:
+    """Take ownership (``job_queue.claim``), the progress counted again from 0. The claim, or
+    None when the row is not claimable."""
     return job_queue.claim(s, SwimParseJob, job_id, stale_s=STALE_S, progress_done=0)
 
 
-def beat(s: Session, job_id: str, attempt: int, *, done: int | None = None, total: int | None = None) -> bool:
+def beat(s: Session, job_id: str, token: int, *, done: int | None = None, total: int | None = None) -> bool:
     """Prove the owner is alive (and record progress): ``job_queue.hold``. False when the row is
-    no longer this attempt's (the athlete cancelled it, or another pump adopted it), which tells
+    no longer this claim's (the athlete cancelled it, or another pump adopted it), which tells
     the pump to stop."""
     values: dict = {}
     if done is not None:
         values["progress_done"] = done
     if total is not None:
         values["progress_total"] = total
-    return job_queue.hold(s, SwimParseJob, job_id, attempt, **values)
+    return job_queue.hold(s, SwimParseJob, job_id, token, **values)
 
 
 def finish(
-    s: Session, job_id: str, attempt: int, *, status: str, result: dict | None = None,
+    s: Session, job_id: str, token: int, *, status: str, result: dict | None = None,
     error: str | None = None, error_detail: str | None = None,
 ) -> bool:
-    """Land the outcome on a row this attempt still owns (``job_queue.settle``). False when it
+    """Land the outcome on a row this claim still owns (``job_queue.settle``). False when it
     was cancelled or adopted meanwhile: the outcome is then dropped, which is what a cancel means."""
     return job_queue.settle(
-        s, SwimParseJob, job_id, attempt, status=status, result=result, error=error, error_detail=error_detail,
+        s, SwimParseJob, job_id, token, status=status, result=result, error=error, error_detail=error_detail,
     )
 
 
-def requeue(s: Session, job_id: str, attempt: int) -> bool:
+def requeue(s: Session, job_id: str, token: int) -> bool:
     """Hand a running job back (``job_queue.requeue``): shutdown, or a transport failure worth
     another try."""
-    return job_queue.requeue(s, SwimParseJob, job_id, attempt)
+    return job_queue.requeue(s, SwimParseJob, job_id, token)
 
 
 def cancel_active(s: Session, session_id: str) -> SwimParseJob | None:
@@ -352,16 +352,16 @@ def _record(s: Session, session_id: str, report: SwimReport, gate: dict) -> dict
     return {"report": confirmed.model_dump(mode="json"), "gate": gate, "activity": activity.model_dump()}
 
 
-def write_owned(s: Session, job_id: str, attempt: int, session_id: str, report: SwimReport, gate: dict) -> dict:
+def write_owned(s: Session, job_id: str, token: int, session_id: str, report: SwimReport, gate: dict) -> dict:
     """The pump's write of a clean report, in ``s``'s one transaction: the last look locks the row
-    for this attempt (:func:`beat`), the report is recorded (:func:`_record`), and the job settles
-    ``written``. Raises ``_Abandoned`` with nothing written when the row is no longer this attempt's,
+    for this claim (:func:`beat`), the report is recorded (:func:`_record`), and the job settles
+    ``written``. Raises ``_Abandoned`` with nothing written when the row is no longer this claim's,
     and ``ManualLogError`` (nothing written either) when the session cannot take the report."""
-    if not beat(s, job_id, attempt):
+    if not beat(s, job_id, token):
         raise _Abandoned(job_id)
     result = _record(s, session_id, report, gate)
-    if not finish(s, job_id, attempt, status=WRITTEN, result=result):
-        raise _Abandoned(job_id)  # the row is locked for this attempt; never record without the settle
+    if not finish(s, job_id, token, status=WRITTEN, result=result):
+        raise _Abandoned(job_id)  # the row is locked for this claim; never record without the settle
     return result
 
 
@@ -507,12 +507,13 @@ class SwimJobRegistry:
                     return fn(s)
             return _call
 
-        attempt = await run(_scoped(lambda s: claim(s, job_id)))
-        if attempt is None:
+        claimed = await run(_scoped(lambda s: claim(s, job_id)))
+        if claimed is None:
             return  # claimed elsewhere, or settled before we got to it
+        token, attempt = claimed
 
         async def _progress(done: int, total: int) -> None:
-            alive = await run(_scoped(lambda s: beat(s, job_id, attempt, done=done, total=total)))
+            alive = await run(_scoped(lambda s: beat(s, job_id, token, done=done, total=total)))
             if not alive:
                 raise _Abandoned(job_id)
 
@@ -535,7 +536,7 @@ class SwimJobRegistry:
                     status, error = FAILED, MSG_GAVE_UP
                     detail = f"attempt {attempt} exceeds the ceiling of {MAX_ATTEMPTS}"
                     return
-                heartbeat = asyncio.create_task(self._beat_loop(athlete_id, job_id, attempt))
+                heartbeat = asyncio.create_task(self._beat_loop(athlete_id, job_id, token))
                 async with asyncio.timeout(ATTEMPT_CEILING_S):
                     report = await parse_swim_report(
                         job["text"],
@@ -553,7 +554,7 @@ class SwimJobRegistry:
                     # The last look, the write and the settle, in one transaction: a cancel
                     # that landed while the model was answering wins here, and one landing
                     # now waits on the row and finds it written.
-                    await run(_scoped(lambda s: write_owned(s, job_id, attempt, job["session_id"], report, gate)))
+                    await run(_scoped(lambda s: write_owned(s, job_id, token, job["session_id"], report, gate)))
                     return
                 result = {"report": report.model_dump(mode="json"), "gate": gate}
                 status = DRAFT
@@ -561,7 +562,7 @@ class SwimJobRegistry:
                 if heartbeat is not None:
                     heartbeat.cancel()
         except _Abandoned:
-            return  # the row is settled, or another attempt's; nothing to write
+            return  # the row is settled, or another claim's; nothing to write
         except asyncio.CancelledError:
             # Shutdown, or the athlete's Cancel (in which case the row is already
             # settled and the hand-back below finds nothing to flip).
@@ -616,17 +617,17 @@ class SwimJobRegistry:
             with anyio.CancelScope(shield=True):
                 try:
                     if hand_back:
-                        await run(_scoped(lambda s: requeue(s, job_id, attempt)))
+                        await run(_scoped(lambda s: requeue(s, job_id, token)))
                     elif status is not None:
                         landed = await run(_scoped(lambda s: finish(
-                            s, job_id, attempt, status=status, result=result, error=error, error_detail=detail,
+                            s, job_id, token, status=status, result=result, error=error, error_detail=detail,
                         )))
                         if not landed:
-                            logger.info("swim parse outcome dropped; job no longer this attempt's", job_id=job_id)
+                            logger.info("swim parse outcome dropped; job no longer this claim's", job_id=job_id)
                 except Exception:  # noqa: BLE001
                     logger.exception("swim parse job teardown failed", job_id=job_id)
 
-    async def _beat_loop(self, athlete_id: uuid.UUID, job_id: str, attempt: int) -> None:
+    async def _beat_loop(self, athlete_id: uuid.UUID, job_id: str, token: int) -> None:
         """Prove the pump is alive between samples, and notice a cancel that came
         from a request this process never saw (another machine, or a dismiss), or
         another pump's adoption of the row."""
@@ -635,7 +636,7 @@ class SwimJobRegistry:
             try:
                 def _beat() -> bool:
                     with use_athlete(athlete_id), open_session() as s:
-                        return beat(s, job_id, attempt)
+                        return beat(s, job_id, token)
 
                 alive = await anyio.to_thread.run_sync(_beat)
             except Exception:  # noqa: BLE001 — a missed beat is not a dead pump

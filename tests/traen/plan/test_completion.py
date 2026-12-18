@@ -4,9 +4,9 @@ reader that answers it agrees.
 An outside review found the week summary and the check-in schedule deciding it apart: the schedule took the
 earliest linked activity and never inferred one, so a session claimed by two runs, or done by a run the plan
 was written after, read one way on the week and another on the check-in. One synthetic week holds each case,
-and the week summary, the check-in schedule (``schedule`` and ``asked_today``), the past/done guard's
-executed read, the sync-health "planned, not recorded" finding and the rule's own windowed read must name the
-same activity for each session. Every value is invented.
+and the week summary, the check-in schedule (``schedule`` and ``asked_today``), the executed reads (the
+views' and the past/done guard's), the sync-health "planned, not recorded" finding and the rule's own
+windowed read must name the same activity for each session. Every value is invented.
 
 The athlete's calendar is Copenhagen; the clock is frozen at noon UTC on Saturday 12 September 2026, in ISO
 week 37 (Monday 7 to Sunday 13 September).
@@ -20,7 +20,7 @@ import pytest
 import time_machine
 
 from tests.traen.activity_fixtures import add_activity
-from traen.analytics.executed_sessions import executed_days
+from traen.analytics.executed_sessions import executed_days, executed_session_ids_in
 from traen.analytics.sync_health import check_sync_health
 from traen.analytics.week import get_week_summary
 from traen.db.coach_models import PlanSession, PlanWeek
@@ -161,9 +161,11 @@ def test_every_reader_names_the_same_activity_for_each_session(aid):
         assert not schedule.asked_today(s, check_ins["bike"], today=TODAY)
         assert {q.on_sport for q, _answer in store.due_check_ins(s, TODAY)} == {"run"}
 
-        # The past/done guard's executed read, and the activity day it names.
+        # The views' executed read, and the activity day it names; and the past/done guard's, which loads each
+        # week strictly in the caller's session and names the same sessions.
         dates = {sid: day for sid, (day, *_rest) in SESSIONS.items()}
         assert executed_days(s, dates) == {sid: day_of_key[key] for sid, key in expected.items() if key is not None}
+        assert executed_session_ids_in(s, dates) == set(executed_days(s, dates))
 
         # Sync health lists the planned sessions past the upload lag that nothing completed: the ride alone.
         [finding] = [f for f in check_sync_health(s, as_of=TODAY).findings if f.code == "PLANNED_NOT_RECORDED"]

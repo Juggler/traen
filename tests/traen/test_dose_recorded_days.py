@@ -145,7 +145,7 @@ def test_a_stored_week_that_no_longer_loads_leaves_the_dose_and_the_audit_answer
     broken = f"2026-W{48 - back}"
     seed_week(_runs(broken, ("wed",), tag="brk"))
     seed_week(_runs("2026-W48"))
-    (sid,) = [s.id for s in load_week_file(broken).sessions]
+    (sid,) = [s.id for s in load_week_file(db_session, broken).sessions]
     first = TODAY - dt.timedelta(days=7 * back + 2)  # the Monday of the broken week
     for n in range((TODAY - first).days):
         day = first + dt.timedelta(days=n)
@@ -154,7 +154,7 @@ def test_a_stored_week_that_no_longer_loads_leaves_the_dose_and_the_audit_answer
     get_plan_session(db_session, sid).prescription = {"description": "made-up broken prescription"}
     db_session.commit()
     with pytest.raises(PlanLoadError):
-        load_week_file(broken)
+        load_week_file(db_session, broken)
     start = TODAY - dt.timedelta(days=27)
     apart, _ = done_of_planned_between(db_session, start, TODAY, as_of=TODAY, light=True, rehab_apart=True)
     # This week's Monday to today: the broken week's session is its execution report's note.

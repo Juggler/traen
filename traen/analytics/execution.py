@@ -1625,10 +1625,10 @@ def _anchor_reads(entry: PlannedSessionEntry, planned_session: PlannedSession | 
     return comparator, ends
 
 
-def _sessions_by_id(iso_week: str) -> dict[str, PlannedSession]:
+def _sessions_by_id(db: Session, iso_week: str) -> dict[str, PlannedSession]:
     """The week's planned sessions (full prescriptions) by their ``s_`` id: the key every
     summary entry carries (``PlannedSessionEntry.id``)."""
-    week = load_week_file(iso_week)
+    week = load_week_file(db, iso_week)
     return {ps.id: ps for ps in week.sessions if ps.id} if week is not None else {}
 
 
@@ -1642,7 +1642,7 @@ def build_matched_session_report(
     entries = [entry for entry in summary.planned.sessions if entry.id == session_id] if summary.planned else []
     if not entries:
         return None
-    planned = _sessions_by_id(iso_week)
+    planned = _sessions_by_id(db, iso_week)
     activities = activities_on_days(db, summary.start_date, summary.end_date)
     reports = _session_execution_reports(
         db, entries, planned, {str(a.id): a for a in activities},
@@ -1673,7 +1673,7 @@ def build_activity_execution_report(
                   if entry.matched_activity_id == str(activity.id)), None) if summary.planned else None
     if entry is None:
         return None
-    planned = _sessions_by_id(iso_week)
+    planned = _sessions_by_id(db, iso_week)
     prime_threshold_reads(db, [scoring_horizon(day)])
     return _session_execution_reports(
         db, [entry], planned, {str(activity.id): activity}, as_of=as_of,
@@ -1778,7 +1778,7 @@ def build_week_execution_report(
 
     # Planned sessions (full prescriptions) by their id. A week whose plan failed to load has
     # none in its summary (its note says why), and no second load is tried for it.
-    session_by_id = _sessions_by_id(summary.week) if planned is not None and planned.sessions else {}
+    session_by_id = _sessions_by_id(db, summary.week) if planned is not None and planned.sessions else {}
 
     if metrics is None:
         metrics = build_threshold_dict(db)
@@ -1807,7 +1807,7 @@ def build_week_execution_report(
     zone = athlete_zone()
     attributions = attribute_activities(
         activities, commitments, zone=zone,
-        resolving_session_ids=resolving_session_links(activities, summary.start_date),
+        resolving_session_ids=resolving_session_links(db, activities, summary.start_date),
     )
     commitment_by_activity_id = {
         str(a.id): attributions.get(a.raw_activity_id)

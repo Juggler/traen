@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Iterable, Mapping
+from collections.abc import Set as AbstractSet
 from contextlib import contextmanager
 from typing import Callable
 
@@ -32,7 +33,7 @@ from traen.db.session import session_scope
 from traen.plan.revision import stale_reason
 from traen.plan.schema import PlannedSession
 from traen.schemas.storable import CANNOT_BE_STORED, storable
-from traen.timezone import athlete_today
+from traen.timezone import athlete_today, athlete_zone
 
 #: Reads the :class:`AnchorSnapshot` a write derives against — its minutes (W3e), its
 #: effective intensity (W1b) and its prediction records (W2c), all from this one read —
@@ -48,13 +49,14 @@ AnchorReader = Callable[[], AnchorSnapshot]
 
 
 #: Reads which stored sessions already have their matched activity, for the past/done
-#: guard (``traen.coach.past_guard``): ``{session_id: stored date}`` in, the executed ids
-#: out. The week summary's matcher answers it
-#: (``traen.analytics.executed_sessions.executed_reader``), and that matcher reaches the
-#: commitment expander, which ``commitment-authorship`` keeps out of this module's import
-#: closure — so it is INJECTED, and required on every verb that writes a session, for
-#: the reason ``AnchorReader`` is: an optional guard is one some caller forgets.
-ExecutedReader = past_guard.ExecutedReader
+#: guard (``traen.coach.past_guard``), in the session it is handed (the write transaction's,
+#: under its week locks, or a first pass's own): ``{session_id: stored date}`` in, the
+#: executed ids out. The week summary's matcher answers it
+#: (``traen.analytics.executed_sessions.executed_session_ids_in``, the required read), and that
+#: matcher reaches the commitment expander, which ``commitment-authorship`` keeps out of this
+#: module's import closure — so it is INJECTED, and required on every verb that writes a
+#: session, for the reason ``AnchorReader`` is: an optional guard is one some caller forgets.
+ExecutedReader = Callable[[Session, Mapping[str, dt.date]], AbstractSet[str]]
 
 
 log = structlog.get_logger(__name__)
@@ -140,19 +142,24 @@ class PastOrDoneRefused(PlanWriteError):
     Only the test seeds pass ``allow_past_or_done`` (``past-done-override``); no command or tool can."""
 
 
+def executed_in(s: Session, read_executed: ExecutedReader) -> past_guard.ExecutedReader:
+    """``read_executed`` bound to ``s``, the session the writer reads in."""
+    return lambda candidates: read_executed(s, candidates)
+
+
 def guard_past_or_done(
-    touches: Iterable[past_guard.SessionTouch | None], *, verb: str, read_executed: ExecutedReader,
+    touches: Iterable[past_guard.SessionTouch | None], *, verb: str, s: Session, read_executed: ExecutedReader,
     allow: bool, kept: Mapping[str, dt.date] | None = None, hint: str = "",
 ) -> frozenset[str]:
-    """The past/done guard at one of this package's session verbs (``past_guard.judge``): raise
-    :class:`PastOrDoneRefused` with the first refusal, whoever writes; else return the sessions
-    among ``kept`` (named, left as authored, by stored date) that are the record, which the write
-    stores nothing for (``revisions.upsert_session``'s ``record``). A test seed's ``allow`` lifts
-    the guard whole: nothing refused, nothing held as the record."""
+    """The past/done guard at one of this package's session verbs (``past_guard.judge``), its executed
+    read in ``s`` (:func:`executed_in`): raise :class:`PastOrDoneRefused` with the first refusal, whoever
+    writes; else return the sessions among ``kept`` (named, left as authored, by stored date) that are the
+    record, which the write stores nothing for (``revisions.upsert_session``'s ``record``). A test seed's
+    ``allow`` lifts the guard whole: nothing refused, nothing held as the record."""
     if allow:
         return frozenset()
-    verdict = past_guard.judge(touches, verb=verb, today=athlete_today(), read_executed=read_executed,
-                               kept=kept, hint=hint)
+    verdict = past_guard.judge(touches, verb=verb, today=athlete_today(),
+                               read_executed=executed_in(s, read_executed), kept=kept, hint=hint)
     if verdict.refusal is not None:
         raise PastOrDoneRefused(verdict.refusal)
     return verdict.record
@@ -167,8 +174,7 @@ def lock_weeks(s: Session, iso_weeks: Iterable[str], session_ids: Iterable[str |
     move a session into another week), locked in one sorted pass of iso weeks, so two writers
     touching the same pair of weeks can never take them in opposite orders and deadlock. The owner
     lookup is unlocked: it only ever ADDS a week to the set, so a target week's own guarantee does
-    not depend on it. A write that takes the athlete's item lock (``put_sessions``' brief check)
-    takes it first: the item lock, then the week rows."""
+    not depend on it. Where the week rows sit among the other locks: ``traen.db.locks``."""
     bound_lock_wait(s)
     ids = [sid for sid in session_ids if sid]
     owners: set[str] = set()
@@ -202,7 +208,12 @@ def write_txn(engine: Engine, *, conflict: str):
     rather than a check. Only a unique violation (SQLSTATE 23505) is that race: any
     other integrity error (a foreign key, a NOT NULL, a CHECK) is a fault of the write
     itself, and surfaces as itself rather than as "write again".
+
+    The athlete's calendar zone is resolved before the transaction's connection is checked out: a
+    scope's zone is read lazily through a session of its own (``traen.db.context.use_athlete``), and
+    every read inside the transaction runs on its one connection.
     """
+    athlete_zone()
     try:
         with session_scope(engine) as session:
             yield session

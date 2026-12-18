@@ -90,8 +90,8 @@ def _moved(sid: str, to: str, *, clock: dt.datetime = WEDNESDAY) -> dict:
 
 def _link(sid: str) -> str:
     """The session's activity link as the sync builds it now."""
-    with use_subject(SUBJECT), athlete_context():
-        return next(d["id"] for d in prescribed_sessions_for_date(DAYS[sid]) if d["id"] == sid)
+    with use_subject(SUBJECT), athlete_context(), open_session() as s:
+        return next(d["id"] for d in prescribed_sessions_for_date(s, DAYS[sid]) if d["id"] == sid)
 
 
 def _done(sid: str, started: dt.datetime) -> str:

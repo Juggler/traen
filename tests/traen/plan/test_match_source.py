@@ -11,6 +11,7 @@ import datetime as dt
 
 import pytest
 
+from traen.db.session import open_session
 from traen.plan.dates import iso_week_of, week_monday
 from traen.plan.match_source import plan_sessions_for_links, prescribed_sessions_for_date
 
@@ -102,12 +103,15 @@ sessions:
 """
 
 
+def _prescribed(day: dt.date) -> list[dict]:
+    with open_session() as s:
+        return prescribed_sessions_for_date(s, day)
 
 
 def test_no_stored_week_returns_empty(seed_coach_db):
     """No stored week row → [] (nothing prescribed)."""
     seed_coach_db()
-    out = prescribed_sessions_for_date(dt.date(2026, 6, 9))
+    out = _prescribed(dt.date(2026, 6, 9))
     assert out == []
 
 
@@ -115,7 +119,7 @@ def test_returns_session_dicts_with_resolved_fields(seed_coach_db):
     seed_coach_db(weeks={"2026-W24": _WEEK_YAML})
 
     # Tuesday of W24 = 2026-06-09.
-    out = prescribed_sessions_for_date(dt.date(2026, 6, 9))
+    out = _prescribed(dt.date(2026, 6, 9))
     assert len(out) == 2
 
     run = next(s for s in out if s["session_type"] == "run")
@@ -147,7 +151,7 @@ def test_a_sessions_link_is_its_own_id(seed_coach_db):
     """The dict's id is the session's ``s_`` id: what a link stores, whatever its place."""
     seed_coach_db(weeks={"2026-W24": _WEEK_YAML})
 
-    out = prescribed_sessions_for_date(dt.date(2026, 6, 9))
+    out = _prescribed(dt.date(2026, 6, 9))
 
     assert [s["id"] for s in out] == ["s_aaaaaaaa01", "s_aaaaaaaa02"]
 
@@ -158,7 +162,7 @@ def test_date_anywhere_in_week_resolves_same_week(seed_coach_db):
 
     # Sunday of W24 = 2026-06-14; still resolves to the W24 row.
     assert iso_week_of(dt.date(2026, 6, 14)) == "2026-W24"
-    out = prescribed_sessions_for_date(dt.date(2026, 6, 14))
+    out = _prescribed(dt.date(2026, 6, 14))
     assert {s["session_type"] for s in out} == {"run", "bike"}
 
 
@@ -191,7 +195,7 @@ sessions:
             time_minutes: 40.0
 """
     seed_coach_db(weeks={"2026-W24": iso_date_yaml})
-    out = prescribed_sessions_for_date(dt.date(2026, 6, 10))
+    out = _prescribed(dt.date(2026, 6, 10))
     assert len(out) == 1
     # 2026-06-10 is a Wednesday → index 2.
     assert out[0]["day_of_week"] == 2
@@ -212,7 +216,7 @@ def test_malformed_week_file_raises(seed_coach_db):
     finally:
         engine.dispose()
     with pytest.raises(PlanLoadError):
-        prescribed_sessions_for_date(dt.date(2026, 6, 9))
+        _prescribed(dt.date(2026, 6, 9))
 
 
 def test_the_resolver_finds_a_stored_session_by_its_id_and_nothing_else(seed_coach_db):

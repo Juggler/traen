@@ -287,7 +287,7 @@ def _kinds(
     if not matching:
         return {}
     shaped = commitment_shaped_activity_ids(
-        session, activities, resolving_session_ids=resolving_session_links(activities, week_monday(iso_week)))
+        session, activities, resolving_session_ids=resolving_session_links(session, activities, week_monday(iso_week)))
     return dict.fromkeys(shaped, "commitment")
 
 

@@ -69,7 +69,7 @@ def _planned_load(iso: str) -> float:
     """The forecast estimator's load for a stored week, every session of it."""
     with open_session() as s:
         thresholds, zone_sets = resolver_inputs(s, as_of=TODAY)
-        stored = next(w for w in load_all_weeks() if w.iso_week == iso)
+        stored = next(w for w in load_all_weeks(s) if w.iso_week == iso)
         return sum(round(estimate_session_tss(p, thresholds, zone_sets).tss, 1) for p in stored.sessions)
 
 
@@ -254,7 +254,7 @@ def test_the_planned_load_is_priced_on_the_forecasts_one_anchor_snapshot(seed_co
                       TODAY - dt.timedelta(days=130))  # stale-admitted only
         add_candidate(s, AnchorSport.RUNNING, AnchorId.LTHR_RUNNING, 170.0, "bpm", TODAY - dt.timedelta(days=10))
     with open_session() as s:
-        (planned,) = [p for w in load_all_weeks() for p in w.sessions if p.id == "s_load000006"]
+        (planned,) = [p for w in load_all_weeks(s) for p in w.sessions if p.id == "s_load000006"]
         priced = estimate_session_tss(planned, *resolver_inputs(s, as_of=TODAY)).tss
         planning = {k: v for k, v in build_threshold_dict(s, as_of=TODAY).items() if v is not None}
         planning_only = estimate_session_tss(planned, planning, {}).tss

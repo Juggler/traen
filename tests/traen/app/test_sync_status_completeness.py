@@ -119,8 +119,8 @@ def test_a_session_done_a_day_late_is_not_reported_missing(athlete):
     with use_subject(SUBJECT):
         seed_week(f'iso_week: "{WEEK}"\nsessions:\n' + _session("s_wp5shift01", "tue", "run", "Tempo Run", 50.0),
                   base_revision="new", reason="the week under review")
-    with use_athlete(athlete):
-        link = prescribed_sessions_for_date(dt.date(2026, 10, 6))[0]["id"]
+    with use_athlete(athlete), open_session() as s:
+        link = prescribed_sessions_for_date(s, dt.date(2026, 10, 6))[0]["id"]
     _device_activity(athlete, "9900005001", dt.datetime(2026, 10, 7, 7, 0, tzinfo=CPH), sport=SportType.RUN,
                      minutes=48, km=9.5, link=link)
 

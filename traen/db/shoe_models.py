@@ -216,8 +216,9 @@ class ShoePickJob(AthleteScopedMixin, Base):
     The queue of ``traen.shoes.pick_job``, worked like ``swim_parse_jobs``: the row is the truth and a task in
     the app process the worker; every transition is a conditional UPDATE, a ``running`` row whose heartbeat has
     gone stale is adopted, and ``attempts`` counts claims (bounded) since the job was last queued: a re-queue
-    sets it back to 0, so one attempt number can be claimed twice (the limit ``traen.job_queue`` states). No
-    page reads it (``traen.pages.cache.UNREAD_TABLES``), so it carries no page-version trigger.
+    sets it back to 0. ``claim_token`` counts every claim and is never set back: a claimant's writes are bound
+    to it (``traen.job_queue``, migration ``b178fccabbc8``). No page reads it (``traen.pages.cache.UNREAD_TABLES``),
+    so it carries no page-version trigger.
 
     **One job per session and content** (``uq_shoe_pick_job_content``): ``content_hash`` is
     ``traen.shoes.store.session_content_hash`` of the session when it was queued, so a session is asked about
@@ -237,6 +238,7 @@ class ShoePickJob(AthleteScopedMixin, Base):
     content_hash: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(10), nullable=False, server_default="queued", index=True)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    claim_token: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     outcome: Mapped[str | None] = mapped_column(String(20))
     rule_row: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)

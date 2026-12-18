@@ -360,7 +360,7 @@ class SyncService:
                     with self._db.begin_nested():
                         athlete_metrics, zone_sets = self._transform_inputs_for(raw)
                         if self._match_plan and raw.provider == "manual":
-                            # A self-report's week before its raw (the lock order, `lock_plan_week`).
+                            # A self-report's week before its raw (the lock order, `traen.db.locks`).
                             lock_plan_week(self._db, self_report_day(raw, self.zone))
                         self._transform_raw(raw, athlete_metrics, zone_sets, judged_after_pass=deferred)
                         if deferred:

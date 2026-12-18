@@ -152,7 +152,8 @@ def revert(
         # it at its end. No touch: the session exists, and the restore leaves it as authored.
         touch = past_guard.touch(entity_id, stored, restored)
         kept = {entity_id: past_guard.content_date(stored)} if touch is None else None
-        return guard_past_or_done([touch], verb="plan_revert", read_executed=read_executed, allow=False, kept=kept)
+        return guard_past_or_done([touch], verb="plan_revert", s=s, read_executed=read_executed, allow=False,
+                                  kept=kept)
 
     with session_scope(engine) as s:
         guard_restore(s)  # a first pass, before any lock: it refuses early

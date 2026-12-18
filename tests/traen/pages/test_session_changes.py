@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from tests.traen.plan_seed import seed_delete_session, seed_week
 from traen.analytics import zones_view
-from traen.analytics.executed_sessions import executed_reader
+from traen.analytics.executed_sessions import executed_session_ids_in
 from traen.analytics.prediction.scoring import RevisionStamp
 from traen.app.server import build_app
 from traen.coach.athlete import set_athlete_timezone
@@ -81,7 +81,7 @@ def _revert(athlete_id, at: dt.datetime, to: int, reason: str) -> None:
     with time_machine.travel(at, tick=False), use_athlete(athlete_id):
         engine = get_engine()
         revert(engine, SID, to_revision=to, author="mcp", reason=reason,
-               read_anchors=zones_view.anchor_reader(engine), read_executed=executed_reader(engine))
+               read_anchors=zones_view.anchor_reader(engine), read_executed=executed_session_ids_in)
 
 
 @pytest.fixture

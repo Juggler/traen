@@ -149,19 +149,27 @@ RULE_COLUMNS = (
 )
 
 
-def completions_between(db: Session, start: dt.date, end: dt.date) -> dict[str, Completion]:
-    """:func:`completions` of the plan's sessions dated ``start`` … ``end`` (athlete days), read over the
-    plan's rows and the activities within :data:`OFF_DAY_REACH` of the range: one plan read and one
-    activity read, whatever the range, so each session's answer is exact, across an ISO week's edge too."""
+def stored_refs(db: Session, start: dt.date, end: dt.date) -> list[PlannedRef]:
+    """The plan's sessions dated ``start`` … ``end`` as the rule reads them, from their rows as stored (their
+    id, date, sport and minutes, no schema), by date in each week's order: a row that no longer validates is
+    read like any other. A row whose date does not parse is left out."""
     from traen.plan.drift import content_minutes
     from traen.plan.session_read import dated_rows
 
+    _weeks, _rows, dated = dated_rows(db, start, end)
+    return [PlannedRef(row.id, day, row.sport, content_minutes({"prescription": row.prescription}))
+            for day, row in dated]
+
+
+def completions_between(db: Session, start: dt.date, end: dt.date) -> dict[str, Completion]:
+    """:func:`completions` of the plan's sessions dated ``start`` … ``end`` (athlete days), read over the
+    plan's rows (:func:`stored_refs`) and the activities within :data:`OFF_DAY_REACH` of the range: one plan
+    read and one activity read, whatever the range, so each session's answer is exact, across an ISO week's
+    edge too."""
     if end < start:
         return {}
     lo, hi = start - OFF_DAY_REACH, end + OFF_DAY_REACH
-    _weeks, _rows, dated = dated_rows(db, lo, hi)
-    sessions = [PlannedRef(row.id, day, row.sport, content_minutes({"prescription": row.prescription}))
-                for day, row in dated]
+    sessions = stored_refs(db, lo, hi)
     first, last = utc_bounds_for_local_days(lo, hi)
     activities = list(db.execute(
         select(ActivityResult)

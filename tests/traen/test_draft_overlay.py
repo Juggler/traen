@@ -63,7 +63,7 @@ def _item(sid: str | None, day: str, *, minutes: float = 40, title: str = "Run",
 def _overlay(athlete, draft: PlanDraft | None, *, first=MON, last=SUN, anchors=None):
     with use_athlete(athlete), open_session() as s:
         return overlay(s, draft, first=first, last=last, anchors=anchors,
-                       read_executed=lambda candidates: executed_session_ids(s, candidates))
+                       read_executed=executed_session_ids)
 
 
 def _stored_rows(athlete) -> dict:

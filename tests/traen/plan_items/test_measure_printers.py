@@ -847,7 +847,7 @@ def test_a_prescribed_ride_stays_out_of_commitments_when_the_weeks_plan_cannot_l
               planned_session_id="s_bike000001")
     db_session.commit()
 
-    def _unloadable(_monday):
+    def _unloadable(_session, _monday):
         raise PlanLoadError("made-up load failure")
 
     monkeypatch.setattr(week_module, "prescribed_sessions_for_date", _unloadable)

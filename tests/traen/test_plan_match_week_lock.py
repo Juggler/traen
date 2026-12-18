@@ -27,7 +27,7 @@ from tests.traen.activity_fixtures import add_raw
 from tests.traen.audit_yaml import endurance_session, week_yaml
 from tests.traen.lock_wait import blocked_on_a_lock
 from tests.traen.plan_seed import seed_week
-from traen.analytics.executed_sessions import executed_reader
+from traen.analytics.executed_sessions import executed_session_ids_in
 from traen.analytics.zones_view import anchor_reader
 from traen.app import tools
 from traen.app.server import build_app
@@ -155,7 +155,7 @@ def _move(sid: str, to: str):
     with use_subject(SUBJECT), athlete_context():
         return put_sessions(
             engine, [SessionPut(session_yaml=_run(sid, to), base_revision=token)], [], author="test",
-            reason="moved", read_anchors=anchor_reader(engine), read_executed=executed_reader(engine),
+            reason="moved", read_anchors=anchor_reader(engine), read_executed=executed_session_ids_in,
             allow_past_or_done=False,
         )
 
@@ -377,15 +377,14 @@ def test_a_first_report_that_waits_while_a_sync_supersedes_its_self_report_lands
 
 
 def test_a_report_on_a_self_report_deleted_while_it_waits_is_an_unknown_activity(clock):
-    """A record write waits for its self-report's week while the self-report is deleted (a removal takes no
-    lock). Under the lock the write finds no raw: an unknown activity (``SessionReportError``, the
-    dashboard's 404), where it raised the database's own error."""
+    """A record write waits for its self-report's week while a delete of the self-report holds it (the delete
+    takes the week first, ``traen.db.locks``). Under the lock the write finds no raw: an unknown activity
+    (``SessionReportError``, the dashboard's 404), where it raised the database's own error."""
     key = _log_run()
     with use_athlete(_athlete()), session_scope(get_engine()) as holder:
-        assert scoped.lock_week(holder, WEEK) is not None
+        delete_manual_activity(holder, key)
         thread, done, out = _in_thread(lambda: _report(key, 7))
         waited = blocked_on_a_lock(done.is_set)
-        delete_manual_activity(holder, key)
     thread.join(_TIMEOUT_S)
     assert waited, "the record write did not wait for the self-report's week"
     assert len(out) == 1 and isinstance(out[0], SessionReportError), out
@@ -498,10 +497,10 @@ def _records_and_raws() -> tuple[int, int]:
                 s.execute(select(func.count()).select_from(RawActivity)).scalar_one())
 
 
-def test_a_log_or_record_tool_that_waits_out_its_bound_answers_busy(monkeypatch, clock):
-    """``log_activity`` and ``record_session_report`` wait for a held week no longer than the bound, and answer
-    BUSY with nothing written, as a plan write does (``plan_gate.refused_when_busy``); they answered the bare
-    database error."""
+def test_a_log_record_or_delete_tool_that_waits_out_its_bound_answers_busy(monkeypatch, clock):
+    """``log_activity``, ``record_session_report`` and ``delete_logged_activity`` wait for a held week no longer
+    than the bound, and answer BUSY with nothing written, as a plan write does (``plan_gate.refused_when_busy``);
+    the first two answered the bare database error, and the delete took no week."""
     key = _log_run()
     monkeypatch.setattr(scoped, "LOCK_WAIT", "300ms")
     with use_athlete(_athlete()), session_scope(get_engine()) as holder:
@@ -511,6 +510,8 @@ def test_a_log_or_record_tool_that_waits_out_its_bound_answers_busy(monkeypatch,
                 tools.log_activity("run", "Easy run", "2026-09-23", 30, rpe=6, allow_duplicate=True)
             with pytest.raises(CodedRefused, match="^BUSY: "):
                 tools.record_session_report(key, {"session_rpe": 6})
+            with pytest.raises(CodedRefused, match="^BUSY: "):
+                tools.delete_logged_activity(key)
         holder.rollback()
     assert _records_and_raws() == (0, 1)
 

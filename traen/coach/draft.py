@@ -35,8 +35,8 @@ does not parse, an id named twice, a removal of a session not on record. What th
 refuse about the drafted content is the audit's to report (``submission_blockers``).
 
 Pure apart from the one read of the stored sessions, in the session the caller hands in, and
-the write's executed read (``read_executed``), asked only about a session sent back as
-authored that is dated today or later.
+the executed read (``read_executed``, an enrichment here: ``traen.analytics.executed_sessions``)
+in that session too, asked only about a session sent back as authored that is dated today or later.
 
 The other way round, :func:`with_contents` reads a plan around a write that committed: the stored
 plan with the sessions that write changed set to the contents it read, or to those it stored. The
@@ -142,12 +142,12 @@ def overlay(
     duplicate guard re-derives a live session under, as the write's own anchor read; a
     reader's :class:`DayInputs` gives each item the set of its own date, as the write's
     ``AnchorRead.on`` does.
-    ``read_executed`` is the write's executed read, which names the done sessions among
-    those sent back as authored.
+    ``read_executed``, read in ``s``, names the done sessions among those sent back as authored.
 
     Raises :class:`DraftRefused` for an item that does not parse or a draft that names an
     id twice or removes a session that is not on record."""
     draft = draft or PlanDraft()
+    executed = partial(read_executed, s)
     items = []
     for index, text in enumerate(draft.items or []):
         try:
@@ -203,7 +203,7 @@ def overlay(
         stored = session_content_of(row) if row is not None else None
         keep_legacy_strength_tss(row.id if row is not None else None, dated, stored, on_day,
                                  partial(_as_written, dated, iso_week, day, on_day),
-                                 verb="the draft", read_executed=read_executed)
+                                 verb="the draft", read_executed=executed)
         model = dated.model.model_copy(update={"day": day}, deep=True)
         try:
             derive_duration_checked(model, None, on_day, where=f"draft items[{index}]")
@@ -239,7 +239,7 @@ def overlay(
     # values included, so the plan it leaves holds that session as stored; the copy as sent is
     # what the write's guards judge.
     record = past_guard.judge(
-        [], verb="the draft", today=athlete_today(), read_executed=read_executed, kept=as_authored,
+        [], verb="the draft", today=athlete_today(), read_executed=executed, kept=as_authored,
     ).record
     placed = [
         o.model_copy(update={"session": stored_session(by_id[o.session.id]), "as_sent": o.session})

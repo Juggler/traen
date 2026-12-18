@@ -42,7 +42,10 @@ Pure: the dates come from the contents, and "today" and the executed read are ha
 The executed read is the week summary's matcher (the sync's link, else the same-day,
 same-sport inference that never lets a standing commitment's occurrence claim a planned
 session), which the plan write path may not import (``commitment-authorship``), so its
-caller injects it (``traen.analytics.executed_sessions.executed_reader``).
+caller injects it, and the writers bind it to their transaction's session
+(``traen.coach.write.txn.executed_in``). A writer's read is the required one, which reads a week
+that no longer loads as its rows stand rather than as matching nothing
+(``traen.analytics.executed_sessions``).
 """
 
 from __future__ import annotations

@@ -142,9 +142,9 @@ def prescribed_sessions_in(db: Session, activity_date: _dt.date) -> list[dict[st
     return [planned_session_to_dict(iso_week, s) for s in week_file.sessions]
 
 
-def prescribed_sessions_for_date(activity_date: _dt.date) -> list[dict[str, Any]]:
-    """Load the plan week containing ``activity_date`` and return its sessions
-    as match/comparator dicts.
+def prescribed_sessions_for_date(db: Session, activity_date: _dt.date) -> list[dict[str, Any]]:
+    """Load the plan week containing ``activity_date`` in ``db`` (``loader.load_week_file``, request-memoized)
+    and return its sessions as match/comparator dicts.
 
     ``activity_date`` is a day on the ATHLETE'S calendar — the plan is an
     athlete-local calendar, so a caller holding a UTC ``started_at`` converts
@@ -158,7 +158,7 @@ def prescribed_sessions_for_date(activity_date: _dt.date) -> list[dict[str, Any]
     exists but is malformed (callers run this inside a per-activity savepoint).
     """
     iso_week = iso_week_of(activity_date)
-    week_file = load_week_file(iso_week)
+    week_file = load_week_file(db, iso_week)
     if week_file is None:
         return []
     return [planned_session_to_dict(iso_week, s) for s in week_file.sessions]

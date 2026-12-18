@@ -115,7 +115,7 @@ from traen.interactions.session_report import reports_by_raw_id
 from traen.memo import analytics_memo
 from traen.plan.dates import iso_week_of, monday_of, weekday_abbr
 from traen.plan.items_read import ill_days, illness_spans, items_readable
-from traen.plan.loader import load_all_weeks_into_memo
+from traen.plan.loader import load_all_weeks
 from traen.plan.match_source import planned_session_to_dict
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS, ConditionsState
 from traen.schemas.plan_vocabulary import EFFECTIVE_INTENSITY_FIELD
@@ -212,10 +212,9 @@ def current_snapshot(session: Session, *, illness: bool = True) -> Snapshot:
 def _build(session: Session, key: tuple, today: dt.date, zone: dt.tzinfo, mode: IllnessMode) -> Snapshot:
     started = time.perf_counter()
     read_at = dt.datetime.now(dt.timezone.utc).astimezone(zone)
-    # A fresh request memo in bulk mode: every windowed read below is a slice of one load, and the
-    # plan's weeks are read in this session (not one of their own), inside this transaction.
+    # A fresh request memo in bulk mode: every windowed read below is a slice of one load, read in this
+    # session, inside this transaction.
     with analytics_memo():
-        load_all_weeks_into_memo(session)
         tables, synced = _collect(session, today, zone, illness=mode == "read")
     dropped = frozenset() if mode == "read" else frozenset({_ILLNESS_COLUMN})
     conn = sqlite3.connect(":memory:")
@@ -460,7 +459,7 @@ def _strength_rows(session: Session, activities: list, raws: dict, links: dict, 
     logged = [a for a in activities if a.strength_sets]
     if not logged:
         return []
-    planned = {stored.id: stored for week in load_all_weeks_into_memo(session) for stored in week.sessions if stored.id}
+    planned = {stored.id: stored for week in load_all_weeks(session) for stored in week.sessions if stored.id}
     rows: list[dict] = []
     for a in logged:
         stored = planned.get(links.get(str(a.id)))
@@ -621,7 +620,7 @@ def _planned_rows(session: Session, today: dt.date) -> tuple[list[dict], dict[st
     rows: list[dict] = []
     links: dict[str, str] = {}
     last = today
-    for week in load_all_weeks_into_memo(session):
+    for week in load_all_weeks(session):
         if not week.sessions:
             continue
         entries = {entry.id: entry for entry in get_planned_summary(session, week.iso_week).sessions}

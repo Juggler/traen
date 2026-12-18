@@ -40,7 +40,7 @@ def _session(session_ref: str) -> dict:
     from traen.plan.loader import load_all_weeks
 
     with open_session() as s:
-        iso_week = next(week.iso_week for week in load_all_weeks() if any(x.id == session_ref for x in week.sessions))
+        iso_week = next(week.iso_week for week in load_all_weeks(s) if any(x.id == session_ref for x in week.sessions))
         report = build_week_execution_report(s, iso_week)
     return next(r for r in report.model_dump(mode="json")["sessions"] if r["session_id"] == session_ref)
 

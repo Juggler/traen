@@ -5,11 +5,11 @@ functions and receives the IDENTICAL `WeekFile` the old YAML loader produced —
 sessions are stored with their prescription subtree verbatim, so a
 ``model_validate`` over rows is exactly the file parse.
 
-Public API:
-  load_week_file(iso_week)        → WeekFile | None
-  load_all_weeks()                → list[WeekFile]
-  load_weeks(session, iso_weeks)  → list[WeekFile]
-  load_week_in(session, iso_week) → WeekFile | None   (no memo: the rows as they stand now)
+Public API, each read in the caller's session (the domain core never acquires one):
+  load_week_file(session, iso_week) → WeekFile | None   (request-memoized)
+  load_all_weeks(session)           → list[WeekFile]    (request-memoized)
+  load_weeks(session, iso_weeks)    → list[WeekFile]
+  load_week_in(session, iso_week)   → WeekFile | None   (no memo: the rows as they stand now)
 
 Polarity contract (the Stats cards read both sides, ``pages.dashboard.stats_context``):
   - a week with NO row        → None            (an unplanned week: no planned bar)
@@ -26,12 +26,10 @@ import datetime as dt
 from collections.abc import Iterable
 
 from pydantic import ValidationError
-from sqlalchemy import Engine, and_, func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from traen.db.coach_models import PlanSession, PlanWeek
-from traen.db.scoped import get_week
-from traen.db.session import get_engine, session_scope
 from traen.memo import bulk_memo_reads, memoized, tenant_key
 from traen.plan.file_io import PlanLoadError, pydantic_error_message
 from traen.plan.schema import PlannedSession, WeekFile
@@ -56,28 +54,6 @@ def _week_from_rows(week: PlanWeek) -> WeekFile:
         raise PlanLoadError(pydantic_error_message(f"plan week {week.iso_week}", exc)) from exc
 
 
-# --- engine-accepting cores (the injected-handle seam) -----------------------
-# These take an already-built Engine the *adapter* owns — the shape the tool/REST
-# adapters and the Postgres migration need. The `_db_ready`/None-on-absent-store
-# contract is a property of path-based construction, so it lives in the Path
-# wrappers below; with an engine in hand the store exists by construction.
-
-
-def load_week_file_via(engine: Engine, iso_week: str) -> WeekFile | None:
-    """One week → WeekFile, over an injected engine (polarity contract preserved)."""
-    with session_scope(engine) as s:
-        row = get_week(s, iso_week)
-        if row is None:
-            return None
-        return _week_from_rows(row)
-
-
-def load_all_weeks_via(engine: Engine) -> list[WeekFile]:
-    """All weeks sorted by iso_week, over an injected engine."""
-    with session_scope(engine) as s:
-        return load_all_weeks_in(s)
-
-
 def load_all_weeks_in(s: Session) -> list[WeekFile]:
     """All weeks sorted by iso_week, read in the caller's session (and its scope)."""
     rows = (
@@ -92,36 +68,27 @@ def load_all_weeks_in(s: Session) -> list[WeekFile]:
     return [_week_from_rows(row) for row in rows]
 
 
-# --- Path wrappers (CLI-adapter convenience; own the engine lifecycle) --------
-
-
 # Under an active analytics_memo (the dashboard request), the plan is loaded
 # once and every subsequent load — including per-week probes — is served from
 # that one read. Outside a memo each call hits the store as before.
 
 
-def load_week_file(iso_week: str) -> WeekFile | None:
-    """One week → WeekFile. None when the week ROW is absent; a WeekFile with
+def load_week_file(session: Session, iso_week: str) -> WeekFile | None:
+    """One week → WeekFile, read in ``session``. None when the week ROW is absent; a WeekFile with
     zero sessions when the row exists but holds none (polarity contract)."""
     if bulk_memo_reads():
         # The dashboard probes many weeks — serve them all from the one
         # memoized whole-plan read instead of a query per probe.
-        return next((w for w in load_all_weeks() if w.iso_week == iso_week), None)
-    return memoized(("plan_week", tenant_key(), iso_week),
-                    lambda: load_week_file_via(get_engine(), iso_week))
+        return next((w for w in load_all_weeks(session) if w.iso_week == iso_week), None)
+    return memoized(("plan_week", tenant_key(), iso_week), lambda: load_week_in(session, iso_week))
 
 
-def load_all_weeks() -> list[WeekFile]:
-    """All weeks, sorted by iso_week (lexicographic == chronological)."""
-    return memoized(("all_weeks", tenant_key()), lambda: load_all_weeks_via(get_engine()))
-
-
-def load_all_weeks_into_memo(s: Session) -> list[WeekFile]:
-    """:func:`load_all_weeks`, read in the caller's session and memoized under the same key, so
-    every week read after it in this request memo (``load_week_file`` in bulk mode, the plan
-    matching) sees the caller's transaction rather than a session of its own. The query tool's
-    snapshot reads the plan this way, inside its one repeatable-read transaction."""
-    return memoized(("all_weeks", tenant_key()), lambda: load_all_weeks_in(s))
+def load_all_weeks(session: Session) -> list[WeekFile]:
+    """All weeks, sorted by iso_week (lexicographic == chronological), read in ``session``: a request
+    memo then serves every week read after it (``load_week_file`` in bulk mode, the plan matching) from
+    the caller's transaction, as the query tool's snapshot reads the plan inside its one repeatable-read
+    transaction."""
+    return memoized(("all_weeks", tenant_key()), lambda: load_all_weeks_in(session))
 
 
 def stored_week_labels(session: Session) -> list[str]:

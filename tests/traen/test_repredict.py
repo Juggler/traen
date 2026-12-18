@@ -73,7 +73,7 @@ def _run(aid, *, dry_run: bool, done: frozenset[str] = frozenset(), day: dt.date
     with time_machine.travel(day, tick=False), use_athlete(aid):
         return repredict_sessions(
             get_engine(), reason="test: rules changed", dry_run=dry_run,
-            read_anchors=_snapshot, read_executed=lambda ids: {sid for sid in ids if sid in done},
+            read_anchors=_snapshot, read_executed=lambda _s, ids: {sid for sid in ids if sid in done},
         )
 
 
@@ -120,7 +120,7 @@ def test_a_moved_anchor_alone_issues_nothing(athlete):
     faster = AnchorSnapshot.from_values({"threshold_speed": 4.6}, read_on=CLOCK.date(), build="test")
     with time_machine.travel(CLOCK, tick=False), use_athlete(athlete):
         result = repredict_sessions(get_engine(), reason="test: anchors moved", dry_run=False,
-                                    read_anchors=lambda: faster, read_executed=lambda ids: set())
+                                    read_anchors=lambda: faster, read_executed=lambda _s, ids: set())
     assert result.sessions == [] and result.unchanged == 2
 
 

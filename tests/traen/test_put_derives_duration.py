@@ -28,8 +28,8 @@ from structlog.testing import capture_logs
 
 from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
 from tests.traen.candidate_fixtures import seed_candidate
-from tests.traen.plan_seed import seed_session, seed_week, write_session, write_week
-from traen.analytics.executed_sessions import executed_reader
+from tests.traen.plan_seed import seed_session, seed_week, stored_week, write_session, write_week
+from traen.analytics.executed_sessions import executed_session_ids_in
 from traen.analytics.forecast.estimator import minutes_to_store
 from traen.analytics.prediction.snapshot import AnchorSnapshot
 from traen.analytics.zones_view import anchor_reader
@@ -44,7 +44,6 @@ from traen.db.models import (
 )
 from traen.db.session import get_engine
 from traen.db.tenancy import provision_user, use_subject
-from traen.plan.loader import load_week_file
 from traen.plan.schema import PlannedSession
 
 UTC = dt.timezone.utc
@@ -175,7 +174,7 @@ def test_a_one_session_write_derives_the_minutes():
                                 sid="s_derive0003", structure_yaml=_TIME_RUN)
     text = _one(session)
     seed_session(text, week="2026-W28", author="test", reason="add")
-    assert load_week_file("2026-W28").sessions[0].prescription.general_info.estimated_duration_minutes == 40.0
+    assert stored_week("2026-W28").sessions[0].prescription.general_info.estimated_duration_minutes == 40.0
 
 
 def test_a_write_resolves_distance_against_the_current_anchor():
@@ -186,7 +185,7 @@ def test_a_write_resolves_distance_against_the_current_anchor():
         endurance_session(sport="run", day="mon", minutes=60.0, workout_type="easy",
                           sid="s_derive0004", structure_yaml=_DISTANCE_RUN),
     ]), author="test", reason="add")
-    minutes = load_week_file("2026-W28").sessions[0].prescription.general_info.estimated_duration_minutes
+    minutes = stored_week("2026-W28").sessions[0].prescription.general_info.estimated_duration_minutes
     assert minutes == pytest.approx(8000 / 3.2 / 60, abs=0.05)
 
 
@@ -210,7 +209,7 @@ def athlete():
 
 def _stored_minutes(aid) -> dict[str, float | None]:
     with use_athlete(aid):
-        week = load_week_file(NEXT_WEEK)
+        week = stored_week(NEXT_WEEK)
     return {s.id: s.prescription.general_info.estimated_duration_minutes for s in week.sessions}
 
 
@@ -313,7 +312,7 @@ BEFORE_W28 = dt.datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
 
 def _week_minutes(iso_week: str) -> dict[str, float | None]:
     return {s.id: s.prescription.general_info.estimated_duration_minutes
-            for s in load_week_file(iso_week).sessions}
+            for s in stored_week(iso_week).sessions}
 
 
 def test_a_failed_anchor_read_does_not_fail_a_week_of_sessions():
@@ -356,7 +355,7 @@ def test_a_failed_anchor_read_does_not_fail_a_session_revert():
     with capture_logs() as logs:
         with time_machine.travel(BEFORE_W28, tick=False):
             result = revert(engine, "s_fallrv0001", to_revision=1, author="test", reason="undo",
-                            read_anchors=_failing_reader, read_executed=executed_reader(engine))
+                            read_anchors=_failing_reader, read_executed=executed_session_ids_in)
     assert result.anchor_read_failed == "_ThresholdPipelineDown"
     _assert_warned(logs)
     assert _week_minutes("2026-W28")["s_fallrv0001"] == 60
@@ -427,7 +426,7 @@ def test_a_working_anchor_read_re_derives_a_reverted_session_unmarked():
     with capture_logs() as logs:
         with time_machine.travel(BEFORE_W28, tick=False):
             result = revert(engine, "s_revrok0001", to_revision=1, author="test", reason="undo",
-                            read_anchors=anchor_reader(engine), read_executed=executed_reader(engine))
+                            read_anchors=anchor_reader(engine), read_executed=executed_session_ids_in)
     assert result.anchor_read_failed is None
     assert _anchor_warnings(logs) == []
     assert _week_minutes("2026-W28")["s_revrok0001"] == pytest.approx(8000 / 3.2 / 60, abs=0.05)

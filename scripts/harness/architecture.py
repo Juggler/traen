@@ -107,6 +107,7 @@ CORE_DIRS = ("traen/analytics", "traen/pages/dashboard", "traen/plan", "traen/co
 CORE_FORBIDDEN_PATTERNS = (
     "get_settings(",
     "open_session(",
+    "get_engine(",
     "import typer",
     "from typer",
 )
@@ -794,11 +795,14 @@ def check_core_purity(root: Path | None = None) -> CheckResult:
 
     Scans every `.py` under `CORE_DIRS` (`traen/analytics`, the dashboard builders
     `traen/pages/dashboard`, `traen/plan`, `traen/coach`, `traen/schemas`) for a plain-text match
-    of `CORE_FORBIDDEN_PATTERNS`: `get_settings(`, `open_session(`, an import of `typer`; a comment
-    counts too. There is no per-file exemption. That nothing below the app host imports it is
-    `layer-order`'s. Why: a core that acquires its own session or settings cannot be handed another,
-    and the CLI framework belongs to the adapter. Fix: take the session or settings as a parameter;
-    move CLI code into the adapter. `root` is for the check's own tests.
+    of `CORE_FORBIDDEN_PATTERNS`: `get_settings(`, `open_session(`, `get_engine(`, an import of
+    `typer`; a comment counts too. There is no per-file exemption. That nothing below the app host
+    imports it is `layer-order`'s. Why: a core that acquires its own session, engine or settings
+    cannot be handed another, and a read that builds its own session inside a caller's transaction
+    holds a second pool connection that sees neither that transaction's locks nor its writes (the
+    plan loader under ``put_sessions``' week locks did); the CLI framework belongs to the adapter.
+    Fix: take the session, engine or settings as a parameter; move CLI code into the adapter. `root`
+    is for the check's own tests.
     """
     base = root if root is not None else _paths.ROOT
     offenders = [
@@ -812,7 +816,7 @@ def check_core_purity(root: Path | None = None) -> CheckResult:
             "core-purity",
             False,
             "The domain core must take its session/engine and settings from the adapter "
-            "(not get_settings()/open_session()), and must not import typer:\n"
+            "(not get_settings()/open_session()/get_engine()), and must not import typer:\n"
             + "\n".join(f"  - {o}" for o in offenders),
         )
     return CheckResult("core-purity", True, "Core takes injected handles; no hidden settings/session/typer use.")
@@ -1728,11 +1732,11 @@ JOB_QUEUES = {
     "traen/shoes/pick_job.py": ("ShoePickJob", "shoe_pick_jobs"),
 }
 #: A job row's ownership: what ``traen.job_queue``'s claim, beat, settle and hand-back write.
-JOB_OWNERSHIP_FIELDS = frozenset({"status", "attempts", "heartbeat_at"})
+JOB_OWNERSHIP_FIELDS = frozenset({"status", "attempts", "claim_token", "heartbeat_at"})
 #: The writes of a job row that no claimant makes, each named by its function (a definition, not a word),
 #: with why it cannot overwrite a claim.
 JOB_WRITES_OUTSIDE_A_CLAIM = frozenset({
-    # The athlete's Cancel: conditional on an active row, so a claimant's next attempt-bound write finds it gone.
+    # The athlete's Cancel: conditional on an active row, so a claimant's next claim-bound write finds it gone.
     ("traen/interactions/swim_jobs.py", "cancel_active"),
     # A confirm marks the session's drafts written: a draft is settled, and no claim holds it.
     ("traen/interactions/swim_jobs.py", "settle_drafts"),
@@ -1783,10 +1787,10 @@ def _job_row_writes(tree: ast.Module, model: str, table: str) -> list[tuple[str,
 
 def check_job_claim_writes(root: Path | None = None) -> CheckResult:
     """A model job's row is written by its claimant only through ``traen.job_queue``, bound to the claim's
-    attempt (WORKLOG D267).
+    token (WORKLOG D267).
 
     Scans the queues in ``JOB_QUEUES`` (the swim parse, the shoe pick) and fails a write of a job row's
-    ownership (``status``, ``attempts``, ``heartbeat_at``) outside ``job_queue``'s helpers: an
+    ownership (``status``, ``attempts``, ``claim_token``, ``heartbeat_at``) outside ``job_queue``'s helpers: an
     ``update(<job model>)``, an assignment to one of those attributes, or SQL updating the job's table.
     The writes no claimant makes are named one by one in ``JOB_WRITES_OUTSIDE_A_CLAIM``, each with why
     it cannot overwrite a claim; an entry that names no write fails too (stale), and so does a queue
@@ -1795,7 +1799,7 @@ def check_job_claim_writes(root: Path | None = None) -> CheckResult:
     ``tests/traen/test_shoe_pick_job.py`` hold the behaviour.
     Why: a slow worker whose job another adopted as stale used to land its outcome, or hand the row
     back, under the adopter: every write matched ``running`` alone. ``job_queue.owned`` matches the
-    claim's attempt, and a write that skips it brings that back.
+    claim's token, and a write that skips it brings that back.
     Fix: write through ``job_queue.hold``, ``settle`` or ``requeue`` (or the queue's wrappers of them);
     a write no claimant makes joins ``JOB_WRITES_OUTSIDE_A_CLAIM`` with its reason.
     ``root`` points the check at a scratch ``traen/`` tree for its test.
@@ -1819,7 +1823,7 @@ def check_job_claim_writes(root: Path | None = None) -> CheckResult:
         return CheckResult(
             name, False,
             "A job row's ownership is written through traen.job_queue (hold, settle, requeue), bound to the "
-            "claim's attempt:\n" + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
+            "claim's token:\n" + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
         )
     return CheckResult(
         name, True,
