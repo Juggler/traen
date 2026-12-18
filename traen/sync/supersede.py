@@ -182,9 +182,8 @@ def _retire(
         # once the wait is over, which may not be the `manual_act` read
         # above. The other side of the same handshake is `SyncService._lock_raw`: a
         # transform that wins the row after this commits re-reads
-        # `superseded_by` and emits nothing. Lock order stays report → raw,
-        # the order `put_session_report` takes (report row, then the
-        # mirrored raw), so the two cannot deadlock each other.
+        # `superseded_by` and emits nothing. The records were locked first,
+        # under the week (the lock order, `traen.db.locks`).
         manual_raw.superseded_by = garmin_key
         db.flush()
         delete_results_for_raw(db, manual_raw.id)

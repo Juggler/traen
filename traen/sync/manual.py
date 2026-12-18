@@ -492,7 +492,7 @@ def refreeze_strength_plan_loads(db: Session, *, write: bool) -> StrengthRefreez
     # Written after the memo closes: the transform's own reads must see each row as written. Only
     # the load moves; the rest of the stored payload stays as it was. Each tick's week is taken
     # before its raw is rewritten, in day order, and held to the caller's commit (the lock order,
-    # `plan_match.lock_plan_week`).
+    # `traen.db.locks`).
     zone = athlete_zone()
     days = {raw.id: self_report_day(raw, zone) for raw, _ in rewrites}
     for raw, load in sorted(rewrites, key=lambda r: (days[r[0].id], r[0].provider_activity_id)) if write else ():
@@ -545,9 +545,9 @@ def carried_words(db: Session, raw: RawActivity, fields: frozenset[str]) -> froz
     no record row exists).
 
     When there is something to release, the recording's raw is locked FIRST — before the
-    caller touches the record, and re-read under the lock with its result — so the order is
-    the sync's own: recording raw, then record, then result. A transform of the recording in
-    flight is waited out, and what it re-carried is what gets released.
+    caller touches the record, and re-read under the lock with its result (the lock order:
+    ``traen.db.locks``). A transform of the recording in flight is waited out, and what it
+    re-carried is what gets released.
     """
     if raw.provider != "garmin" or not fields:
         return frozenset()
@@ -562,9 +562,8 @@ def carried_words(db: Session, raw: RawActivity, fields: frozenset[str]) -> froz
 
 def lock_recording(db: Session, raw: RawActivity) -> None:
     """Take a recording's raw row ``FOR UPDATE`` and re-read it, before its post-session
-    record is written: the order a sync takes (``SyncService._lock_raw``, then the records
-    ``session_reports.repoint_session_reports`` locks), so a report write and a transform of the same
-    recording queue instead of deadlocking.
+    record is written (the lock order: ``traen.db.locks``), so a report write and a transform of
+    the same recording queue instead of deadlocking.
 
     A FIRST record needs it as much as a release does (``put_session_report``): its insert
     holds the record's unique slot and then waits on the raw for the foreign-key check, while
@@ -1103,7 +1102,7 @@ def materialize_completion(
     from traen.plan.loader import session_week
 
     # The session's week before the plan is read and before anything else the tick holds (the lock
-    # order, `plan_match.lock_plan_week`), then the session as it stands under it: a plan write that
+    # order, `traen.db.locks`), then the session as it stands under it: a plan write that
     # moved it while the tick waited has committed, and its day is the one refused or booked below.
     # One moved to another week meanwhile is busy (`SessionMoved`), to be ticked again under that week's lock.
     iso_week = session_week(db, session_id)

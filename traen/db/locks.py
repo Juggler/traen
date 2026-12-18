@@ -1,6 +1,58 @@
-"""Cross-machine busy signals, as Postgres advisory locks.
+"""The lock order: every lock traen takes, in the one order it takes them; and the cross-machine
+busy signals, as Postgres advisory locks.
 
-The scheduled mirror sync left GitHub Actions (2026-08-31), and Actions gave two
+**The order.** A writer takes what it needs from top to bottom, skipping any, and never takes a lock
+higher in this list while it holds one lower, so two writers only ever wait in one direction and
+Postgres never has to break a cycle (40P01). Code that takes one of these points here; the order is
+said nowhere else.
+
+Session scope, each on a pooled connection of its own, held for a whole run (below):
+
+1. ``SYNC_RUN_LOCK_KEY``: the CLI ``traen sync``, the one of these that waits (``hold_advisory_lock``),
+   taken while holding nothing.
+2. The athlete's batch and pull keys (``athlete_batch``, ``athlete_pull_lock_key``): try-locks that never
+   wait, so their order between themselves cannot deadlock (the Job takes the batch's first, the app the
+   pull's).
+
+Transaction scope, each released at its transaction's end:
+
+3. **A model job's row** (``swim_parse_jobs``, ``shoe_pick_jobs``; ``traen.job_queue``): its claimant's
+   conditional updates, then what its landing writes, below. Its model call runs between the claim and the
+   landing, in no transaction.
+4. **The athlete's item lock** (``coach.items.write.lock_items``): the first statement of every plan write
+   (``put_plan_items``, the item undo and revert, ``put_sessions``' brief check), held by the writing
+   transaction itself and by no second connection beside it (WORKLOG D150).
+5. **A recording's raw** (``SyncService._lock_raw``, ``sync.manual.lock_recording``, a recording's flag):
+   before its week, which its transform's match takes.
+6. **A plan week** (``sync.plan_match.lock_plan_week``: its link lock, then its row): every writer of an
+   activity's link, and of two of a week's activity rows (below). A plan write takes the row alone
+   (``db.scoped.lock_week``, ``coach.write.txn.lock_weeks``) and nothing below it. Several weeks are taken
+   in ISO-week order.
+7. **The week's activity rows**: a self-report's raw, the post-session records (``session_reports``) and
+   the kept set logs (``withdrawn_activities``). A writer that takes two of them holds their week first,
+   so their order under it is free (the form's save takes the raw, then the record; the un-tick the
+   record, then the raw); a writer of one alone needs no week (a record's fuelling).
+8. **Leaves**, taken last or alone: a flag's row (``sync.activity_flags``), a shoe pick (``session_shoes``),
+   a check-in's advisory lock and answer row (``interactions.store``), a threshold declaration's advisory
+   lock (``analytics.threshold_state.declare``), a swim press's (``interactions.swim_jobs.create_job``).
+   One exception stands: the shoe sweep (``shoes.pick_job.enqueue``) writes a run's settled job rows
+   before its pick, and the athlete's kind (``set_session_kind``) its pick before them.
+9. **The athlete's data version** (``athlete_data_versions``), by its deferred trigger at commit
+   (``traen.pages.cache``): last.
+
+A wait for the item lock or a week is bounded (``db.scoped.bound_lock_wait``): one that runs out is
+SQLSTATE 55P03, a tool's ``BUSY``, the dashboard's 503, a sync's activity left for its next pass. No
+request waits on a second connection of its own while its transaction holds one of these: Postgres
+cannot see that wait, so no deadlock check breaks it (a read ahead of the lock, as the item write's
+stamps, is fine).
+
+**Across a Garmin call.** The session-scope locks are held for the whole pull, Garmin calls included,
+each on its own idle connection that a keepalive touches. The pull's own session commits every write
+before its next fetch, so no row or transaction lock is held across a Garmin call; it can still hold an
+open read (no row lock, only the share locks of the tables read) across one: the listing call, the
+first wellness day's fetch, and an activity's downloads after one that needed no write.
+
+**The busy signals.** The scheduled mirror sync left GitHub Actions (2026-08-31), and Actions gave two
 properties for free that the code must now provide itself:
 
 * **Serialization** — the ``concurrency: group: sync`` block queued overlapping

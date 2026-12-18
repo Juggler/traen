@@ -55,9 +55,9 @@ def repoint_session_reports(db: Session, activity: ActivityResult, superseded_ra
     sync's, because ``list_interactions`` reads records by when they were written and
     a re-point is not the athlete saying anything new.
 
-    Lock order: the records are locked and written here, before
-    ``supersede_overlapping_manual`` (:mod:`traen.sync.supersede`) flags the raws — report, then raw, the order
-    ``put_session_report`` takes.
+    The records are locked and written here, under the recording's raw and its week, before
+    ``supersede_overlapping_manual`` (:mod:`traen.sync.supersede`) flags the raws (the lock order:
+    ``traen.db.locks``).
     """
     from sqlalchemy.orm.attributes import flag_modified
 
@@ -158,8 +158,7 @@ def pick_up_detached_report(db: Session, activity: ActivityResult, raw: RawActiv
     Enrichment, like the plan match it follows: a failure costs this and never the activity. What
     the transform has pending (supersession's mark on the recording) is flushed first, outside the
     try, so its failure is the transform's, as :func:`traen.sync.plan_match.match_and_score_adherence`
-    says. Lock order: the recording's raw (held), then the records, as :func:`repoint_session_reports`, then
-    the kept row.
+    says. Its locks (the kept row, under the recording's raw and its week) follow ``traen.db.locks``.
     """
     if not activity.planned_session_id:
         return

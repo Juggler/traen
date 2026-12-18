@@ -19,9 +19,8 @@ athlete's input moved**, the refusal (:func:`input_moved`, for both writes) open
 mark moved by, at most ten lines, oldest first), and carries a fresh token signed with
 the marks the write read under the item lock, then :data:`RETRY_WITH_TOKEN`: one informed retry
 instead of a brief re-read after every input. The early comparison takes the item lock too. A moved
-item stamp keeps its refusal and no token. **Lock order: the athlete's item lock, then the week
-rows** (and then whatever a row's trigger takes). Nothing takes the item lock while holding a
-week's, and no second connection holds it (WORKLOG D150). The wait is bounded
+item stamp keeps its refusal and no token. Where the item lock sits among the other locks:
+``traen.db.locks``. The wait is bounded
 (``db.scoped.LOCK_WAIT``), on every plan write and its forms of ``plan_revert``: a write whose wait
 runs out is ``BUSY``, a named retry (:func:`refused_when_busy`), and has written nothing.
 

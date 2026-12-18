@@ -77,24 +77,17 @@ def lock_plan_week(db: Session, day: date) -> bool:
       plan write's is. One that runs out raises SQLSTATE 55P03 out of the transform, never into the
       matcher's best-effort ``try``: the activity's savepoint rolls back whole, so nothing is stored
       unlinked or linked without the lock, and its raw stays unprocessed, which the next pass transforms
-      and matches (it reads every unprocessed raw). A request (``log_activity``, the dashboard's tick, a
-      report write) writes nothing and answers busy, to be sent again: a tool ``BUSY``
+      and matches (it reads every unprocessed raw). A request (``log_activity``, ``delete_logged_activity``, the
+      dashboard's tick and un-tick, a report write) writes nothing and answers busy, to be sent again: a tool ``BUSY``
       (``app.tools.plan_gate.refused_when_busy``), the dashboard 503 (``app.interactions_api.busy_as_503``).
-    - **Lock order.** Plan writes take the athlete's item lock, then week rows in sorted order, and never
-      a link lock or an activity's rows, so a link writer waiting for a week holds nothing a plan write
-      waits for. A link writer takes a week's link lock, then its row. Among link writers: a recording's
-      raw, then its week, then the post-session records, self-reports' raws and kept set logs; a
-      self-report's week before its raw and its record. So a writer that holds a
-      self-report's rows before it transforms the self-report takes its week first: the pass for a
-      self-report it meets, the tick (``sync.manual.materialize_completion``), the record write
+    - **Its place among the other locks: ``traen.db.locks``.** Besides the transform, every writer that holds a
+      self-report's rows before it transforms or deletes them takes it: the pass for a self-report it meets, the tick
+      (``sync.manual.materialize_completion``), the un-tick and ``delete_manual_activity``
+      (``sync.manual._delete_rows_for_raw``), the record write
       (``interactions.session_report_write.put_session_report``), the strength refreeze
-      (``sync.manual.refreeze_strength_plan_loads``, in day order) and the operator's flag and unflag
-      (``sync.activity_flags``).
-    - **A removal takes the week too, though it only takes a match away** (a guard that read the session done
-      refused, and never let a write change a done session): an un-tick or ``delete_manual_activity`` locks the
-      self-report's record and raw, which the form's save takes in the other order under this lock
-      (``sync.manual._delete_rows_for_raw``). A transform built without ``match_plan`` (the operator's import
-      of a pre-device log, unit tests) matches nothing and takes none.
+      (``sync.manual.refreeze_strength_plan_loads``) and the operator's flag and unflag (``sync.activity_flags``).
+      A transform built without ``match_plan`` (the operator's import of a pre-device log, unit tests) matches
+      nothing and takes none.
     """
     bound_lock_wait(db)
     iso_week = iso_week_of(day)

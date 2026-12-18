@@ -175,6 +175,19 @@ def test_the_plan_link_guard_fires_on_a_match_that_reads_the_plan_unlocked(scrat
     assert said in result.detail, result.detail
 
 
+def test_the_plan_link_guard_fires_on_a_removal_that_locks_a_self_reports_rows_before_its_week(scratch_tree):
+    """The un-tick took a self-report's record, then its raw, with no week, while the form's save held the
+    week, the raw and then wanted the record: 40P01 (``traen.db.locks``)."""
+    path = _planting_root() / "traen/sync/manual.py"
+    text = path.read_text(encoding="utf-8")
+    week = "    lock_plan_week(db, self_report_day(raw, athlete_zone()))\n    report = db.execute("
+    assert week in text
+    path.write_text(text.replace(week, "    report = db.execute(", 1), encoding="utf-8")
+    result = domain_rules.check_plan_link_week_lock()
+    assert not result.ok
+    assert "_delete_rows_for_raw() calls execute() before it takes lock_plan_week()" in result.detail, result.detail
+
+
 # ── the model-call ledger (llm-accounting-chokepoint) ────────────────────────
 
 
