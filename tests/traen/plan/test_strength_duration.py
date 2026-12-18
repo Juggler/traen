@@ -26,7 +26,7 @@ from tests.traen.plan_seed import seed_week
 from traen.coach.write import PlanWriteError
 from traen.db.coach_models import PlanSession
 from traen.db.session import get_engine, session_scope
-from traen.plan.loader import load_all_weeks_via
+from traen.plan.loader import load_all_weeks
 from traen.plan.prescriptions.strength import (
     STRENGTH_DEFAULT_REST_SECONDS,
     STRENGTH_MIN_REP_SECONDS,
@@ -600,7 +600,8 @@ def test_a_stored_deviation_blocks_no_unrelated_write(seed_coach_db):
 
     # ...and the stored underestimate stands as a WARNING on validate, never
     # an error — an error would deadlock every write against that week.
-    weeks = load_all_weeks_via(engine)
+    with session_scope(engine) as s:
+        weeks = load_all_weeks(s)
     flags = [v for v in run_session_checks(weeks)
              if v.code.startswith("STRENGTH_DURATION_")]
     assert [(f.code, f.location) for f in flags] == [

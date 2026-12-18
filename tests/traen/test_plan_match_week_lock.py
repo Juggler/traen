@@ -27,7 +27,7 @@ from tests.traen.activity_fixtures import add_raw
 from tests.traen.audit_yaml import endurance_session, week_yaml
 from tests.traen.lock_wait import blocked_on_a_lock
 from tests.traen.plan_seed import seed_week
-from traen.analytics.executed_sessions import executed_reader
+from traen.analytics.executed_sessions import executed_session_ids_in
 from traen.analytics.zones_view import anchor_reader
 from traen.app import tools
 from traen.app.server import build_app
@@ -155,7 +155,7 @@ def _move(sid: str, to: str):
     with use_subject(SUBJECT), athlete_context():
         return put_sessions(
             engine, [SessionPut(session_yaml=_run(sid, to), base_revision=token)], [], author="test",
-            reason="moved", read_anchors=anchor_reader(engine), read_executed=executed_reader(engine),
+            reason="moved", read_anchors=anchor_reader(engine), read_executed=executed_session_ids_in,
             allow_past_or_done=False,
         )
 

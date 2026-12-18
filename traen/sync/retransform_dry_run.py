@@ -8,8 +8,7 @@ against the anchors and zone sets in force on the activity's own day), and nothi
 written. The caller hands it a session already scoped to one athlete; the CLI
 (``traen db retransform --dry-run``) opens that session on a read-only connection, so a
 write through it would fail in Postgres rather than land. The plan reads inside
-``plan_compare`` (``plan.loader.load_week_file``) use the runtime engine and only read;
-against production the design session runs it with a read-only DSN, which covers them too.
+``plan_compare`` (``plan.loader.load_week_file``) run in that session too.
 
 Per athlete it reports (session stimulus W3b, the census the doc's HOW names):
 

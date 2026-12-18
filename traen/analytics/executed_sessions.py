@@ -1,29 +1,40 @@
 """Which stored plan sessions already have their matched activity — the past/done guard's
-executed read (``traen.coach.past_guard``).
+executed read (``traen.coach.past_guard``), and the same read for the views.
 
-Read through the week summary (``traen.analytics.week``), which hands each ISO week's sessions and
-activities to the completion rule (``traen.plan.completion``: the stored link, else the same-day,
-same-sport inference, which never lets a standing commitment's occurrence claim a planned session),
-so "done" means exactly what ``week_review`` reads as executed and the two cannot disagree. One ISO
-week at a time, as the week summary reads it: a session completed only by an activity across the
-week's edge reads not done here, where the check-in schedule follows it (only a stale or legacy link
-reaches across it: ``traen.plan.completion``).
+Each ISO week's sessions and activities go to the completion rule (``traen.plan.completion``: the stored
+link, else the same-day, same-sport inference, which never lets a standing commitment's occurrence claim
+a planned session) as the week summary (``traen.analytics.week``) hands them, so "done" means exactly
+what ``week_review`` reads as executed and the two cannot disagree. One ISO week at a time, as the week
+summary reads it: a session completed only by an activity across the week's edge reads not done here,
+where the check-in schedule follows it (only a stale or legacy link reaches across it:
+``traen.plan.completion``).
+
+Two reads of it, by what a failure may cost. A stored week that does not load (a session that no longer
+validates) can match nothing, so neither read can tell a done session in it from an open one:
+
+- :func:`executed_session_ids_in` is REQUIRED, the read every session write judges by (``put_sessions``,
+  ``plan_revert``'s restore and undo, and the repredict, which re-issues no record of a done session). It
+  loads each week strictly in the caller's session (``week.week_completions_in``), inside the write's
+  transaction under its week locks, and raises :class:`~traen.plan.file_io.PlanLoadError` for such a week;
+  the writer refuses, nothing written (``traen.coach.write.txn``, ``COMPLETION_UNREADABLE``).
+- :func:`executed_days` and :func:`executed_session_ids` are ENRICHMENTS, the reads of views that write
+  nothing (the audit and the forecast, the draft overlay they read the plan through, the shoe pick): they
+  read the week summary, which turns such a week into its note and matches nothing there, as
+  ``week_review`` shows it.
 
 The plan write path may not import this (its closure would reach the commitment expander:
-``commitment-authorship``), so each caller of a session verb hands it in, the way it hands
-in the anchor read: :func:`executed_reader`.
+``commitment-authorship``), so each caller of a session verb hands the required read in, the way it
+hands in the anchor read.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 
-from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from traen.analytics.week import get_planned_summary, get_week_execution_summary
-from traen.db.session import session_scope
+from traen.analytics.week import get_planned_summary, get_week_execution_summary, week_completions_in
 from traen.plan.dates import iso_week_of, week_span
 
 
@@ -42,6 +53,16 @@ def executed_days(db: Session, candidates: Mapping[str, dt.date]) -> dict[str, d
 def executed_session_ids(db: Session, candidates: Mapping[str, dt.date]) -> set[str]:
     """The ids of :func:`executed_days`."""
     return set(executed_days(db, candidates))
+
+
+def executed_session_ids_in(db: Session, candidates: Mapping[str, dt.date]) -> set[str]:
+    """The ids among ``candidates`` (``{session_id: its stored date}``) that already have their matched
+    activity, each week read as it stands in ``db`` (``week.week_completions_in``); raises
+    :class:`~traen.plan.file_io.PlanLoadError` for a week that does not load. The required read."""
+    out: set[str] = set()
+    for iso_week in sorted({iso_week_of(day) for day in candidates.values()}):
+        out |= set(week_completions_in(db, iso_week)) & set(candidates)
+    return out
 
 
 def activity_kinds(db: Session, iso_week: str) -> dict[str, str]:
@@ -65,28 +86,15 @@ def activity_kinds(db: Session, iso_week: str) -> dict[str, str]:
     out = {
         activity_id: COMMITMENT
         for activity_id in commitment_shaped_activity_ids(
-            db, rows, resolving_session_ids=resolving_session_links(rows, monday)
+            db, rows, resolving_session_ids=resolving_session_links(db, rows, monday)
         )
     }
     matched = {e.id: e.matched_activity_id for e in get_planned_summary(db, iso_week).sessions if e.matched_activity_id}
     if not matched:
         return out
     try:
-        week = load_week_file(iso_week)
+        week = load_week_file(db, iso_week)
     except PlanLoadError:
         return out
     return out | {matched[s.id]: row_sport(s) for s in (week.sessions if week is not None else ()) if s.id in matched}
 
-
-def executed_reader(engine: Engine) -> Callable[[Mapping[str, dt.date]], set[str]]:
-    """The executed read a plan write is handed (``traen.coach.write``'s
-    ``read_executed``): :func:`executed_session_ids` over ``engine``, in its own short
-    session, inside the caller's athlete scope."""
-
-    def _read(candidates: Mapping[str, dt.date]) -> set[str]:
-        if not candidates:
-            return set()
-        with session_scope(engine) as db:
-            return executed_session_ids(db, candidates)
-
-    return _read

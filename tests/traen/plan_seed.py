@@ -44,7 +44,7 @@ from contextlib import contextmanager
 import yaml
 from sqlalchemy import select
 
-from traen.analytics.executed_sessions import executed_reader
+from traen.analytics.executed_sessions import executed_session_ids_in
 from traen.db.scoped import get_plan_session
 from traen.db.session import get_engine
 from traen.db.tenancy import NoSubjectError, athlete_context, current_subject
@@ -177,7 +177,7 @@ def _put(engine, items, removals, *, author: str, reason: str, allow_past_or_don
         read_anchors = (zones_view.anchor_reader(engine, build=build_commit()) if surface
                         else zones_view.anchor_reader(engine))
     return put_sessions(engine, items, removals, author=author, reason=reason, read_anchors=read_anchors,
-                        read_executed=executed_reader(engine), allow_past_or_done=allow_past_or_done)
+                        read_executed=executed_session_ids_in, allow_past_or_done=allow_past_or_done)
 
 
 def _week_write(week_yaml: str, *, author: str, reason: str, allow_past_or_done: bool,
@@ -445,16 +445,33 @@ def remove_session(session_id: str, *, base_revision: str | None, reason: str) -
                         base_revision=base_revision, surface=True)
 
 
+def stored_week(iso_week: str):
+    """The stored week as the plan loader reads it (``loader.load_week_file``), in a short session of its own."""
+    from traen.db.session import open_session
+    from traen.plan.loader import load_week_file
+
+    with _scope(), open_session() as s:
+        return load_week_file(s, iso_week)
+
+
+def stored_weeks() -> list:
+    """Every stored week as the plan loader reads them (``loader.load_all_weeks``), in a short session of its own."""
+    from traen.db.session import open_session
+    from traen.plan.loader import load_all_weeks
+
+    with _scope(), open_session() as s:
+        return load_all_weeks(s)
+
+
 def validate_stored_plan() -> dict:
     """The session checks over the STORED plan beside what re-writing it would be refused
     for (``traen.plan.validation``: ``run_session_checks`` and ``submission_blockers``):
     {stored_plan_ok, violations, submission_blockers, summary}. ``stored_plan_ok`` is true
     when no violation is error-severity."""
-    from traen.plan.loader import load_all_weeks
     from traen.plan.validation import run_session_checks, submission_blockers
 
     with _scope():
-        weeks = load_all_weeks()
+        weeks = stored_weeks()
         violations = run_session_checks(weeks)
         blockers = [
             b for week in weeks for b in submission_blockers(week.sessions, where=f"week:{week.iso_week}")

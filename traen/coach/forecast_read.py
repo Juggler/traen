@@ -52,7 +52,7 @@ def build_forecast(
     inputs = day_inputs(session, as_of=anchor_date)
     profile, zone_sets = inputs.later
     plan = overlay(session, draft, first=anchor_date, last=None, anchors=inputs,
-                   read_executed=lambda candidates: executed_session_ids(session, candidates))
+                   read_executed=executed_session_ids)
     sessions = [(o.date, o.session) for o in plan.sessions if o.date > anchor_date]
 
     activities = list(session.execute(select(ActivityResult)).scalars().all())

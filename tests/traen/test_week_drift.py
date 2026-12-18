@@ -165,7 +165,7 @@ def test_a_session_moved_out_of_the_week_is_named_where_it_went():
     with athlete_context():
         ride = plan_tools.plan_session(RIDE)
     plan_tools_put = ride["session_yaml"].replace("day: '2026-10-10'", "day: '2026-10-13'")
-    from traen.analytics.executed_sessions import executed_reader
+    from traen.analytics.executed_sessions import executed_session_ids_in
     from traen.analytics.zones_view import anchor_reader
     from traen.coach.write import put_sessions
     from traen.db.session import get_engine
@@ -175,7 +175,7 @@ def test_a_session_moved_out_of_the_week_is_named_where_it_went():
     with athlete_context():
         put_sessions(engine, [SessionPut(session_yaml=plan_tools_put, base_revision=ride["base_revision"])],
                      author="test", reason="moved into next week", read_anchors=anchor_reader(engine),
-                     read_executed=executed_reader(engine), allow_past_or_done=True)
+                     read_executed=executed_session_ids_in, allow_past_or_done=True)
     assert _trailer()["removed"] == [f"{RIDE} (Endurance ride, 60 min) → moved to 2026-10-13"]
 
 

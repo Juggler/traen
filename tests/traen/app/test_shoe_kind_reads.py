@@ -40,9 +40,11 @@ from traen.db.tenancy import provision_user
 #: One fewer on a session since one completion rule (D263), measured
 #: (session 21 to 20; with no shoes 18 to 17). One more on Today since it reads the next ISO week for
 #: Coming up (D284): that week's activities, one read per week (today 27 to 28; with no shoes 23 to 24).
-WITH_SHOES = {"today": 28, "session": 20, "snapshot": 45, "shoes": 15}
+#: One fewer on the snapshot since the plan loader reads in the caller's session, not one of its own
+#: (snapshot 45 to 44; with no shoes 30 to 29).
+WITH_SHOES = {"today": 28, "session": 20, "snapshot": 44, "shoes": 15}
 #: The same pages for an athlete with no shoes.
-NO_SHOES = {"today": 24, "session": 17, "snapshot": 30, "shoes": 5}
+NO_SHOES = {"today": 24, "session": 17, "snapshot": 29, "shoes": 5}
 
 PAGES = {"today": "/api/today", "session": "/api/plan/sessions/s_fri0000042", "snapshot": "/api/snapshot",
          "shoes": "/api/shoes"}

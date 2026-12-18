@@ -71,17 +71,14 @@ def build_dated_audit(
     # Each session is costed on the set of its own date, as the write stores it: today's on the
     # set before today's activities when one started today (``zones_view.day_inputs``).
     anchors = day_inputs(session)
-
-    def read_executed(candidates):
-        return executed_session_ids(session, candidates)
-
     touched: list[dt.date] = []
     if start is None and end is None and draft is not None and (draft.items or draft.remove):
         touched = overlay(session, draft, first=evidence_date, last=evidence_date, anchors=anchors,
-                          read_executed=read_executed).touched_dates()
+                          read_executed=executed_session_ids).touched_dates()
     weeks = audit_weeks(start, end, today=evidence_date, touched=touched)
     span_start, last_sunday = _plan_span(weeks, evidence_date)
-    plan = overlay(session, draft, first=span_start, last=last_sunday, anchors=anchors, read_executed=read_executed)
+    plan = overlay(session, draft, first=span_start, last=last_sunday, anchors=anchors,
+                   read_executed=executed_session_ids)
     (report,) = _assembled(session, [plan], weeks=weeks, evidence_date=evidence_date, anchors=anchors, draft=draft)
     return report
 
@@ -125,7 +122,7 @@ def build_write_audits(
     weeks = audit_weeks(start, end, today=evidence_date)
     span_start, last_sunday = _plan_span(weeks, evidence_date)
     stored = overlay(session, None, first=span_start, last=last_sunday, anchors=anchors,
-                     read_executed=lambda candidates: executed_session_ids(session, candidates))
+                     read_executed=executed_session_ids)
     written, prior = with_contents(stored, after), with_contents(stored, before)
     as_stored = written.sessions == stored.sessions
     reports = _assembled(

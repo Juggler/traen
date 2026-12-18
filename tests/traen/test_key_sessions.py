@@ -25,7 +25,7 @@ import pytest
 import time_machine
 
 from tests.traen.audit_yaml import endurance_session, week_yaml
-from tests.traen.plan_seed import seed_macro, seed_week, validate_stored_plan, write_session
+from tests.traen.plan_seed import seed_macro, seed_week, stored_week, validate_stored_plan, write_session
 from traen.analytics.execution import build_week_execution_report
 from traen.analytics.session_analysis.context import _planned_section
 from traen.app import tools
@@ -35,7 +35,6 @@ from traen.db.scoped import get_plan_session
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user, use_subject
 from traen.pages.dashboard.plan_view import build_plan_payload
-from traen.plan.loader import load_week_file
 from traen.schemas.plan_vocabulary import KEY_SESSION_RULE, is_key_session
 
 SUBJECT = "keysessions@example.com"
@@ -251,7 +250,7 @@ def test_the_execution_report_the_dashboard_and_the_analyst_agree(aid):
     as_of = CLOCK.date()
 
     with time_machine.travel(CLOCK, tick=False), use_athlete(aid), open_session() as s:
-        week = load_week_file(NEXT_WEEK)
+        week = stored_week(NEXT_WEEK)
         # 1. The execution report, which week_review and the CLI read.
         execution_view = {r.session_id: r.key for r in build_week_execution_report(s, NEXT_WEEK, as_of=as_of).sessions}
         # 2. The dashboard: the KEY tag, the Today hero and the week's key count.

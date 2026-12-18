@@ -422,7 +422,7 @@ def db_repredict(
     from sqlalchemy import select
     from sqlalchemy.exc import DBAPIError, IntegrityError
 
-    from traen.analytics.executed_sessions import executed_reader
+    from traen.analytics.executed_sessions import executed_session_ids_in
     from traen.analytics.zones_view import anchor_reader
     from traen.build_info import build_commit
     from traen.coach.write import PlanWriteError, repredict_sessions
@@ -456,7 +456,7 @@ def db_repredict(
                 with use_athlete(athlete_id):
                     result = repredict_sessions(
                         engine, reason=reason, dry_run=dry_run,
-                        read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
+                        read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_session_ids_in,
                     )
             # One athlete's refusal never costs the others' record; nor does an integrity error, which
             # surfaces as itself unless it is the create race (``coach.write.txn.write_txn``).

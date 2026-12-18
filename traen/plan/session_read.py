@@ -21,11 +21,11 @@ import datetime as _dt
 
 import structlog
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 
 from traen.db.coach_models import PlanSession
 from traen.db.scoped import get_plan_session
-from traen.db.session import get_engine, session_scope
+from traen.db.session import session_scope
 from traen.plan.dates import iso_weeks_between, session_date, weekday_abbr
 from traen.plan.drift import DriftSummary, content_minutes, since_authored, summarize
 from traen.plan.revision import session_token
@@ -173,9 +173,8 @@ def dated_rows(s, start: _dt.date, end: _dt.date) -> tuple[list[str], list[PlanS
     return weeks, rows, dated
 
 
-def dated_session_document(session_id: str) -> SessionDocument:
+def dated_session_document(engine: Engine, session_id: str) -> SessionDocument:
     """One session's YAML with its id, date and token — one transaction."""
-    engine = get_engine()
     with session_scope(engine) as s:
         row = get_plan_session(s, session_id)
         if row is None:
@@ -186,11 +185,10 @@ def dated_session_document(session_id: str) -> SessionDocument:
         return _dated_document(row, day)
 
 
-def dated_session_documents(start: _dt.date, end: _dt.date) -> DatedDocuments:
+def dated_session_documents(engine: Engine, start: _dt.date, end: _dt.date) -> DatedDocuments:
     """Every session dated ``start``…``end`` as a :class:`SessionDocument`, each with its
     token, read in one transaction (at most :data:`MAX_DOCUMENT_DAYS`)."""
     _check_range(start, end, max_days=MAX_DOCUMENT_DAYS)
-    engine = get_engine()
     with session_scope(engine) as s:
         _weeks, _rows, dated = dated_rows(s, start, end)
         return DatedDocuments(start=start, end=end, sessions=[_dated_document(row, day) for day, row in dated])
@@ -205,7 +203,7 @@ def _whole(minutes: float) -> int | float:
     return int(minutes) if float(minutes).is_integer() else round(minutes, 1)
 
 
-def planned_range(start: _dt.date, end: _dt.date) -> PlannedRange:
+def planned_range(engine: Engine, start: _dt.date, end: _dt.date) -> PlannedRange:
     """The compact plan read over a date range (at most :data:`MAX_TABLE_DAYS`), in one
     transaction.
 
@@ -218,7 +216,6 @@ def planned_range(start: _dt.date, end: _dt.date) -> PlannedRange:
     went. Issues no token: a replacement is authored from the full documents
     (:func:`dated_session_documents`)."""
     _check_range(start, end, max_days=MAX_TABLE_DAYS)
-    engine = get_engine()
     with session_scope(engine) as s:
         weeks, rows, dated = dated_rows(s, start, end)
         extent = [

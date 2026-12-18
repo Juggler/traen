@@ -196,7 +196,7 @@ def _last_drafted_sunday(week_files: dict[str, WeekFile], today: dt.date) -> dt.
 def build_stats_context(
     session: Session, acts: list[ActivityResult], *, as_of: dt.date, plan: StatsPlan | None,
 ) -> StatsContext:
-    week_files = {w.iso_week: w for w in load_all_weeks()}
+    week_files = {w.iso_week: w for w in load_all_weeks(session)}
 
     zone = athlete_zone()
     day_load: dict[dt.date, float] = {}

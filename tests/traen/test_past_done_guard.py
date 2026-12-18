@@ -15,16 +15,18 @@ from contextlib import contextmanager
 
 import pytest
 import time_machine
+from sqlalchemy import update
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
 from tests.traen.plan_seed import seed_session, seed_week
-from traen.analytics.executed_sessions import executed_reader
+from traen.analytics.executed_sessions import executed_session_ids_in
 from traen.analytics.zones_view import anchor_reader
 from traen.app import tools
 from traen.app.mcp.toolspec import schema_for
 from traen.coach.athlete import set_athlete_timezone
 from traen.coach.write import PastOrDoneRefused, put_sessions, revert, session_revisions
+from traen.db.coach_models import PlanSession
 from traen.db.context import use_athlete
 from traen.db.session import get_engine, open_session
 from traen.db.tenancy import athlete_context, provision_user, use_subject
@@ -59,13 +61,13 @@ def _engine(clock: dt.datetime):
 
 
 def _readers(engine, allow: bool) -> dict:
-    return {"read_executed": executed_reader(engine), "allow_past_or_done": allow}
+    return {"read_executed": executed_session_ids_in, "allow_past_or_done": allow}
 
 
 def _revert(sid: str, to: int, *, clock: dt.datetime = WEDNESDAY):
     with _engine(clock) as engine:
         return revert(engine, sid, to_revision=to, author="test", reason="undo",
-                      read_anchors=anchor_reader(engine), read_executed=executed_reader(engine))
+                      read_anchors=anchor_reader(engine), read_executed=executed_session_ids_in)
 
 
 def _put_sessions(items=(), removals=(), *, clock: dt.datetime = WEDNESDAY, allow: bool = False):
@@ -275,6 +277,20 @@ def test_a_session_with_its_matched_activity_is_done_even_today():
     # Its resubmission is not a change, and the session without an activity stays open.
     assert _as_read(MON, clock=MONDAY).changed is False
     assert _edit(FRI, "2026-09-25", 50, clock=MONDAY).changed is True
+
+
+def test_a_done_session_stays_the_record_when_a_sibling_no_longer_validates():
+    """The guard reads which sessions are done from their week loaded strictly: when a sibling's stored row no
+    longer validates (a schema tightened since it was written), the week summary turns the failure into a note
+    and matches nothing, which let Monday's done run be rewritten; the guard refuses instead, coded."""
+    _activity_on_monday_morning()
+    with use_athlete(provision_user(SUBJECT)), open_session() as s:
+        s.execute(update(PlanSession).where(PlanSession.id == FRI)
+                  .values(prescription={"description": "made-up broken prescription"}))
+    with pytest.raises(PastOrDoneRefused, match=r"(?s)put_sessions refused: .*2026-W39.*Nothing was written") as no:
+        _edit(MON, "2026-09-21", 30, clock=MONDAY)
+    assert no.value.code == "COMPLETION_UNREADABLE"
+    assert _revisions(MON) == 1
 
 
 # ── the override, which only the seeds pass ───────────────────────────────────

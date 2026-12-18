@@ -658,7 +658,7 @@ def print_week_volume(session: Session, ref: WeekVolumeMeasure, *, on: dt.date) 
     monday, sunday = week_span(ref.iso_week)
     through = min(sunday, on)
     activities = activities_on_days(session, monday, through) if through >= monday else []
-    resolving = resolving_session_links(activities, monday)
+    resolving = resolving_session_links(session, activities, monday)
     if ref.sport != "all":
         activities = [a for a in activities if a.sport_type.value == ref.sport]
     commitment_ids = commitment_shaped_activity_ids(session, activities, resolving_session_ids=resolving)
@@ -709,7 +709,7 @@ def done_of_planned_between(
         )
         if not light and (start, end) == (report.start_date, report.end_date):
             planned_load = report.load.planned
-        rows = _row_sports(iso_week) if rehab_apart and report.sessions else {}
+        rows = _row_sports(session, iso_week) if rehab_apart and report.sessions else {}
         for entry in report.sessions:
             if not start <= entry.date <= end:
                 continue
@@ -745,7 +745,7 @@ def done_of_planned_between(
     return out, planned_load
 
 
-def _row_sports(iso_week: str) -> dict[str, str]:
+def _row_sports(session: Session, iso_week: str) -> dict[str, str]:
     """``{session id: its row}`` for the stored sessions of ``iso_week`` (``audit.common.row_sport``);
     none for a week that fails to load, whose sessions then stay on their sports' rows, as the
     execution report turns the failure into a note."""
@@ -753,7 +753,7 @@ def _row_sports(iso_week: str) -> dict[str, str]:
     from traen.plan.loader import PlanLoadError, load_week_file
 
     try:
-        week = load_week_file(iso_week)
+        week = load_week_file(session, iso_week)
     except PlanLoadError:
         return {}
     return {s.id: row_sport(s) for s in (week.sessions if week is not None else ()) if s.id}

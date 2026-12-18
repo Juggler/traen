@@ -49,7 +49,7 @@ from traen.memo import memoized
 from traen.plan.completion import Completion, PlannedRef, completions
 from traen.plan.dates import WEEKDAY_NAMES, iso_week_of, monday_of, week_monday, week_span
 from traen.plan.loader import PlanLoadError
-from traen.plan.match_source import prescribed_sessions_for_date
+from traen.plan.match_source import prescribed_sessions_for_date, prescribed_sessions_in
 from traen.plan.schema import ISO_WEEK_RE
 from traen.schemas.execution import WeekExecutionReport
 from traen.timezone import athlete_day, athlete_today, athlete_zone
@@ -548,7 +548,9 @@ def _week_links(activities: list[ActivityResult], session_dicts: list[dict]) -> 
     return {a.planned_session_id for a in activities if a.planned_session_id in week_ids}
 
 
-def resolving_session_links(activities: list[ActivityResult], monday: datetime.date) -> set[str] | None:
+def resolving_session_links(
+    session: Session, activities: list[ActivityResult], monday: datetime.date,
+) -> set[str] | None:
     """The stored ``planned_session_id`` values among ``activities`` that name a session of the ISO
     week starting ``monday`` (:func:`_week_links`): the set a commitment attribution of that week
     honours, so a link to a session no longer in the week does not shield a commute (the week
@@ -556,7 +558,7 @@ def resolving_session_links(activities: list[ActivityResult], monday: datetime.d
     any stored link wins (``attribute_activities``' default), and a prescribed session is never
     read as a commitment."""
     try:
-        session_dicts = prescribed_sessions_for_date(monday)
+        session_dicts = prescribed_sessions_for_date(session, monday)
     except PlanLoadError:
         return None
     return _week_links(activities, session_dicts)
@@ -575,6 +577,16 @@ def week_completions(
                    s.get("duration_minutes"))
         for s in session_dicts
     ], activities)
+
+
+def week_completions_in(session: Session, iso_week: str) -> dict[str, Completion]:
+    """:func:`week_completions` over ``iso_week``'s sessions as they stand in ``session`` (no memo) and its
+    activities: the rule the week summary applies, with no note to fall back on, so a stored week that does
+    not load raises :class:`~traen.plan.file_io.PlanLoadError`. The past/done guard's read
+    (``traen.analytics.executed_sessions``)."""
+    monday, sunday = week_span(iso_week)
+    return week_completions(session, prescribed_sessions_in(session, monday), monday,
+                            activities_on_days(session, monday, sunday))
 
 
 def _build_planned_summary(
@@ -607,7 +619,7 @@ def _build_planned_summary(
     executed-side week view still renders.
     """
     try:
-        session_dicts = prescribed_sessions_for_date(monday)
+        session_dicts = prescribed_sessions_for_date(session, monday)
     except PlanLoadError as exc:
         return PlannedSummary(note=f"plan week for {week_label} failed to load: {exc}")
 

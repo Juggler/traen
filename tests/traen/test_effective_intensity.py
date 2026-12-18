@@ -35,7 +35,7 @@ from tests.traen.audit_yaml import strength_session, week_yaml
 from tests.traen.dated_audit import audited_week, dated_audit
 from tests.traen.plan_rows import parse_week_text
 from tests.traen.plan_seed import seed_session, seed_week
-from traen.analytics.executed_sessions import executed_reader
+from traen.analytics.executed_sessions import executed_session_ids_in
 from traen.analytics.prediction.snapshot import AnchorSnapshot
 from traen.analytics.prescription.derive import derive_week, derived_intensity
 from traen.analytics.zones_view import anchor_reader
@@ -271,7 +271,7 @@ def _revert(session_id: str) -> None:
     engine = get_engine()
     with time_machine.travel(BEFORE_ISO, tick=False):
         revert(engine, session_id, to_revision=1, author="test", reason="undo",
-               read_anchors=anchor_reader(engine), read_executed=executed_reader(engine))
+               read_anchors=anchor_reader(engine), read_executed=executed_session_ids_in)
 
 
 def test_every_write_stores_the_field_and_validation_reads_it():
@@ -286,9 +286,9 @@ def test_every_write_stores_the_field_and_validation_reads_it():
     assert _stored_general("s_effw000003")["effective_intensity"] == "quality"
     assert _stored_general("s_effw000004")["effective_intensity"] == "easy"
     # The hard-day reader reads the stored field: the Z2-labelled ride is hard by its structure.
-    from traen.plan.loader import load_week_file
+    from tests.traen.plan_seed import stored_week
 
-    z2 = next(x for x in load_week_file(ISO).sessions if x.id == "s_effw000001")
+    z2 = next(x for x in stored_week(ISO).sessions if x.id == "s_effw000001")
     assert session_intensity(z2) == "easy" and is_hard_session(z2)
     # Strength carries none.
     seed_week(week_yaml("2026-W29", [strength_session(day="mon", minutes=40, workout_type="lower",
@@ -386,13 +386,13 @@ def test_a_caller_supplied_value_is_refused_and_nothing_is_written():
 
 def test_the_round_trip_read_leaves_it_out_and_a_verbatim_resubmission_changes_nothing():
     _write_week(_threshold_ride(sid="s_effw000051", day="tue"), _easy_ride(sid="s_effw000052", day="thu"))
-    documents = [dated_session_document(sid) for sid in ("s_effw000051", "s_effw000052")]
-    assert all("effective_intensity" not in d.session_yaml for d in documents)
     engine = get_engine()
+    documents = [dated_session_document(engine, sid) for sid in ("s_effw000051", "s_effw000052")]
+    assert all("effective_intensity" not in d.session_yaml for d in documents)
     result = put_sessions(
         engine, [SessionPut(session_yaml=d.session_yaml, base_revision=d.base_revision) for d in documents], (),
         author="test", reason="resubmit", read_anchors=anchor_reader(engine),
-        read_executed=executed_reader(engine), allow_past_or_done=True,
+        read_executed=executed_session_ids_in, allow_past_or_done=True,
     )
     assert result.changed is False
     assert _stored_general("s_effw000051")["effective_intensity"] == "hard"

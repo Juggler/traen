@@ -38,7 +38,7 @@ from traen.db.models import (
     WellnessObservation,
     WellnessStatus,
 )
-from traen.db.session import session_scope
+from traen.db.session import open_session, session_scope
 from traen.enums import SportType
 from traen.timezone import athlete_today, use_athlete_zone
 
@@ -464,7 +464,8 @@ def _assert_plan_is_readable(day: dt.date) -> None:
     An earlier revision of this fixture did exactly that."""
     from traen.plan.match_source import prescribed_sessions_for_date
 
-    sessions = prescribed_sessions_for_date(day)
+    with open_session() as s:
+        sessions = prescribed_sessions_for_date(s, day)
     assert sessions, f"fixture did not produce a loadable plan week for {day}"
 
 

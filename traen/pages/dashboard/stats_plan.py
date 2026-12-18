@@ -87,7 +87,7 @@ def _prime_matched_status_data(session: Session, weeks: list[WeekFile]) -> None:
 
 def build_stats_plan(session: Session, *, as_of: dt.date) -> StatsPlan | None:
     """The canonical status of every session in the weeks Stats draws; None with no stored week."""
-    weeks = sorted(load_all_weeks(), key=lambda w: w.iso_week)
+    weeks = sorted(load_all_weeks(session), key=lambda w: w.iso_week)
     if not weeks:
         return None
     # The plan's current week among all it holds: an ended plan's last week keeps its own-day

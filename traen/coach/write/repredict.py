@@ -16,6 +16,7 @@ from traen.coach.write.txn import (
     ExecutedReader,
     PlanWriteError,
     Stamp,
+    executed_in,
     lock_weeks,
     refuse_unstorable_reason,
     write_anchors,
@@ -144,8 +145,9 @@ def repredict_sessions(
     today's anchors. Each outcome names its class, effective intensity and load before and after. A
     changed anchor alone issues nothing, as D1 holds. A session with no record, or a "not predicted"
     one, gets one when it can now be predicted; a prediction that fails now never replaces a record
-    (``failed``). A failed anchor read refuses the whole run. A stored session that no longer
-    validates is skipped and counted with ``failed``.
+    (``failed``). A failed anchor read refuses the whole run, and so does a week whose done sessions
+    cannot be read (``txn.executed_in``). A stored session that no longer validates is skipped and
+    counted with ``failed``.
 
     No push: no author changed the plan. A revision moves the session's
     token, so a caller holding the old one re-reads, as after any write. The page cache's data
@@ -175,7 +177,8 @@ def repredict_sessions(
                 invalid += 1
                 continue
             candidates[row.id] = (on, model, row.revision, latest_revision_prediction(s, row.id))
-    done = set(read_executed({sid: c[0] for sid, c in candidates.items()})) & set(candidates) if candidates else set()
+        done = set(executed_in(s, read_executed, verb="repredict")({sid: c[0] for sid, c in candidates.items()}))
+        done &= set(candidates)
     live = {sid: c for sid, c in candidates.items() if sid not in done}
     anchor_read = write_anchors(read_anchors, [c[1] for c in live.values()])
     if anchor_read.failed is not None:
@@ -215,7 +218,7 @@ def repredict_sessions(
         stamp = Stamp(author=REPREDICT_AUTHOR, reason=reason, write_id=new_write_id())
         lock_weeks(s, (), list(fresh))
         # Under the locks: a session written, removed or matched since the first read is left as it is now.
-        moved_on = set(read_executed({sid: live[sid][0] for sid in fresh}))
+        moved_on = set(executed_in(s, read_executed, verb="repredict")({sid: live[sid][0] for sid in fresh}))
         written: list[RepredictOutcome] = []
         for outcome in outcomes:
             row = get_plan_session(s, outcome.session_id)

@@ -7,7 +7,7 @@ fixtures. The store's reads sit here, below the analytics that read them; its wr
 
 Public surface:
   traen.plan.schema     — WeekFile, PlannedSession (Pydantic models)
-  traen.plan.loader     — load_week_file(iso_week), load_all_weeks(), load_weeks():
+  traen.plan.loader     — load_week_file(), load_all_weeks(), load_weeks(), in the caller's session:
                           plan-store rows → models
   traen.plan.file_io    — the YAML boundary: text → objects, with agent-readable errors
   traen.plan.prescriptions — per-sport session models (BikeSession, RunSession, …)
