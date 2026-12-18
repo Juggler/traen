@@ -254,7 +254,8 @@ class SwimParseJob(AthleteScopedMixin, Base):
 
     ``attempts`` counts claims, so a job a dying process keeps handing back is
     retried a bounded number of times and then fails with a reason, instead of
-    looping across deploys forever. ``dismissed_at`` is the athlete closing a
+    looping across deploys forever. ``claim_token`` counts them too and binds a
+    claimant's writes (``traen.job_queue``, migration ``b178fccabbc8``). ``dismissed_at`` is the athlete closing a
     finished job's read-back (Discard on a draft, dismissing a failure): the row
     stays for the ledger, the composer stops showing it.
 
@@ -274,6 +275,7 @@ class SwimParseJob(AthleteScopedMixin, Base):
     css_seconds_per_100m: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued", index=True)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    claim_token: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     progress_done: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     progress_total: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     # {"report": …, "gate": …, "activity": …} once the job is a draft or written.

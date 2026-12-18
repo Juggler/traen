@@ -206,7 +206,7 @@ def test_a_cancelled_row_is_never_resurrected_by_its_own_pump(client, swim_athle
 def test_a_pump_whose_row_another_adopted_lands_nothing(client, swim_athlete, monkeypatch, ending):
     """A pump that was only slow, whose row another process adopted as stale (attempt 2), used to
     write and settle over the adopter's row, or hand it back to the queue under it: every write after
-    the claim matched ``running`` alone. They are bound to the claim's attempt now (``job_queue``)."""
+    the claim matched ``running`` alone. They are bound to the claim's token now (``job_queue``)."""
     gate = threading.Event()
 
     async def _fake(text, *, subject, css_seconds_per_100m=None, progress=None, **kw):
@@ -230,7 +230,7 @@ def test_a_pump_whose_row_another_adopted_lands_nothing(client, swim_athlete, mo
             sa_text("UPDATE swim_parse_jobs SET heartbeat_at = now() - interval '10 minutes' WHERE id = :id"),
             {"id": running["id"]},
         )
-        assert swim_jobs.claim(s, running["id"]) == 2
+        assert swim_jobs.claim(s, running["id"]).attempt == 2
     gate.set()  # the first pump's parse now ends
     _wait_until(lambda: not swim_jobs.JOBS.is_running(running["id"]), what="the first pump ending")
 
@@ -575,8 +575,8 @@ def test_a_stale_running_job_is_adopted_but_a_live_one_is_not(client, swim_athle
         live = swim_jobs.create_job(s, session_id="s_aaaaaa0001", text="live", css_seconds_per_100m=None)
         stale = swim_jobs.create_job(s, session_id="s_aaaaaa0002", text="stale", css_seconds_per_100m=None)
         waiting = swim_jobs.create_job(s, session_id="s_aaaaaa0003", text="queued", css_seconds_per_100m=None)
-        assert swim_jobs.claim(s, live.id) == 1
-        assert swim_jobs.claim(s, stale.id) == 1
+        assert swim_jobs.claim(s, live.id).token == 1
+        assert swim_jobs.claim(s, stale.id).token == 1
         s.execute(
             sa_text("UPDATE swim_parse_jobs SET heartbeat_at = now() - interval '10 minutes' WHERE id = :id"),
             {"id": stale.id},
@@ -585,8 +585,8 @@ def test_a_stale_running_job_is_adopted_but_a_live_one_is_not(client, swim_athle
         assert set(orphans) == {stale.id, waiting.id}
         # A second claim on the live row is refused; on the stale one it is an adoption.
         assert swim_jobs.claim(s, live.id) is None
-        assert swim_jobs.claim(s, stale.id) == 2
-        # The adopted row is attempt 2's: the first claimant beats, settles and hands back nothing.
+        assert swim_jobs.claim(s, stale.id).token == 2
+        # The adopted row is the second claim's: the first claimant beats, settles and hands back nothing.
         assert swim_jobs.beat(s, stale.id, 1) is False
         assert swim_jobs.finish(s, stale.id, 1, status="written", result={}) is False
         assert swim_jobs.requeue(s, stale.id, 1) is False
@@ -761,7 +761,7 @@ def test_dismiss_is_refused_for_an_active_job_and_idempotent_after(client, swim_
     with use_athlete(swim_athlete), open_session() as s:
         job = swim_jobs.create_job(s, session_id=SESSION, text="x", css_seconds_per_100m=None)
         assert swim_jobs.dismiss_settled(s, SESSION) is None, "a queued job is withdrawn, not dismissed"
-        assert swim_jobs.claim(s, job.id) == 1
+        assert swim_jobs.claim(s, job.id).token == 1
         assert swim_jobs.finish(s, job.id, 1, status=status, error="e" if status == "failed" else None)
         assert swim_jobs.dismiss_settled(s, SESSION) is not None
         assert swim_jobs.dismiss_settled(s, SESSION) is None
