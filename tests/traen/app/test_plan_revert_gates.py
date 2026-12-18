@@ -17,7 +17,7 @@ import time_machine
 from sqlalchemy import select, text
 
 from tests.traen.audit_yaml import endurance_session, week_yaml
-from tests.traen.plan_seed import seed_macro, seed_session, seed_week
+from tests.traen.plan_seed import seed_macro, seed_session, seed_week, stored_weeks
 from traen.app import tools
 from traen.app.surface import use_tool_caller
 from traen.coach.write import PastOrDoneRefused, PlanWriteConflict, PlanWriteError, restore
@@ -27,7 +27,6 @@ from traen.db.models import ActivityResult, RawActivity
 from traen.db.session import open_session
 from traen.db.tenancy import athlete_context, provision_user, use_subject
 from traen.enums import SportType
-from traen.plan.loader import load_all_weeks
 from traen.plan.validation import run_session_checks
 
 SUBJECT = "github|plan-revert-gates"
@@ -77,7 +76,7 @@ def test_a_revert_that_breaks_the_ten_percent_ramp_lands_with_no_ramp_warning():
     assert set(out) == FIELDS
     assert out["session_id"] == RIDE_W41 and out["date"] == "2026-10-06" and out["changed"] is True
     with time_machine.travel(MONDAY, tick=False), use_subject(SUBJECT), athlete_context():
-        codes = {v.code for v in run_session_checks(load_all_weeks())}
+        codes = {v.code for v in run_session_checks(stored_weeks())}
     assert not any("RAMP" in code for code in codes)
 
 

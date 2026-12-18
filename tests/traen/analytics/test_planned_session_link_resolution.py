@@ -209,7 +209,7 @@ def test_a_link_written_before_an_earlier_removal_still_promotes(db_session, see
     """The defect the positional link had: the sync links the test, an earlier session of the
     week is removed through the real write verb, and the test must still read as a test."""
     seed_coach_db(weeks={"2026-W14": _WEEK_YAML})
-    (_spin, _removed, ftp_test) = prescribed_sessions_for_date(datetime(2026, 4, 1).date())
+    (_spin, _removed, ftp_test) = prescribed_sessions_for_date(db_session, datetime(2026, 4, 1).date())
     assert ftp_test["id"] == "s_cccccccc03"  # what the sync stores as the link
     _completed_ftp_test(db_session, planned_session_id=ftp_test["id"])
     db_session.commit()

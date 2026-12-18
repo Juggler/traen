@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from tests.traen.plan_rows import parse_week_text
+from traen.db.session import open_session
 from traen.plan.loader import PlanLoadError, load_all_weeks, load_week_file
 from traen.plan.schema import WeekFile
 
@@ -46,9 +47,19 @@ sessions:
 EMPTY_WEEK_YAML = 'iso_week: "2026-W30"\nnotes: planned but empty\n'
 
 
+def _week(iso_week: str):
+    with open_session() as s:
+        return load_week_file(s, iso_week)
+
+
+def _weeks():
+    with open_session() as s:
+        return load_all_weeks(s)
+
+
 def test_load_week_file_equals_file_parse(seed_coach_db):
     seed_coach_db(weeks={"2026-W28": WEEK_YAML})
-    loaded = load_week_file("2026-W28")
+    loaded = _week("2026-W28")
     assert isinstance(loaded, WeekFile)
     assert loaded == parse_week_text(WEEK_YAML)
 
@@ -56,26 +67,26 @@ def test_load_week_file_equals_file_parse(seed_coach_db):
 def test_week_polarity_none_for_missing_week_row(seed_coach_db):
     """volume.py keys on `is None` — a week with NO row must be None."""
     seed_coach_db(weeks={"2026-W28": WEEK_YAML})
-    assert load_week_file("2026-W99") is None
+    assert _week("2026-W99") is None
 
 
 def test_week_polarity_weekfile_for_existing_empty_week(seed_coach_db):
     """compliance.py keys on `is not None` — an existing week row with zero
     sessions must be a WeekFile, never None."""
     seed_coach_db(weeks={"2026-W30": EMPTY_WEEK_YAML})
-    loaded = load_week_file("2026-W30")
+    loaded = _week("2026-W30")
     assert isinstance(loaded, WeekFile)
     assert loaded.sessions == []
 
 
 def test_load_all_weeks_sorted(seed_coach_db):
     seed_coach_db(weeks={"2026-W30": EMPTY_WEEK_YAML, "2026-W28": WEEK_YAML})
-    assert [w.iso_week for w in load_all_weeks()] == ["2026-W28", "2026-W30"]
+    assert [w.iso_week for w in _weeks()] == ["2026-W28", "2026-W30"]
 
 
 def test_load_all_weeks_empty_on_empty_store(seed_coach_db):
     seed_coach_db()
-    assert load_all_weeks() == []
+    assert _weeks() == []
 
 
 def test_bad_stored_row_raises_planloaderror_naming_entity(seed_coach_db):
@@ -92,7 +103,7 @@ def test_bad_stored_row_raises_planloaderror_naming_entity(seed_coach_db):
         engine.dispose()
 
     with pytest.raises(PlanLoadError) as exc_info:
-        load_week_file("2026-W28")
+        _week("2026-W28")
     msg = str(exc_info.value)
     assert "plan load error [plan week 2026-W28]" in msg
     assert "prescription" in msg or "general_info" in msg

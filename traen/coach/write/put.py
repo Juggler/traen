@@ -38,6 +38,7 @@ from traen.coach.write.txn import (
     PlanWriteConflict,
     PlanWriteError,
     Stamp,
+    executed_in,
     guard_past_or_done,
     lock_weeks,
     raise_if_stale,
@@ -236,8 +237,9 @@ def put_sessions(
     that session when its content is the same (``existing``, nothing written for it) and
     is refused, naming the session, when it differs — unless its item sets
     ``allow_duplicate``. Two such creates in one call are held to the same rule. The guard runs
-    once more under the week locks, so a retry sent while the first call is in flight finds the
-    session that call wrote.
+    once more under the week locks over every such create, ``existing`` ones included, so a retry
+    sent while the first call is in flight finds the session that call wrote, and a create whose
+    session was edited or moved meanwhile is judged as a fresh call would judge it.
 
     Sessions only: no week-level fields.
     """
@@ -260,15 +262,15 @@ def put_sessions(
     _judge_creates(engine, parsed, removal_ids, submitted_ids, anchor_read, verb=verb)
     writes = [it for it in parsed if it.existing is None]
     _mint_ids(writes, used)
-
-    # ── a past or done strength session keeps a legacy frozen load the author's copy omits ──
-    for it in writes:
-        keep_legacy_strength_tss(it.session_id, it.session, stored.get(it.session_id), anchor_read.on(it.session.date),
-                                 partial(_content_of, it), verb=verb, read_executed=read_executed)
-
-    # ── the past/done guard ──
-    after, touches, kept = _touches(writes, stored, removal_ids, anchor_read)
-    guard_past_or_done(touches, verb=verb, read_executed=read_executed, allow=allow_past_or_done)
+    with session_scope(engine) as s:  # the first pass's executed read
+        # ── a past or done strength session keeps a legacy frozen load the author's copy omits ──
+        for it in writes:
+            keep_legacy_strength_tss(it.session_id, it.session, stored.get(it.session_id),
+                                     anchor_read.on(it.session.date), partial(_content_of, it), verb=verb,
+                                     read_executed=executed_in(s, read_executed, verb=verb))
+        # ── the past/done guard ──
+        touches, _kept = _touches(writes, stored, removal_ids, anchor_read)
+        guard_past_or_done(touches, verb=verb, s=s, read_executed=read_executed, allow=allow_past_or_done)
 
     # ── one transaction ──
     with write_txn(engine, conflict=CREATED_FIRST) as s:
@@ -277,17 +279,19 @@ def put_sessions(
         stamp = Stamp(author=author, reason=reason, write_id=new_write_id(), reason_links=links)
         # Every week the write lands in or reads (an ``existing`` item's too), and every
         # week a named session lives in now, locked in one sorted pass.
-        lock_weeks(s, {it.iso_week for it in parsed}, [*after, *removal_ids])
+        lock_weeks(s, {it.iso_week for it in parsed}, [*(it.session_id for it in writes), *removal_ids])
         _recheck_tokens(s, writes, removals, removal_ids)
+        writes = _rejudge_creates(s, parsed, removal_ids, submitted_ids, anchor_read, used, verb=verb)
         # The named sessions are as the first pass read them (their tokens, just above), but a
-        # session may have been matched to an activity since: the past/done guard again, as the
-        # undo runs it, over the same changes (one more activity-match read), naming too the
-        # sessions sent back as authored that are the record, which keep their stored values.
-        record = guard_past_or_done(touches, verb=verb, read_executed=read_executed, allow=allow_past_or_done,
-                                    kept=kept)
+        # session may have been matched to an activity since, and a create may be new here: the
+        # past/done guard again, as the undo runs it, over the changes this write now makes (one more
+        # activity-match read, on this transaction's connection), naming too the sessions sent back as
+        # authored that are the record, which keep their stored values.
+        touches, kept = _touches(writes, stored, removal_ids, anchor_read)
+        record = guard_past_or_done(touches, verb=verb, s=s, read_executed=read_executed,
+                                    allow=allow_past_or_done, kept=kept)
         for week in sorted({it.iso_week for it in writes}):
             ensure_week(s, week, stamp=stamp)
-        writes = _rejudge_creates(s, writes, removal_ids, submitted_ids, anchor_read, verb=verb)
         changed, removed, statuses, before, after = _write_rows(s, writes, removal_ids, stamp, anchor_read, record)
         outcomes = _outcomes(s, parsed, statuses, untimed)
 
@@ -454,8 +458,7 @@ def _judge_duplicate(it: _Item, live: list[dict], anchors: WriteAnchors | None, 
             f"{verb} refused: {duplicate_refusal(it.index, it.session.model, it.session.date, matches)} "
             "Nothing was written."
         )
-    if same:
-        it.existing = same[0]["id"]
+    it.existing = same[0]["id"] if same else None
 
 
 def _judge_creates(
@@ -498,15 +501,18 @@ def _mint_ids(writes: list[_Item], used: set[str]) -> None:
 
 def _touches(
     writes: list[_Item], stored: dict[str, dict], removal_ids: list[str], anchor_read: AnchorRead,
-) -> tuple[dict[str | None, dict], list[past_guard.SessionTouch | None], dict[str, dt.date]]:
-    """What the write changes, for the past/done guard: each write as it would be stored, every
-    touch, and the stored sessions sent back as authored (no touch), by their stored date."""
-    before = {it.session_id: baseline(stored.get(it.session_id), anchor_read.on(it.session.date)) for it in writes}
-    after = {it.session_id: _content_of(it) for it in writes}
-    by_write = {sid: past_guard.touch(sid, before[sid], after[sid]) for sid in after}
+) -> tuple[list[past_guard.SessionTouch | None], dict[str, dt.date]]:
+    """What the write changes, for the past/done guard: every touch, and the stored sessions sent
+    back as authored (no touch), by their stored date."""
+    by_write = {
+        it.session_id: past_guard.touch(
+            it.session_id, baseline(stored.get(it.session_id), anchor_read.on(it.session.date)), _content_of(it),
+        )
+        for it in writes
+    }
     touches = [*by_write.values(), *(past_guard.touch(sid, stored[sid], None) for sid in removal_ids)]
     kept = {sid: past_guard.content_date(stored[sid]) for sid, t in by_write.items() if t is None and sid in stored}
-    return after, touches, kept
+    return touches, kept
 
 
 def _recheck_tokens(
@@ -523,18 +529,24 @@ def _recheck_tokens(
 
 
 def _rejudge_creates(
-    s: Session, writes: list[_Item], removal_ids: list[str], submitted_ids: list[str],
-    anchor_read: AnchorRead, *, verb: str,
+    s: Session, parsed: list[_Item], removal_ids: list[str], submitted_ids: list[str],
+    anchor_read: AnchorRead, used: set[str], *, verb: str,
 ) -> list[_Item]:
-    """The duplicate guard again, under the week locks; returns the items still to write."""
-    # The duplicate guard again, now that every week a create lands in is locked: another
-    # call's copy committed since the first pass (a client retry in flight) is judged here.
-    rechecked = [it for it in writes if it.minted and not it.allow_duplicate]
+    """The duplicate guard again, under the week locks, over every id-less create but an
+    ``allow_duplicate`` one, those the first pass judged ``existing`` included; returns the items to
+    write, an id minted for each create that was ``existing``."""
+    # Every week a create lands in is locked now: another call's copy committed since the first
+    # pass (a client retry in flight) is judged here, and so is the session an ``existing`` item
+    # matched, edited or moved since: one that no longer matches is a create, one that matches
+    # with other content a duplicate refused.
+    # An id-less create: its id minted by this write, or none yet (``existing``).
+    rechecked = [it for it in parsed if (it.minted or not it.session_id) and not it.allow_duplicate]
     if rechecked:
         live = _live_in_weeks(s, rechecked, removal_ids, submitted_ids)
         for it in rechecked:
             _judge_duplicate(it, live, anchor_read.on(it.session.date), verb=verb)
-        writes = [it for it in writes if it.existing is None]
+    writes = [it for it in parsed if it.existing is None]
+    _mint_ids(writes, used)
     return writes
 
 
@@ -588,14 +600,7 @@ def _write_rows(
 def _outcomes(
     s: Session, parsed: list[_Item], statuses: dict[int, str], untimed: dict[int, list[str]],
 ) -> list[SessionOutcome]:
-    """Each item's outcome, in the order sent; an ``existing`` session removed meanwhile refuses."""
-    for it in parsed:
-        if it.existing is not None and get_plan_session(s, it.existing) is None:
-            raise PlanWriteConflict(
-                f"CONFLICT: session {it.existing}, which items[{it.index}] repeats, was removed by another "
-                "writer while this write was in flight, so nothing was written. Recovery: re-read with "
-                "plan_week and send the call again."
-            )
+    """Each item's outcome, in the order sent (an ``existing`` one as judged under the week locks)."""
     return [
         SessionOutcome(
             session_id=it.existing or it.session_id, date=it.session.date,
@@ -609,7 +614,7 @@ def _outcomes(
 
 def keep_legacy_strength_tss(
     session_id: str | None, session: DatedSession, stored: dict | None, anchors: WriteAnchors | None,
-    as_written: Callable[[], dict], *, verb: str, read_executed: ExecutedReader,
+    as_written: Callable[[], dict], *, verb: str, read_executed: past_guard.ExecutedReader,
 ) -> None:
     """Put a stored strength session's legacy frozen ``estimated_tss`` back into ``session`` (the
     item's parse, raw and model), in place, when the author's copy omits it, the rest of the copy

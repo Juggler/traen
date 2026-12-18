@@ -138,16 +138,17 @@ def plan_week(
     first written, and why), sessions (a table: date, weekday, session_id, sport, title,
     minutes, workout_type)}. full=true: only {start, end, sessions}, as put_sessions items
     {session_yaml, base_revision}."""
+    from traen.db.session import get_engine
     from traen.output import tsv_table
     from traen.plan.session_read import dated_session_documents, planned_range
 
     with athlete_context():
         first, last = _date_range(start, end)
         if full:
-            documents = dated_session_documents(first, last)
+            documents = dated_session_documents(get_engine(), first, last)
             return {**documents.model_dump(mode="json", exclude={"sessions"}),
                     "sessions": [_write_item(document) for document in documents.sessions]}
-        view = planned_range(first, last)
+        view = planned_range(get_engine(), first, last)
     out = view.model_dump(mode="json", exclude={"rows"}, exclude_defaults=True)
     out["sessions"] = tsv_table(
         [{**row.model_dump(mode="json"), "minutes": None if row.minutes is None else f"{row.minutes:g}"}
@@ -170,10 +171,11 @@ MAX_REASON_CHARS = 2_000
 def plan_session(session_id: Annotated[str, Field(description=_SESSION_ID_DESC)]) -> dict:
     """One session as a put_sessions item {session_yaml, base_revision}; the YAML holds
     its id and `day`, its ISO date. Edit the YAML and send the item back."""
+    from traen.db.session import get_engine
     from traen.plan.session_read import dated_session_document
 
     with athlete_context():
-        return _write_item(dated_session_document(session_id))
+        return _write_item(dated_session_document(get_engine(), session_id))
 
 
 # The audit over dates (the MCP pivot, WP3b; ``traen.analytics.audit.dated``): the ISO
@@ -261,7 +263,7 @@ def put_sessions(
     changed. No id creates; a new date moves. Only `remove` deletes. Refused, nothing written:
     NO_BRIEF, STALE_BRIEF, stale base_revision, session fault (read_authoring_contract), past/done
     session, duplicate."""
-    from traen.analytics.executed_sessions import executed_reader
+    from traen.analytics.executed_sessions import executed_session_ids_in
     from traen.analytics.zones_view import anchor_reader
     from traen.build_info import build_commit
     from traen.coach.write import put_sessions as _put_sessions
@@ -278,7 +280,7 @@ def put_sessions(
             result = _put_sessions(
                 engine, puts, removals, author=author, reason=reason,
                 check_brief=brief_check("put_sessions", expected, athlete_id),
-                read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
+                read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_session_ids_in,
             )
         _announce_sessions(athlete_id, result, reason)
         dose = _dose(result.weeks, result.before, result.after)
@@ -391,7 +393,7 @@ def plan_revert(
     undo a whole write (write_id alone; refused if changed since). History is kept. Refused: a
     past or done session, a change the item rules refuse. Returns changed, and write_id if
     changed. A repeat changes nothing."""
-    from traen.analytics.executed_sessions import executed_reader
+    from traen.analytics.executed_sessions import executed_session_ids_in
     from traen.analytics.zones_view import anchor_reader
     from traen.build_info import build_commit
     from traen.coach.items.undo import is_item_write
@@ -416,7 +418,7 @@ def plan_revert(
             with refused_when_busy("plan_revert"):
                 undone = undo_write(
                     engine, write_id, author=write_author(), reason=reason,
-                    read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
+                    read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_session_ids_in,
                 )
         if undone.changed:
             _announce(athlete_id, [o for o in undone.sessions if o.status != "unchanged"], reason)
@@ -428,9 +430,9 @@ def plan_revert(
         with refused_when_busy("plan_revert"):
             result = revert(
                 engine, session_id, to_revision=to_revision, author=write_author(), reason=reason,
-                read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
+                read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_session_ids_in,
             )
-        restored = dated_session_document(session_id)
+        restored = dated_session_document(engine, session_id)
     if result.changed:
         notify_later(athlete_id, notify_plan_change, "A session", reason, source_id=session_id,
                      navigate=navigate_week(restored.date))

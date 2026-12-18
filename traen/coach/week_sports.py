@@ -103,13 +103,13 @@ def _planned(session: Session, iso_week: str, *, today: dt.date) -> dict[str, Sp
     return {row.sport: row for week in report.weeks if week.iso_week == iso_week for row in week.ramp.sports}
 
 
-def _week_sessions(iso_week: str) -> dict[str, PlannedSession] | None:
+def _week_sessions(session: Session, iso_week: str) -> dict[str, PlannedSession] | None:
     """``{session id: session}`` for the week's stored sessions; None when the week fails to load."""
     from traen.plan.file_io import PlanLoadError
     from traen.plan.loader import load_week_file
 
     try:
-        week = load_week_file(iso_week)
+        week = load_week_file(session, iso_week)
     except PlanLoadError:
         return None
     return {s.id: s for s in (week.sessions if week is not None else ()) if s.id}
@@ -200,7 +200,7 @@ def session_facts(session: Session, summary: WeekSummary, *, today: dt.date) -> 
     from traen.interactions.session_report import reports_by_raw_id
     from traen.plan.validation import effective_intensity
 
-    sessions = _week_sessions(summary.week)
+    sessions = _week_sessions(session, summary.week)
     acts = [a for a in activities_on_days(session, summary.start_date, summary.end_date)
             if a.sport_type.value in ENDURANCE_SPORTS]
     raw_ids: list[uuid.UUID] = [a.raw_activity_id for a in acts]

@@ -232,7 +232,7 @@ def resolve_planned(
         entry = next((e for e in planned.sessions if e.matched_activity_id == str(activity.id)), None)
         if entry is None:
             continue
-        week_file = load_week_file(week)
+        week_file = load_week_file(session, week)
         planned_session = next((s for s in week_file.sessions if s.id == entry.id), None) if week_file else None
         return summary, entry, planned_session, _session_revision(session, planned_session), week
     own_summary = summaries.get(own_week) or get_week_execution_summary(session, iso_week=own_week)

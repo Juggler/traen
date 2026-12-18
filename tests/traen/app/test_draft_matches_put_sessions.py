@@ -81,7 +81,7 @@ def athlete():
 def _overlaid(aid, draft: PlanDraft):
     with use_athlete(aid), open_session() as s:
         return overlay(s, draft, first=dt.date(2026, 10, 19), last=dt.date(2026, 11, 1), anchors=resolver_inputs(s),
-                       read_executed=lambda candidates: executed_session_ids(s, candidates))
+                       read_executed=executed_session_ids)
 
 
 def _plan(plan) -> dict[str, list[tuple[str, str]]]:
@@ -225,7 +225,7 @@ def test_a_past_or_done_session_sent_back_keeps_its_derived_values_on_both_sides
     with time_machine.travel(CLOCK, tick=False), use_athlete(aid), open_session() as s:
         plan = overlay(s, PlanDraft(items=[r["session_yaml"] for r in reads]), first=dt.date(2026, 10, 12),
                        last=dt.date(2026, 10, 18), anchors=AnchorSnapshot.from_values(dict(profile)).resolver(),
-                       read_executed=lambda candidates: executed_session_ids(s, candidates))
+                       read_executed=executed_session_ids)
     with use_subject(SUBJECT):
         written = _tool("put_sessions", {"items": [
             {"session_yaml": r["session_yaml"], "base_revision": r["base_revision"]} for r in reads
@@ -279,7 +279,7 @@ def test_a_past_strength_session_sent_back_without_its_legacy_load_reads_as_stor
     with time_machine.travel(CLOCK, tick=False), use_athlete(aid), open_session() as s:
         plan = overlay(s, PlanDraft(items=[json.dumps(item)]), first=dt.date(2026, 10, 12),
                        last=dt.date(2026, 10, 18), anchors=resolver_inputs(s),
-                       read_executed=lambda candidates: executed_session_ids(s, candidates))
+                       read_executed=executed_session_ids)
     with use_subject(SUBJECT):
         token = _token("s_drftlift01")
         written = _tool("put_sessions", {"items": [{"session_yaml": json.dumps(item), "base_revision": token}],

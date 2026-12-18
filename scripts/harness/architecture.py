@@ -107,6 +107,7 @@ CORE_DIRS = ("traen/analytics", "traen/pages/dashboard", "traen/plan", "traen/co
 CORE_FORBIDDEN_PATTERNS = (
     "get_settings(",
     "open_session(",
+    "get_engine(",
     "import typer",
     "from typer",
 )
@@ -794,11 +795,14 @@ def check_core_purity(root: Path | None = None) -> CheckResult:
 
     Scans every `.py` under `CORE_DIRS` (`traen/analytics`, the dashboard builders
     `traen/pages/dashboard`, `traen/plan`, `traen/coach`, `traen/schemas`) for a plain-text match
-    of `CORE_FORBIDDEN_PATTERNS`: `get_settings(`, `open_session(`, an import of `typer`; a comment
-    counts too. There is no per-file exemption. That nothing below the app host imports it is
-    `layer-order`'s. Why: a core that acquires its own session or settings cannot be handed another,
-    and the CLI framework belongs to the adapter. Fix: take the session or settings as a parameter;
-    move CLI code into the adapter. `root` is for the check's own tests.
+    of `CORE_FORBIDDEN_PATTERNS`: `get_settings(`, `open_session(`, `get_engine(`, an import of
+    `typer`; a comment counts too. There is no per-file exemption. That nothing below the app host
+    imports it is `layer-order`'s. Why: a core that acquires its own session, engine or settings
+    cannot be handed another, and a read that builds its own session inside a caller's transaction
+    holds a second pool connection that sees neither that transaction's locks nor its writes (the
+    plan loader under ``put_sessions``' week locks did); the CLI framework belongs to the adapter.
+    Fix: take the session, engine or settings as a parameter; move CLI code into the adapter. `root`
+    is for the check's own tests.
     """
     base = root if root is not None else _paths.ROOT
     offenders = [
@@ -812,7 +816,7 @@ def check_core_purity(root: Path | None = None) -> CheckResult:
             "core-purity",
             False,
             "The domain core must take its session/engine and settings from the adapter "
-            "(not get_settings()/open_session()), and must not import typer:\n"
+            "(not get_settings()/open_session()/get_engine()), and must not import typer:\n"
             + "\n".join(f"  - {o}" for o in offenders),
         )
     return CheckResult("core-purity", True, "Core takes injected handles; no hidden settings/session/typer use.")
