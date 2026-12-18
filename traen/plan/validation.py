@@ -189,6 +189,7 @@ from traen.plan.schema import (
     PlannedSession,
     WeekFile,
 )
+from traen.refusal import Refused
 
 # ─── Session intensity classification ────────────────────────────────────────
 
@@ -1392,7 +1393,7 @@ def _raise_first(
     so the first refusal is the whole answer."""
     for session in sessions:
         for _code, message in guard(session):
-            raise ValueError(f"{scope}: {message}")
+            raise Refused(f"{scope}: {message}")
 
 
 def submission_blockers(sessions: list[PlannedSession], *, where: str) -> list[SubmissionBlocker]:

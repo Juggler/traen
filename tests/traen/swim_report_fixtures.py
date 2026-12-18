@@ -26,7 +26,6 @@ sessions:
     sport: swim
     title: "CSS sets"
     purpose: aerobic threshold sets
-    export_to_garmin: false
     prescription:
       description: aerobic swim
       general_info:

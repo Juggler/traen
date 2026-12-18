@@ -20,7 +20,8 @@ Name it in ``tests/traen/app/tool_sets.py`` (``CORE_TOOLS`` or ``OPTIONAL_TOOLS`
 ``scripts/harness/served_text.py``'s ``RETIRED_TOOL_NAMES`` never returns) and give it its four hints in ``ANNOTATIONS``
 (``tests/traen/app/test_tool_seam.py``). Publishing an optional tool moves that tool alone; the
 counts move with it (``AGENTS.md``, this file's comments, ``test_tool_seam.py``), and its text
-names only published tools (``prompt-tool-refs``) within its cap (``mcp-tool-budget``).
+names only published tools (``prompt-tool-refs``) within its cap (``mcp-tool-budget``). Its body
+enters its work through ``traen.app.tools.entry``, which says which request memo it takes.
 
 A result is JSON text (``toolspec``'s handler serialises the return value); a read that can run
 long says how to narrow it. A result describes the numbers, never the athlete's state.

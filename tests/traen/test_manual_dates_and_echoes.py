@@ -122,7 +122,6 @@ _STRENGTH = """\
     sport: strength
     title: Lower Strength
     purpose: test
-    export_to_garmin: false
     prescription:
       description: Lower body strength
       general_info: {{title: Lower Strength, workout_type: strength, estimated_duration_minutes: 60.0,
@@ -147,7 +146,6 @@ _SWIM = """\
     sport: swim
     title: CSS sets
     purpose: aerobic sets
-    export_to_garmin: false
     prescription:
       description: aerobic swim
       general_info: {{title: CSS sets, purpose: aerobic, workout_type: aerobic_endurance,

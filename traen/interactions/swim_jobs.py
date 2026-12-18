@@ -80,6 +80,7 @@ from traen.llm.swim_parse import (
     SwimParseUnavailableError,
     parse_swim_report,
 )
+from traen.refusal import Refused
 from traen.schemas.manual_activity import ManualActivityLog
 from traen.schemas.swim_report import SwimReport
 from traen.sync.manual import (
@@ -126,8 +127,10 @@ MSG_CUT_SHORT = "The reader ran out of room before it finished. Your text is sav
 MSG_GAVE_UP = "This kept failing. Your text is saved — try sending it again, or reword it."
 
 
-class SessionBusyError(Exception):
+class SessionBusyError(Refused):
     """The session already has a queued or running job — one parse at a time."""
+
+    code = "SESSION_BUSY_ERROR"
 
 
 class _Abandoned(Exception):
@@ -150,7 +153,7 @@ def create_job(s: Session, *, session_id: str, text: str, css_seconds_per_100m: 
     key = func.concat("traen.swim_parse:", func.current_setting("app.athlete_id"), ":", session_id)
     s.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0))))
     if active_job(s, session_id) is not None:
-        raise SessionBusyError(session_id)
+        raise SessionBusyError("that session is already being read — wait for it to finish")
     job = SwimParseJob(
         id=_new_id(), session_id=session_id, text=text, css_seconds_per_100m=css_seconds_per_100m, status=QUEUED,
     )
@@ -672,30 +675,37 @@ JOBS = SwimJobRegistry()
 # ── the press and the confirm: the rules behind the swim-report routes ───────
 #
 # `POST /api/sessions/{session_id}/swim-report` and `.../swim-report/confirm` parse the
-# request, call these and shape the answer: a SessionRefusedError is a 409, or a 404 when it is
-# a NoSwimSession, a SessionBusyError a 409, an UnreadableAnswerError a 400, a
-# BlockingFlagError a 409, and a confirm that could not wait for the session's week (a lock
-# wait that ran out, or `sync.manual.SessionMoved`) a 503. Each of these is raised around
+# request, call these and shape the answer: each refusal below reaches the app, which answers it
+# by its code (`traen.app.refusals`), and a confirm that could not wait for the session's week (a
+# lock wait that ran out, or `sync.manual.SessionMoved`) is a 503. Each of these is raised around
 # exactly the calls the routes' handlers once caught it around, so an error anywhere else
 # reaches the route as it did before the move (a 500). Tenancy is implicit: each enters the
 # athlete's scope it is handed.
 
 
-class SessionRefusedError(Exception):
+class SessionRefusedError(Refused):
     """The planned session cannot take a swim report: unknown, not a swim, after the athlete's
     today (the press), or refused by the write (the confirm). The message is the sentence."""
 
+    code = "SESSION_REFUSED_ERROR"
+
 
 class NoSwimSession(SessionRefusedError):
-    """No plan session holds the id: the route's 404, where every other refusal is a 409."""
+    """No plan session holds the id."""
+
+    code = "NO_SWIM_SESSION"
 
 
-class UnreadableAnswerError(Exception):
+class UnreadableAnswerError(Refused):
     """An answer the confirm could not apply to the report's sets."""
 
+    code = "UNREADABLE_ANSWER_ERROR"
 
-class BlockingFlagError(Exception):
+
+class BlockingFlagError(Refused):
     """The gate still blocks the report the confirm assembled; the message is its first blocking flag's."""
+
+    code = "BLOCKING_FLAG_ERROR"
 
 
 def planned_swim_date(session_id: str) -> dt.date:

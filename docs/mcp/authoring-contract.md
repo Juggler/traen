@@ -88,8 +88,6 @@ day: '2026-10-20'        # the session's ISO date; a new date moves it
 sport: run               # run | bike | swim | strength | other
 title: "Threshold 3x10"
 purpose: one-sentence coaching purpose
-export_to_garmin: true   # default true
-export_zwo: false        # bike only
 prescription: <sport-specific — below>
 ```
 

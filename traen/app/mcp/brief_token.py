@@ -45,6 +45,7 @@ from uuid import UUID
 from itsdangerous import BadData, URLSafeTimedSerializer
 
 from traen.config import get_settings
+from traen.refusal import CodedRefused
 
 #: A brief token is current for 24 hours from its issue (the design's J).
 MAX_AGE_S = 24 * 60 * 60
@@ -81,15 +82,13 @@ def sign(athlete_id: UUID | str, stamp: int, inputs: int) -> str:
     return _serializer().dumps({"a": str(athlete_id), "s": int(stamp), "i": int(inputs)})
 
 
-class BriefTokenRefused(Exception):
+class BriefTokenRefused(CodedRefused):
     """A brief token that does not let a write through. ``code`` is ``NO_BRIEF`` (none was sent) or
     ``STALE_BRIEF`` (one was sent and is no good: older than a day, not signed here, or another
     athlete's); the message names the repair and never quotes the token."""
 
     def __init__(self, code: Literal["NO_BRIEF", "STALE_BRIEF"], message: str) -> None:
-        super().__init__(f"{code}: {message}")
-        self.code = code
-        self.message = message
+        super().__init__(code, message)
 
 
 BRIEF_REPAIR = "Call plan_brief() and write with the brief_token it returns. Nothing was written."

@@ -54,6 +54,7 @@ from sqlalchemy.orm import Session
 
 from traen.db.interactions_models import Answer, Question
 from traen.plan.completion import OFF_DAY_REACH
+from traen.refusal import Refused
 
 AskedOn = Literal["daily", "sessions", "not_asked"]
 DayState = Literal["answered", "missing", "not_done"]
@@ -93,12 +94,12 @@ def parse_on_session(value: str) -> tuple[str, str | None] | None:
     sport, kind = sport.strip(), kind.strip()
     vocabulary = session_vocabulary()
     if sport not in vocabulary:
-        raise ValueError(f"on_session sport must be one of {sorted(vocabulary)} (or 'daily'), not {sport!r}")
+        raise Refused(f"on_session sport must be one of {sorted(vocabulary)} (or 'daily'), not {sport!r}")
     if not kind:
         return sport, None
     if kind not in vocabulary[sport]:
         types = sorted(vocabulary[sport])
-        raise ValueError(
+        raise Refused(
             f"{sport} has no workout type {kind!r}: use one of {types}" if types
             else f"{sport} sessions carry no workout type: pass {sport!r} alone"
         )

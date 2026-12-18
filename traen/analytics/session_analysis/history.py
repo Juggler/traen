@@ -37,6 +37,7 @@ from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.threshold_state.vocabulary import field_name
 from traen.db.models import ActivityResult, RawActivity
 from traen.enums import SportType
+from traen.refusal import Refused
 from traen.schemas.session_analysis import (
     HistoryAnchors,
     HistoryMatch,
@@ -289,10 +290,10 @@ def build_history(
     """``session_history`` (see the module docstring): exactly one of ``subject``
     or ``signature``; ``as_of`` is required with a signature."""
     if (subject is None) == (signature is None):
-        raise ValueError("session_history takes exactly one of activity_key or signature")
+        raise Refused("session_history takes exactly one of activity_key or signature")
     months = HISTORY_MONTHS if months is None else int(months)
     if not 1 <= months <= MAX_HISTORY_MONTHS:
-        raise ValueError(f"months must be between 1 and {MAX_HISTORY_MONTHS}; got {months}")
+        raise Refused(f"months must be between 1 and {MAX_HISTORY_MONTHS}; got {months}")
     if subject is not None:
         signed = subject_signature(subject)
         to_day = subject.day
@@ -301,7 +302,7 @@ def build_history(
     else:
         assert signature is not None
         if as_of is None:
-            raise ValueError("the signature form needs as_of (the athlete day the window ends on)")
+            raise Refused("the signature form needs as_of (the athlete day the window ends on)")
         signed = parse_signature(signature)
         to_day = as_of
         subject_key = None
@@ -311,7 +312,7 @@ def build_history(
     try:
         sport = SportType(signed.sport)
     except ValueError as exc:
-        raise ValueError(f"{signed.sport!r} is not a sport the archive knows") from exc
+        raise Refused(f"{signed.sport!r} is not a sport the archive knows") from exc
     rows = activities_between(session, from_dt, to_dt, sports=[sport])
     if subject is not None:
         cutoff = naive_utc(subject.activity.started_at)

@@ -11,13 +11,17 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from traen.refusal import Refused
 
-class NoSurfaceError(ValueError):
+
+class NoSurfaceError(Refused):
     """A tool call that names no calling surface: nothing was written.
 
     Every tool call names its surface — the athlete's own Claude on /mcp (``mcp``)
     (``traen.app.mcp.toolspec.build_specs``), so a call without one has no author and no
     rights."""
+
+    code = "NO_SURFACE_ERROR"
 
     def __init__(self, what: str) -> None:
         super().__init__(

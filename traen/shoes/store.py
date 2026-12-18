@@ -63,6 +63,7 @@ from traen.db.models import ActivityResult, RawActivity
 from traen.db.shoe_models import ActivityShoe, SessionShoe, Shoe, ShoePin
 from traen.enums import ShoeType, SportType
 from traen.plan.match_source import plan_sessions_for_links
+from traen.refusal import Refused
 from traen.schemas.shoes import KindOffer, KindRow, ShoeList, ShoeOption, ShoeSaved, ShoeView
 from traen.schemas.storable import StorableBody
 from traen.shoes.rules import RuleRow, ShoeCandidate, warning_sentence
@@ -78,13 +79,12 @@ TEST_NOT_PINNED = "A test keeps the shoe of your last test, so it cannot be set 
 RETIRED_NOT_PINNED = "That shoe is retired: bring it back before you set it for a kind of run."
 
 
-class ShoeRefusal(Exception):
-    """A shoe write refused: ``status`` is the HTTP status, the message one sentence the athlete can read."""
+class ShoeRefusal(Refused):
+    """A shoe write refused: ``code`` says which refusal (the app gives it its HTTP status,
+    ``traen.app.refusals``), the message is one sentence the athlete can read."""
 
-    def __init__(self, status: int, sentence: str) -> None:
-        super().__init__(sentence)
-        self.status = status
-        self.sentence = sentence
+    def __init__(self, code: str, sentence: str) -> None:
+        super().__init__(sentence, code=code)
 
 
 class ShoeSource(StrEnum):
@@ -467,7 +467,7 @@ def list_shoes(db: Session) -> ShoeList:
 
 def saved_view(db: Session, shoe_id: uuid.UUID) -> ShoeSaved:
     """One shoe just added or changed, with its distance and the table as it now stands; :class:`ShoeRefusal`
-    404 when the athlete has no such shoe."""
+    ``NO_SUCH_SHOE`` when the athlete has no such shoe."""
     _shoe(db, shoe_id)
     listing = list_shoes(db)
     view = next(view for view in listing.shoes if view.id == shoe_id)
@@ -525,16 +525,17 @@ def kind_table(shoes: Iterable[Shoe], totals: ShoeTotals, pins: Iterable[ShoePin
 def set_pin(db: Session, kind: str, shoe_id: uuid.UUID | None) -> None:
     """The athlete pins ``shoe_id`` for every run of ``kind``, or with None goes back to traen's order. An open
     pin of the kind is ended in place (``replaced`` or ``removed``), never deleted; the same pin again changes
-    nothing. Refused: an unknown kind (404), ``test`` or the ``only_shoe`` marker (422), an unknown shoe (404), a
-    retired one (409). The open pins enter the shoes fingerprint, so the next sweep re-makes the unconfirmed job
-    picks of runs not yet done, with no model call (``traen.shoes.pick_job``)."""
+    nothing. Refused: an unknown kind (``NO_SUCH_KIND``), ``test`` or the ``only_shoe`` marker
+    (``TEST_NOT_PINNED``), an unknown shoe (``NO_SUCH_SHOE``), a retired one (``SHOE_RETIRED``). The open pins
+    enter the shoes fingerprint, so the next sweep re-makes the unconfirmed job picks of runs not yet done, with
+    no model call (``traen.shoes.pick_job``)."""
     if kind not in _KINDS and kind != RuleRow.ONLY_SHOE.value:
-        raise ShoeRefusal(404, NO_SUCH_KIND)
+        raise ShoeRefusal("NO_SUCH_KIND", NO_SUCH_KIND)
     row = RuleRow(kind)
     if row not in rules.PINNABLE:
-        raise ShoeRefusal(422, TEST_NOT_PINNED)
+        raise ShoeRefusal("TEST_NOT_PINNED", TEST_NOT_PINNED)
     if shoe_id is not None and _shoe(db, shoe_id).retired_at is not None:
-        raise ShoeRefusal(409, RETIRED_NOT_PINNED)
+        raise ShoeRefusal("SHOE_RETIRED", RETIRED_NOT_PINNED)
     held = db.execute(
         select(ShoePin).where(ShoePin.rule_row == row.value, ShoePin.ended_at.is_(None))
     ).scalar_one_or_none()
@@ -565,7 +566,7 @@ def offer_for(db: Session, pick: SessionShoe) -> KindOffer | None:
 def _shoe(db: Session, shoe_id: uuid.UUID) -> Shoe:
     shoe = db.execute(select(Shoe).where(Shoe.id == shoe_id)).scalar_one_or_none()
     if shoe is None:
-        raise ShoeRefusal(404, "You have no such shoe.")
+        raise ShoeRefusal("NO_SUCH_SHOE", "You have no such shoe.")
     return shoe
 
 
@@ -621,14 +622,15 @@ def set_session_shoe(db: Session, session_id: str, shoe_id: uuid.UUID | None) ->
     """The athlete sets (or, with None, clears) a planned run's shoe. Updated in place; the athlete's word is
     never overwritten by a pick. The kind the job read stays on the row while it was read for the session's
     present content (WP46 PR 2: the offer names it); else the row has none. Refused: an unknown session or shoe
-    (404), a session that is not a run (422), a retired shoe (409)."""
+    (``NO_SUCH_SESSION``, ``NO_SUCH_SHOE``), a session that is not a run (``NOT_A_RUN``), a retired shoe
+    (``SHOE_RETIRED``)."""
     session = db.execute(select(PlanSession).where(PlanSession.id == session_id)).scalar_one_or_none()
     if session is None:
-        raise ShoeRefusal(404, "You have no planned session with that id.")
+        raise ShoeRefusal("NO_SUCH_SESSION", "You have no planned session with that id.")
     if session.sport != "run":
-        raise ShoeRefusal(422, "Only a run takes a shoe.")
+        raise ShoeRefusal("NOT_A_RUN", "Only a run takes a shoe.")
     if shoe_id is not None and _shoe(db, shoe_id).retired_at is not None:
-        raise ShoeRefusal(409, "That shoe is retired: bring it back before you plan a run in it.")
+        raise ShoeRefusal("SHOE_RETIRED", "That shoe is retired: bring it back before you plan a run in it.")
     pick = db.execute(select(SessionShoe).where(SessionShoe.session_id == session_id)).scalar_one_or_none()
     if pick is None:
         pick = SessionShoe(session_id=session_id)
@@ -645,7 +647,8 @@ def set_session_shoe(db: Session, session_id: str, shoe_id: uuid.UUID | None) ->
 def set_activity_shoe(db: Session, activity_key: str, shoe_id: uuid.UUID | None) -> ActivityShoe:
     """The athlete sets (or, with None, clears: "no shoe") the shoe of one recorded run. ``activity_key`` is the
     provider's activity id; a superseded self-report's key lands on the recording that replaced it. Updated in
-    place, never deleted. Refused: an unknown activity or shoe (404), an activity that is not a run (422)."""
+    place, never deleted. Refused: an unknown activity or shoe (``NO_SUCH_ACTIVITY``, ``NO_SUCH_SHOE``), an
+    activity that is not a run (``NOT_A_RUN``)."""
     raw = db.execute(
         select(RawActivity).where(RawActivity.provider_activity_id == activity_key).order_by(RawActivity.provider)
     ).scalars().first()
@@ -658,9 +661,9 @@ def set_activity_shoe(db: Session, activity_key: str, shoe_id: uuid.UUID | None)
         select(ActivityResult.sport_type).where(ActivityResult.raw_activity_id == raw.id)
     ).scalars().first() if raw is not None else None
     if raw is None or result is None:
-        raise ShoeRefusal(404, "You have no activity with that key.")
+        raise ShoeRefusal("NO_SUCH_ACTIVITY", "You have no activity with that key.")
     if result != SportType.RUN:
-        raise ShoeRefusal(422, "Only a run takes a shoe.")
+        raise ShoeRefusal("NOT_A_RUN", "Only a run takes a shoe.")
     if shoe_id is not None:
         _shoe(db, shoe_id)
     choice = db.execute(select(ActivityShoe).where(

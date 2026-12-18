@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from traen.db.notification_models import NotificationLog, NotificationPreference, PushSubscription
 from traen.notifications.kinds import SWITCHABLE_KINDS, NotificationKind, switch_for
+from traen.refusal import Refused
 
 
 def _now() -> dt.datetime:
@@ -118,7 +119,7 @@ def set_preferences(s: Session, changes: dict[str, bool]) -> NotificationPrefere
     allowed = {k.value for k in SWITCHABLE_KINDS}
     unknown = sorted(set(changes) - allowed)
     if unknown:
-        raise ValueError(f"unknown notification kinds: {unknown}; expected any of {sorted(allowed)}")
+        raise Refused(f"unknown notification kinds: {unknown}; expected any of {sorted(allowed)}")
     row = get_preferences(s, create=True)
     assert row is not None
     for kind, enabled in changes.items():

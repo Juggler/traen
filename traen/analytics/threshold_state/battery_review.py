@@ -56,6 +56,7 @@ from traen.analytics.threshold_state.output_review import (
 )
 from traen.analytics.threshold_state.vocabulary import SPORT_TYPES, anchor_name, sport_word
 from traen.db.models import ActivityResult, ActivitySplit, AnchorId, AnchorSport
+from traen.refusal import Refused
 from traen.schemas.streams import StreamPayload
 from traen.timezone import athlete_day, athlete_local, athlete_today, athlete_zone
 from traen.transformers.base import lap_splits
@@ -290,7 +291,7 @@ def review_battery(session: Session, activities: list[ActivityResult], protocol_
     """
     rule = BATTERY_REVIEW_RULES.get(protocol_id)
     if rule is None:
-        raise ValueError(
+        raise Refused(
             f"{protocol_id!r} is not a multi-trial battery — batteries: {', '.join(sorted(BATTERY_REVIEW_RULES))}"
         )
     evidence = BatteryEvidence(

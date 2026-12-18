@@ -89,7 +89,6 @@ sessions:
     sport: strength
     title: Lower strength
     purpose: maintain force capacity
-    export_to_garmin: false
     prescription:
       description: restrained lower-body dose
       general_info:

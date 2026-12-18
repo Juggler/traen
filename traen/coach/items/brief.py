@@ -90,6 +90,7 @@ from traen.db.tool_call_models import ToolCall
 from traen.interactions.input_log import INPUT_SLACK, input_mark, inputs_since
 from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday, week_span
 from traen.plan.items_read import StoredItems, latest_stamps, phase_holding, revision_count
+from traen.refusal import Refused
 from traen.schemas.plan_items import (
     NOT_STATED,
     RETIRED_KINDS,
@@ -1322,7 +1323,7 @@ def build_brief(
     """The brief for the athlete the session is scoped to, on ``today``, cut to ``max_chars``
     (the module docstring). ``max_chars`` lies in ``MIN_CHARS`` … ``MAX_CHARS``."""
     if not MIN_CHARS <= max_chars <= MAX_CHARS:
-        raise ValueError(f"max_chars is {max_chars}; it lies in {MIN_CHARS} to {MAX_CHARS}")
+        raise Refused(f"max_chars is {max_chars}; it lies in {MIN_CHARS} to {MAX_CHARS}")
     built = dt.datetime.now(dt.UTC)
     # The marks first: a write or the athlete's input landing while the brief is read moves its count
     # past them, so the token this brief yields is refused rather than let a write pass against a

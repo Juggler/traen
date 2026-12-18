@@ -25,7 +25,8 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from traen.analytics.overview.build import SECTION_NAMES
-from traen.db.tenancy import athlete_context, current_subject
+from traen.app.tools.entry import tool_entry
+from traen.db.tenancy import current_subject
 
 #: The opening read: what data there is, the anchors and zones everything is scaled by, the
 #: long view, the last year week by week, and the last weeks day by day. The rest is one
@@ -77,15 +78,13 @@ def athlete_overview(
     from traen.analytics.overview.build import TRUNCATION_MARKER, fit, select
     from traen.analytics.overview.collect import collect
     from traen.analytics.overview.prepare import prepare
-    from traen.db.session import open_session
-    from traen.memo import analytics_memo, bounded_reads
 
     chosen = chosen_sections(sections)
     budget = max_chars or (DEFAULT_SET_MAX_CHARS if not sections else NAMED_MAX_CHARS)
     # One request memo: the brief runs the threshold pipeline five times (the targeting
     # read, the stale history, the served zones, the load anchors' two passes), and under
     # the memo they share one candidate read and one workout scan per sport.
-    with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
+    with tool_entry(memo="bounded") as session:
         session.execute(text("SET TRANSACTION READ ONLY"))
         data = collect(session, subject=current_subject(), curves="performance" in chosen)
         _, brief = fit(data, prepare(data), budget, composers=select(chosen))

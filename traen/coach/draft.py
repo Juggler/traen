@@ -75,6 +75,7 @@ from traen.plan.file_io import PlanLoadError
 from traen.plan.overlay import OverlaidSession, PlanOverlay
 from traen.plan.schema import PlannedSession
 from traen.plan.session_row import SESSION_COLUMNS, session_of
+from traen.refusal import Refused
 from traen.schemas.plan_sessions import PlanDraft
 from traen.schemas.plan_vocabulary import is_session_id
 from traen.timezone import athlete_today
@@ -84,8 +85,10 @@ from traen.timezone import athlete_today
 _APPENDED = 10_000
 
 
-class DraftRefused(ValueError):
+class DraftRefused(Refused):
     """A draft that cannot be laid over the plan: the message names the item and why."""
+
+    code = "DRAFT_REFUSED"
 
 
 def _stored_date(row: PlanSession) -> dt.date | None:

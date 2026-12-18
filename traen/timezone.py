@@ -36,6 +36,8 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from traen.refusal import Refused
+
 # The zone of the athlete the current tenancy scope is entered for, or a
 # zero-argument PROVIDER that will read it on first use (``use_athlete`` installs
 # the provider; None = nothing stored). A provider keeps this module stdlib-only
@@ -96,9 +98,9 @@ def zone_from_name(name: str) -> zoneinfo.ZoneInfo:
     """
     cleaned = (name or "").strip()
     if not cleaned:
-        raise ValueError("a timezone must be an IANA name such as 'Europe/Copenhagen'")
+        raise Refused("a timezone must be an IANA name such as 'Europe/Copenhagen'")
     if cleaned not in _iana_keys():
-        raise ValueError(
+        raise Refused(
             f"{cleaned!r} is not an IANA timezone name (expected something like "
             "'Europe/Copenhagen', 'America/New_York' or 'UTC')"
         )

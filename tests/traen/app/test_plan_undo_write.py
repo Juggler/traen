@@ -40,6 +40,7 @@ from traen.db.context import use_athlete
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user, use_subject
 from traen.enums import SportType
+from traen.plan.drift import content_intensity
 
 SUBJECT = "github|plan-undo-write"
 OTHER = "github|plan-undo-write-other"
@@ -52,7 +53,7 @@ WEEK = "2026-W42"
 MON, RUN, RIDE, SHAKE = "s_undowr0001", "s_undowr0002", "s_undowr0003", "s_undowr0004"
 WRITE_ID = re.compile(r"w_[a-z0-9]{16}")
 #: A session row's authored fields: what "the same content" compares (its ordinal is a place).
-AUTHORED = ("iso_week", "day", "sport", "title", "purpose", "export_to_garmin", "export_zwo", "prescription")
+AUTHORED = ("iso_week", "day", "sport", "title", "purpose", "prescription")
 
 
 @pytest.fixture(autouse=True)
@@ -554,6 +555,25 @@ def test_a_session_changed_and_changed_back_by_hand_is_not_changed_since():
     _put([_edit(RUN, "2026-10-13", 35)], reason="shorter")
     _put([_edit(RUN, "2026-10-13", 40)], reason="back to forty")
     assert _undo(w["write_id"])["changed"] is True and _live() == before
+
+
+def test_revisions_cut_before_the_export_flags_retired_read_as_the_sessions_they_were():
+    """A revision is never rewritten, so one cut before the export flags retired still holds them
+    (``session_row.revision_content``): the write that removed its session reads as a removal, it
+    restores by the whole-write undo and by the single-session revert, and its rung still reads."""
+    before = _live()
+    with use_athlete(provision_user(SUBJECT)), open_session() as s:
+        for row in s.execute(select(PlanRevision).where(PlanRevision.entity_kind == "session")).scalars():
+            row.content = {**row.content, "export_to_garmin": True, "export_zwo": False}
+        s.commit()
+    w, _created = _the_write()
+    assert _tool("plan_history", {"session_id": RIDE})["revisions"][-1].get("removed") is True
+    assert _undo(w["write_id"])["changed"] is True and _live() == before
+    _put([_edit(RUN, "2026-10-13", 40)], reason="shorter")
+    assert _tool("plan_revert", {"session_id": RUN, "to_revision": 1, "reason": "back"})["changed"] is True
+    assert _live() == before
+    old = _rows(PlanRevision.entity_id == RUN, PlanRevision.revision == 1)[0].content
+    assert "export_zwo" in old and content_intensity(old) is not None
 
 
 def test_a_reason_ending_in_the_removal_suffix_does_not_make_an_edit_a_removal():

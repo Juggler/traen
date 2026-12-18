@@ -22,6 +22,8 @@ from typing import Annotated
 
 from pydantic import AfterValidator, WithJsonSchema
 
+from traen.refusal import Refused
+
 SEGMENT_ID_PATTERN = r"^(?:warmup|cooldown|steady|(?:rep|rest|work|recovery|unmatched):[1-9][0-9]*|t:[0-9]+-[0-9]+)$"
 SEGMENT_ID_RE = re.compile(SEGMENT_ID_PATTERN)
 
@@ -40,17 +42,17 @@ def is_span_id(segment_id: str) -> bool:
 def parse_span_id(segment_id: str) -> tuple[int, int]:
     """``t:START-END`` → ``(start_s, end_s)``; ``ValueError`` for anything else."""
     if not is_span_id(segment_id) or not SEGMENT_ID_RE.fullmatch(segment_id):
-        raise ValueError(f"{segment_id!r} is not a t:START-END span")
+        raise Refused(f"{segment_id!r} is not a t:START-END span")
     start, end = segment_id[len(SPAN_PREFIX):].split("-")
     start_s, end_s = int(start), int(end)
     if end_s <= start_s:
-        raise ValueError(f"{segment_id!r}: END must be after START")
+        raise Refused(f"{segment_id!r}: END must be after START")
     return start_s, end_s
 
 
 def validate_segment_id(segment_id: str) -> str:
     if not SEGMENT_ID_RE.fullmatch(segment_id or ""):
-        raise ValueError(f"{segment_id!r} is not a segment id — expected {SEGMENT_ID_FORMS}")
+        raise Refused(f"{segment_id!r} is not a segment id — expected {SEGMENT_ID_FORMS}")
     if is_span_id(segment_id):
         parse_span_id(segment_id)
     return segment_id

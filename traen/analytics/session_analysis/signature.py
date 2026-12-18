@@ -27,6 +27,7 @@ import statistics
 from typing import Any
 
 from traen.analytics.adherence import rep_plan
+from traen.refusal import Refused
 from traen.schemas.interval_adherence import PlannedBout
 from traen.schemas.session_analysis import SIGNATURE_FIELDS, StructureSignature
 
@@ -183,7 +184,7 @@ def parse_signature(string: str) -> StructureSignature:
     """A printed signature back into its parts — refused when it is not one."""
     fields = (string or "").strip().split("|")
     if len(fields) != SIGNATURE_FIELDS:
-        raise ValueError(
+        raise Refused(
             f"{string!r} is not a structure signature — expected {SIGNATURE_FIELDS} '|'-separated fields: "
             "sport|basis:label|structure|Nx|work=band|rest=band|target=mode (copy the `signature.string` a "
             "session_history result printed)"
@@ -205,7 +206,7 @@ def parse_signature(string: str) -> StructureSignature:
                 problem = f"expected '{prefix}<value>', got {field!r}"
                 break
     if problem is not None:
-        raise ValueError(f"{string!r} is not a structure signature: {problem}")
+        raise Refused(f"{string!r} is not a structure signature: {problem}")
     return StructureSignature(
         sport=sport, basis=basis, label=label, structure=structure, work_steps=int(steps[:-1]),
         work_band=work[len("work="):], rest_band=rest[len("rest="):], targeting=target[len("target="):],

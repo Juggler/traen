@@ -182,14 +182,14 @@ describe("a comment", () => {
 // your watch") that said something of no session, and on a ride or a swim it was the Kit section's one row.
 describe("the kit", () => {
   it("draws no watch line, and no Kit section with nothing else in it", () => {
-    app = mount(SessionDetail, { target, props: { session: { ...run(), sport: "bike", export_to_garmin: false }, embedded: true } });
+    app = mount(SessionDetail, { target, props: { session: { ...run(), sport: "bike" }, embedded: true } });
     flushSync();
     expect(target.textContent).not.toContain("watch");
     expect([...target.querySelectorAll("h2")].map((h) => h.textContent.trim())).not.toContain("Kit");
   });
 
   it("keeps the gear the session needs", () => {
-    app = mount(SessionDetail, { target, props: { session: { ...run(), export_to_garmin: false, equipment: ["mat"] },
+    app = mount(SessionDetail, { target, props: { session: { ...run(), equipment: ["mat"] },
                                                   embedded: true } });
     flushSync();
     const kit = [...target.querySelectorAll("h2")].find((h) => h.textContent.trim() === "Kit")?.closest("section");
@@ -335,7 +335,7 @@ describe("a strength session's counts", () => {
   const set = { block_index: 0, item_index: 0, set_index: 1, title: "Split squat", mode: "reps", target_reps_min: 6,
                 target_reps_max: 8, load_unit: "kg", outcome: "pending", actual: null };
   const strength = (extra = {}) => ({
-    ...structuredClone(MOBILITY), status: "today", duration_min: 30, export_to_garmin: false,
+    ...structuredClone(MOBILITY), status: "today", duration_min: 30,
     structure: { kind: "strength", steps: [], blocks: [{ items: [
       { kind: "exercise", sets: [set, { ...set, set_index: 2 }] },
       { kind: "exercise", sets: [{ ...set, item_index: 1, title: "Calf raise" }] },

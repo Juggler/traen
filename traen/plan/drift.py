@@ -44,7 +44,7 @@ from traen.db.coach_models import PlanRevision, PlanSession
 from traen.plan.dates import session_date
 from traen.plan.schema import PlannedSession
 from traen.plan.session_change import change_kind
-from traen.plan.session_row import session_of
+from traen.plan.session_row import revision_content, session_of
 from traen.plan.validation import SessionIntensity, session_intensity
 from traen.schemas.plan_vocabulary import DERIVED_SESSION_FIELDS
 
@@ -78,7 +78,8 @@ def content_intensity(content: dict | None) -> SessionIntensity | None:
     if not content:
         return None
     try:
-        model = PlannedSession.model_validate({k: v for k, v in content.items() if k not in ("iso_week", "ordinal")})
+        model = PlannedSession.model_validate(
+            {k: v for k, v in revision_content(content).items() if k not in ("iso_week", "ordinal")})
     except ValidationError:
         return None
     return session_intensity(model)
@@ -135,7 +136,8 @@ def is_removal(revision: PlanRevision, before: PlanRevision | None) -> bool:
     the session's last state, the same session as ``before`` (:func:`same_session`); the suffix
     alone is not enough, since a caller's own reason may end in it. The one rule every reader of
     a removal uses: the undo, ``plan_history``'s ``removed``, the session screen and drift."""
-    return marked_removed(revision) and before is not None and same_session(before.content, revision.content)
+    return marked_removed(revision) and before is not None and same_session(
+        revision_content(before.content), revision_content(revision.content))
 
 
 def _aware(ts: str) -> dt.datetime:

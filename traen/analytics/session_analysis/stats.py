@@ -18,6 +18,7 @@ import statistics
 from traen.analytics.adherence import TARGET_TOLERANCE_PCT
 from traen.analytics.session_analysis.subject import SessionSubject
 from traen.analytics.session_analysis.windows import Sample, bin_at, resolve_segment, samples_in
+from traen.refusal import Refused
 from traen.schemas.session_analysis import Band, Segment, SessionStats, SessionStructure, StatRow, StatValue
 from traen.schemas.stat_vocabulary import StatSpec
 from traen.schemas.streams import CHANNEL_UNITS, STREAM_CHANNELS
@@ -196,9 +197,9 @@ def build_stats(
 ) -> SessionStats:
     unknown = [c for c in channels if c not in STREAM_CHANNELS]
     if unknown:
-        raise ValueError(f"unknown channel(s) {unknown}; the stream channels are {list(STREAM_CHANNELS)}")
+        raise Refused(f"unknown channel(s) {unknown}; the stream channels are {list(STREAM_CHANNELS)}")
     if not channels or not segments or not stats:
-        raise ValueError("session_stats needs at least one segment, one channel and one statistic")
+        raise Refused("session_stats needs at least one segment, one channel and one statistic")
     coverage = subject.coverage
     step_s = coverage.step_s
     payload = subject.stream.payload if subject.stream is not None else None

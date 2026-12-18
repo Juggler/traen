@@ -12,7 +12,7 @@ from typing import Annotated
 from pydantic import Field
 
 from traen.analytics.training_query.sqlite_run import MAX_ROWS
-from traen.db.tenancy import athlete_context
+from traen.app.tools.entry import tool_entry
 from traen.refusal import Refused
 
 
@@ -41,11 +41,10 @@ def query_training_data(
     median(), stdev(). Use it to count, compare or line up many sessions or days; for one session
     read activity_detail."""
     from traen.analytics.training_query.service import query_training_data as answer
-    from traen.db.session import open_session
 
     if not isinstance(sql, str) or not sql.strip():  # direct-call guards; the schema holds them on the wire
         raise Refused("sql is empty: send one SELECT statement")
     if not 1 <= max_rows <= MAX_ROWS:
         raise Refused(f"max_rows must be 1 to {MAX_ROWS:,}")
-    with athlete_context(), open_session() as session:
+    with tool_entry() as session:
         return answer(session, sql, max_rows)

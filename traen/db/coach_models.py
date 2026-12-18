@@ -25,6 +25,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Column,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -77,8 +78,15 @@ class PlanWeek(Base):
     sessions: Mapped[list[PlanSession]] = relationship(back_populates="week", order_by="PlanSession.ordinal")
 
 
+#: A session's export flags, retired with the watch push traen never made (D39): in the table, never
+#: mapped, until a later migration drops them (D105). A revision cut before holds them for good, and is
+#: read without them (``traen.plan.session_row.revision_content``).
+RETIRED_SESSION_COLUMNS = ("export_to_garmin", "export_zwo")
+
+
 class PlanSession(Base):
     __tablename__ = "plan_sessions"
+    __mapper_args__ = {"exclude_properties": list(RETIRED_SESSION_COLUMNS)}
 
     # Composite PK (athlete_id, id), like every other natural-key coaching table:
     # the session id is an authored, *shareable* value — two athletes could cut over
@@ -92,11 +100,13 @@ class PlanSession(Base):
     sport: Mapped[str | None] = mapped_column(Text)
     title: Mapped[str | None] = mapped_column(Text)
     purpose: Mapped[str | None] = mapped_column(Text)
-    export_to_garmin: Mapped[bool | None] = mapped_column(Boolean)
-    export_zwo: Mapped[bool | None] = mapped_column(Boolean)
     prescription: Mapped[dict] = mapped_column(JSON, nullable=False)  # full structured-authoring tree, verbatim
     revision: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_at: Mapped[str | None] = mapped_column(Text)
+
+    # The retired export flags, in the table for the migrations' sake and unmapped.
+    export_to_garmin = Column(Boolean)
+    export_zwo = Column(Boolean)
 
     week: Mapped[PlanWeek] = relationship(back_populates="sessions")
 

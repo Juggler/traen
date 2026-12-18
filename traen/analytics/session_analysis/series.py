@@ -16,6 +16,7 @@ import math
 
 from traen.analytics.session_analysis.subject import SessionSubject
 from traen.analytics.session_analysis.windows import bins_in, resolve_hull
+from traen.refusal import Refused
 from traen.schemas.session_analysis import SegmentMarker, SeriesWindow, SessionSeries, SessionStructure
 from traen.schemas.streams import CHANNEL_UNITS, STREAM_CHANNELS
 
@@ -96,9 +97,9 @@ def build_series(
     """The series for ``window`` (the hull of the ids) at ``step_s`` (default: the stored step)."""
     unknown = [c for c in channels if c not in STREAM_CHANNELS]
     if unknown:
-        raise ValueError(f"unknown channel(s) {unknown}; the stream channels are {list(STREAM_CHANNELS)}")
+        raise Refused(f"unknown channel(s) {unknown}; the stream channels are {list(STREAM_CHANNELS)}")
     if not channels:
-        raise ValueError("channels needs at least one stream channel")
+        raise Refused("channels needs at least one stream channel")
     seen: list[str] = []
     for channel in channels:
         if channel not in seen:
@@ -121,19 +122,19 @@ def build_series(
 
     step = step_s if step_s is not None else stored_step
     if step <= 0 or step % stored_step:
-        raise ValueError(f"step_s must be a positive multiple of the stored step ({stored_step} s); got {step}")
+        raise Refused(f"step_s must be a positive multiple of the stored step ({stored_step} s); got {step}")
     span = end_s - start_s
     points = math.ceil(span / step)
     total = points * len(carried)
     if total > MAX_POINTS:
         min_step = _min_step(span, len(carried), stored_step)
-        raise ValueError(
+        raise Refused(
             f"session_series would return {total} values ({points} points × {len(carried)} channel(s)) over the "
             f"bound MAX_POINTS = {MAX_POINTS}; use step_s ≥ {min_step} (a multiple of {stored_step}), a narrower "
             "window, or fewer channels — the read refuses rather than thinning the series silently"
         )
     if smooth_s is not None and (smooth_s <= 0 or smooth_s < step):
-        raise ValueError(f"smooth_s must be at least step_s ({step} s); got {smooth_s}")
+        raise Refused(f"smooth_s must be at least step_s ({step} s); got {smooth_s}")
     smooth_points, applied = smoothing_window(smooth_s, step)
     if not carried:
         # Nothing to serve: no series, and no time axis either — a bare t_s would be

@@ -33,9 +33,9 @@ def session_minutes(session: PlannedSession) -> float:
 
     An UNRESOLVED duration counts as 0.0, so the caller's total is a LOWER BOUND
     rather than an exception. `estimated_duration_minutes` is `float | None`:
-    it is derived from `session_structure` at write time and left None when that
-    derivation cannot resolve (validation raises DURATION_UNRESOLVED, a warning,
-    so such a session reaches the store).
+    None on a row no write derived (a draft, an older row); a write that cannot time
+    every bout stores the partial sum of those it can (``estimator.minutes_to_store``),
+    whose load estimate is then ``untimed``, which the day lines read (``recovery``).
 
     Without the guard this raised `TypeError` and took the WHOLE audit report
     down: the ramp, recovery, distribution and the projected baseline's exposures all

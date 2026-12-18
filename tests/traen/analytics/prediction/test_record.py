@@ -216,7 +216,7 @@ def test_a_table_hash_is_computed_from_its_data():
 
 #: The session fields a prediction does not read: a revision changing only these carries the
 #: record in force forward.
-NOT_INPUTS = ("id", "day", "title", "purpose", "export_to_garmin", "export_zwo")
+NOT_INPUTS = ("id", "day", "title", "purpose")
 
 
 def test_the_prediction_inputs_are_exactly_what_predict_reads():
@@ -230,7 +230,6 @@ def test_the_prediction_inputs_are_exactly_what_predict_reads():
     ride = _steady_ride()
     other = ride.model_copy(update={
         "id": "s_other00001", "day": "sat", "title": "renamed", "purpose": "another purpose",
-        "export_to_garmin": not ride.export_to_garmin, "export_zwo": not ride.export_zwo,
     })
     assert json.dumps(R.predict(other, snap).stored()) == json.dumps(R.predict(ride, snap).stored())
     shorter = session("bike", "tempo", warmup(10, pct=55), rep(2, seg(min_=12, pct=85), rest(min_=4)),
@@ -240,9 +239,8 @@ def test_the_prediction_inputs_are_exactly_what_predict_reads():
 
 def test_same_inputs_compares_the_sport_and_the_prescription_only():
     base = {"id": "s_x", "iso_week": "2026-W40", "ordinal": 0, "day": "tue", "sport": "bike", "title": "a",
-            "purpose": "p", "export_to_garmin": True, "export_zwo": False, "prescription": {"n": 1}}
-    moved = {**base, "ordinal": 3, "day": "wed", "iso_week": "2026-W41", "title": "b", "purpose": "q",
-             "export_zwo": True}
+            "purpose": "p", "prescription": {"n": 1}}
+    moved = {**base, "ordinal": 3, "day": "wed", "iso_week": "2026-W41", "title": "b", "purpose": "q"}
     assert R.same_inputs(base, moved)
     assert not R.same_inputs(base, {**base, "prescription": {"n": 2}})
     assert not R.same_inputs(base, {**base, "sport": "run"})

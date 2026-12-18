@@ -81,6 +81,7 @@ from traen.analytics.threshold_state.maximality import credible_maximality
 from traen.analytics.threshold_state.vocabulary import SPORT_TYPES, sport_word
 from traen.db.models import ATHLETE_FLAGGED, ActivityResult, ActivitySplit, ActivityStream, AnchorId, AnchorSport
 from traen.plan.match_source import plan_sessions_for_links
+from traen.refusal import Refused
 from traen.schemas.streams import StreamPayload, decode_stream
 from traen.timezone import athlete_today
 
@@ -161,7 +162,7 @@ def review_protocol_output(
     rule = PROTOCOL_EXTRACTION_RULES.get(protocol_id)
     if rule is None:
         reviewable = ", ".join(sorted(PROTOCOL_EXTRACTION_RULES))
-        raise ValueError(
+        raise Refused(
             f"{protocol_id!r} has no server-side extraction — protocols that do: {reviewable}"
         )
 
@@ -475,10 +476,10 @@ def review_output(
     if protocol_id in PROTOCOL_EXTRACTION_RULES:
         return review_protocol_output(session, activity, protocol_id)
     if protocol_id in BATTERY_REVIEW_RULES:
-        raise ValueError(
+        raise Refused(
             f"{protocol_id!r} is a multi-trial battery reviewed from its trial activities — pass activity_keys, "
             "one per trial, not one activity"
         )
-    raise ValueError(
+    raise Refused(
         f"{protocol_id!r} has no server-side review — protocols that do: {', '.join(reviewable_protocols())}"
     )

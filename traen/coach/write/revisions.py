@@ -83,8 +83,6 @@ def session_content(iso_week: str, ordinal: int, model: PlannedSession, raw_pres
         "sport": model.sport,
         "title": model.title,
         "purpose": model.purpose,
-        "export_to_garmin": model.export_to_garmin,
-        "export_zwo": model.export_zwo,
         "prescription": raw_prescription,
     }
 

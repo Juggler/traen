@@ -122,8 +122,8 @@ def baseline(stored: dict | None, anchors: WriteAnchors | None) -> dict | None:
     its derived values recomputed under the write's ``anchors``, everything else as stored.
 
     ``stored`` is revision-shaped (``id``, ``iso_week``, ``ordinal``, ``day``, ``sport``,
-    ``title``, ``purpose``, the export flags, ``prescription``). The stored effective
-    intensity is dropped first, as the round-trip reads drop it, and the minutes go through
+    ``title``, ``purpose``, ``prescription``). The stored effective intensity is dropped
+    first, as the round-trip reads drop it, and the minutes go through
     the ladder as the stored row holds them: a structure that resolves derives them again,
     and one that does not keeps them, which is what a faithful resubmission stores.
 

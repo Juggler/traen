@@ -55,6 +55,7 @@ from sqlalchemy.orm import Session
 from traen.db.interactions_models import Answer, AthleteInput, SessionComment
 from traen.db.models import ActivityResult, RawActivity
 from traen.db.session_report_models import SessionReport
+from traen.refusal import Refused
 from traen.timezone import athlete_local
 
 #: The ``source`` (or a report's ``updated_by``) the dashboard's own routes pass, and no tool can.
@@ -97,7 +98,7 @@ def inputs_since(s: Session, since: dt.datetime) -> dict[str, int]:
     return {kind: count for kind, count in rows}
 
 
-class InputMoved(Exception):
+class InputMoved(Refused):
     """A plan write's compare found the item stamp as the token signed it and the input mark moved.
 
     ``stamp`` and ``inputs`` are the marks as read in that write's transaction, under the athlete's
@@ -105,8 +106,10 @@ class InputMoved(Exception):
     it into the ``STALE_BRIEF`` refusal with a fresh token (``traen.app.tools.plan_gate.input_moved``).
     Its own text is the code alone, never the news, so a log of the exception carries no athlete text."""
 
+    code = "STALE_BRIEF"
+
     def __init__(self, stamp: int, inputs: int, news: list[str]) -> None:
-        super().__init__("STALE_BRIEF")
+        super().__init__(self.code)
         self.stamp, self.inputs, self.news = stamp, inputs, news
 
 

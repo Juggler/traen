@@ -221,17 +221,6 @@ def _assert_rls_enforcing_role() -> None:
         engine.dispose()
 
 
-async def _invalid_request(request, exc):
-    """FastAPI's 422 for a request that does not validate, without each error's ``input``: that echoes
-    what the client sent, which it has, and a lone surrogate there (``traen.schemas.storable`` refuses
-    one) cannot be encoded as UTF-8, so the refusal itself was a 500. The dashboard reads ``loc``."""
-    from fastapi.encoders import jsonable_encoder
-    from starlette.responses import JSONResponse
-
-    errors = [{key: value for key, value in error.items() if key != "input"} for error in exc.errors()]
-    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
-
-
 def build_app():
     """The single-origin app: dashboard REST at ``/api``, Google browser login, ``/mcp``
     with its sign-in, ``/health`` and the SPA — all over the one core + Postgres."""
@@ -245,6 +234,7 @@ def build_app():
     from traen.app.health import router as health_router
     from traen.app.interactions_api import router as interactions_router
     from traen.app.notifications_api import router as notifications_router
+    from traen.app.refusals import RefusalAnswer, invalid_request_response, refusal_answer_response
     from traen.app.rest import router as rest_router
     from traen.app.shoes_api import router as shoes_router
     from traen.app.telemetry import RequestTelemetryMiddleware
@@ -321,7 +311,8 @@ def build_app():
             await asyncio.gather(SHOE_PICKS.shutdown(), _swim_jobs.JOBS.shutdown())
 
     app = FastAPI(title="traen", lifespan=_lifespan)
-    app.add_exception_handler(RequestValidationError, _invalid_request)
+    app.add_exception_handler(RequestValidationError, invalid_request_response)
+    app.add_exception_handler(RefusalAnswer, refusal_answer_response)
     app.add_middleware(SessionMiddleware, secret_key=settings.session_secret, https_only=https_only)
     # Nothing in front of the app compresses: the host's proxy served the 2.6 MB snapshot
     # and the JS bundle identity-encoded (2026-10-13). Level 6, not Starlette's 9: the

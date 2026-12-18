@@ -32,6 +32,7 @@ from traen.analytics.session_analysis.recovery import RECOVERY_CHANNEL, build_re
 from traen.analytics.session_analysis.stats import slope_per_min
 from traen.analytics.session_analysis.subject import SessionSubject
 from traen.analytics.session_analysis.windows import Sample, resolve_segment, samples_in
+from traen.refusal import Refused
 from traen.schemas.session_analysis import (
     KineticsFit,
     KineticsMeasures,
@@ -390,7 +391,7 @@ def build_kinetics(
 ) -> SessionKinetics:
     """``session_kinetics`` for one segment id and one channel (a rest: see the module docstring)."""
     if channel not in STREAM_CHANNELS:
-        raise ValueError(f"unknown channel {channel!r}; the stream channels are {list(STREAM_CHANNELS)}")
+        raise Refused(f"unknown channel {channel!r}; the stream channels are {list(STREAM_CHANNELS)}")
     start_s, end_s, seg = resolve_segment(structure, segment)
     coverage = subject.coverage
     payload = subject.stream.payload if subject.stream is not None else None

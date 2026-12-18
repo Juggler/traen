@@ -32,20 +32,27 @@ from traen.db.context import use_athlete
 from traen.db.errors import error_fields
 from traen.db.identity import Athlete, User
 from traen.db.session import get_engine, open_session
+from traen.refusal import Refused
 
 logger = structlog.get_logger(__name__)
 
 
-class AuthError(RuntimeError):
-    """Base for identity/tenancy failures (surfaces to the caller as a tool error)."""
+class AuthError(Refused):
+    """Base for identity/tenancy failures: the call is refused (a tool's answer says why)."""
+
+    code = "AUTH_ERROR"
 
 
 class NoSubjectError(AuthError):
     """The call carried no authenticated subject."""
 
+    code = "NO_SUBJECT_ERROR"
+
 
 class UnknownSubjectError(AuthError):
     """The subject is authenticated but has no provisioned user/athlete."""
+
+    code = "UNKNOWN_SUBJECT_ERROR"
 
 
 _current_subject: ContextVar[str | None] = ContextVar("current_subject", default=None)
@@ -105,9 +112,10 @@ def record_seen(subject: str) -> None:
                 .values(last_seen_at=now)
             )
     except Exception as exc:  # noqa: BLE001 — fail-open; see the docstring
-        # Type and SQLSTATE, no traceback: libpq quotes the connection string into its text.
+        # Type and SQLSTATE, no traceback: libpq quotes the connection string into its text. No
+        # subject either: it is the login, an email under Google sign-in, and no id is at hand.
         error, sqlstate = error_fields(exc)
-        logger.warning("last-seen stamp failed", subject=subject, error_type=error, sqlstate=sqlstate)
+        logger.warning("last-seen stamp failed", error_type=error, sqlstate=sqlstate)
 
 
 def scope_transaction_to_subject(session: Session, subject: str) -> None:

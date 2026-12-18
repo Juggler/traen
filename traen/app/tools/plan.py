@@ -9,8 +9,8 @@ weeks holding a date range, with a draft (``PlanDraft``, put_sessions' payload w
 tokens) laid over them. Storage keeps ``(iso_week, day)``; the core converts at the boundary
 (``traen.plan.dates``).
 Writes go through the core pipeline the CLI uses (validation, STRUCTURE_IN_PROSE and the
-past/done guard run server-side, fail-closed), all scoped to the caller's athlete via
-``athlete_context``.
+past/done guard run server-side, fail-closed), all scoped to the caller's athlete through
+``traen.app.tools.entry``.
 
 **Every write is compare-and-write, per session.** A session is submitted whole, so a
 write authored from a stale read would revert whatever landed in between: each item
@@ -28,8 +28,8 @@ import structlog
 from pydantic import Field
 
 from traen.app.surface import write_author
+from traen.app.tools.entry import athlete_scope, scoped_session, tool_entry
 from traen.app.tools.plan_gate import BriefToken, PlanId, brief_check, refused, refused_when_busy, require_current_brief
-from traen.db.tenancy import athlete_context
 from traen.notifications.dispatch import (
     NAVIGATE_CALENDAR,
     navigate_week,
@@ -142,7 +142,7 @@ def plan_week(
     from traen.output import tsv_table
     from traen.plan.session_read import dated_session_documents, planned_range
 
-    with athlete_context():
+    with athlete_scope():
         first, last = _date_range(start, end)
         if full:
             documents = dated_session_documents(get_engine(), first, last)
@@ -174,7 +174,7 @@ def plan_session(session_id: Annotated[str, Field(description=_SESSION_ID_DESC)]
     from traen.db.session import get_engine
     from traen.plan.session_read import dated_session_document
 
-    with athlete_context():
+    with athlete_scope():
         return _write_item(dated_session_document(get_engine(), session_id))
 
 
@@ -205,11 +205,9 @@ def plan_audit(
     section names what it counts in exposure_scope. flags and warnings are advisory;
     submission_blockers are content put_sessions would refuse."""
     from traen.coach.audit_read import build_dated_audit
-    from traen.db.session import open_session
-    from traen.memo import analytics_memo, bounded_reads
     from traen.timezone import athlete_today
 
-    with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
+    with tool_entry(memo="bounded") as session:
         # The athlete's calendar day, resolved inside their scope: never the host's
         # (issue #206), and never the audited weeks' (issue #226).
         report = build_dated_audit(
@@ -274,7 +272,7 @@ def put_sessions(
     removals = [SessionRemoval.model_validate(item) for item in remove or []]
     author = write_author()
     engine = get_engine()
-    with athlete_context() as athlete_id:
+    with athlete_scope() as athlete_id:
         expected = require_current_brief("put_sessions", brief, athlete_id)
         with refused_when_busy("put_sessions"):
             result = _put_sessions(
@@ -293,12 +291,10 @@ def _dose(iso_weeks: list[str], before: dict[str, dict | None], after: dict[str,
     the write changed, ``before`` against ``after`` (``SessionsResult``); ``{"dose_unreadable": …}``,
     one line, when the read raises, logged by its type and never its text. The write stands either way."""
     from traen.coach.dose import DOSE_UNREADABLE, read_dose
-    from traen.db.session import open_session
-    from traen.memo import analytics_memo, bounded_reads
     from traen.timezone import athlete_today
 
     try:
-        with analytics_memo(), bounded_reads(), open_session() as session:
+        with scoped_session(memo="bounded") as session:
             dose = read_dose(session, iso_weeks, today=athlete_today(), before=before, after=after)
     except Exception as exc:  # noqa: BLE001 — the write committed; a failed read never undoes or hides it
         # The type alone, no traceback: a validation error's text can quote a stored goal or phase title.
@@ -332,20 +328,20 @@ def plan_history(
     revisions), removed on a removal}]}. plan_revert restores any of them, or undoes a write_id."""
     from traen.coach.items.write import shown_id
     from traen.coach.write import SessionHistory, session_revisions
-    from traen.db.session import get_engine, open_session
+    from traen.db.session import get_engine
     from traen.plan import items_read
 
     if sum(value is not None for value in (session_id, item_id, iso_week)) != 1:
         raise Refused(_HISTORY_FORMS)
     if session_id is not None:
         engine = get_engine()
-        with athlete_context():
+        with athlete_scope():
             revisions = session_revisions(engine, session_id)
         if not revisions:
             raise Refused(f"no revisions recorded for session {session_id!r} — check the id")
         return SessionHistory(session_id=session_id, revisions=revisions).model_dump(
             mode="json", exclude_defaults=True)
-    with athlete_context(), open_session() as session:
+    with tool_entry() as session:
         if iso_week is not None:
             item_id = items_read.week_item_id(session, iso_week)
             if item_id is None:
@@ -398,7 +394,7 @@ def plan_revert(
     from traen.build_info import build_commit
     from traen.coach.items.undo import is_item_write
     from traen.coach.write import revert, undo_write
-    from traen.db.session import get_engine, open_session
+    from traen.db.session import get_engine
     from traen.plan.session_read import dated_session_document
 
     if write_id is not None:
@@ -410,8 +406,8 @@ def plan_revert(
         return _revert_item(item_id, to_revision, reason)
     engine = get_engine()
     if write_id is not None:
-        with athlete_context() as athlete_id:
-            with open_session() as session:
+        with athlete_scope() as athlete_id:
+            with scoped_session() as session:
                 of_items = is_item_write(session, write_id)
             if of_items:
                 return _undo_items(athlete_id, write_id, reason)
@@ -426,7 +422,7 @@ def plan_revert(
         if not out["sessions"]:
             del out["sessions"]
         return out
-    with athlete_context() as athlete_id:
+    with athlete_scope() as athlete_id:
         with refused_when_busy("plan_revert"):
             result = revert(
                 engine, session_id, to_revision=to_revision, author=write_author(), reason=reason,
@@ -453,7 +449,7 @@ def _revert_item(item_id: str, to_revision: int, reason: str) -> dict:
     from traen.db.session import get_engine
 
     author = write_author()
-    with athlete_context() as athlete_id:
+    with athlete_scope() as athlete_id:
         try:
             with refused_when_busy("plan_revert"):
                 result = revert_item(get_engine(), item_id, to_revision, author=author, reason=reason,

@@ -28,8 +28,6 @@ sessions:
     sport: run
     title: "Easy Run"
     purpose: easy aerobic run
-    export_to_garmin: true
-    export_zwo: false
     prescription:
       description: easy run, quiet feet
       general_info:

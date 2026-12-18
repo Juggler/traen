@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from traen.db.feedback_models import Suggestion
+from traen.refusal import Refused
 from traen.timezone import utc_stamp
 
 # The categories the UI offers; anything else is coerced to "other" at the boundary.
@@ -31,7 +32,7 @@ def add_suggestion(s: Session, body: str, kind: str = "idea") -> dict:
     """Store one suggestion. ``body`` must be non-empty; ``kind`` is normalised."""
     body = body.strip()
     if not body:
-        raise ValueError("empty suggestion")
+        raise Refused("empty suggestion")
     kind = kind if kind in KINDS else "other"
     row = Suggestion(body=body, kind=kind, source="athlete", created_at=utc_stamp())
     s.add(row)

@@ -896,7 +896,6 @@ class SessionView(BaseModel):
     difficulty: int | None = None
     status: Literal["today", "planned", "completed", "partial", "modified", "missed"]
     key: bool = Field(default=False, description=f"A key session: {KEY_SESSION_RULE}.")
-    export_to_garmin: bool = True
     duration_min: float | None = None
     distance_label: str | None = None
     #: A run or ride still to come with no distance of its own: its distance read off the
@@ -1110,7 +1109,6 @@ class SessionSummary(BaseModel):
     difficulty: int | None = None
     status: Literal["today", "planned", "completed", "partial", "modified", "missed"]
     key: bool = False
-    export_to_garmin: bool = True
     duration_min: float | None = None
     actual_duration_min: float | None = None
     distance_label: str | None = None

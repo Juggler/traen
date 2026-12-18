@@ -232,7 +232,7 @@ def _metres(m: float) -> dict:
 def _envelope(session_id: str, day: dt.date, sport: str, title: str, purpose: str, prescription: dict) -> dict:
     return {
         "id": session_id, "day": day.isoformat(), "sport": sport, "title": title, "purpose": purpose,
-        "export_to_garmin": False, "prescription": prescription,
+        "prescription": prescription,
     }
 
 

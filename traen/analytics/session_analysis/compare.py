@@ -23,6 +23,7 @@ from traen.analytics.session_analysis.stats import build_stats
 from traen.analytics.session_analysis.subject import SessionSubject
 from traen.analytics.session_analysis.windows import resolve_segment, samples_in
 from traen.analytics.threshold_state.vocabulary import field_name
+from traen.refusal import Refused
 from traen.schemas.session_analysis import (
     Band,
     CompareSide,
@@ -197,9 +198,9 @@ def build_compare(
     for a same-session comparison."""
     unknown = [c for c in channels if c not in STREAM_CHANNELS]
     if unknown:
-        raise ValueError(f"unknown channel(s) {unknown}; the stream channels are {list(STREAM_CHANNELS)}")
+        raise Refused(f"unknown channel(s) {unknown}; the stream channels are {list(STREAM_CHANNELS)}")
     if not channels or not stats:
-        raise ValueError("session_compare needs at least one channel and one statistic")
+        raise Refused("session_compare needs at least one channel and one statistic")
     seen: list[str] = []
     for channel in channels:
         if channel not in seen:

@@ -14,6 +14,8 @@ from typing import Any
 
 from pydantic import BaseModel, model_validator
 
+from traen.refusal import Refused
+
 _CANNOT_STORE = re.compile(r"[\x00\U0000D800-\U0000DFFF]")
 
 #: What a refusal says of such a text. It never quotes the text.
@@ -42,9 +44,9 @@ def all_storable(value: object) -> bool:
 
 
 class StorableBody(BaseModel):
-    """A dashboard REST write body: refused, as a 422, when any string in it (a key at any depth
-    included) cannot be stored. Judged on the JSON as it arrives, so a field added later is covered
-    without a word here.
+    """A dashboard REST write body: refused, as a 422 coded ``UNSTORABLE`` (``traen.app.refusals``), when
+    any string in it (a key at any depth included) cannot be stored. Judged on the JSON as it arrives, so a
+    field added later is covered without a word here.
 
     It runs before any field is read only while no subclass adds a ``mode="before"`` model validator
     of its own: pydantic (2.12) runs a subclass's before validator first, on the unchecked body. So a
@@ -55,5 +57,5 @@ class StorableBody(BaseModel):
     @classmethod
     def _storable(cls, data: Any) -> Any:
         if not all_storable(data):
-            raise ValueError(f"the body holds {CANNOT_BE_STORED}")
+            raise Refused(f"the body holds {CANNOT_BE_STORED}", code="UNSTORABLE")
         return data

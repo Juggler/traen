@@ -153,10 +153,11 @@ describe("the shoes card", () => {
   });
 
   it("names no field for a 422 of the whole body, never \"Check body.\": the character it cannot save, else a refusal", () => {
-    const unstorable = new HttpError(422, { detail: [{ loc: ["body"],
-      msg: "Value error, the body holds a character that cannot be stored (a NUL or a lone surrogate)" }] });
+    const unstorable = new HttpError(422, { detail: [{ loc: ["body"], msg: "Value error, anything" }], code: "UNSTORABLE" });
     expect(writeError(unstorable)).toBe("The text holds a character that can’t be saved. Retype it and try again.");
-    const other = new HttpError(422, { detail: [{ loc: ["body"], msg: "Value error, shoe_type cannot be cleared" }] });
+    // The words alone say nothing: only the code tells the character apart.
+    const other = new HttpError(422, { detail: [{ loc: ["body"], msg: "Value error, it cannot be stored" }],
+      code: "INVALID_REQUEST" });
     expect(writeError(other)).toBe("The server refused this request.");
   });
 

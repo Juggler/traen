@@ -36,10 +36,11 @@ def _home(rule: Confined) -> str:
 def test_a_read_outside_the_rows_files_fails_and_one_at_home_passes(tmp_path, rule, name):
     _plant(tmp_path, _home(rule), _read(rule, name))
     assert check_confined_names(tmp_path, (rule,)).ok
-    _plant(tmp_path, "traen/zz/planted.py", _read(rule, name))
+    stray = f"{rule.roots[0]}/zz/planted.py"
+    _plant(tmp_path, stray, _read(rule, name))
     result = check_confined_names(tmp_path, (rule,))
     line = len(_read(rule, name).splitlines())
-    assert not result.ok and f"traen/zz/planted.py:{line} names {name}" in result.detail, result.detail
+    assert not result.ok and f"{stray}:{line} names {name}" in result.detail, result.detail
     assert rule.fix in result.detail
 
 
@@ -90,3 +91,22 @@ def test_a_row_scanning_scripts_holds_a_script_and_never_the_harness(tmp_path):
     _plant(tmp_path, "scripts/prod/planted.py", f"from traen.db.coach_models import {rule.names[0]}\n")
     result = check_confined_names(tmp_path, (rule,))
     assert not result.ok and f"scripts/prod/planted.py:1 names {rule.names[0]}" in result.detail
+
+
+def test_a_tool_entering_through_the_entry_passes_and_one_opening_its_own_session_fails(tmp_path):
+    """The tools row binds ``traen/app/tools`` alone: a tool that names the primitives in prose and enters
+    through the entry passes, as does a core module that opens its own session; a tool that opens one fails."""
+    rule = next(rule for rule in CONFINED if "open_session" in rule.names)
+    _plant(tmp_path, "traen/app/tools/reads.py", (
+        '"""Each runs inside ``athlete_context``, in the session ``open_session`` opens."""\n'
+        "from traen.app.tools.entry import tool_entry\n\n\n"
+        "def read():\n    with tool_entry(memo='bounded') as session:\n        return session\n"))
+    _plant(tmp_path, "traen/coach/read.py", (
+        "from traen.db.session import open_session\n\n\n"
+        "def read():\n    with open_session() as session:\n        return session\n"))
+    assert check_confined_names(tmp_path, (rule,)).ok
+    _plant(tmp_path, "traen/app/tools/reads.py", (
+        "from traen.app.tools.entry import athlete_scope\nfrom traen.db.session import open_session\n\n\n"
+        "def read():\n    with athlete_scope(), open_session() as session:\n        return session\n"))
+    result = check_confined_names(tmp_path, (rule,))
+    assert not result.ok and "traen/app/tools/reads.py:6 names open_session" in result.detail, result.detail

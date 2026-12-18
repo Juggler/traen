@@ -69,6 +69,7 @@ from traen.memo import analytics_memo, carry_in, carry_out, memo_active
 from traen.plan.dates import iso_week_of, session_date, week_span
 from traen.plan.items_read import StoredItems, revision_count, set_phases
 from traen.plan.revision import NEW, item_token, normalize, stale_reason
+from traen.refusal import CodedRefused
 from traen.schemas.anchor_names import AnchorName
 from traen.schemas.plan_items import (
     CONFIRM_MAX,
@@ -149,17 +150,12 @@ def envelope_for(item: ItemFormat) -> Envelope:
 # ── refusals, results and the injected reads ─────────────────────────────────
 
 
-class PlanItemsRefused(Exception):
+class PlanItemsRefused(CodedRefused):
     """An item write (or undo, or revert) refused whole: nothing was written. ``code`` is stable.
 
     The message is for the athlete's own Claude: it may quote what the caller sent (clipped,
     ``schemas.plan_items.clip``; an id only when it has an id's shape). An adapter logs the code,
     never the message."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(f"{code}: {message}")
-        self.code = code
-        self.message = message
 
 
 #: The repair each refusal names, after what is wrong.

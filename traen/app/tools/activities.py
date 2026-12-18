@@ -4,7 +4,7 @@ The agents' surface for the manual-activity write path (traen/sync/manual.py):
 the athlete says "I just did a 60 min paddle match, log it" and the agent
 persists a real ActivityResult row — same table and shape as a Garmin-synced
 activity, ``provider="manual"`` — so it flows into load, stats and the calendar
-like any other session. Scoped via ``athlete_context``.
+like any other session. Each enters through ``traen.app.tools.entry``.
 
 Two inputs are nested, and typed (the toolkit evaluation's #4, 2026-10-17):
 ``record_session_report``'s ``report`` is an object of ``SessionReportPatch``'s fields, and
@@ -34,11 +34,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, Field, ValidationError, WithJsonSchema
+from pydantic import BaseModel, Field, WithJsonSchema
 
 from traen.app.surface import write_author, write_channel
+from traen.app.tools.entry import tool_entry
 from traen.app.tools.plan_gate import refused_when_busy
-from traen.db.tenancy import athlete_context
 from traen.enums import SportName
 from traen.refusal import Refused
 from traen.schemas.session_report import SessionReportPatch
@@ -152,7 +152,6 @@ def log_activity(
     unless allow_duplicate."""
     import datetime as dt
 
-    from traen.db.session import open_session
     from traen.schemas.manual_activity import ManualActivityLog
     from traen.sync.manual import ManualLogError, log_manual_activity, refuse_a_day_ahead
 
@@ -164,7 +163,7 @@ def log_activity(
     # stated in, and a day after today is refused (BH-49) — both on the athlete's calendar,
     # never the server's. A lock wait that runs out (the plan week, `plan_match.lock_plan_week`)
     # is BUSY, as a plan write's is.
-    with refused_when_busy("log_activity"), athlete_context(), open_session() as session:
+    with refused_when_busy("log_activity"), tool_entry() as session:
         # The log's own checks on what the caller sent (unique set coordinates, at most 300 sets)
         # are the tool's refusal, so they leave as one (the call record counts them `refused`);
         # the caller reads the same text.
@@ -189,7 +188,7 @@ def log_activity(
                 confirmed_distinct=allow_duplicate,
                 source=write_channel(),
             )
-        except ValidationError as exc:
+        except ValueError as exc:  # the log's own checks (a ValidationError), or a date or time that does not parse
             raise ManualLogError(str(exc)) from exc
         refuse_a_day_ahead(log.date, what="this activity is dated")
         result = log_manual_activity(
@@ -236,13 +235,12 @@ def record_session_report(
     """Record only what the athlete said of an activity; their RPE outranks the watch's
     and the plan's estimate, but a swim's load ignores RPE. Fuelling: session totals, not
     per hour."""
-    from traen.db.session import open_session
     from traen.interactions.session_report_write import put_session_report
 
     # The tool's contract hands the patch over validated, with the fields the caller named;
     # a direct caller's dict is validated here, by the same model.
     patch = SessionReportPatch.model_validate(report)
-    with refused_when_busy("record_session_report"), athlete_context(), open_session() as session:
+    with refused_when_busy("record_session_report"), tool_entry() as session:
         view = put_session_report(session, activity_key, patch, source=write_channel(), updated_by=write_author())
     # An empty object is a no-op even where a record exists (the store then hands its view
     # back): `recorded` says whether this call wrote, never whether a record is on file.
@@ -265,9 +263,8 @@ def delete_logged_activity(
     completed tick) when they say it was a mistake; its session report and set log are kept out
     of every read, and a new tick of its planned session brings them back. A synced
     device activity cannot be deleted. To correct one, delete it and log it again."""
-    from traen.db.session import open_session
     from traen.sync.manual import delete_manual_activity
 
     # The delete waits for the activity's week (`traen.db.locks`), bounded: one that runs out is BUSY.
-    with refused_when_busy("delete_logged_activity"), athlete_context(), open_session() as session:
+    with refused_when_busy("delete_logged_activity"), tool_entry() as session:
         return delete_manual_activity(session, activity_key)

@@ -495,8 +495,8 @@ def test_week_dashboard_completion_marks_executed(tmp_path, monkeypatch, seed_co
     dashboard, is a REAL manual activity row (materialize_completion) and
     counts as executed/DONE.
 
-    This is the rehab/strength case: export_to_garmin is false so no device
-    activity ever links, and the completion path is the dashboard toggle.
+    This is the rehab/strength case: no device activity ever links, and the
+    completion path is the dashboard toggle.
     """
     monkeypatch.chdir(tmp_path)
 
@@ -974,7 +974,6 @@ sessions:
     sport: strength
     title: Lower strength
     purpose: maintain force capacity
-    export_to_garmin: false
     prescription:
       description: three working sets
       general_info:

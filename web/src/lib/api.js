@@ -204,20 +204,20 @@ export class HttpError extends Error {
   }
 }
 
+/** The code of a write body holding a character Postgres cannot store (traen/schemas/storable.py). */
+export const UNSTORABLE = "UNSTORABLE";
+
 /**
- * Who a failed request blames, in one sentence, judged by the error's status (HttpError), never its
- * words: a 5xx is the server's; another error status (a 4xx) is an answer, so the request reached the
- * server and it refused it; anything else (no answer, a timeout, an answer cut off, which carries its
- * 2xx) is the connection. One refusal is said apart, since trying again cannot help: a write body
- * holding a character Postgres cannot store (traen/schemas/storable.py, StorableBody's 422, whose
- * message ends in CANNOT_BE_STORED's words). LoadError, Suggest's send and the shoe forms say it this
- * one way.
+ * Who a failed request blames, in one sentence, judged by the error's status (HttpError) and a
+ * refusal's code (its body's `code`, traen/app/refusals.py), never its words: a 5xx is the server's;
+ * another error status (a 4xx) is an answer, so the request reached the server and it refused it;
+ * anything else (no answer, a timeout, an answer cut off, which carries its 2xx) is the connection.
+ * One refusal is said apart, since trying again cannot help: UNSTORABLE. LoadError, Suggest's send
+ * and the shoe forms say it this one way.
  */
 export function failureLine(error) {
   const status = Number(error?.status);
-  const detail = error?.data?.detail;
-  const unstorable = status === 422 && Array.isArray(detail)
-    && detail.some((d) => String(d?.msg ?? "").includes("cannot be stored"));
+  const unstorable = status === 422 && error?.data?.code === UNSTORABLE;
   return status >= 500 ? "The server didn’t answer as it should. Try again in a moment."
     : unstorable ? "The text holds a character that can’t be saved. Retype it and try again."
     : status >= 400 ? "The server refused this request."

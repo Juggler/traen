@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from traen.db.garmin_models import GarminCredential
 from traen.garmin import vault
+from traen.refusal import Refused
 from traen.timezone import utc_stamp
 
 #: A kept token is used only while it has at least this long left: a pull may run for minutes, and
@@ -49,7 +50,7 @@ def put_api_key(s: Session, *, key: str, expires_on: dt.date | None) -> None:
     Creates the row when the athlete has none yet."""
     key = key.strip()
     if not key:
-        raise ValueError("an API key is required")
+        raise Refused("an API key is required")
     row = _row_for_write(s)
     now = utc_stamp()
     row.api_key_enc = vault.encrypt(key)

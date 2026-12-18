@@ -32,6 +32,7 @@ from traen.db.interactions_models import (
     SessionTimer,
 )
 from traen.interactions.input_log import APP, note_input
+from traen.refusal import Refused
 from traen.timezone import utc_stamp
 
 # Completions retired (manual-completed-sessions): marking a session done now
@@ -47,7 +48,7 @@ def add_comment(s: Session, session_id: str, body: str) -> dict:
     (``traen.interactions.input_log``)."""
     body = body.strip()
     if not body:
-        raise ValueError("empty comment")
+        raise Refused("empty comment")
     created_at = utc_stamp()
     row = SessionComment(session_id=session_id, body=body, source="athlete", created_at=created_at)
     s.add(row)
@@ -264,23 +265,23 @@ def update_check_in(
     not an older one-off."""
     q = get_question(s, question_id)
     if q is None:
-        raise ValueError(f"no check-in with id {question_id!r}")
+        raise Refused(f"no check-in with id {question_id!r}")
     if end:
         if active_from is not None or active_to is not None or on_session is not UNCHANGED:
-            raise ValueError("end stops the check-in on its own: pass end, or changes, not both")
+            raise Refused("end stops the check-in on its own: pass end, or changes, not both")
         end_check_in(q, today=today)
         return q
     if active_from is None and active_to is None and on_session is UNCHANGED:
-        raise ValueError("nothing to change: pass active_from, active_to, on_session, or end=true")
+        raise Refused("nothing to change: pass active_from, active_to, on_session, or end=true")
     if on_session is not UNCHANGED:
         if q.cadence not in ("daily", "sessions"):
-            raise ValueError(f"{question_id} is an older one-off, not a check-in: schedule one with create_check_in")
+            raise Refused(f"{question_id} is an older one-off, not a check-in: schedule one with create_check_in")
         if q.active_to < today.isoformat():
-            raise ValueError(f"{question_id} ended on {q.active_to}: schedule it again with create_check_in")
+            raise Refused(f"{question_id} ended on {q.active_to}: schedule it again with create_check_in")
         # Changing the days of a check-in already asked would rewrite its past: days Today never
         # asked would read as missing, or missed days would vanish (the 2026-10-16 bug's shape).
         if q.active_from < today.isoformat():
-            raise ValueError(
+            raise Refused(
                 f"{question_id} has been asked since {q.active_from}: changing its days would rewrite those past "
                 "days. End it (end=true) and schedule the new one with create_check_in."
             )
@@ -292,9 +293,9 @@ def update_check_in(
     new_from = active_from if active_from is not None else q.active_from
     new_to = active_to if active_to is not None else q.active_to
     if new_to < new_from:
-        raise ValueError(f"active_to {new_to} is before active_from {new_from}")
+        raise Refused(f"active_to {new_to} is before active_from {new_from}")
     if new_to > q.active_to and q.active_to < (today - dt.timedelta(days=1)).isoformat():
-        raise ValueError(
+        raise Refused(
             f"{question_id} ended on {q.active_to}: moving its end later would list the days since as missing, and "
             "it never asked them. Schedule it again with create_check_in."
         )
@@ -313,11 +314,11 @@ def iso_date(value: str, label: str) -> str:
     A bare week is refused (:data:`_WEEK_ONLY_RE`), and so is anything that is not a day,
     with a plain reason naming ``label``."""
     if _WEEK_ONLY_RE.fullmatch(value):
-        raise ValueError(f"{label} must be a day, not a week (YYYY-MM-DD or YYYY-Www-D): {value!r}")
+        raise Refused(f"{label} must be a day, not a week (YYYY-MM-DD or YYYY-Www-D): {value!r}")
     try:
         return dt.date.fromisoformat(value).isoformat()
     except ValueError as exc:
-        raise ValueError(f"{label} must be an ISO date (YYYY-MM-DD): {value!r}") from exc
+        raise Refused(f"{label} must be an ISO date (YYYY-MM-DD): {value!r}") from exc
 
 
 _BOOL_ANSWERS = {"yes": "yes", "y": "yes", "true": "yes", "1": "yes", "no": "no", "n": "no", "false": "no", "0": "no"}
@@ -330,15 +331,15 @@ def answer_value(kind: str, value: str) -> str:
     ``bool``, and the athlete's words, trimmed, for ``text``."""
     text = value.strip()
     if not text:
-        raise ValueError("empty answer")
+        raise Refused("empty answer")
     if kind == "scale_0_10":
         if not _SCALE_RE.fullmatch(text) or int(text) > 10:
-            raise ValueError(f"a 0-10 check-in takes a whole number from 0 to 10, not {value!r}")
+            raise Refused(f"a 0-10 check-in takes a whole number from 0 to 10, not {value!r}")
         return str(int(text))
     if kind == "bool":
         answer = _BOOL_ANSWERS.get(text.casefold())
         if answer is None:
-            raise ValueError(f"a yes/no check-in takes yes or no, not {value!r}")
+            raise Refused(f"a yes/no check-in takes yes or no, not {value!r}")
         return answer
     return text
 
@@ -370,13 +371,13 @@ def record_check_in_answer(
     (``source`` ``input_log.APP``) that changed what was stored is noted as the athlete's input."""
     q = get_question(s, question_id)
     if q is None:
-        raise ValueError(f"no check-in with id {question_id!r}")
+        raise Refused(f"no check-in with id {question_id!r}")
     day = dt.date.fromisoformat(iso_date(answer_date, "date"))
     answer_date = day.isoformat()
     if day > today:
-        raise ValueError(f"{answer_date} has not happened yet on the athlete's calendar (today is {today})")
+        raise Refused(f"{answer_date} has not happened yet on the athlete's calendar (today is {today})")
     if not dt.date.fromisoformat(q.active_from) <= day <= dt.date.fromisoformat(q.active_to):
-        raise ValueError(f"{answer_date} is outside the check-in's window {q.active_from}..{q.active_to}")
+        raise Refused(f"{answer_date} is outside the check-in's window {q.active_from}..{q.active_to}")
     stored = answer_value(q.kind, value)
     row = _locked_answer(s, question_id, answer_date)
     previous, changed = None, True

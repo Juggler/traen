@@ -178,8 +178,6 @@ def import_files(
                 "sport": m_sess.sport,
                 "title": m_sess.title,
                 "purpose": m_sess.purpose,
-                "export_to_garmin": m_sess.export_to_garmin,
-                "export_zwo": m_sess.export_zwo,
                 "prescription": r_sess.get("prescription"),
             }
 

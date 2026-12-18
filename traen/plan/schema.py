@@ -96,10 +96,6 @@ def _validate_iso_week_str(value: str) -> str:
 # ─── Week-level models ────────────────────────────────────────────────────────
 
 # prescription union and sport-match validator — see DESIGN DECISIONS #2 above.
-#
-# For Task 3 exporters: access prescription via PlannedSession.prescription and
-# check isinstance(ps.prescription, BikeSession) etc. OR check ps.sport.
-
 PrescriptionUnion = Annotated[
     BikeSession | RunSession | SwimSession | StrengthSession | OtherSession,
     Field(description="Sport-specific session prescription"),
@@ -143,14 +139,10 @@ class PlannedSession(BaseModel):
     prescription: PrescriptionUnion = Field(
         description="Full session structure for the sport (see BikeSession, RunSession, etc.)"
     )
-    export_to_garmin: bool = Field(
-        True,
-        description="Push this session to Garmin Connect as a structured workout (Task 3)",
-    )
-    export_zwo: bool = Field(
-        False,
-        description="Export as a Zwift .zwo file (bike sessions only, Task 3)",
-    )
+    # The export flags (``export_to_garmin``, ``export_zwo``) left with the watch push traen never
+    # made (D39); nothing read them. A write that still carries one is refused as any unknown key is
+    # (``extra="forbid"``), no shim; a stored revision that holds them is read without them
+    # (``traen.plan.session_row.revision_content``).
 
     @field_validator("day")
     @classmethod

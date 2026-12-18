@@ -82,7 +82,7 @@ def test_record_seen_logs_a_database_failure_without_its_text(monkeypatch):
     (entry,) = [e for e in logs if e["event"] == "last-seen stamp failed"]
     assert "exc_info" not in entry
     assert entry["error_type"] == "ConnectionFailure" and entry["sqlstate"] == "08006"
-    assert "s3cret-pw" not in repr(logs)
+    assert "s3cret-pw" not in repr(logs) and "luka@example.com" not in repr(logs)  # nor the login
 
 
 def test_record_seen_stamps_throttles_and_fails_open():

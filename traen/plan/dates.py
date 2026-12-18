@@ -26,6 +26,8 @@ from __future__ import annotations
 import datetime as dt
 import re
 
+from traen.refusal import Refused
+
 #: The stored weekday codes, Monday first — ``PlannedSession.day``'s vocabulary.
 WEEKDAY_CODES: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -125,10 +127,10 @@ def storage_pair(day: dt.date, stored: tuple[str, str] | None = None) -> tuple[s
 
 def parse_iso_date(value: object, *, what: str) -> dt.date:
     """``value`` as a calendar date: a ``date`` (an unquoted YAML date), or a string
-    ``YYYY-MM-DD``. Anything else — a weekday code, a datetime, another format — is a
-    ``ValueError`` naming ``what``, because without a week a weekday names no day."""
+    ``YYYY-MM-DD``. Anything else — a weekday code, a datetime, another format — is
+    refused, naming ``what``, because without a week a weekday names no day."""
     if isinstance(value, dt.datetime):
-        raise ValueError(f"{what} must be a date (YYYY-MM-DD), not a date and time: {value.isoformat()}")
+        raise Refused(f"{what} must be a date (YYYY-MM-DD), not a date and time: {value.isoformat()}")
     if isinstance(value, dt.date):
         return value
     text = str(value).strip() if value is not None else ""
@@ -138,4 +140,4 @@ def parse_iso_date(value: object, *, what: str) -> dt.date:
         except ValueError:
             pass
     hint = " — a weekday names no day on its own" if text.lower() in WEEKDAY_INDEX else ""
-    raise ValueError(f"{what} must be an ISO date (YYYY-MM-DD), got {text!r}{hint}")
+    raise Refused(f"{what} must be an ISO date (YYYY-MM-DD), got {text!r}{hint}")

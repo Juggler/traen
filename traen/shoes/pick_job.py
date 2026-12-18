@@ -192,7 +192,6 @@ def planned_session(row: PlanSession) -> PlannedSession | None:
     """The stored session as the schema reads it, its effective intensity kept (``plain_rule_row`` and the
     prompt read it); without it if the stored field no longer validates; None if the session does not."""
     content = {"id": row.id, "day": row.day, "sport": row.sport, "title": row.title, "purpose": row.purpose,
-               "export_to_garmin": row.export_to_garmin, "export_zwo": row.export_zwo,
                "prescription": row.prescription}
     try:
         return PlannedSession.model_validate(content)
@@ -614,26 +613,27 @@ def set_session_kind(db: Session, session_id: str, kind: str | None) -> SessionS
     - **None** puts back :func:`traens_reading` and re-picks a job's shoe from it (a test: the last test's shoe
       again). A run the model never read is left for the sweep to ask about (:data:`UNREAD`).
 
-    Refused: an unknown kind (404), ``test`` or the ``only_shoe`` marker (422; a test is found by the plan's own
-    test fields), an unknown session (404), a session that is not a run (422), a run already done or dated
-    before the athlete's today (409), a kind no shoe of the athlete's can be used for (409). Returns the row,
-    or None when the run has none and nothing was set."""
+    Refused: an unknown kind (``NO_SUCH_KIND``), ``test`` or the ``only_shoe`` marker (``TEST_KIND``; a test is
+    found by the plan's own test fields), an unknown session (``NO_SUCH_SESSION``), a session that is not a run
+    (``NOT_A_RUN``), a run already done or dated before the athlete's today (``RUN_DONE``), a kind no shoe of the
+    athlete's can be used for (``NO_SHOE_FOR_KIND``). Returns the row, or None when the run has none and nothing
+    was set."""
 
     wanted: RuleRow | None = None
     if kind is not None:
         if kind not in {row.value for row in RuleRow}:
-            raise ShoeRefusal(404, NO_SUCH_KIND)
+            raise ShoeRefusal("NO_SUCH_KIND", NO_SUCH_KIND)
         wanted = RuleRow(kind)
         if wanted not in PINNABLE:
-            raise ShoeRefusal(422, TEST_KIND)
+            raise ShoeRefusal("TEST_KIND", TEST_KIND)
     session = db.execute(select(PlanSession).where(PlanSession.id == session_id)).scalar_one_or_none()
     if session is None:
-        raise ShoeRefusal(404, "You have no planned session with that id.")
+        raise ShoeRefusal("NO_SUCH_SESSION", "You have no planned session with that id.")
     if session.sport != "run":
-        raise ShoeRefusal(422, "Only a run takes a shoe.")
+        raise ShoeRefusal("NOT_A_RUN", "Only a run takes a shoe.")
     day = _day_of(session)
     if day is None or day < athlete_today() or _done(db, [session]):
-        raise ShoeRefusal(409, DONE_KIND)
+        raise ShoeRefusal("RUN_DONE", DONE_KIND)
     content_hash = session_content_hash(session)
     pick = db.execute(select(SessionShoe).where(SessionShoe.session_id == session_id)).scalar_one_or_none()
     fingerprint = shoes_fingerprint(db)
@@ -643,7 +643,7 @@ def set_session_kind(db: Session, session_id: str, kind: str | None) -> SessionS
         else:
             picked = _pick_for(db, session, wanted, active_candidates(db), open_pins(read_pins(db)))
             if picked is None:
-                raise ShoeRefusal(409, NO_SHOE_FOR_KIND)
+                raise ShoeRefusal("NO_SHOE_FOR_KIND", NO_SHOE_FOR_KIND)
             store_job_pick(db, session_id, picked.id, wanted, content_hash, shoes_hash=fingerprint,
                            kind_source=FROM_ATHLETE)
         db.flush()

@@ -33,10 +33,7 @@ def bounded_reads():
     threshold and wellness lookbacks are independent of the displayed plan week.
     Full-history consumers retain the existing bulk-read strategy outside this scope.
 
-    A tool that reads a few days, a week or one session enters it with its memo: on years of
-    history a whole-table read costs it more than every windowed read it repeats (measured on
-    ``scripts/perf/tool_bench.py``'s athlete, the speed piece, WORKLOG D179). ``session_context``
-    and ``training_load`` read across the history, so they keep the bulk reads.
+    Which tools enter it with their memo, and why: ``traen.app.tools.entry``.
     """
     token = _BOUNDED_READS.set(True)
     try:

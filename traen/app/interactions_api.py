@@ -16,11 +16,13 @@ from fastapi.responses import JSONResponse
 from pydantic import ConfigDict, Field, StrictBool, field_validator, model_validator
 from sqlalchemy.exc import DBAPIError
 
+from traen.app.refusals import RefusalAnswer
 from traen.app.web_auth import require_athlete
 from traen.db.context import use_athlete
 from traen.db.errors import LOCK_NOT_AVAILABLE, error_fields
 from traen.db.session import open_session
 from traen.interactions import store, swim_jobs
+from traen.refusal import Refused
 from traen.schemas.activity_detail import is_activity_key
 from traen.schemas.plan_vocabulary import is_session_id
 from traen.schemas.session_report import SessionReportPatch
@@ -187,7 +189,7 @@ def set_completion(
     the strength form's words in the post-session record included, is
     ``traen.interactions.completion.complete_session``."""
     from traen.interactions.completion import complete_session
-    from traen.sync.manual import ManualLogError, NoPlanSession, remove_completion
+    from traen.sync.manual import ManualLogError, remove_completion
 
     require_session_id(session_id)
     try:
@@ -198,7 +200,7 @@ def set_completion(
             removed = remove_completion(s, session_id)
             return {"session_id": session_id, "completed": False, "removed": removed}
     except ManualLogError as e:
-        raise HTTPException(status_code=404 if isinstance(e, NoPlanSession) else 409, detail=str(e)) from e
+        raise RefusalAnswer(e) from e
 
 
 @router.post("/sessions/{session_id}/timer/start")
@@ -282,7 +284,7 @@ def put_activity_report(
             view = put_session_report(s, activity_key, payload, source="dashboard")
             return {"report": view.model_dump(mode="json") if view is not None else None}
     except SessionReportError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise RefusalAnswer(exc) from exc
 
 
 @router.get("/activities/{activity_key}/report")
@@ -303,7 +305,7 @@ def get_activity_report(
             return {"report": view.model_dump(mode="json") if view is not None else None,
                     "watch": watch.model_dump(mode="json") if watch is not None else None}
     except SessionReportError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise RefusalAnswer(exc) from exc
 
 
 @router.post("/sessions/{session_id}/comments", status_code=201)
@@ -343,13 +345,8 @@ async def submit_swim_report(
     text = payload.text.strip()
     try:
         job, started = await swim_jobs.submit_or_reuse(athlete_id=athlete_id, session_id=session_id, text=text)
-    except swim_jobs.SessionRefusedError as e:
-        status = 404 if isinstance(e, swim_jobs.NoSwimSession) else 409
-        raise HTTPException(status_code=status, detail=str(e)) from e
-    except swim_jobs.SessionBusyError as e:
-        raise HTTPException(
-            status_code=409, detail="that session is already being read — wait for it to finish"
-        ) from e
+    except (swim_jobs.SessionRefusedError, swim_jobs.SessionBusyError) as e:
+        raise RefusalAnswer(e) from e
     if not started:
         return {"job": job}
     return JSONResponse(status_code=202, content={"job": job})
@@ -421,13 +418,8 @@ def confirm_swim_report(
     try:
         with busy_as_503():
             result = swim_jobs.confirm_report(athlete_id, session_id, payload.report, payload.answers)
-    except swim_jobs.UnreadableAnswerError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    except swim_jobs.BlockingFlagError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
-    except swim_jobs.SessionRefusedError as e:
-        status = 404 if isinstance(e, swim_jobs.NoSwimSession) else 409
-        raise HTTPException(status_code=status, detail=str(e)) from e
+    except (swim_jobs.UnreadableAnswerError, swim_jobs.BlockingFlagError, swim_jobs.SessionRefusedError) as e:
+        raise RefusalAnswer(e) from e
     return {"session_id": session_id, "written": True, **result}
 
 
@@ -457,5 +449,5 @@ def submit_answer(
             return store.record_check_in_answer(
                 s, question_id, payload.value, answer_date, source="dashboard", today=today,
             )
-        except ValueError as e:
-            raise HTTPException(status_code=409, detail=str(e)) from e
+        except Refused as e:
+            raise RefusalAnswer(e) from e

@@ -7,7 +7,7 @@ low-trust (manual entry) unless the caller names the test protocol behind it —
 then it is a protocol_test the pipeline can actually set zones from — and,
 with ``activity_key`` (or ``activity_keys`` for a multi-trial battery), a reviewed
 result recomputed from the file. ``test_review`` is the read that makes the
-reviewed tier possible. Scoped via ``athlete_context``.
+reviewed tier possible. Each enters through ``traen.app.tools.entry``.
 
 Both take the activity by its durable ``activity_key``, the handle every other activity
 tool takes (the toolkit evaluation's item 1, 2026-10-17); the core resolves it
@@ -25,7 +25,7 @@ from pydantic import Field
 from traen.analytics.threshold_state.config import DeclarableProtocol
 from traen.analytics.threshold_state.vocabulary import AnchorName
 from traen.app.surface import write_author
-from traen.db.tenancy import athlete_context
+from traen.app.tools.entry import tool_entry
 from traen.enums import SportWord
 
 
@@ -86,7 +86,6 @@ def test_review(
     )
     from traen.analytics.threshold_state.output_review import review_output
     from traen.analytics.threshold_state.vocabulary import anchor_name, sport_word
-    from traen.db.session import open_session
     from traen.plan.session_read import CoachReadError
 
     battery_rule = BATTERY_REVIEW_RULES.get(protocol)
@@ -100,7 +99,7 @@ def test_review(
     if battery_rule is None and activity_key is None:
         raise CoachReadError(f"{protocol} takes activity_key — the activity the test was run in")
 
-    with athlete_context(), open_session() as session:
+    with tool_entry() as session:
         if battery_rule is not None:
             activities = []
             for handle in activity_keys:
@@ -207,11 +206,10 @@ def declare_threshold(
     activity_key (activity_keys for a battery): the value must match. A bare number without a
     protocol never sets zones or load."""
     from traen.analytics.threshold_state.declare import declare_threshold_value
-    from traen.db.session import open_session
 
     # The whole verb is the core's (``declare.declare_threshold_value``); the tool scopes it to the
     # athlete and publishes its result, the keys it does not concern left out.
-    with athlete_context(), open_session() as session:
+    with tool_entry() as session:
         return declare_threshold_value(
             session, sport=sport, anchor=anchor, value=value, protocol=protocol, activity_key=activity_key,
             activity_keys=activity_keys, declared_date=declared_date, note=note, via=write_author(),

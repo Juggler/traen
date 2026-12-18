@@ -23,14 +23,14 @@ import psycopg
 import structlog
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.exc import TimeoutError as SATimeoutError
 
 from traen.db.errors import database_error, error_fields
 from traen.db.session import side_session
-from traen.db.tenancy import AuthError, scope_transaction_to_subject
+from traen.db.tenancy import scope_transaction_to_subject
 from traen.db.tool_call_models import REFUSAL_CODE_PATTERN, TOOL_CALL_CALLERS, ToolCall
-from traen.refusal import CodedRefused, Refused
+from traen.refusal import Refused
 
 logger = structlog.get_logger(__name__)
 
@@ -49,9 +49,6 @@ _REFUSAL_CODE = re.compile(REFUSAL_CODE_PATTERN)
 #: The code of a call whose arguments the tool's contract refused before it started
 #: (``toolspec.validated_arguments``); the handler records it without asking :func:`refusal_code_of`.
 INVALID_ARGUMENTS = "INVALID_ARGUMENTS"
-#: A class name's word boundaries, for its upper-snake-case code: ``PlanWriteConflict``,
-#: ``HTTPError`` -> ``HTTP_ERROR``.
-_WORD_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 #: The closed mapping from a User-Agent to a client family, first match wins (so Claude Code is
 #: tested before claude.ai). Matched case-insensitively as a substring. Only claude.ai's is
@@ -133,76 +130,34 @@ def mcp_client(client_ref: str | None, user_agent: str | None) -> CallClient:
     return CallClient(client_ref=ref, client_family=client_family(user_agent))
 
 
-def _raised_in_traen(exc: BaseException) -> bool:
-    """Whether the innermost frame of ``exc``'s traceback is in a ``traen`` module."""
-    tb = exc.__traceback__
-    if tb is None:
-        return False
-    while tb.tb_next is not None:
-        tb = tb.tb_next
-    module = tb.tb_frame.f_globals.get("__name__") or ""
-    return module == "traen" or module.startswith("traen.")
-
-
 def outcome_of(exc: Exception) -> Outcome:
     """How a call that raised ended: ``refused`` (``refused_no_brief`` and ``refused_stale_brief``
-    for the brief gate's two) or ``error``. The one statement of the rule.
+    for the brief gate's two) or ``error``. The one statement of the rule, and it reads the class
+    alone (the outermost type, never its cause: ``PlanWriteConflict`` raised from a lost insert race
+    is the refusal it was written as):
 
-    A tool refuses by raising, and the type it raises says which (the outermost type, never
-    its cause: ``PlanWriteConflict`` raised from a lost insert race is the refusal it was
-    written as). In order:
+    - A ``traen.refusal.Refused`` is ``refused``: every deliberate refusal is one, whatever raised
+      it (the write gates, the past/done guard, a stale ``base_revision``, an unknown handle, no or
+      an unknown subject, a pull that cannot run, the core's checks on what the caller sent). Its
+      code ``NO_BRIEF`` or ``STALE_BRIEF`` (the gate's, or the item write's own stamp comparison) is
+      ``refused_no_brief`` or ``refused_stale_brief``.
+    - Anything else is ``error``: a database error, a ``KeyError``, a ``TypeError``, a bare
+      ``ValueError`` wherever it was raised (traen's own ``raise ValueError`` marks a bug, as a
+      builtin's or a library's does), a pydantic ``ValidationError`` raised inside a tool body.
 
-    1. A database error itself (``SQLAlchemyError``, ``psycopg.Error``) is ``error``.
-    2. traen's own refusals are ``refused``; a ``CodedRefused`` whose code is ``NO_BRIEF`` or
-       ``STALE_BRIEF`` (the gate's, or the item write's own stamp comparison) is
-       ``refused_no_brief`` or ``refused_stale_brief``. The others: ``Refused`` (``traen.refusal``,
-       the named refusal a tool raises at a deliberate no), ``PlanWriteError`` (the write gates, a stale
-       ``base_revision``, the past/done guard, a write conflict), ``CoachReadError``,
-       ``SyncRefused``, ``AuthError`` (no or an unknown subject), and every other
-       ``ValueError`` subclass defined in ``traen`` (``SessionReportError``, ``ManualLogError``,
-       ``NoSurfaceError``, ``DraftRefused``, ``FlagError``, …).
-    3. A bare ``ValueError`` is ``refused`` only when traen's own code raised it: the innermost
-       frame of its traceback is in a ``traen.`` module (the many ``raise ValueError(...)`` in
-       the core a tool reaches, not yet ``Refused``). One a library raised (fitparse, the standard
-       library's Python code) is ``error``, and so is one with no traceback.
-    4. Everything else is ``error``: a ``KeyError``, a ``TypeError``, a pydantic
-       ``ValidationError`` raised inside a tool body, a ``JSONDecodeError`` or another
-       library's ``ValueError`` subclass.
-
-    Invalid arguments are refused before the tool starts (``toolspec.validated_arguments``)
-    and the handler records them as ``refused`` (``INVALID_ARGUMENTS``) without calling this. A refusal returned
-    in-band (an ``ok`` result that says no) is counted ``ok``: none was found in
-    ``traen/app/tools`` when this was written, by a search, not a proof. A pydantic model a
-    tool builds from the call must turn its ``ValidationError`` into the tool's own refusal
-    (``log_activity`` does), or it counts as ``error``. Known limits: a ``ValueError`` a builtin
-    written in C raises (``int("x")``, ``date.fromisoformat``) has the traen frame that called it
-    innermost, so inside traen code it counts as a refusal, as does a bare ``raise ValueError``
-    deep in the core that marks a bug rather than a refusal; a new refusal class that derives
-    from ``RuntimeError`` must be added to rule 2, or it counts as ``error``; ``sync_now`` wraps
-    a credential-vault or Garmin sign-in outage in ``SyncRefused``, so that outage counts as a
-    refusal.
+    Invalid arguments are refused before the tool starts (``toolspec.validated_arguments``) and the
+    handler records them as ``refused`` (``INVALID_ARGUMENTS``) without calling this. A refusal
+    returned in-band (an ``ok`` result that says no) is counted ``ok``. A tool that builds a pydantic
+    model from the call turns its ``ValidationError`` into its own refusal (``log_activity`` does).
+    Known limit: ``sync_now`` wraps a credential-vault or Garmin sign-in outage in ``SyncRefused``,
+    so that outage counts as a refusal.
 
     It never raises: anything raised while classifying means ``error``, so the
     classification cannot replace the tool's answer.
     """
     try:
-        if isinstance(exc, (SQLAlchemyError, psycopg.Error)):
-            return "error"
-        # Imported here: the classes live in modules the tools import lazily, and this runs only
-        # on a call that raised.
-        from traen.app.tools.sync import SyncRefused
-        from traen.coach.write import PlanWriteError
-        from traen.plan.session_read import CoachReadError
-
-        if isinstance(exc, CodedRefused):
+        if isinstance(exc, Refused):
             return _BRIEF_OUTCOMES.get(exc.code, "refused")
-        if isinstance(exc, (Refused, PlanWriteError, CoachReadError, SyncRefused, AuthError)):
-            return "refused"
-        kind = type(exc)
-        if issubclass(kind, ValueError) and kind is not ValueError and kind.__module__.startswith("traen."):
-            return "refused"
-        if kind is ValueError and _raised_in_traen(exc):
-            return "refused"
         return "error"
     except Exception:  # noqa: BLE001 — a classification that fails is an error, never a new answer
         return "error"
@@ -214,31 +169,24 @@ def _fits(code: object) -> bool:
 
 def refusal_code_of(exc: BaseException) -> str | None:
     """Which refusal a call that raised met, as the record keeps it (``tool_calls.refusal_code``): a
-    short stable code from traen's own code, never the message, which may quote the caller. The one
-    statement of the rule; the handler asks it for a call :func:`outcome_of` calls refused, and the
-    record keeps it for a refusal alone (:func:`record_call`). In order:
+    ``Refused``'s own code (``traen.refusal``), never the message, which may quote the caller. The
+    handler asks it for a call :func:`outcome_of` calls refused, and the record keeps it for a
+    refusal alone (:func:`record_call`).
 
-    1. A ``CodedRefused``'s own code: the brief gate's ``NO_BRIEF`` and ``STALE_BRIEF``, a lock wait
-       that ran out (``BUSY``, ``plan_gate.refused_when_busy``), ``FORMAT`` (the handler's unstorable
-       argument among them), the item store's codes (``STALE_ITEM``, ``UNKNOWN_ID``, …).
-    2. A ``PlanWriteError`` raised with a code (``traen.coach.write.txn``): ``STALE_BASE_REVISION``
-       (a stale ``base_revision``), the validation gate's first blocking code (``STRUCTURE_IN_PROSE``).
-    3. Any other, or a code of rule 1 or 2 that does not fit the column's pattern: the exception's
-       class name in upper snake case, a class name being code, never text: ``PastOrDoneRefused`` is
-       ``PAST_OR_DONE_REFUSED``, ``PlanWriteConflict`` (a write that lost a race, or another moved
-       object) ``PLAN_WRITE_CONFLICT``, a ``PlanWriteError`` raised with no code ``PLAN_WRITE_ERROR``,
-       ``SyncRefused`` ``SYNC_REFUSED``, a bare ``ValueError`` ``VALUE_ERROR``.
-
-    ``None`` when no code fits (a class name of more than 40 characters). It never raises: anything
-    raised while reading the code means ``None``, and the record keeps the row without one.
+    The code is the one the raise named (``STALE_BASE_REVISION``, ``BUSY``, validation's first
+    blocking code, the item store's ``STALE_ITEM``) or else its class's (``PLAN_WRITE_CONFLICT``,
+    ``PAST_OR_DONE_REFUSED``, ``SYNC_REFUSED``, ``REFUSED``). A raised code that does not fit the
+    column's pattern falls back to its class's. ``None`` for anything that is not a ``Refused``, or
+    when no code fits. It never raises: anything raised while reading the code means ``None``, and
+    the record keeps the row without one.
     """
     try:
-        from traen.coach.write import PlanWriteError
-
-        if isinstance(exc, (CodedRefused, PlanWriteError)) and _fits(exc.code):
-            return exc.code
-        code = _WORD_BOUNDARY.sub("_", type(exc).__name__).upper()
-        return code if _fits(code) else None
+        if not isinstance(exc, Refused):
+            return None
+        for code in (exc.code, type(exc).code):
+            if _fits(code):
+                return code
+        return None
     except Exception:  # noqa: BLE001 — a code that cannot be read is none, never a new answer
         return None
 

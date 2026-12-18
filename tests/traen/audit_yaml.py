@@ -82,7 +82,6 @@ def strength_session(
         "    sport: strength\n"
         f"    title: {title}\n"
         "    purpose: test\n"
-        "    export_to_garmin: false\n"
         "    prescription:\n"
         f"      description: {title}\n"
         "      general_info:\n"

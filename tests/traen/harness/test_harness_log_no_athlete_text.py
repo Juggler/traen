@@ -93,3 +93,31 @@ def test_a_bound_comment_body_an_email_and_a_garmin_place_fail(tmp_path):
     assert not result.ok
     assert "traen/planted.py:7 reads .body" in result.detail
     assert "traen/planted.py:8 reads .email, ['locationName']" in result.detail
+
+
+def test_the_last_seen_warning_as_it_was_fails(tmp_path):
+    """``record_seen``'s failure line named the subject, the login: an email under Google sign-in."""
+    result = _check(tmp_path, '''
+        import structlog
+
+        logger = structlog.get_logger(__name__)
+
+
+        def record_seen(subject, error, sqlstate):
+            logger.warning("last-seen stamp failed", subject=subject, error_type=error, sqlstate=sqlstate)
+    ''', rel="traen/db/tenancy.py")
+    assert not result.ok
+    assert "traen/db/tenancy.py:7 reads subject=, subject" in result.detail
+
+
+def test_an_athlete_id_and_a_subject_count_pass(tmp_path):
+    result = _check(tmp_path, '''
+        import structlog
+
+        logger = structlog.get_logger(__name__)
+
+
+        def record_seen(athlete_id, subjects, current_subject):
+            logger.warning("stamp failed", athlete_id=athlete_id, subjects=len(subjects), scoped=current_subject())
+    ''')
+    assert result.ok, result.detail

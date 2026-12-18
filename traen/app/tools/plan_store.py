@@ -27,10 +27,10 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from traen.app.surface import write_author
+from traen.app.tools.entry import athlete_scope, request_memo, scoped_session, tool_entry
 from traen.app.tools.plan_gate import BriefToken, PlanId, input_moved, refused, refused_when_busy, signed_marks
 from traen.coach.items.checks import ItemWarning
 from traen.coach.items.write import Dependant, ItemOutcome
-from traen.db.tenancy import athlete_context
 from traen.notifications.dispatch import notify_later, notify_plan_items_change
 from traen.schemas.plan_items import (
     CONFIRM_MAX,
@@ -147,14 +147,12 @@ def plan_brief(
     from traen.coach.block import brief_block
     from traen.coach.dose import brief_dose
     from traen.coach.items.brief import build_brief
-    from traen.db.session import open_session
-    from traen.memo import analytics_memo, bounded_reads
     from traen.timezone import athlete_today
 
     # One request memo, its reads bounded (`traen.memo.bounded_reads`): the dose's audit of this week
     # and next reads the anchors and zone sets in force on each matched session's own day, and every
     # printed measure the threshold pipeline; under the memo each day's reads are made once.
-    with athlete_context() as athlete_id, analytics_memo(), bounded_reads(), open_session() as session:
+    with athlete_scope() as athlete_id, scoped_session(memo="bounded") as session:
         brief = build_brief(session, max_chars=max_chars, today=athlete_today(), measure_reader=print_measure,
                             dose_reader=brief_dose, block_reader=brief_block)
     return PlanBriefResult(brief=brief.text, brief_token=sign(athlete_id, brief.stamp, brief.inputs),
@@ -177,7 +175,6 @@ def plan_items(
     from sqlalchemy import select
 
     from traen.db.plan_item_models import PlanItem
-    from traen.db.session import open_session
     from traen.plan.revision import item_token
 
     if not ids and kind is None and not open:
@@ -198,7 +195,7 @@ def plan_items(
         # The brief's open items: the row's is_open, the write's OPEN_STATUSES rule, of a kind the
         # readers read (a retired kind's rows are history, RETIRED_KINDS).
         query = query.where(PlanItem.is_open.is_(True), PlanItem.kind.not_in(list(RETIRED_KINDS)))
-    with athlete_context(), open_session() as session:
+    with tool_entry() as session:
         rows = session.execute(query).scalars().all()
         items = [ItemRead(id=row.id, kind=row.kind, item_yaml=_item_yaml(row.id, row.kind, row.status, row.content),
                           base_revision=item_token(row.id, row.revision)) for row in rows[:PAGE_ITEMS]]
@@ -227,11 +224,10 @@ def put_plan_items(
     from traen.coach.items.write import PlanItemsRefused, put_items
     from traen.db.session import get_engine
     from traen.interactions.input_log import InputMoved
-    from traen.memo import analytics_memo, bounded_reads
 
     author = write_author()
     engine = get_engine()
-    with athlete_context() as athlete_id:
+    with athlete_scope() as athlete_id:
         expected = signed_marks("put_plan_items", brief, athlete_id)
         # The handler hands over validated models; a direct caller may pass the JSON shapes.
         puts = [ItemPut(**PlanItemPut.model_validate(item).model_dump()) for item in items]
@@ -239,7 +235,7 @@ def put_plan_items(
             # One request memo, its reads bounded: the anchors a text's numbers are checked against
             # and each item's measures stamp run the threshold pipeline five times and more, and
             # share its reads. An item write changes nothing a memoised read answers.
-            with refused_when_busy("put_plan_items"), analytics_memo(), bounded_reads():
+            with refused_when_busy("put_plan_items"), request_memo("bounded"):
                 result = put_items(engine, puts, reason=reason, author=author, stamp_measures=stamp,
                                    print_measure=print_measure, confirm=confirm or (), expected_stamp=expected.stamp,
                                    expected_inputs=expected.inputs)

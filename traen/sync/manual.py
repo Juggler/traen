@@ -37,6 +37,7 @@ from traen.db.models import (
 from traen.db.scoped import get_plan_session, newest_detached_report, newest_withdrawn_log
 from traen.enums import SportType, load_basis_key
 from traen.interactions.input_log import APP, note_input
+from traen.refusal import Refused
 from traen.schemas.activity_detail import is_activity_key
 from traen.schemas.manual_activity import MAX_LOGGED_LOAD, MAX_LOGGED_MINUTES, ManualActivityLog
 from traen.schemas.strength import StrengthCompletionLog, StrengthSetActual, StrengthSetComparison
@@ -49,18 +50,24 @@ from traen.transformers.garmin import recorded_swim_minutes
 logger = structlog.get_logger(__name__)
 
 
-class ManualLogError(ValueError):
+class ManualLogError(Refused):
     """A manual log was refused (duplicate, unknown session, device-locked)."""
+
+    code = "MANUAL_LOG_ERROR"
 
 
 class NoPlanSession(ManualLogError):
-    """No plan session holds the id: the REST layer's 404, where every other refusal is a 409."""
+    """No plan session holds the id."""
+
+    code = "NO_PLAN_SESSION"
 
 
 class SessionMoved(ManualLogError):
     """The session moved to another week while the tick waited for its week's lock: nothing was written, and
     the REST layer answers busy (503, ``app.interactions_api.busy_as_503``), whose resend waits for the week the
     session is in now."""
+
+    code = "SESSION_MOVED"
 
 
 def refuse_a_day_ahead(day: dt.date, *, what: str) -> None:

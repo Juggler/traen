@@ -44,7 +44,6 @@ def _swim_week(day) -> str:
         "    sport: swim\n"
         '    title: "Sprint swim"\n'
         "    purpose: short max efforts\n"
-        "    export_to_garmin: false\n"
         "    prescription:\n"
         "      description: short sprints and easy swimming\n"
         "      general_info:\n"
