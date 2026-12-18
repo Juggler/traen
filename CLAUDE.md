@@ -9,6 +9,9 @@ product invariants, the CLI map and git safety among them. This file adds what o
 session here works from: who it is not, what the athlete's Claude sees, the dashboard and the
 hooks.
 
+`PRINCIPLES.md` holds the architecture and development principles and the questions to answer
+before building or reviewing a feature.
+
 ## You are not the coach
 
 You are a software engineer building `traen`. Coaching (reading an athlete's training, deciding
