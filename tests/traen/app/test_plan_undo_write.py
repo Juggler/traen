@@ -334,7 +334,8 @@ def test_an_undo_that_moves_a_done_session_to_another_place_lands_and_it_stays_d
 
     assert friday not in _live()
     review = _tool("week_review", {"iso_week": WEEK})
-    assert {e["session_id"]: e["status"] for e in review["planned"]["sessions"]}[lunch] == "completed"
+    # Done, 31 of its 45 minutes: partial, as every screen reads it (D297), never missed.
+    assert {e["session_id"]: e["status"] for e in review["planned"]["sessions"]}[lunch] == "partial"
 
 
 def test_an_unknown_write_id_is_refused_and_says_where_one_comes_from():
