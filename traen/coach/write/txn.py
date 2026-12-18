@@ -187,8 +187,7 @@ def lock_weeks(s: Session, iso_weeks: Iterable[str], session_ids: Iterable[str |
     move a session into another week), locked in one sorted pass of iso weeks, so two writers
     touching the same pair of weeks can never take them in opposite orders and deadlock. The owner
     lookup is unlocked: it only ever ADDS a week to the set, so a target week's own guarantee does
-    not depend on it. A write that takes the athlete's item lock (``put_sessions``' brief check)
-    takes it first: the item lock, then the week rows."""
+    not depend on it. Where the week rows sit among the other locks: ``traen.db.locks``."""
     bound_lock_wait(s)
     ids = [sid for sid in session_ids if sid]
     owners: set[str] = set()

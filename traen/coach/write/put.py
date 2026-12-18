@@ -228,8 +228,8 @@ def put_sessions(
 
     ``check_brief`` is the brief gate's comparison (``traen.app.tools.plan_gate.brief_check``),
     injected since this module may not import the item store's write (``commitment-authorship``): it
-    runs as the transaction's first statement and takes the athlete's item lock, so the lock order is
-    that lock, then the week rows. Every tool caller passes it (``item-write-stamp``); None is for the
+    runs as the transaction's first statement and takes the athlete's item lock (the lock order:
+    ``traen.db.locks``). Every tool caller passes it (``item-write-stamp``); None is for the
     test seeds and the core's own tests only.
 
     **Duplicates.** A retried call must not mint a second session, so an id-less create

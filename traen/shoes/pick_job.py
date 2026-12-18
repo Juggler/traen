@@ -5,7 +5,7 @@
 write path: ``put_sessions`` and ``plan_revert`` and their guards are untouched, and a written or changed plan is
 picked within one interval. For each athlete, in that athlete's scope and on that athlete's own calendar
 (:func:`runs_in_window`): every planned RUN dated from the athlete's today through the next ``WINDOW_DAYS`` days
-that is not yet done (matched to an activity, as the past/done guard reads it: a done run's shoe is never
+that is not yet done (matched to an activity, as the week summary reads it: a done run's shoe is never
 re-picked), has no pick or a pick made by the job from other content (``session_content_hash``), and that the
 athlete has not chosen themselves:
 
@@ -216,8 +216,9 @@ def _day_of(row: PlanSession) -> dt.date | None:
 
 
 def _done(db: Session, sessions: list[PlanSession]) -> set[str]:
-    """The ids among ``sessions`` already matched to an activity: the past/done guard's notion of done
-    (``traen.analytics.executed_sessions``, the week summary's matcher, either id form)."""
+    """The ids among ``sessions`` already matched to an activity, by the week summary's matcher (either id
+    form): the views' read of done (``traen.analytics.executed_sessions``), where a week that does not load
+    matches nothing."""
     dated = {row.id: day for row in sessions if (day := _day_of(row)) is not None}
     return executed_session_ids(db, dated) if dated else set()
 

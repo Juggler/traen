@@ -694,10 +694,10 @@ def done_of_planned_between(
 
     Memoized as a carried value (``traen.memo.carried``: it holds no row), so an item write computes a
     review's numbers before it takes the athlete's item lock (``coach.items.write.put_items``)."""
-    from traen.memo import carried
+    from traen.memo import carried, tenant_key
 
     by_sport, planned_load = carried(
-        ("done_of_planned", start, end, as_of, light, rehab_apart),
+        ("done_of_planned", tenant_key(), start, end, as_of, light, rehab_apart),
         lambda: _done_of_planned_between(session, start, end, as_of=as_of, light=light, rehab_apart=rehab_apart),
     )
     return dict(by_sport), planned_load
