@@ -96,6 +96,28 @@ def memoized(key: tuple, compute: Callable[[], Any]) -> Any:
     return cache[key]
 
 
+def carried(key: tuple, compute: Callable[[], Any]) -> Any:
+    """:func:`memoized`, for a value that holds no database row (numbers, frozen models): one that may be
+    computed under one session's memo and carried into another's (:func:`carry_out`, :func:`carry_in`).
+    A row stays bound to the session that read it, so it is never carried."""
+    return memoized((_CARRIED, *key), compute)
+
+
+def carry_out() -> dict[tuple, Any]:
+    """The active memo's :func:`carried` values, for :func:`carry_in` to add to another memo."""
+    return {key: value for key, value in (_MEMO.get() or {}).items() if key[:1] == (_CARRIED,)}
+
+
+def carry_in(values: dict[tuple, Any]) -> None:
+    """Add :func:`carry_out`'s values to the active memo; nothing without one."""
+    cache = _MEMO.get()
+    if cache is not None:
+        cache.update(values)
+
+
+_CARRIED = "carried"
+
+
 def tenant_key() -> str:
     """The ambient athlete stamp, for keys of WHOLE-TABLE caches.
 

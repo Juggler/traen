@@ -35,8 +35,10 @@ from tests.traen.plan_items.item_writes import (
     state,
     yaml_text,
 )
+from tests.traen.plan_items.measure_rows import seed_activity
 from tests.traen.plan_items.seed import seed_gate, seed_item
 from tests.traen.plan_seed import seed_week
+from traen.analytics import execution
 from traen.analytics import plan_measures as pm
 from traen.analytics.threshold_state.declare import record_declared_candidate
 from traen.coach.items import write as item_write
@@ -54,6 +56,7 @@ from traen.db.models import (
 from traen.db.plan_item_models import PlanItem
 from traen.db.session import session_scope
 from traen.db.tenancy import provision_user
+from traen.memo import analytics_memo, bounded_reads
 from traen.plan.items_read import item_token_for, revision_count
 from traen.plan.revision import stale_reason
 from traen.schemas.plan_items import (
@@ -622,6 +625,73 @@ def test_a_write_waits_for_the_athletes_item_lock(engine):
     assert done.wait(30) and not errors, errors
     mine.join()
     theirs.join()
+
+
+def _item_lock_free(engine) -> bool:
+    """Whether another transaction of the athlete could take the item lock now (it lets it go at once)."""
+    key = func.hashtextextended(func.concat("traen.plan_items:", func.current_setting("app.athlete_id")), 0)
+    with session_scope(engine) as probe:
+        return probe.execute(select(func.pg_try_advisory_xact_lock(key))).scalar_one()
+
+
+def _run_done(engine, day: dt.date, session_id: str) -> None:
+    with session_scope(engine) as s:
+        seed_activity(s, day=day, minutes=44, planned_session_id=session_id)
+
+
+def _reviewed_phase(engine) -> dict:
+    """A set phase of three past weeks, two runs planned in it and one done; a review of it, as a call sends it."""
+    with session_scope(engine) as s:
+        seed_item(s, "i_lockphase001", {"kind": "phase", "status": "set", "title": "Base", "starts_on": "2026-11-02",
+                                        "ends_on": "2026-11-22", "purpose": "made-up", "rhythm": "made-up",
+                                        "method": {"all": "made-up"}})
+    with time_machine.travel(CLOCK, tick=False):
+        seed_week(week_yaml("2026-W46", [
+            endurance_session(sport="run", day=day, minutes=45, workout_type="easy", sid=sid, title="Easy run")
+            for day, sid in (("mon", "s_lockrv0001"), ("wed", "s_lockrv0002"))]))
+    _run_done(engine, dt.date(2026, 11, 9), "s_lockrv0001")
+    return {"kind": "review", "status": "written", "about": "i_lockphase001", "on": "2026-11-23",
+            "what_happened": "made-up"}
+
+
+def _runs_done(result) -> int:
+    return result.items[0].measures["review"]["done_of_planned"]["run"]["completed_sessions"]
+
+
+def test_a_reviews_numbers_are_read_before_the_item_lock(engine, monkeypatch):
+    """A review's numbers, one week report per ISO week of its span, are read before the write takes the
+    athlete's item lock when the caller's memo carries them in, as the tool's does (``put_plan_items``): the
+    lock holds the checks and the rows. Read under it, 50 reviews of a two-year phase held the lock for minutes,
+    and every other write of the athlete stopped waiting at the bound."""
+    review = _reviewed_phase(engine)
+    lock_free: list[bool] = []
+    real = execution.build_week_execution_report
+
+    def probed(*args, **kwargs):
+        lock_free.append(_item_lock_free(engine))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(execution, "build_week_execution_report", probed)
+    with analytics_memo(), bounded_reads():
+        result = put(engine, new(review))
+    assert lock_free and all(lock_free), lock_free
+    assert _runs_done(result) == 1
+
+
+def test_a_run_landing_before_the_item_lock_is_in_the_reviews_numbers(engine, monkeypatch):
+    """The near miss: a run lands between the read ahead and the lock. The athlete's data version moved, so the
+    numbers read ahead are dropped and read again under the lock, with the run."""
+    review = _reviewed_phase(engine)
+    real = item_write.lock_items
+
+    def a_run_lands_first(session) -> None:
+        _run_done(engine, dt.date(2026, 11, 11), "s_lockrv0002")
+        real(session)
+
+    monkeypatch.setattr(item_write, "lock_items", a_run_lands_first)
+    with analytics_memo(), bounded_reads():
+        result = put(engine, new(review))
+    assert _runs_done(result) == 2
 
 
 # ── fix round 1: matching, the confirm read, caps, echoes ────────────────────

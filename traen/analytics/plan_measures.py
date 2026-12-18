@@ -690,7 +690,22 @@ def done_of_planned_between(
     ``light`` builds each week's report as its summary only and on today's anchors
     (``summary_only``, ``own_day_anchors=False``): the same status ladder and duration deltas,
     without zones, scores or the forecast, so no planned load. A review's stamp takes it, over a
-    phase of many weeks (the cost measured in WORKLOG D135)."""
+    phase of many weeks (the cost measured in WORKLOG D135).
+
+    Memoized as a carried value (``traen.memo.carried``: it holds no row), so an item write computes a
+    review's numbers before it takes the athlete's item lock (``coach.items.write.put_items``)."""
+    from traen.memo import carried
+
+    by_sport, planned_load = carried(
+        ("done_of_planned", start, end, as_of, light, rehab_apart),
+        lambda: _done_of_planned_between(session, start, end, as_of=as_of, light=light, rehab_apart=rehab_apart),
+    )
+    return dict(by_sport), planned_load
+
+
+def _done_of_planned_between(
+    session: Session, start: dt.date, end: dt.date, *, as_of: dt.date, light: bool, rehab_apart: bool,
+) -> tuple[dict[str, DoneOfPlannedSport], float | None]:
     from traen.analytics.execution import build_week_execution_report
 
     sports: dict[str, dict] = {}

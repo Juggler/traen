@@ -47,7 +47,7 @@ import secrets
 import string
 from collections.abc import Sequence
 from datetime import date
-from typing import Literal, Protocol, get_args
+from typing import Literal, NamedTuple, Protocol, get_args
 
 import structlog
 import yaml
@@ -59,10 +59,13 @@ from sqlalchemy.orm import Session
 from traen.coach.items import checks, frozen
 from traen.coach.items.checks import Fault, ItemWarning
 from traen.db.coach_models import WRITE_ID, PlanSession, new_write_id
+from traen.db.identity import ATHLETE_ID_DEFAULT
+from traen.db.page_cache_models import AthleteDataVersion
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.scoped import bound_lock_wait
 from traen.db.session import session_scope
 from traen.interactions.input_log import InputMoved, input_mark, input_news
+from traen.memo import analytics_memo, carry_in, carry_out, memo_active
 from traen.plan.dates import iso_week_of, session_date, week_span
 from traen.plan.items_read import StoredItems, revision_count, set_phases
 from traen.plan.revision import NEW, item_token, normalize, stale_reason
@@ -644,6 +647,41 @@ def _warnings(session: Session, written: Sequence[_Prepared], print_measure: Mea
     return out
 
 
+class _Ahead(NamedTuple):
+    """The stamps read before the lock: the athlete's data version and day they read at, and the values
+    they computed that hold no row (``traen.memo.carry_out``)."""
+
+    mark: int
+    today: date
+    values: dict
+
+
+def _data_mark(session: Session) -> int:
+    """The athlete's data version (``traen.pages.cache``): the commit of any write to a table a page reads
+    moves it, so two equal reads mean that no such write committed between them."""
+    version = select(AthleteDataVersion.version).where(AthleteDataVersion.athlete_id == ATHLETE_ID_DEFAULT)
+    return session.execute(select(func.coalesce(version.scalar_subquery(), 0))).scalar_one()
+
+
+def _stamps_ahead(engine: Engine, prepared: Sequence[_Prepared], confirm: Sequence[str],
+                  stamp_measures: MeasureStamp) -> _Ahead | None:
+    """The call's stamps computed before the lock, in a session and memo of their own, for the values they
+    carry: a review's numbers over a long phase take up to seconds each, which the lock held (50 reviews of
+    a two-year phase held it for minutes). None when one raised: the write meets it under the lock as before."""
+    try:
+        with analytics_memo(), session_scope(engine) as s:
+            mark, today = _data_mark(s), athlete_today()  # the mark first: what follows is at least as new
+            items = [p.item for p in prepared] + [parsed_row(row) for row in s.execute(
+                select(PlanItem).where(PlanItem.id.in_(confirm))).scalars()]
+            source = StoredItems(s)
+            for item in items:
+                stamp_measures(s, item, today=today, items=source)
+            return _Ahead(mark, today, carry_out())
+    except Exception as exc:  # noqa: BLE001 - a head start only; the type, never a message that may quote content
+        logger.warning("item_stamps_ahead_failed", error_type=type(exc).__name__)
+        return None
+
+
 def put_items(
     engine: Engine,
     items: Sequence[ItemPut],
@@ -674,7 +712,8 @@ def put_items(
     moved parent, the warnings, and the revision count after the write.
 
     ``engine`` is an adapter-owned engine (never built or disposed here); the athlete is the one the
-    caller's context scopes (row-level security)."""
+    caller's context scopes (row-level security). Under the caller's memo (the adapter's), the stamps are
+    read once before the lock as well, and what they carry serves under it (:func:`_stamps_ahead`)."""
     check_reason(reason)
     if not items and not confirm:
         raise refuse(Fault(code="FORMAT", message="the call names no item and confirms none"))
@@ -697,9 +736,15 @@ def put_items(
         raise refuse(Fault(code="FORMAT", message=(
             f"two week items for {', '.join(twice)} in one call; one week item per ISO week")))
 
+    ahead = _stamps_ahead(engine, prepared, confirm, stamp_measures) if memo_active() else None
     with session_scope(engine) as s:
         lock_items(s)
         today = athlete_today()
+        # What the stamps read ahead serves under the lock only while no write a page reads has committed since
+        # (the mark, read here): it is then the data as it stood at a moment this write held the lock. The
+        # item store a stamp reads (a review's span, the verdicts due in it) is read again, under the lock.
+        if ahead is not None and (ahead.today, ahead.mark) == (today, _data_mark(s)):
+            carry_in(ahead.values)
         if expected_stamp is not None:
             current = revision_count(s)
             if current != expected_stamp:
