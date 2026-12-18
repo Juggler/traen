@@ -678,9 +678,11 @@ def _delete_rows_for_raw(db: Session, raw: RawActivity) -> dict:
     """
     from traen.db.session_report_models import SessionReport
 
-    # Locked first, and read as it is under the lock: an autosave in flight is waited out, so the
-    # stamp the detach keeps is that write's, and the result read next is the one its mirror's
-    # transform left. Report, then raw: the order `put_session_report` takes on a manual raw.
+    # The self-report's week, then its record, then its raw (`traen.db.locks`): the form's save holds the
+    # week while it takes the raw and then the record, so without the week the two waited on each other
+    # (40P01). The record is read as it is under its lock: an autosave in flight is waited out, so the
+    # stamp the detach keeps is that write's, and the result read next is the one its mirror's transform left.
+    lock_plan_week(db, self_report_day(raw, athlete_zone()))
     report = db.execute(
         select(SessionReport)
         .where(SessionReport.raw_activity_id == raw.id)
@@ -1294,6 +1296,9 @@ def remove_completion(db: Session, session_id: str) -> dict | None:
     )
     if not raws:
         return None
+    zone = athlete_zone()
+    for day in sorted({self_report_day(raw, zone) for raw in raws}):  # weeks in order (`traen.db.locks`)
+        lock_plan_week(db, day)
     summaries = [_delete_rows_for_raw(db, raw) for raw in raws]
     for summary in summaries:
         if summary["deleted"]:

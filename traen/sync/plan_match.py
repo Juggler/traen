@@ -90,10 +90,11 @@ def lock_plan_week(db: Session, day: date) -> bool:
       (``interactions.session_report_write.put_session_report``), the strength refreeze
       (``sync.manual.refreeze_strength_plan_loads``, in day order) and the operator's flag and unflag
       (``sync.activity_flags``).
-    - **A removal takes no lock**: an un-tick or ``delete_manual_activity`` only takes a match away, so a
-      guard that read the session done refused or kept the record, and never let a write change a done
-      session. A transform built without ``match_plan`` (the operator's import of a pre-device log, unit
-      tests) matches nothing and takes none.
+    - **A removal takes the week too, though it only takes a match away** (a guard that read the session done
+      refused, and never let a write change a done session): an un-tick or ``delete_manual_activity`` locks the
+      self-report's record and raw, which the form's save takes in the other order under this lock
+      (``sync.manual._delete_rows_for_raw``). A transform built without ``match_plan`` (the operator's import
+      of a pre-device log, unit tests) matches nothing and takes none.
     """
     bound_lock_wait(db)
     iso_week = iso_week_of(day)
