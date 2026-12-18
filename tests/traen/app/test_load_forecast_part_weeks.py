@@ -200,7 +200,8 @@ def test_todays_session_is_the_athletes_and_done_is_what_week_review_reads(zone,
     recovery_tss = 0.5 * 0.70**2 * 100
     due_note = any("Long run" in n and saturday.isoformat() in n for n in forecast["notes"])
     if done:
-        assert _planned(review, LONG)["status"] == "completed"
+        # Done either way; the 20-minute run is short of the 150-minute long run (D297).
+        assert _planned(review, LONG)["status"] == ("partial" if minutes < 150 else "completed")
         assert week["session_tss"] == pytest.approx(recovery_tss, abs=0.1)  # counted once, as executed
         assert week["executed_tss"] == pytest.approx(5 * HOUR_TSS + minutes / 60 * HOUR_TSS, abs=0.1)
         assert not due_note

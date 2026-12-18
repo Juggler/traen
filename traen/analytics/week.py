@@ -133,14 +133,16 @@ class PlannedSummary(BaseModel):
     ) -> dict:
         """The roll-up as ``week_review`` publishes it (:meth:`WeekSummary.review_view`):
         each session by its durable ids, its effective intensity (``intensities``, by session id:
-        ``week_sports.session_facts``, D245) and its status as of ``today``, the statuses
-        counted, and each session's adherence and their mean from ``report``, the week's
-        execution report (``traen.analytics.execution``), which recomputes it against the
-        current plan as every session view does. None leaves adherence out."""
+        ``week_sports.session_facts``, D245), and its status, adherence and their mean from
+        ``report``, the week's execution report (``traen.analytics.execution``), which judges
+        each completion against the current plan as every session view and screen does, so a
+        shortened session reads ``partial`` here as there (D297); the statuses counted. A
+        session the report does not hold, or no report, reads :func:`status_on` as of ``today``
+        and no adherence."""
         live = {r.session_id: r for r in report.sessions} if report is not None else {}
         sessions = []
         for p in self.sessions:
-            adherence = live.get(p.id)
+            judged = live.get(p.id)
             entry = {
                 "session_id": p.id,
                 "date": str(p.date),
@@ -148,10 +150,10 @@ class PlannedSummary(BaseModel):
                 "title": p.title,
                 "intensity": (intensities or {}).get(p.id),
                 "duration_minutes": p.duration_minutes,
-                "status": status_on(p.date, p.executed, today),
+                "status": judged.status.value if judged is not None else status_on(p.date, p.executed, today),
                 "activity_key": keys.get(p.matched_activity_id) if p.matched_activity_id else None,
-                "adherence_score": adherence.adherence_score if adherence is not None else None,
-                "adherence_verdict": adherence.adherence_verdict if adherence is not None else None,
+                "adherence_score": judged.adherence_score if judged is not None else None,
+                "adherence_verdict": judged.adherence_verdict if judged is not None else None,
                 "match_inferred": True if p.match_inferred else None,
             }
             sessions.append({k: v for k, v in entry.items() if v is not None})
@@ -258,9 +260,8 @@ class WeekSummary(BaseModel):
           and carries the ``session_id`` of the planned session it completed, or
           ``unplanned``. Neither appears while the week's plan failed to load.
         - A planned session is listed once, under ``planned`` (not again under its day),
-          by its ``s_`` id, with the status
-          :func:`status_on` reads against the athlete's ``today``, and its adherence off
-          ``report`` (:meth:`PlannedSummary.review_view`).
+          by its ``s_`` id, with its status and adherence off ``report``, the ladder every
+          screen shows (:meth:`PlannedSummary.review_view`).
         - ``planned.counts`` counts those statuses. ``PlannedSummary.missed_count``
           counts every session not done, today's and the future's included.
         """
@@ -528,9 +529,8 @@ def status_on(day: datetime.date, executed: bool, today: datetime.date) -> str:
 
     The first rung of the execution report's ladder (``traen.analytics.execution``'s module
     docstring), which then judges a completion ``partial`` or ``modified`` against what the
-    plan asked for. Every status a reader shows is this rung or that ladder: the week review
-    without ``detail`` and the execution flags' completion rate read this
-    rung alone; the screens and ``week_review(detail)`` the report.
+    plan asked for. Every status a reader shows is this rung or that ladder: the execution
+    flags' completion rate reads this rung alone; the screens and ``week_review`` the report.
     """
     if executed:
         return "completed"

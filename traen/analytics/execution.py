@@ -18,9 +18,9 @@ retest's (:func:`build_week_execution_report`).
 
 **The status ladder** (WORKLOG WP16, D39). A session's status is decided here, on read, and every
 surface takes it from the report: the Week, Session, Today and Activity screens, Stats,
-and ``week_review(detail)``. Nothing stored holds it, so a rule change
-reaches every past week without a retransform. The first rung is the week review's own
-(:func:`traen.analytics.week.status_on`): ``completed`` when an activity matched the session,
+and ``week_review`` (D297). Nothing stored holds it, so a rule change
+reaches every past week without a retransform. The first rung is
+:func:`traen.analytics.week.status_on`: ``completed`` when an activity matched the session,
 else ``planned``, ``today`` or ``missed``. A completion is then judged on what the plan asked
 for, in a measure the plan and the record share (:func:`_classify_completed`):
 
@@ -280,7 +280,7 @@ def _unestimated(entry_id: str, exc: Exception) -> None:
 
 
 def _status_for(entry_date: datetime.date, executed: bool, as_of: datetime.date) -> ExecutionStatus:
-    """The ladder's first rung, the week review's own rule (:func:`traen.analytics.week.status_on`)."""
+    """The ladder's first rung (:func:`traen.analytics.week.status_on`)."""
     return ExecutionStatus(status_on(entry_date, executed, as_of))
 
 
@@ -1966,8 +1966,7 @@ _REVIEW_ENTRY_OMITS = frozenset({
 #: record's rating, feel and notes reach the review here, not through :func:`athlete_words`.
 _STRENGTH_WORDS = frozenset({"duration_minutes", "session_rpe", "feel", "notes"})
 #: The week report's planned-vs-actual totals, as the review's ``planned.rollup``. Its
-#: counts and mean adherence replace the review's own; its sessions are merged into the
-#: entries and its unplanned list is not repeated.
+#: sessions are merged into the entries and its unplanned list is not repeated.
 _REVIEW_ROLLUP_FIELDS = frozenset({
     "duration", "load", "per_sport_duration", "zones", "mean_scores", "sessions_not_predicted",
     "sessions_load_untimed", "sessions_load_unestimated", "commitment_count",
@@ -2026,10 +2025,8 @@ def with_execution_detail(
       the strength and fuelling comparisons, the prediction and ``hr_vs_expected``, and
       what the athlete said about it (``report``: the record's session_rpe, feel and notes,
       and where the record carries no rating, the watch's or the log's with its source;
-      :func:`athlete_words`). Its adherence
-      is the report's live recomputation, and its ``status`` the report's, which refines
-      ``completed`` into ``partial`` or ``modified`` against the prescription; ``counts``
-      and the mean adherence follow.
+      :func:`athlete_words`). Its status, the counts and the mean adherence are the
+      review's, already off this report (:meth:`traen.analytics.week.PlannedSummary.review_view`).
     - A strength session's sets and a swim's reps are one line each (WORKLOG D249,
       :mod:`traen.analytics.execution_lines`): ``strength.summary``, beside the record's
       duration, rating, feel and notes, and ``reps`` in place of a swim's ``sets`` and
@@ -2065,16 +2062,10 @@ def with_execution_detail(
             if r.matched_activity_id in words:
                 detail["report"] = words[r.matched_activity_id]
             merged = {k: v for k, v in entry.items() if k not in ("adherence_score", "adherence_verdict")}
-            merged["status"] = r.status.value
             sessions.append(merged | detail)
-        counts: dict[str, int] = {}
-        for s in sessions:
-            counts[s["status"]] = counts.get(s["status"], 0) + 1
         out["planned"] = {
             **planned,
             "sessions": sessions,
-            "counts": counts,
-            "mean_adherence_score": report.mean_adherence_score,
             "rollup": report.model_dump(mode="json", exclude_none=True, include=set(_REVIEW_ROLLUP_FIELDS)),
         }
     labels = {

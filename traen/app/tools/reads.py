@@ -151,7 +151,8 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 # - Activities are named by their durable `activity_key` and planned sessions by their
 #   `s_` id; the transient ActivityResult id is not published (`WeekSummary.review_view`).
 #   Each planned session is listed once, with its effective intensity (easy, quality, hard:
-#   `plan.validation.effective_intensity`).
+#   `plan.validation.effective_intensity`) and its status off the execution report, partial
+#   or modified as every screen shows it, detail or not (D297).
 # - Each run, ride and swim carries, only when present, its own time in zone on its one basis
 #   (as the per-sport column prints it), the athlete's rpe and feel (`efficiency.resolve_effort`:
 #   the record, a self-report's log, the watch), `hr_sensor: wrist` for wrist optical HR and
@@ -181,13 +182,13 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 #   sport has no usable anchor, no LTHR for its summary-only sessions, or rests on the
 #   pipeline's provisional LTHR.
 # - detail=true lays the execution report over the planned sessions
-#   (`traen.analytics.execution.with_execution_detail`): a status refined into partial or
-#   modified, deltas, zones, sets and bouts, the prediction and `hr_vs_expected`, the
-#   strength and fuelling records and the athlete's own `report` (RPE, feel, notes), and
-#   the week's planned-vs-actual roll-up. A strength session's sets and a swim's reps are
-#   one line each (D249, `traen.analytics.execution_lines`); activity_detail has every set.
-#   The report's separate unplanned list is not repeated; a standing commitment's leg is
-#   labelled on its day (the commute stays operator configuration, runbook §1.5).
+#   (`traen.analytics.execution.with_execution_detail`): deltas, zones, sets and bouts, the
+#   prediction and `hr_vs_expected`, the strength and fuelling records and the athlete's own
+#   `report` (RPE, feel, notes), and the week's planned-vs-actual roll-up. A strength
+#   session's sets and a swim's reps are one line each (D249,
+#   `traen.analytics.execution_lines`); activity_detail has every set. The report's separate
+#   unplanned list is not repeated; a standing commitment's leg is labelled on its day (the
+#   commute stays operator configuration, runbook §1.5).
 def week_review(
     iso_week: Annotated[
         str | None,

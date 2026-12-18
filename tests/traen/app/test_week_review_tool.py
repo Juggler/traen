@@ -77,8 +77,8 @@ WEEK_YAML = f'iso_week: "{WEEK}"\nsessions:\n' + "".join((
 
 
 def _activity(s, *, key: str, sport: SportType, started: dt.datetime, minutes: int, km: float,
-              link: str | None = None) -> str:
-    act = add_activity(s, started, sport=sport, minutes=minutes, key=key, distance_km=km, load_score=40.0,
+              link: str | None = None, load: float = 40.0) -> str:
+    act = add_activity(s, started, sport=sport, minutes=minutes, key=key, distance_km=km, load_score=load,
                        planned_session_id=link)
     return str(act.id)
 
@@ -87,6 +87,10 @@ def _activity(s, *, key: str, sport: SportType, started: dt.datetime, minutes: i
 def week():
     """The four-session week, the Monday run done (sync-linked by the session's id, as the
     transform writes it), and a Tuesday bike commute leg beside the planned Tuesday ride."""
+    return _seed_week()
+
+
+def _seed_week(*, run_minutes: int = 48, run_load: float = 40.0) -> list[str]:
     from traen.coach.commitments import put_commitment
     from traen.plan.commitments import StandingCommitment
 
@@ -104,7 +108,7 @@ def week():
         }))
         ids = [
             _activity(s, key=RUN_KEY, sport=SportType.RUN, started=dt.datetime(2026, 7, 6, 7, 0, tzinfo=dt.UTC),
-                      minutes=48, km=8.5, link="s_reviewrun1"),
+                      minutes=run_minutes, km=8.5, link="s_reviewrun1", load=run_load),
             _activity(s, key=LEG_KEY, sport=SportType.BIKE, started=dt.datetime(2026, 7, 7, 6, 30, tzinfo=dt.UTC),
                       minutes=31, km=13.2),
         ]
@@ -288,6 +292,28 @@ def test_detail_is_the_execution_report(week):
         matched = keys[uuid.UUID(r.matched_activity_id)] if r.matched_activity_id else None
         assert entry.get("activity_key") == matched
     assert view["planned"]["rollup"]["per_sport_duration"]["run"]["planned"] == 95.0
+
+
+@pytest.mark.parametrize(("minutes", "load", "status"), [(30, 24.0, "partial"), (48, 40.0, "completed")])
+def test_a_shortened_session_reads_partial_with_or_without_detail(minutes, load, status):
+    """One status per session, as every screen reads it (D297). Before, the review without
+    detail read the ladder's first rung alone: a run cut to 30 of its 50 minutes read
+    ``completed`` there, ``partial`` in detail and on the screens (the report). The near-miss,
+    48 of 50 minutes, is done on all three."""
+    from traen.analytics.execution import build_week_execution_report
+
+    _seed_week(run_minutes=minutes, run_load=load)
+    plain, detail = _review(), _review(detail=True)
+    with time_machine.travel(WEDNESDAY, tick=False), use_athlete(provision_user(SUBJECT)), open_session() as s:
+        report = build_week_execution_report(s, WEEK, as_of=dt.date(2026, 7, 8))
+    reads = {
+        "week_review": plain["planned"]["sessions"][0]["status"],
+        "week_review(detail)": detail["planned"]["sessions"][0]["status"],
+        "screens": next(r.status.value for r in report.sessions if r.session_id == "s_reviewrun1"),
+    }
+    assert reads == dict.fromkeys(reads, status)
+    counts = {status: 1, "missed": 1, "today": 1, "planned": 1}
+    assert plain["planned"]["counts"] == detail["planned"]["counts"] == counts
 
 
 def test_each_status_is_read_on_the_athletes_calendar_not_the_servers(monkeypatch):
