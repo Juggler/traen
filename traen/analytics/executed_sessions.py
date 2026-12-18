@@ -10,13 +10,13 @@ where the check-in schedule follows it (only a stale or legacy link reaches acro
 ``traen.plan.completion``).
 
 Two reads of it, by what a failure may cost. A stored week that does not load (a session that no longer
-validates) can match nothing, so neither read can tell a done session in it from an open one:
+validates) matches nothing in the week summary, which would read a done session in it as open:
 
 - :func:`executed_session_ids_in` is REQUIRED, the read every session write judges by (``put_sessions``,
   ``plan_revert``'s restore and undo, and the repredict, which re-issues no record of a done session). It
-  loads each week strictly in the caller's session (``week.week_completions_in``), inside the write's
-  transaction under its week locks, and raises :class:`~traen.plan.file_io.PlanLoadError` for such a week;
-  the writer refuses, nothing written (``traen.coach.write.txn``, ``COMPLETION_UNREADABLE``).
+  reads each week in the caller's session (``week.week_completions_in``), inside the write's transaction
+  under its week locks, and a week that does not load as its rows stand, by the same rule: a done session
+  stays the record, and the week's other sessions, the broken one included, stay writable.
 - :func:`executed_days` and :func:`executed_session_ids` are ENRICHMENTS, the reads of views that write
   nothing (the audit and the forecast, the draft overlay they read the plan through, the shoe pick): they
   read the week summary, which turns such a week into its note and matches nothing there, as
@@ -57,8 +57,8 @@ def executed_session_ids(db: Session, candidates: Mapping[str, dt.date]) -> set[
 
 def executed_session_ids_in(db: Session, candidates: Mapping[str, dt.date]) -> set[str]:
     """The ids among ``candidates`` (``{session_id: its stored date}``) that already have their matched
-    activity, each week read as it stands in ``db`` (``week.week_completions_in``); raises
-    :class:`~traen.plan.file_io.PlanLoadError` for a week that does not load. The required read."""
+    activity, each week read as it stands in ``db`` (``week.week_completions_in``), a week that does not load
+    as its rows stand. The required read."""
     out: set[str] = set()
     for iso_week in sorted({iso_week_of(day) for day in candidates.values()}):
         out |= set(week_completions_in(db, iso_week)) & set(candidates)

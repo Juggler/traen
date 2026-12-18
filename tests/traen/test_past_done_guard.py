@@ -279,18 +279,31 @@ def test_a_session_with_its_matched_activity_is_done_even_today():
     assert _edit(FRI, "2026-09-25", 50, clock=MONDAY).changed is True
 
 
-def test_a_done_session_stays_the_record_when_a_sibling_no_longer_validates():
-    """The guard reads which sessions are done from their week loaded strictly: when a sibling's stored row no
-    longer validates (a schema tightened since it was written), the week summary turns the failure into a note
-    and matches nothing, which let Monday's done run be rewritten; the guard refuses instead, coded."""
-    _activity_on_monday_morning()
+def _break_friday() -> None:
+    """Friday's stored row stops validating, as after a schema tightened since it was written."""
     with use_athlete(provision_user(SUBJECT)), open_session() as s:
         s.execute(update(PlanSession).where(PlanSession.id == FRI)
                   .values(prescription={"description": "made-up broken prescription"}))
-    with pytest.raises(PastOrDoneRefused, match=r"(?s)put_sessions refused: .*2026-W39.*Nothing was written") as no:
+
+
+def test_a_done_session_stays_the_record_when_a_sibling_no_longer_validates():
+    """When a sibling's stored row no longer validates, the week summary turns the failure into a note and
+    matches nothing, which let Monday's done run be rewritten; the guard reads that week as its rows stand."""
+    _activity_on_monday_morning()
+    _break_friday()
+    with pytest.raises(PastOrDoneRefused, match=r"put_sessions refused \(session s_guard00001\): it already "
+                       r"has its matched activity"):
         _edit(MON, "2026-09-21", 30, clock=MONDAY)
-    assert no.value.code == "COMPLETION_UNREADABLE"
     assert _revisions(MON) == 1
+
+
+def test_the_session_that_no_longer_validates_can_still_be_removed():
+    """The near miss: the broken sibling has no activity, so the week read as its rows stand leaves it open,
+    and the repair goes through."""
+    _activity_on_monday_morning()
+    token = _token(FRI)
+    _break_friday()
+    assert _put_sessions(removals=[SessionRemoval(session_id=FRI, base_revision=token)], clock=MONDAY).changed
 
 
 # ── the override, which only the seeds pass ───────────────────────────────────

@@ -267,7 +267,7 @@ def put_sessions(
         for it in writes:
             keep_legacy_strength_tss(it.session_id, it.session, stored.get(it.session_id),
                                      anchor_read.on(it.session.date), partial(_content_of, it), verb=verb,
-                                     read_executed=executed_in(s, read_executed, verb=verb))
+                                     read_executed=executed_in(s, read_executed))
         # ── the past/done guard ──
         touches, _kept = _touches(writes, stored, removal_ids, anchor_read)
         guard_past_or_done(touches, verb=verb, s=s, read_executed=read_executed, allow=allow_past_or_done)

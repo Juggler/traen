@@ -30,7 +30,6 @@ from traen.db.coach_models import PlanSession
 from traen.db.errors import UNIQUE_VIOLATION, error_fields
 from traen.db.scoped import bound_lock_wait, lock_week
 from traen.db.session import session_scope
-from traen.plan.file_io import PlanLoadError
 from traen.plan.revision import stale_reason
 from traen.plan.schema import PlannedSession
 from traen.schemas.storable import CANNOT_BE_STORED, storable
@@ -143,21 +142,9 @@ class PastOrDoneRefused(PlanWriteError):
     Only the test seeds pass ``allow_past_or_done`` (``past-done-override``); no command or tool can."""
 
 
-def executed_in(s: Session, read_executed: ExecutedReader, *, verb: str) -> past_guard.ExecutedReader:
-    """``read_executed`` bound to ``s``. A week it cannot load refuses the write, coded
-    ``COMPLETION_UNREADABLE``: no session of it can be told done or open there
-    (``traen.analytics.executed_sessions``)."""
-
-    def read(candidates: Mapping[str, dt.date]) -> AbstractSet[str]:
-        try:
-            return read_executed(s, candidates)
-        except PlanLoadError as exc:
-            raise PastOrDoneRefused(
-                f"{verb} refused: which sessions already have their matched activity cannot be read, because a "
-                f"stored week does not load ({exc}). Nothing was written.", code="COMPLETION_UNREADABLE",
-            ) from exc
-
-    return read
+def executed_in(s: Session, read_executed: ExecutedReader) -> past_guard.ExecutedReader:
+    """``read_executed`` bound to ``s``, the session the writer reads in."""
+    return lambda candidates: read_executed(s, candidates)
 
 
 def guard_past_or_done(
@@ -172,7 +159,7 @@ def guard_past_or_done(
     if allow:
         return frozenset()
     verdict = past_guard.judge(touches, verb=verb, today=athlete_today(),
-                               read_executed=executed_in(s, read_executed, verb=verb), kept=kept, hint=hint)
+                               read_executed=executed_in(s, read_executed), kept=kept, hint=hint)
     if verdict.refusal is not None:
         raise PastOrDoneRefused(verdict.refusal)
     return verdict.record

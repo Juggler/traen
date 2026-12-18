@@ -46,7 +46,7 @@ from traen.analytics.wellness_view import (
 )
 from traen.db.models import ActivityResult, RawActivity, WellnessMetric, WellnessStatus
 from traen.memo import memoized
-from traen.plan.completion import Completion, PlannedRef, completions
+from traen.plan.completion import Completion, PlannedRef, completions, stored_refs
 from traen.plan.dates import WEEKDAY_NAMES, iso_week_of, monday_of, week_monday, week_span
 from traen.plan.loader import PlanLoadError
 from traen.plan.match_source import prescribed_sessions_for_date, prescribed_sessions_in
@@ -581,12 +581,17 @@ def week_completions(
 
 def week_completions_in(session: Session, iso_week: str) -> dict[str, Completion]:
     """:func:`week_completions` over ``iso_week``'s sessions as they stand in ``session`` (no memo) and its
-    activities: the rule the week summary applies, with no note to fall back on, so a stored week that does
-    not load raises :class:`~traen.plan.file_io.PlanLoadError`. The past/done guard's read
-    (``traen.analytics.executed_sessions``)."""
+    activities: the rule the week summary applies, with no note to fall back on. A stored week that does not
+    load is read as its rows stand (``completion.stored_refs``, the check-in schedule's reading), so a session
+    a sibling's failed load would hide is still judged by the rule, never read as open. The past/done guard's
+    read (``traen.analytics.executed_sessions``)."""
     monday, sunday = week_span(iso_week)
-    return week_completions(session, prescribed_sessions_in(session, monday), monday,
-                            activities_on_days(session, monday, sunday))
+    activities = activities_on_days(session, monday, sunday)
+    try:
+        planned = prescribed_sessions_in(session, monday)
+    except PlanLoadError:
+        return completions(session, stored_refs(session, monday, sunday), activities)
+    return week_completions(session, planned, monday, activities)
 
 
 def _build_planned_summary(
