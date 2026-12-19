@@ -1,0 +1,202 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyEvent, applyTurn, compareMessages, createThread, dayLabel, groupParts, latestSeq, localMessage,
+  messageText, oldestSeq, refusalOf, threadRows, timeLabel, toolsSummary, upsertMessage,
+} from "./coach.js";
+
+// The Coach screen's thread as plain data (coach.js). Invented messages throughout.
+const at = "2026-12-19T09:00:00Z";
+const athlete = (id, seq, text, extra = {}) => ({
+  id, seq, role: "athlete", created_at: at, turn_id: null, state: "complete", parts: [{ type: "text", text }], ...extra,
+});
+const coachMsg = (id, seq, parts, extra = {}) => ({
+  id, seq, role: "coach", created_at: at, turn_id: "t1", state: "complete", parts, ...extra,
+});
+const ids = (thread) => thread.messages.map((m) => m.id);
+
+describe("the thread's order and its one entry per id", () => {
+  it("orders by seq, a message with no seq last in the order it came", () => {
+    const thread = createThread();
+    upsertMessage(thread, coachMsg("c9", null, [], { state: "streaming" }));
+    upsertMessage(thread, athlete("a3", 3, "third"));
+    upsertMessage(thread, athlete("a1", 1, "first"));
+    upsertMessage(thread, athlete("a2", 2, "second"));
+    expect(ids(thread)).toEqual(["a1", "a2", "a3", "c9"]);
+    expect(compareMessages({ seq: null }, { seq: 1 })).toBeGreaterThan(0);
+    expect(oldestSeq(thread)).toBe(1);
+    expect(latestSeq(thread)).toBe(3);
+  });
+
+  it("replaces a message by its id, and moves it when its seq arrives", () => {
+    const thread = createThread();
+    upsertMessage(thread, coachMsg("c1", null, [{ type: "text", text: "Hel" }], { state: "streaming" }));
+    upsertMessage(thread, athlete("a5", 5, "later"));
+    expect(ids(thread)).toEqual(["a5", "c1"]);
+    upsertMessage(thread, coachMsg("c1", 4, [{ type: "text", text: "Hello" }]));
+    expect(ids(thread)).toEqual(["c1", "a5"]);
+    expect(thread.messages[0].parts[0].text).toBe("Hello");
+    expect(thread.messages).toHaveLength(2);
+  });
+
+  it("never puts a finished message back to a streaming copy of it (a late snapshot on reconnect)", () => {
+    const thread = createThread();
+    upsertMessage(thread, coachMsg("c1", 4, [{ type: "text", text: "Whole answer" }]));
+    expect(upsertMessage(thread, coachMsg("c1", null, [{ type: "text", text: "Who" }], { state: "streaming" }))).toBe(false);
+    expect(thread.messages[0].parts[0].text).toBe("Whole answer");
+  });
+
+  it("takes the server's copy of the athlete's message in place of the local one drawn at send", () => {
+    const thread = createThread();
+    upsertMessage(thread, athlete("a1", 1, "earlier"));
+    const local = localMessage("How did the long run go?");
+    upsertMessage(thread, local);
+    expect(ids(thread)).toEqual(["a1", local.id]);
+    upsertMessage(thread, athlete("a2", 2, "How did the long run go?"));
+    expect(ids(thread)).toEqual(["a1", "a2"]);
+  });
+});
+
+describe("the stream's events", () => {
+  it("appends a delta to its text part, making the message and the part when they are new", () => {
+    const thread = createThread();
+    applyEvent(thread, "delta", { turn_id: "t1", message_id: "c1", part_index: 0, text: "Your " });
+    applyEvent(thread, "delta", { turn_id: "t1", message_id: "c1", part_index: 0, text: "week" });
+    expect(thread.messages).toHaveLength(1);
+    expect(thread.messages[0]).toMatchObject({ id: "c1", role: "coach", state: "streaming", seq: null, turn_id: "t1" });
+    expect(messageText(thread.messages[0])).toBe("Your week");
+  });
+
+  it("creates and updates a tool part in its place, between the text around it", () => {
+    const thread = createThread();
+    applyEvent(thread, "delta", { turn_id: "t1", message_id: "c1", part_index: 0, text: "Let me look." });
+    applyEvent(thread, "tool", { turn_id: "t1", message_id: "c1", part_index: 1, name: "week_review", label: "Reading your week", status: "running" });
+    applyEvent(thread, "tool", { turn_id: "t1", message_id: "c1", part_index: 1, name: "week_review", label: "Read your week", status: "done" });
+    applyEvent(thread, "delta", { turn_id: "t1", message_id: "c1", part_index: 2, text: "It went well." });
+    expect(thread.messages[0].parts).toEqual([
+      { type: "text", text: "Let me look." },
+      { type: "tool", name: "week_review", label: "Read your week", status: "done" },
+      { type: "text", text: "It went well." },
+    ]);
+  });
+
+  it("fills a gap with empty text a later event replaces, and ignores a delta to a finished message", () => {
+    const thread = createThread();
+    applyEvent(thread, "tool", { turn_id: "t1", message_id: "c1", part_index: 1, name: "x", label: "Reading", status: "running" });
+    expect(thread.messages[0].parts.map((p) => p.type)).toEqual(["text", "tool"]);
+    upsertMessage(thread, coachMsg("c1", 7, [{ type: "text", text: "Done." }]));
+    expect(applyEvent(thread, "delta", { turn_id: "t1", message_id: "c1", part_index: 0, text: " more" })).toBe(false);
+    expect(messageText(thread.messages[0])).toBe("Done.");
+  });
+
+  it("dedupes a message event by id", () => {
+    const thread = createThread();
+    const echo = athlete("a1", 1, "Hello");
+    applyEvent(thread, "message", { message: echo });
+    applyEvent(thread, "message", { message: echo });
+    expect(thread.messages).toHaveLength(1);
+  });
+
+  it("keeps the latest note, and clears it when its turn ends", () => {
+    const thread = createThread();
+    applyTurn(thread, { id: "t1", status: "running", error: null });
+    applyEvent(thread, "note", { turn_id: "t1", text: "Looking at last week" });
+    expect(thread.note).toEqual({ turnId: "t1", text: "Looking at last week" });
+    applyEvent(thread, "turn", { id: "t1", status: "done", error: null });
+    expect(thread.note).toBeNull();
+  });
+
+  it("ends a streaming coach message with its turn: done, stopped or failed", () => {
+    for (const [status, state] of [["done", "complete"], ["stopped", "stopped"], ["failed", "failed"]]) {
+      const thread = createThread();
+      applyTurn(thread, { id: "t1", status: "running" });
+      applyEvent(thread, "delta", { turn_id: "t1", message_id: "c1", part_index: 0, text: "Part" });
+      applyEvent(thread, "turn", { id: "t1", status, error: null });
+      expect(thread.messages[0].state).toBe(state);
+      expect(thread.turn.status).toBe(status);
+    }
+  });
+
+  it("does not let a late word on an earlier turn replace the running one", () => {
+    const thread = createThread();
+    applyTurn(thread, { id: "t2", status: "running" });
+    applyTurn(thread, { id: "t1", status: "done" });
+    expect(thread.turn.id).toBe("t2");
+  });
+
+  it("ignores an event it cannot read", () => {
+    const thread = createThread();
+    expect(applyEvent(thread, "delta", null)).toBe(false);
+    expect(applyEvent(thread, "delta", { message_id: "c1", part_index: "0", text: "x" })).toBe(false);
+    expect(applyEvent(thread, "ping", {})).toBe(false);
+    expect(thread.messages).toEqual([]);
+  });
+});
+
+describe("the rows the screen draws", () => {
+  const now = new Date("2026-12-19T12:00:00");
+
+  it("puts a day's separator before its first message", () => {
+    const thread = createThread();
+    upsertMessage(thread, athlete("a1", 1, "one", { created_at: new Date("2026-12-17T08:00:00").toISOString() }));
+    upsertMessage(thread, athlete("a2", 2, "two", { created_at: new Date("2026-12-18T08:00:00").toISOString() }));
+    upsertMessage(thread, athlete("a3", 3, "three", { created_at: new Date("2026-12-19T08:00:00").toISOString() }));
+    upsertMessage(thread, athlete("a4", 4, "four", { created_at: new Date("2026-12-19T09:00:00").toISOString() }));
+    expect(threadRows(thread, { now }).map((r) => (r.kind === "day" ? r.label : r.key))).toEqual(
+      ["Thu 17 Dec", "a1", "Yesterday", "a2", "Today", "a3", "a4"]);
+  });
+
+  it("shows the waiting row from the send until the coach writes, and after a failed answer while it is retried", () => {
+    const thread = createThread();
+    upsertMessage(thread, athlete("a1", 1, "Question"));
+    expect(threadRows(thread, { now, sending: true }).at(-1).kind).toBe("waiting");
+    applyTurn(thread, { id: "t1", status: "queued" });
+    expect(threadRows(thread, { now }).at(-1).kind).toBe("waiting");
+    applyEvent(thread, "delta", { turn_id: "t1", message_id: "c1", part_index: 0, text: "Hi" });
+    expect(threadRows(thread, { now }).at(-1).kind).toBe("message");
+    applyTurn(thread, { id: "t1", status: "failed" });
+    expect(threadRows(thread, { now }).at(-1).kind).toBe("message");
+    applyTurn(thread, { id: "t1", status: "queued" });
+    expect(threadRows(thread, { now }).at(-1).kind).toBe("waiting");
+  });
+
+  it("ends on a failure or a stop the coach wrote nothing for", () => {
+    const thread = createThread();
+    upsertMessage(thread, athlete("a1", 1, "Question"));
+    applyTurn(thread, { id: "t1", status: "failed" });
+    expect(threadRows(thread, { now }).at(-1)).toMatchObject({ kind: "failed", turnId: "t1" });
+    applyTurn(thread, { id: "t2", status: "stopped" });
+    expect(threadRows(thread, { now }).at(-1).kind).toBe("stopped");
+  });
+
+  it("groups a run of tool calls into one, and leaves empty text out", () => {
+    const tool = (label) => ({ type: "tool", name: "x", label, status: "done" });
+    const groups = groupParts([{ type: "text", text: "" }, tool("a"), tool("b"), { type: "text", text: "So" }, tool("c")]);
+    expect(groups.map((g) => [g.kind, g.kind === "tools" ? g.tools.length : g.text])).toEqual(
+      [["tools", 2], ["text", "So"], ["tools", 1]]);
+    expect(toolsSummary([1])).toBe("Used 1 tool");
+    expect(toolsSummary([1, 2, 3])).toBe("Used 3 tools");
+  });
+});
+
+describe("the words for days, times and refusals", () => {
+  it("names a day as today, yesterday or its date, with the year when it is another", () => {
+    const now = new Date("2026-12-19T12:00:00");
+    expect(dayLabel(new Date("2026-12-19T00:10:00").toISOString(), now)).toBe("Today");
+    expect(dayLabel(new Date("2026-12-18T23:50:00").toISOString(), now)).toBe("Yesterday");
+    expect(dayLabel(new Date("2026-12-02T10:00:00").toISOString(), now)).toBe("Wed 2 Dec");
+    expect(dayLabel(new Date("2025-12-02T10:00:00").toISOString(), now)).toBe("Tue 2 Dec 2025");
+  });
+
+  it("writes a time in 24 hours, in the athlete's zone", () => {
+    expect(timeLabel(new Date("2026-12-19T07:05:00").toISOString())).toBe("07:05");
+    expect(timeLabel("nope")).toBe("");
+  });
+
+  it("reads a refusal's code and sentence from either body the app answers", () => {
+    expect(refusalOf({ data: { detail: { code: "COACH_CAP_REACHED", message: "Used up." } } }))
+      .toEqual({ code: "COACH_CAP_REACHED", message: "Used up." });
+    expect(refusalOf({ data: { detail: "Used up.", code: "COACH_CAP_REACHED" } }))
+      .toEqual({ code: "COACH_CAP_REACHED", message: "Used up." });
+    expect(refusalOf(new Error("x"))).toEqual({ code: null, message: null });
+  });
+});
