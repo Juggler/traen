@@ -39,8 +39,8 @@
   import { CHARTS_FROM } from "./lib/todayView.js";
 
   // The screens nothing of Today needs load the first time they open, so the opening chunk is Today's:
-  // Stats (the reel and its cards, the index; m003 TASK-013, ARCH-017), the Plan, the Profile and an
-  // activity (the list and one activity's page). A loaded screen is kept, so the next visit opens it
+  // Stats (the reel and its cards, the index; m003 TASK-013, ARCH-017), the Coach, the Plan, the Profile
+  // and an activity (the list and one activity's page). A loaded screen is kept, so the next visit opens it
   // at once: `{#await}` renders `{:then}` straight away for a value that is not a promise. `load()`
   // shares one download between the screen and App's reads; a module that did not come (Vite's helper
   // answers undefined while the recovery reload is on its way, preloadRecovery.js) is not kept, nor is
@@ -59,6 +59,7 @@
   }
   const SCREENS = {
     stats: lazy(() => import("./lib/components/Stats.svelte")),
+    coach: lazy(() => import("./lib/components/coach/Coach.svelte")),
     plan: lazy(() => import("./lib/components/PlanPage.svelte")),
     profile: lazy(() => import("./lib/components/profileScreens.js")),
     activity: lazy(() => import("./lib/components/activity/ActivityDetail.svelte")),
@@ -86,9 +87,9 @@
   let profileSub = $state("overview"); // overview · zones · suggest
 
   // ── Hash routing ──────────────────────────────────────────────────────────
-  // #/today · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>] · #/profile[/zones|/suggest] ·
+  // #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>] · #/profile[/zones|/suggest] ·
   // #/session/<id>. The hash is the source of truth on load and on back/forward; state changes
-  // write it back. A retired #/coach… link lands on Today.
+  // write it back. Every #/coach… link opens the Coach page, an old one with a thread in it too.
   // Refresh keeps your place, links are shareable, and the phone back button
   // walks history instead of exiting the app.
   //
@@ -478,6 +479,10 @@
         <Today plan={mergedPlan} readiness={todayRead.readiness} fresh={todayFresh} {snap} snapFailed={chartsFailed}
                hasPlan={!!todayRead.has_plan} {refreshVersion} />
       {/if}
+    {:else if mode === "coach"}
+      <!-- The athlete's thread with the coach: its own reads and its live stream (coachStore.svelte.js). -->
+      {#snippet coachScreen(m)}<m.default />{/snippet}
+      {@render lazyScreen(SCREENS.coach, coachScreen, "chat")}
     {:else if mode === "calendar"}
       <CalendarPage {refreshVersion} onread={trackForeground} />
     {:else if mode === "plan"}

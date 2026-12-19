@@ -197,7 +197,9 @@ export class MalformedResponseError extends Error {
 // Startup recovers identity from a failed Today computation without false sign-out.
 export class HttpError extends Error {
   constructor(status, data = {}) {
-    super(data.detail ?? data.error ?? "HTTP " + status);
+    // A refusal's detail is its sentence, or an object that carries it (`{code, message}`).
+    const detail = data.detail && typeof data.detail === "object" ? data.detail.message : data.detail;
+    super(detail ?? data.error ?? "HTTP " + status);
     this.name = "HttpError";
     this.status = status;
     this.data = data;

@@ -189,8 +189,8 @@ export function createCoach({
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
       });
       if (data?.message) {
-        removeMessage(thread, local.id);
         upsertMessage(thread, data.message);
+        removeMessage(thread, local.id);
       }
       if (data?.turn) applyTurn(thread, data.turn);
       if (!data?.message || !data?.turn) void load();

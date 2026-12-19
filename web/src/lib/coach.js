@@ -13,7 +13,8 @@
 // one entry by its id: an event that carries it again replaces it, except that a finished message is
 // never put back to a streaming copy of itself (a late snapshot on reconnect). The athlete's own
 // message is drawn the moment it is sent, under a local id; the server's copy, from the stream's echo
-// or the send's answer, whichever comes first, takes its place. A failed coach message stays where it
+// or the send's answer, whichever comes first, takes its place and keeps its `key`, the one the screen
+// draws it by, so the bubble stays where it is. A failed coach message stays where it
 // is; while its turn runs again (a retry) it is not the answer, so the thinking line follows it.
 import { DOW, MON, localToday } from "./dates.js";
 
@@ -77,6 +78,7 @@ export function upsertMessage(thread, message) {
     // A finished message never goes back to a streaming copy of itself; a failed one does, retried.
     if ((current.state === "complete" || current.state === "stopped") && message.state === "streaming") return false;
     const next = normalised(message);
+    if (current.key) next.key = current.key;
     if ((current.seq ?? null) === (next.seq ?? null)) {
       list[at] = next;
     } else {
@@ -85,11 +87,13 @@ export function upsertMessage(thread, message) {
     }
     return true;
   }
+  const next = normalised(message);
   if (message.role === "athlete") {
     const local = list.findIndex((m) => m.local && textOf(m) === textOf(message));
-    if (local !== -1) list.splice(local, 1);
+    // The server's copy keeps the local one's key, so the screen keeps the bubble it drew.
+    if (local !== -1) next.key = list.splice(local, 1)[0].key;
   }
-  place(thread, normalised(message));
+  place(thread, next);
   return true;
 }
 
@@ -104,8 +108,8 @@ let localCount = 0;
 export function localMessage(text, now = new Date()) {
   localCount += 1;
   return {
-    id: `local:${localCount}`, seq: null, role: "athlete", created_at: now.toISOString(), turn_id: null,
-    state: "complete", parts: [{ type: "text", text }], local: true,
+    id: `local:${localCount}`, key: `local:${localCount}`, seq: null, role: "athlete", created_at: now.toISOString(),
+    turn_id: null, state: "complete", parts: [{ type: "text", text }], local: true,
   };
 }
 
