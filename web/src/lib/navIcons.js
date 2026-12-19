@@ -2,6 +2,8 @@
 // one stroked path on a 24-unit grid, drawn at 1.7.
 export const NAV_ICON = {
   today: "M3 12h3.5l2.5 7 4-15 2.5 8H21",
+  // a speech bubble, its tail at the lower left
+  coach: "M6 4h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4 3.5V17a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
   calendar: "M4 5h16v15H4z M4 9h16 M8 3v4 M16 3v4",
   plan: "M5 21V4 M5 4h12l-2.5 4 2.5 4H5",
   stats: "M3 20h18 M6 20v-6 M12 20V6 M18 20v-9",

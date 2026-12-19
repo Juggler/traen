@@ -1,17 +1,22 @@
 import { describe, it, expect } from "vitest";
 import { PAGES, parseAppHash, routeHash } from "./routes.js";
 
-describe("parseAppHash — the retired coach routes", () => {
-  // The in-app coach chat is gone (the final-design cleanup, decision D5). A bookmark, an old
-  // push or a card's "talk it through" link may still carry a #/coach hash, a thread or an ask
-  // ref; each lands on Today, never on a screen that no longer exists.
-  it("lands every legacy coach link on Today", () => {
+describe("parseAppHash — the coach routes", () => {
+  // The in-app coach chat is back (the owner, 2026-12-19) as one thread on the Coach page. A bookmark,
+  // an old push or a card's "talk it through" link from the first chat may still carry a thread or an
+  // ask ref; each opens the Coach page, never a screen that no longer exists.
+  it("opens the Coach page for every coach link, an old one with a thread or an ask ref too", () => {
     for (const hash of [
       "#/coach", "#/coach/thr_123", "#/coach?ask=decision%3Adec_ab12", "#/coach?ask=question:q_1f3e",
       "#/coach/interview", "#/coach/decision/dec_ab12",
     ]) {
-      expect(parseAppHash(hash)).toEqual({ kind: "mode", mode: "today" });
+      expect(parseAppHash(hash)).toEqual({ kind: "mode", mode: "coach" });
     }
+  });
+
+  it("puts Coach second in the navigation", () => {
+    expect(PAGES.map((p) => p.id)).toEqual(["today", "coach", "calendar", "plan", "stats", "profile"]);
+    expect(PAGES[1].label).toBe("Coach");
   });
 });
 
@@ -70,6 +75,7 @@ describe("routeHash — the hash each route is written as", () => {
     [{ kind: "profile", sub: "zones" }, "#/profile/zones"],
     [{ kind: "calendar", week: "2026-09-28" }, "#/calendar/2026-09-28"],
     [{ kind: "mode", mode: "plan" }, "#/plan"],
+    [{ kind: "mode", mode: "coach" }, "#/coach"],
   ])("writes %o as %s, which reads back as the same route", (route, hash) => {
     expect(routeHash(route)).toBe(hash);
     expect(parseAppHash(hash)).toEqual(route);
