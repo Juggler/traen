@@ -247,7 +247,7 @@ export function createCoach({
     view.notice = null;
     try {
       const data = await fetchJson(`/api/coach/turns/${encodeURIComponent(turnId)}/retry`, { method: "POST" });
-      if (data?.id) applyTurn(thread, data);
+      if (data?.id) applyTurn(thread, data, { retried: true });
       else void load();
     } catch (e) {
       view.notice = noticeFor(e);

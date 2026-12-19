@@ -137,13 +137,21 @@ function partAt(message, index) {
 }
 
 const FINAL_STATE = { done: "complete", failed: "failed", stopped: "stopped" };
+// A turn only moves on: queued, then running, then its end. The send's answer can land after the stream
+// has said the turn ran or even ended, and must not put it back.
+const STAGE = { queued: 0, running: 1, done: 2, failed: 2, stopped: 2 };
 
-/** A turn's new status: the latest turn wins, and a finished turn finishes its coach message. */
-export function applyTurn(thread, turn) {
+/**
+ * A turn's new status: the latest turn wins, a turn never steps back, and a finished turn finishes its
+ * coach message. `retried`: the retry's own answer, which takes a failed turn back to queued.
+ */
+export function applyTurn(thread, turn, { retried = false } = {}) {
   if (!turn?.id) return;
   const current = thread.turn;
   // A late word on an earlier turn does not replace the one that is running now.
   if (current && current.id !== turn.id && isActive(current) && !isActive(turn)) return;
+  if (current?.id === turn.id && (STAGE[turn.status] ?? 0) < (STAGE[current.status] ?? 0)
+      && !(retried && current.status === "failed")) return;
   thread.turn = { ...turn };
   if (isActive(turn)) return;
   if (thread.note?.turnId === turn.id) thread.note = null;

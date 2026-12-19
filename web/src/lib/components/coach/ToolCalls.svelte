@@ -33,10 +33,8 @@
   {@const kind = status(tool)}
   <span class="line {kind}">
     {@render glyph(kind)}
-    <span class="label">
-      {#if kind === "running"}<Shimmer text={tool.label} />{:else}{tool.label}{/if}
-    </span>
-    {#if kind === "error"}<span class="sr">, failed</span>{/if}
+    <span class="label">{#if kind === "running"}<Shimmer text={tool.label} />{:else}{tool.label}{/if}{#if kind === "error"}<span
+      class="sr">, failed</span>{/if}</span>
   </span>
 {/snippet}
 

@@ -116,6 +116,19 @@ describe("the stream's events", () => {
     }
   });
 
+  it("never steps a turn back: the send's answer landing after the stream said it ended", () => {
+    const thread = createThread();
+    applyTurn(thread, { id: "t1", status: "running" });
+    applyTurn(thread, { id: "t1", status: "done" });
+    applyTurn(thread, { id: "t1", status: "queued" });
+    expect(thread.turn.status).toBe("done");
+    applyTurn(thread, { id: "t2", status: "failed" });
+    applyTurn(thread, { id: "t2", status: "queued" });
+    expect(thread.turn.status).toBe("failed");
+    applyTurn(thread, { id: "t2", status: "queued" }, { retried: true });
+    expect(thread.turn.status).toBe("queued");
+  });
+
   it("does not let a late word on an earlier turn replace the running one", () => {
     const thread = createThread();
     applyTurn(thread, { id: "t2", status: "running" });
@@ -155,7 +168,7 @@ describe("the rows the screen draws", () => {
     expect(threadRows(thread, { now }).at(-1).kind).toBe("message");
     applyTurn(thread, { id: "t1", status: "failed" });
     expect(threadRows(thread, { now }).at(-1).kind).toBe("message");
-    applyTurn(thread, { id: "t1", status: "queued" });
+    applyTurn(thread, { id: "t1", status: "queued" }, { retried: true });
     expect(threadRows(thread, { now }).at(-1).kind).toBe("waiting");
   });
 
