@@ -4,8 +4,9 @@
   // shows them). A call that is running says its label under a passing light (Shimmer); one that is
   // done settles into the label with a tick; one that failed has a mark of its own and says so to a
   // screen reader. A folded run with a failed call in it ends on a plain dash rather than the tick (the
-  // mark itself is on the call, opened): the failure an answer ends on is said once, under it. While the message is still being written (`live`), a folded run shows the call that
-  // is running in its place. A call left running in a finished message (a stop, a failure) no longer
+  // mark itself is on the call, opened): the failure an answer ends on is said once, under it. While
+  // the message is still being written (`live`), a folded run shows the call that is running in its
+  // place. A call left running in a finished message (a stop, a failure) no longer
   // shimmers: it is drawn as ended, without a tick.
   import Shimmer from "./Shimmer.svelte";
   import { toolsSummary } from "../../coach.js";

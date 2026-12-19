@@ -91,6 +91,10 @@
     {"fg": "--partial", "bg": "--surface-2", "role": "ui", "where": "a partial or modified session's mark on today's band and the selected tile in the Calendar grid (StateMark); never its word"},
     {"fg": "--missed", "bg": "--surface-2", "role": "ui", "where": "a missed session's mark on today's band and the selected tile in the Calendar grid (StateMark)"},
     {"fg": "--ink-0", "bg": "--surface-2", "role": "ui", "where": "today's still-to-do mark on today's band in the Week (StateMark .todo)"},
-    {"fg": "--ink-1", "bg": "--surface-2", "role": "ui", "where": "the Key tag's word on today's band in the Week (SessionRow .tag)"}
+    {"fg": "--ink-1", "bg": "--surface-2", "role": "ui", "where": "the Key tag's word on today's band in the Week (SessionRow .tag)"},
+    {"fg": "--done", "bg": "--app-bg", "role": "ui", "where": "a finished tool call's check in the coach's answer (coach/ToolCalls .glyph.done)"},
+    {"fg": "--missed", "bg": "--app-bg", "role": "ui", "where": "a failed tool call's mark and a turn's ended mark in the Coach thread (coach/ToolCalls .glyph.error, coach/CoachMessage .ended)"},
+    {"fg": "--missed", "bg": "--app-bg", "role": "text", "where": "the composer's counter past the limit (coach/Composer .said.over)"},
+    {"fg": "--on-accent", "bg": "--accent", "role": "ui", "where": "the send arrow and the stop square on the composer's round button (coach/Composer .disc)"}
   ]
 }
