@@ -91,7 +91,7 @@ def _frame(name: str, data: dict, event_id: int | None) -> str:
 
 def _last_seen(request: Request, query: str | None) -> int | None:
     for value in (request.headers.get("last-event-id"), query):
-        if value and value.strip().isdigit():
+        if value and value.strip().isascii() and value.strip().isdecimal():  # "²" is a digit int() refuses
             return int(value.strip())
     return None
 

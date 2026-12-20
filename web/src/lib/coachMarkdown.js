@@ -253,7 +253,8 @@ function renderTable(lines, i) {
 
 /** A list from line `i`: its items, each with the lines that continue it, and one nested level. */
 function renderList(lines, i, nested = false) {
-  const first = ITEM.exec(lines[i]);
+  // An item still being written ("-" alone, mid-stream) opens a list as well as one with words.
+  const first = ITEM.exec(lines[i]) ?? EMPTY_ITEM.exec(lines[i]);
   const indent = first[1].length;
   const ordered = /\d/.test(first[2]);
   const start = ordered ? parseInt(first[2], 10) : 1;

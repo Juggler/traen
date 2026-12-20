@@ -92,3 +92,10 @@ def test_the_stream_opens_with_what_the_screen_lacks(client, coach):
     assert lines[0] == "retry: 3000"
     assert "event: message" in lines and "id: 3" in lines  # the answer (seq 3), past the athlete's message (1)
     assert not any('"role":"athlete"' in line for line in lines)
+
+
+def test_a_resume_point_that_is_no_number_is_ignored(client, coach):
+    # "²" is a digit to str.isdigit() but not to int(): it once answered 500.
+    with client.stream("GET", "/api/coach/stream?last_event_id=%C2%B2") as r:
+        assert r.status_code == 200
+        assert next(r.iter_lines()) == "retry: 3000"

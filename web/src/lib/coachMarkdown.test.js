@@ -154,4 +154,10 @@ describe("the coach's Markdown while it streams", () => {
     }
     expect(md(null)).toBe("");
   });
+
+  it("draws a nested item that has only its marker so far", () => {
+    // The line under an item is a bare "-" whenever a delta ends right after it.
+    expect(md("- a\n  -")).toBe("<ul><li>a<ul><li></li></ul></li></ul>");
+    expect(() => md("1. a\n   -")).not.toThrow();
+  });
 });
