@@ -1,5 +1,6 @@
-"""`traen chat status` and `traen chat cap`: one athlete's chat as counts, and its monthly cap. Neither prints a
-message's words; `cap` makes the thread when there is none, and refuses no option or both."""
+"""`traen chat status`, `cap` and `review`: one athlete's chat as counts, its monthly cap and its weekly review
+switch. None prints a message's words; `cap` and `review` make the thread when there is none, `cap` refuses no
+option or both, and a new thread's review is off."""
 
 from __future__ import annotations
 
@@ -35,3 +36,14 @@ def test_cap_sets_and_lifts_the_monthly_budget():
         assert store.thread_of(s).monthly_cap_usd is None
     assert runner.invoke(app, ["chat", "cap"]).exit_code == 2
     assert runner.invoke(app, ["chat", "cap", "--usd", "5", "--none"]).exit_code == 2
+
+
+def test_review_switches_the_weekly_review_which_a_new_thread_has_off():
+    assert runner.invoke(app, ["chat", "cap", "--usd", "25"]).exit_code == 0
+    assert "weekly review off" in runner.invoke(app, ["chat", "status"]).output
+    result = runner.invoke(app, ["chat", "review", "--on"])
+    assert (result.exit_code, result.output.strip()) == (0, "weekly review: on")
+    assert "weekly review on" in runner.invoke(app, ["chat", "status"]).output
+    assert runner.invoke(app, ["chat", "review", "--off"]).output.strip() == "weekly review: off"
+    with use_athlete(DEFAULT_ATHLETE_ID), open_session() as s:
+        assert store.thread_of(s).weekly_review is False

@@ -14,7 +14,8 @@ commercial product. One core, the `traen/` Python package (also a CLI), serves:
 - **The traen plugin** (`plugins/traen/`, served at `/mcp` by `traen/app/mcp/`): the athlete's own
   Claude reads the data and writes the plan through it.
 - **The coach chat** (`traen/chat/`, the Coach screen, D298): the in-app coach, one endless thread
-  per athlete, which runs the same published tools in the app as the `coach` surface. Coaching
+  per athlete, which runs the same published tools in the app as the `coach` surface and, where it is
+  switched on, sends the athlete's weekly review itself in the night after Sunday (D301). Coaching
   happens in these two, the athlete's own Claude and the coach chat, and nowhere else.
 
 The app makes three model calls: the swim-report parse and the shoe pick (which row of the shoe

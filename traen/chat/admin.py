@@ -28,7 +28,8 @@ def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
     if thread is None:
         return ["thread: none (no message yet)"]
     lines = [f"thread: since {athlete_local(thread.created_at):%Y-%m-%d}; cap {_cap_text(thread.monthly_cap_usd)}; "
-             f"spent this month {cap.month_spend(s, now=now):.2f} USD"]
+             f"spent this month {cap.month_spend(s, now=now):.2f} USD; weekly review "
+             f"{'on' if thread.weekly_review else 'off'}"]
     epochs = s.execute(select(CoachEpoch.number, CoachEpoch.kind, CoachEpoch.model, CoachEpoch.effort,
                               CoachEpoch.release, CoachEpoch.first_seq, CoachEpoch.started_at)
                        .where(CoachEpoch.thread_id == thread.id).order_by(CoachEpoch.number)).all()
@@ -55,6 +56,16 @@ def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
         share = f", {read / total:.0%} read from the cache" if total else ""
         lines.append(f"latest reply: context {total:,} tokens{share}")
     return lines
+
+
+def set_weekly_review(s: Session, on: bool) -> str:
+    """Switch the athlete's weekly review on or off, making the thread when there is none yet."""
+    from traen.config import get_settings
+
+    thread = store.locked_thread(s, create=True, cap=get_settings().coach_monthly_cap_usd)
+    thread.weekly_review = on
+    s.flush()
+    return f"weekly review: {'on' if on else 'off'}"
 
 
 def set_cap(s: Session, value: float | None) -> str:

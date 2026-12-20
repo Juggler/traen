@@ -19,6 +19,9 @@ third model call. Its rules, each said once, here:
   ``compaction`` parameter) every night when the athlete has been quiet for two hours, and in the
   background once a request passes ``coach_compact_at_tokens``; the summary block starts the next epoch.
   A release's new prompt and tools land at the nightly compaction.
+- **The weekly review** (``review``): in the night after Sunday, after that night's compaction, traen sends
+  the review the owner wrote as a turn of its own (a ``review`` message, not the athlete's words), and
+  compacts again once it is answered.
 - **Search** (``tools``): ``search_conversation`` and ``read_conversation`` find and read any message of the
   thread, with its date, so nothing the athlete said is lost to a summary.
 - **Tools**: the 32 published traen tools, called in process as the athlete (``caller="coach"``, same gates
@@ -28,5 +31,5 @@ third model call. Its rules, each said once, here:
   thread's ``monthly_cap_usd`` bounds a calendar month's spend (``cap``).
 
 What the athlete sees comes from ``display``; the web routes are ``traen.app.coach_api``; the process-level
-runner (adoption at boot, the nightly sweep) is ``runtime``.
+runner (adoption at boot, the sweep: nightly compaction and the weekly review) is ``runtime``.
 """

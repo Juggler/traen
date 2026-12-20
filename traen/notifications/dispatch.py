@@ -41,8 +41,9 @@ import datetime as dt
 import re
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from typing import Any
 
 import structlog
@@ -278,6 +279,21 @@ def _deliver(athlete_id: uuid.UUID, producer: Callable[..., NotifyOutcome], args
                        error=failure_text(exc))
 
 
+#: Set while every push would only wake the athlete: the weekly review, which runs in the night and whose writes
+#: the athlete reads in its answer in the morning (``traen.chat.review``).
+_held: contextvars.ContextVar[bool] = contextvars.ContextVar("pushes_held", default=False)
+
+
+@contextmanager
+def pushes_held() -> Iterator[None]:
+    """Inside it, :func:`notify_later` hands nothing over (in this context and the threads it starts)."""
+    token = _held.set(True)
+    try:
+        yield
+    finally:
+        _held.reset(token)
+
+
 def notify_later(athlete_id: uuid.UUID, producer: Callable[..., NotifyOutcome], /, *args: Any, **kwargs: Any) -> None:
     """Run ``producer(*args, **kwargs)`` — one of the one-liners below — on the push
     worker, as ``athlete_id``, and return at once.
@@ -290,8 +306,12 @@ def notify_later(athlete_id: uuid.UUID, producer: Callable[..., NotifyOutcome], 
     The worker runs each push in a fresh context with only the athlete's scope entered:
     nothing of the calling request travels with it (its telemetry counter, its memo —
     the case ``traen/detach.py`` describes), and the athlete is the one it was handed,
-    never an ambient one. A server with push unconfigured hands nothing over.
+    never an ambient one. A server with push unconfigured hands nothing over, and so does a caller inside
+    :func:`pushes_held`.
     """
+    if _held.get():
+        logger.info("push held", producer=getattr(producer, "__name__", "?"))
+        return
     try:
         if not webpush.is_configured(get_settings()):
             return

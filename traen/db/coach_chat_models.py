@@ -49,9 +49,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from traen.db.base import Base, NullableJSONB, UTCDateTime, UUIDPrimaryKeyMixin
 from traen.db.identity import AthleteScopedMixin
 
-#: A message's API role, and what traen made it from.
+#: A message's API role, and what traen made it from. ``review`` is the weekly review traen sends on the athlete's
+#: behalf (``traen.chat.review``), a ``user`` message the athlete did not type.
 MESSAGE_ROLES = ("user", "assistant", "system")
-MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note")
+MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note", "review")
+#: The kinds a turn starts from: the athlete's message, or the scheduled weekly review.
+TURN_START_KINDS = ("athlete", "review")
 #: A turn's life: queued, running, then one of the three ends.
 TURN_STATUSES = ("queued", "running", "done", "failed", "stopped")
 ACTIVE_TURN_STATUSES = ("queued", "running")
@@ -70,6 +73,9 @@ class CoachThread(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
 
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
     monthly_cap_usd: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    #: Whether traen sends this athlete's weekly review (``traen.chat.review``): off for a new thread, set with
+    #: ``traen chat review``; when it came, it was switched on where the cap was lifted (the owner's, D300).
+    weekly_review: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
     __table_args__ = (UniqueConstraint("athlete_id", name="uq_coach_thread_athlete"),)
 
