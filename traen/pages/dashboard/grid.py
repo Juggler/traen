@@ -19,7 +19,7 @@ grid, Stats and the athlete's Claude give one answer for a week:
   week never reads the forecast's first day, which adds what is still due today), banded
   (``tsb_band``); a drafted week's Sunday from the forecast's own day loop (``load.projected_days``),
   never banded and never past the last drafted Sunday. None where the history holds none yet, and
-  before the curve Stats reads begins (``stats_context.CURVE_DAYS``, its longest range).
+  before the curve Stats reads begins (``stats_context.curve_days``).
 - **Days ill**: each week's ill days as bands within it (``illness.illness_bands``, by the one rule
   in ``items_read.illness_spans``), read once for the four weeks. The page reads the plan store
   (its weeks' roles too), so it is built on a role that may: the app's, never the read-only one.

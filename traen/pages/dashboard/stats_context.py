@@ -50,6 +50,8 @@ TRAJECTORY_WEEKS = 12
 TRAJECTORY_WEEKS_LONGEST = 104
 #: Enough curve for the trajectory's longest range plus the 4-week look-back its takeaway reads.
 CURVE_DAYS = (TRAJECTORY_WEEKS_LONGEST + 4) * 7
+#: The calendar years the year-over-year cards draw: this one and the five before it (the owner, 12-20).
+YEARS_OVER_YEAR = 6
 
 WeekState = Literal["past", "current", "drafted"]
 
@@ -97,6 +99,8 @@ class StatsContext(BaseModel):
     _frames: dict[int, list[WeekSlot]] = PrivateAttr(default_factory=dict)
     #: Each sport's done load by week (None: every sport), summed once for every card.
     _week_loads: dict[str | None, dict[dt.date, float]] = PrivateAttr(default_factory=dict)
+    #: The curve by its day, filled on the first ``curve_at``.
+    _curve_by_day: dict[dt.date, DailyLoadPoint] = PrivateAttr(default_factory=dict)
 
     def sessions(self) -> list[StatsSession]:
         return [s for week in self.plan.weeks for s in week.sessions] if self.plan else []
@@ -112,7 +116,9 @@ class StatsContext(BaseModel):
         return _last_drafted_sunday(self.week_files, self.today)
 
     def curve_at(self, day: dt.date) -> DailyLoadPoint | None:
-        return next((p for p in self.curve if p.date == day), None)
+        if not self._curve_by_day:
+            self._curve_by_day.update((p.date, p) for p in self.curve)
+        return self._curve_by_day.get(day)
 
     def week_frame(self, weeks_back: int = WEEKS_BACK) -> list[WeekSlot]:
         """The done-and-planned axis: ``weeks_back`` weeks through the current one, on through the
@@ -179,6 +185,13 @@ class StatsContext(BaseModel):
         """The longest drafted session of a sport over [start, end]; None when none is drafted."""
         drafted = [p for p in self.planned if start <= p.date <= end and p.sport == sport]
         return max(drafted, key=lambda p: p.minutes or 0.0) if drafted else None
+
+
+def curve_days(as_of: dt.date) -> int:
+    """The days of curve the cards read, through ``as_of``: the trajectory's longest range and its
+    look-back, or from 1 January of the first year the year-over-year cards draw, whichever is longer."""
+    first = dt.date(as_of.year - YEARS_OVER_YEAR + 1, 1, 1)
+    return max(CURVE_DAYS, (as_of - first).days + 1)
 
 
 def _last_drafted_sunday(week_files: dict[str, WeekFile], today: dt.date) -> dt.date | None:
@@ -271,6 +284,7 @@ def build_stats_context(
 
     return StatsContext(
         today=as_of, week_files=week_files, plan=plan,
-        curve=compute_load_curve(acts, as_of, lookback_days=CURVE_DAYS), day_load=day_load, activity_days=activity_days,
+        curve=compute_load_curve(acts, as_of, lookback_days=curve_days(as_of)), day_load=day_load,
+        activity_days=activity_days,
         sport_day_load=sport_day_load, planned=planned, occurrences=occurrences, forecast=forecast,
     )

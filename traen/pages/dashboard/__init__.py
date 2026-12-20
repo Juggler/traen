@@ -13,7 +13,7 @@ from traen.analytics.wellness_view import fetch_wellness_observations
 from traen.memo import bounded_reads, bulk_memo_reads
 from traen.pages.dashboard._data import load_activities
 from traen.pages.dashboard.bests import build_bests
-from traen.pages.dashboard.comparison import build_year_over_year
+from traen.pages.dashboard.comparison import build_ctl_year_over_year, build_year_over_year
 from traen.pages.dashboard.consistency import build_consistency_view
 from traen.pages.dashboard.intensity import build_intensity_view
 from traen.pages.dashboard.load import build_load_views
@@ -77,6 +77,7 @@ def build_dashboard_snapshot(
             **({"well.illness": wellness["well.illness"]} if "well.illness" in wellness else {}),
             # Years
             "vol.year_over_year": build_year_over_year(acts, ctx),
+            "load.ctl_year_over_year": build_ctl_year_over_year(ctx),
             "vol.year_by_year": years["vol.year_by_year"],
             "vol.months_by_year": years["vol.months_by_year"],
         },

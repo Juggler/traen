@@ -1,9 +1,9 @@
 <script>
-  // Year over year. A cumulative total through the calendar year (hours, kilometres or TSS, the card's
-  // measure chip), one line per year: this year in the chart's line colour (--chart-line),
-  // stopping today with today's total as the chart's one highlight, and continuing dashed through the
-  // drafted weeks; earlier years in grey, each named at its line's end. The chips show each sport on
-  // its own chart, never a rainbow stack.
+  // Year over year, and CTL year over year. One line per year through the calendar year: a cumulative
+  // total (hours, kilometres or TSS, the card's measure chip), or the CTL on each slot's last day (unit
+  // "CTL"). This year in the chart's line colour (--chart-line), stopping today with today's value as
+  // the chart's one highlight, and continuing dashed through the drafted weeks; earlier years in grey,
+  // each named at its line's end. The chips show each sport on its own chart, never a rainbow stack.
   import Frame from "./Frame.svelte";
   import Tip from "./Tip.svelte";
   import { linear, niceDomain, segments, ticks } from "../../stats/scale.js";
@@ -23,14 +23,14 @@
   // years thinner, each named at its end.
   const priorWidth = (i) => (i === priors.length - 1 ? 2 : 1.2);
   const unit = $derived(data.unit ?? "h");
-  // A reading in the measure's unit: hours to a tenth, as they always read here; a distance or a load as
-  // the card's sentence says it.
+  // A reading in the measure's unit: hours to a tenth, as they always read here; a distance, a load or a
+  // CTL as the card's sentence says it.
   const said = (v) => (unit === "h" ? `${v.toFixed(1)} h` : total(v, unit));
-  const WORDS = { h: "hours", km: "kilometres", TSS: "TSS" };
+  const WORDS = { h: "Cumulative hours", km: "Cumulative kilometres", TSS: "Cumulative TSS", CTL: "CTL" };
 
   const years = $derived(data.years ?? []);
   const drafted = $derived(data.drafted ?? []);
-  const domain = $derived(niceDomain(0, Math.max(1, ...years.flatMap((yr) => yr.cumulative.filter((v) => v != null)),
+  const domain = $derived(niceDomain(0, Math.max(1, ...years.flatMap((yr) => yr.values.filter((v) => v != null)),
     ...drafted.filter((v) => v != null)), { count: 3, zero: true }));
   // The y-axis's ticks as Year by year writes them ("12,000"), with room on the left for the widest.
   const yTicks = $derived(ticks(domain[0], domain[1], 3));
@@ -46,7 +46,7 @@
     { x: todayX, text: "Today", today: true },
     ...MONTH_SLOTS.map(([slot, text]) => ({ x: x(slot), text })),
   ], { left: PAD.l, right: w }));
-  // A cumulative series on screen, split where it has no value (each piece a polyline).
+  // A year's series on screen, split where it has no value (each piece a polyline).
   const polylines = (vals) => {
     const out = [[]];
     (vals ?? []).forEach((v, i) => (v == null ? out.push([]) : out[out.length - 1].push([x(i), y(v)])));
@@ -56,13 +56,13 @@
   // week, pushed apart where they finish close together; this year's beside its end dot, clear of the
   // lines and of the earlier years' names, which late in the year stand just right of it.
   const nameEnd = (yr) => {
-    const i = lastIndex(yr.cumulative);
-    return i < 0 ? null : { year: yr.year, x: x(i), y: y(yr.cumulative[i]) };
+    const i = lastIndex(yr.values);
+    return i < 0 ? null : { year: yr.year, x: x(i), y: y(yr.values[i]) };
   };
   const names = $derived(yearEndLabels({
     priors: priors.map(nameEnd).filter(Boolean),
     current: current ? nameEnd(current) : null,
-    lines: [...years.flatMap((yr) => polylines(yr.cumulative)), ...polylines(drafted)],
+    lines: [...years.flatMap((yr) => polylines(yr.values)), ...polylines(drafted)],
     bounds: { left: PAD.l, top: 0, right: w, bottom: h - PAD.b },
   }));
   const endLabels = $derived(names.priors);
@@ -84,14 +84,14 @@
     tip = {
       x: x(slot), y: event.clientY - box.top + PAD.t,
       title: slotDays(slot),
-      rows: years.map((yr) => [String(yr.year), yr.cumulative[slot] == null ? "—" : said(yr.cumulative[slot])])
+      rows: years.map((yr) => [String(yr.year), yr.values[slot] == null ? "—" : said(yr.values[slot])])
         .concat(drafted[slot] != null && slot > data.slot_today ? [["Drafted", said(drafted[slot])]] : []),
     };
   }
 </script>
 
 <Frame bind:w bind:h>
-  <svg width={w} height={h} role="img" aria-label="Cumulative {WORDS[unit] ?? unit} through the year, one line per year">
+  <svg width={w} height={h} role="img" aria-label="{WORDS[unit] ?? unit} through the year, one line per year">
     <text x="0" y="11" class="unit">{unit}</text>
     {#each yTicks as t}
       <line x1={PAD.l} x2={w - PAD.r} y1={y(t)} y2={y(t)} class="grid" />
@@ -102,7 +102,7 @@
     {/each}
     <line x1={todayX} x2={todayX} y1={PAD.t} y2={h - PAD.b} class="today" />
     {#each priors as yr, i}
-      {@const path = curve(yr.cumulative)}
+      {@const path = curve(yr.values)}
       <path d={path.d} class="prior" style:stroke-width={priorWidth(i)} />
       {#each path.isolated as p}<circle cx={p.x} cy={p.y} r="2" class="prior-dot" />{/each}
     {/each}
@@ -113,11 +113,11 @@
       {#each path.isolated as p}<circle cx={p.x} cy={p.y} r="3" class="drafted-dot" />{/each}
     {/if}
     {#if current}
-      {@const path = curve(current.cumulative)}
-      {@const end = lastIndex(current.cumulative)}
+      {@const path = curve(current.values)}
+      {@const end = lastIndex(current.values)}
       <path d={path.d} class="now" />
       {#if end >= 0}
-        <circle cx={x(end)} cy={y(current.cumulative[end])} r="4.5" class="end-dot" />
+        <circle cx={x(end)} cy={y(current.values[end])} r="4.5" class="end-dot" />
         {#if currentLabel}
           <text x={currentLabel.x} y={currentLabel.y} class="end now-label" text-anchor={currentLabel.anchor}>{current.year}</text>
         {/if}

@@ -48,13 +48,13 @@ describe("ribbonChapters", () => {
 });
 
 describe("the registry", () => {
-  it("is the 19 approved cards, each in a known chapter, once (Illness joined Body, D221)", () => {
+  it("is the 20 approved cards, each in a known chapter, once (Illness joined Body, D221)", () => {
     const ids = VIEWS.map((v) => v.id);
     expect(ids).toEqual([
       "load.weekly", "load.trajectory", "plan.completion", "int.weekly", "vol.longest", "cons.heatmap",
       "perf.threshold_history", "perf.best_efforts", "perf.efficiency", "perf.aerobic", "tbl.bests",
       "well.hrv", "well.rhr", "well.sleep", "well.weight", "well.illness",
-      "vol.year_over_year", "vol.year_by_year", "vol.months_by_year",
+      "vol.year_over_year", "load.ctl_year_over_year", "vol.year_by_year", "vol.months_by_year",
     ]);
     expect(new Set(ids).size).toBe(ids.length);
     expect(CATEGORIES).toEqual(["Training", "Progress", "Body", "Years"]);
@@ -62,7 +62,7 @@ describe("the registry", () => {
   });
 
   it("holds the years in their own chapter, the last (WP24)", () => {
-    expect(VIEWS.filter((v) => v.cat === "Years").map((v) => v.title)).toEqual(["Year over year", "Year by year", "Months by year"]);
+    expect(VIEWS.filter((v) => v.cat === "Years").map((v) => v.title)).toEqual(["Year over year", "CTL year over year", "Year by year", "Months by year"]);
   });
 
   it("lands on the weekly volume, the id Weekly load had", () => {

@@ -31,13 +31,17 @@ from tests.traen.pages.dashboard.stats_seed import (
 )
 from traen.analytics.estimate_labels import tsb_band
 from traen.analytics.forecast.estimator import estimate_session_tss
+from traen.analytics.load import compute_load_curve
 from traen.analytics.zones_view import build_threshold_dict, resolver_inputs
 from traen.coach.commitments import put_commitment
 from traen.coach.forecast_read import build_forecast
 from traen.db.models import AnchorId, AnchorSport
 from traen.db.session import open_session
+from traen.pages.dashboard._data import load_activities
 from traen.pages.dashboard._text import no_plan
-from traen.pages.dashboard.load import _ctl_moved
+from traen.pages.dashboard.comparison import slot_of
+from traen.pages.dashboard.load import CTL_NOTE, _ctl_moved
+from traen.pages.dashboard.stats_context import curve_days
 from traen.plan.commitments import StandingCommitment
 from traen.plan.dates import iso_week_of
 from traen.plan.loader import load_all_weeks
@@ -483,3 +487,93 @@ def test_a_plan_whose_sessions_are_all_ahead_has_no_number_yet(seed_coach_db):
 def test_no_plan_at_all_points_at_the_plan():
     card = option(snapshot(), "plan.completion")
     assert card.plot is None and card.takeaway == no_plan("plan completion")
+
+
+# ── load.ctl_year_over_year: CTL year over year ──────────────────────────────
+
+
+def _ctl(day: dt.date) -> float | None:
+    """The curve's CTL on ``day``, as the CTL, ATL, TSB card and ``training_load`` read it."""
+    with open_session() as s:
+        curve = compute_load_curve(load_activities(s, TODAY), TODAY, lookback_days=curve_days(TODAY))
+    point = next(p for p in curve if p.date == day)
+    return None if point.ctl is None else round(point.ctl, 1)
+
+
+@pytest.fixture
+def ctl_years(seed_coach_db):
+    """Runs every other day this half year, a September block last year and one in June 2021, the card's
+    first year; W40 and W41 drafted."""
+    seed_coach_db(weeks={"2026-W40": W40, "2026-W41": W41})
+    _seed_runs(range(1, 200, 2))
+    with open_session() as s:
+        for day in range(1, 30):
+            add_activity(s, dt.date(2025, 9, day), load=90.0)
+        add_activity(s, dt.date(2021, 6, 1), load=100.0)
+    return snapshot()
+
+
+def test_ctl_year_over_year_draws_each_years_ctl_on_its_slots_last_day(ctl_years):
+    card = option(ctl_years, "load.ctl_year_over_year")
+    plot = card.plot
+    assert (plot.kind, plot.unit, plot.today, plot.slot_today) == ("year_over_year", "CTL", TODAY, slot_of(TODAY))
+    # 2021's run starts the history: nothing before it, and every year since is drawn.
+    assert [(y.year, y.current) for y in plot.years] == [(y, y == 2026) for y in range(2021, 2027)]
+    first = plot.years[0].values
+    assert first[slot_of(dt.date(2021, 5, 31))] is None and first[-1] == _ctl(dt.date(2021, 12, 31))
+    last_year = plot.years[-2].values
+    # 10-16 September, read on its last day.
+    assert last_year[slot_of(dt.date(2025, 9, 10))] == _ctl(dt.date(2025, 9, 16))
+    # This year stops on today's CTL, the card's number.
+    this_year = plot.years[-1].values
+    assert this_year[plot.slot_today] == _ctl(TODAY) and f"{this_year[plot.slot_today]:.0f}" == card.value
+    assert all(v is None for v in this_year[plot.slot_today + 1:])
+    assert (card.unit, card.caption) == ("CTL", "Chronic training load today")
+    assert ctl_years.views["load.ctl_year_over_year"].note == CTL_NOTE
+
+
+def test_ctl_year_over_year_continues_on_the_forecasts_ctl(ctl_years):
+    """From today's CTL to the last drafted Sunday (Sun 11 Oct), each slot's last day read off the
+    forecast's own day loop, the one the CTL, ATL, TSB card draws."""
+    plot = option(ctl_years, "load.ctl_year_over_year").plot
+    ahead = {p.date: round(p.ctl, 1) for p in load_days(option(ctl_years, "load.trajectory").plot.ahead)}
+    drafted = {slot: v for slot, v in enumerate(plot.drafted) if v is not None}
+    assert drafted == {
+        plot.slot_today: plot.years[-1].values[plot.slot_today],
+        plot.slot_today + 1: ahead[dt.date(2026, 10, 7)],  # 1-7 October
+        plot.slot_today + 2: ahead[dt.date(2026, 10, 11)],  # the last drafted day, inside 8-14 October
+    }
+
+
+def test_ctl_year_over_year_compares_today_with_this_date_last_year(ctl_years):
+    now, then = _ctl(TODAY), _ctl(dt.date(2025, 9, 29))
+    change = round(now) - round(then)
+    assert change < 0  # the made-up September block last year rode higher
+    takeaway = option(ctl_years, "load.ctl_year_over_year").takeaway
+    assert takeaway == f"{-change} below the {then:.0f} on this date in 2025."
+
+
+@pytest.mark.parametrize(("load_then", "starts"), [(60.0, "Level with the "), (20.0, " above the ")])
+def test_ctl_year_over_year_says_level_and_above(seed_coach_db, load_then, starts):
+    """The same runs a year apart read level; lighter ones then read above."""
+    seed_coach_db(weeks={})
+    with open_session() as s:
+        for back in range(1, 120, 2):
+            add_activity(s, TODAY - dt.timedelta(days=back), load=60.0)
+            add_activity(s, TODAY - dt.timedelta(days=back + 365), load=load_then)
+    takeaway = option(snapshot(), "load.ctl_year_over_year").takeaway
+    assert starts in takeaway or takeaway.startswith(starts), takeaway
+    assert takeaway.endswith(" on this date in 2025.")
+
+
+def test_ctl_year_over_year_with_no_history_last_year_says_so(seed_coach_db):
+    seed_coach_db(weeks={})
+    _seed_runs(range(1, 60, 2))
+    card = option(snapshot(), "load.ctl_year_over_year")
+    assert [y.year for y in card.plot.years] == [2026] and card.plot.drafted == []
+    assert card.takeaway == "No CTL on this date in 2025."
+
+
+def test_ctl_year_over_year_with_no_history_says_so():
+    card = option(snapshot(), "load.ctl_year_over_year")
+    assert card.plot is None and card.takeaway == "No load history yet."

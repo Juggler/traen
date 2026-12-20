@@ -30,6 +30,8 @@ from traen.schemas.execution import EXECUTED_STATUSES
 
 #: Sticks to CTL wherever it is printed (``DESIGN.md``'s chart rule 4).
 TRAJECTORY_NOTE = f"CTL, ATL and TSB describe training, not fitness. {TSB_BANDS_NOTE}"
+#: The same, where CTL is printed alone (``comparison``'s CTL year over year).
+CTL_NOTE = "CTL describes training, not fitness."
 #: How far back the trajectory's sentence compares CTL.
 _LOOK_BACK_DAYS = 28
 #: The trajectory's history at each range, in weeks through today; it opens on its twelve.
