@@ -7,7 +7,7 @@ const md = renderMarkdown;
 describe("the coach's Markdown: what it leaves inert", () => {
   it("escapes raw HTML, a script and an event handler, so none of it is markup", () => {
     const html = md('<script>alert(1)</script>\n<img src=x onerror="alert(2)">\n<b>bold?</b>');
-    expect(html).not.toMatch(/<script|<img|<b>/);
+    expect(html).not.toMatch(/<(script|img|b)\b/i);
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).toContain("&lt;img src=x onerror=&quot;alert(2)&quot;&gt;");
     // Rendered in a document, the only elements are the renderer's own.
