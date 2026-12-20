@@ -1,21 +1,23 @@
 // The dashboard's route table: every route's hash, read (`parseAppHash`) and written (`routeHash`)
 // here and nowhere else, and the pages the navigation reaches (`PAGES`). Pure: it reads no window.
 //
-//   #/today · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>]
+//   #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>]
 //   #/profile[/zones|/suggest] · #/session/<id>
 //   #/activity/<key> · #/activities
 //
 // A query is split off BEFORE the path is split on "/", so a route that carries
 // one ("#/stats/load.pmc?x=1") still parses by its path. Anything unrecognised
-// lands on Today — among it a retired #/coach… link (a bookmark, an old push or a
-// card's "talk it through"): the in-app coach chat is gone. So does the retired
-// components page, #/design; a retired Profile page (the coach log, the wiki, the
-// owner's admin page) lands on the Profile overview. #/reel is the legacy Stats URL.
+// lands on Today, among it the retired components page, #/design. Every #/coach…
+// link opens the Coach page (the in-app coach chat, back on the owner's word of
+// 2026-12-19), an old one with a thread or an ask ref too: the chat is one thread.
+// A retired Profile page (the coach log, the wiki, the owner's admin page) lands on
+// the Profile overview. #/reel is the legacy Stats URL.
 
 /** The pages the navigation reaches, in its order, each with the name its tab and title say. Plan
  *  is shown only with a plan above the sessions (P3-SPEC decision 1), but always reachable by its link. */
 export const PAGES = [
   { id: "today", label: "Today" },
+  { id: "coach", label: "Coach" },
   { id: "calendar", label: "Calendar" },
   { id: "plan", label: "Plan" },
   { id: "stats", label: "Stats" },

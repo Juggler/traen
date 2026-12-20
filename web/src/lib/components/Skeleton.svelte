@@ -8,13 +8,19 @@
   // on a phone and side by side on a wide screen. The wide shape is the grid's Small size whichever
   // size the athlete keeps: the kept size is read by Stats' own code, never in the first load (ARCH-017).
   // "grid" is the Calendar from 1360 px: its heading and steps, then one sheet of four weeks, each
-  // seven days and the week's column.
+  // seven days and the week's column. "chat" is the Coach screen's thread: the athlete's bubbles at the
+  // right, the coach's lines across the column.
   let { kind = "cards" } = $props();
 </script>
 
 <div class="skel" class:today={kind === "today" || kind === "week" || kind === "session"}
-     class:cards={kind === "chart"} class:grid={kind === "grid"} aria-hidden="true">
-  {#if kind === "grid"}
+     class:cards={kind === "chart"} class:grid={kind === "grid"} class:chat={kind === "chat"} aria-hidden="true">
+  {#if kind === "chat"}
+    {#each [0, 1] as turn (turn)}
+      <span class="ask" class:w45={turn === 0} class:w30={turn === 1}></span>
+      <div class="said"><span class="bar"></span><span class="bar"></span><span class="bar w55"></span></div>
+    {/each}
+  {:else if kind === "grid"}
     <div class="row gbar"><span class="bar title w30"></span><span class="ctl step2"></span><span class="ctl step2"></span></div>
     <div class="gsheet">
       {#each [0, 1, 2, 3] as row (row)}
@@ -124,6 +130,12 @@
   .wbar { flex: 1; background: var(--surface-2); border-radius: var(--r-bar) var(--r-bar) 0 0; }
   .wday { display: flex; align-items: center; gap: var(--space-4); height: 46px; }
   .wcol { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+  /* The Coach screen's thread: a bubble at the right, then the coach's lines. */
+  .skel.chat { max-width: none; gap: var(--space-5); padding-top: var(--space-6); }
+  .ask { display: block; align-self: flex-end; height: 44px; border-radius: var(--r-card); background: var(--surface-2); }
+  .said { display: flex; flex-direction: column; gap: var(--space-3); }
+  .said .bar { width: 100%; }
+  .said .bar.w55 { width: 55%; }
   /* The Calendar's grid, as CalendarGrid lays it out: the sheet's four rows of seven days and a column. */
   .skel.grid { max-width: none; gap: var(--space-3); }
   .gbar { align-items: center; }

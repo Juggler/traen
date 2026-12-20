@@ -7,6 +7,7 @@
   import { IMMERSIVE_QUERY } from "../immersive.js";
   import { GRID_QUERY } from "../gridView.js";
   import { DESK_QUERY, deskColumn } from "../desk.js";
+  import { keyboard } from "../keyboard.svelte.js";
   // `screen`: App's name for what is on show (the page, or an opened session, activity or the activity list).
   let { active, onselect, title, meta, back = null, body, withPlan = false, screen = null } = $props();
 
@@ -24,17 +25,25 @@
   const shown = $derived(screen ?? active);
   const grid = $derived(shown === "calendar" && wideGrid.current);
   const column = $derived(deskColumn(shown, { desk: desk.current, grid }));
+  // The Coach screen is a chat: the window's height on every width, its own scroller inside it and its
+  // composer at the foot (DESIGN.md, "Coach"). While a phone's keyboard is up (keyboard.svelte.js) the
+  // tab bar steps aside, and on iOS the screen takes the visible part's height and place over the page.
+  const chat = $derived(shown === "coach");
+  const typing = $derived(chat && keyboard.open);
 </script>
-<div class="shell" class:immersive class:columned={!!column && !grid} style={column ? `--column: ${column}` : undefined}>
+<div class="shell" class:immersive class:chat class:typing class:columned={!!column && !grid}
+     style={column ? `--column: ${column}` : undefined}
+     style:height={typing && keyboard.height ? `${keyboard.height}px` : null}
+     style:transform={typing && keyboard.top ? `translateY(${keyboard.top}px)` : null}>
   {#if !immersive}<SideNav {active} {onselect} {withPlan} />{/if}
   <div class="main">
-    <!-- Immersive stats owns its gestures (the reel), so the pull-to-refresh layer mounts only on
-         the document-scrolled views. -->
+    <!-- Immersive stats owns its gestures (the reel), and the chat scrolls inside itself, so the
+         pull-to-refresh layer mounts only on the document-scrolled views. -->
     <!-- The bar sits in a box with the content's gutters, so its edges are the content's (see .bar). -->
-    {#if !immersive}<div class="bar"><TopBar {title} {meta} {back} /></div><PullToRefresh />{/if}
+    {#if !immersive}<div class="bar"><TopBar {title} {meta} {back} /></div>{#if !chat}<PullToRefresh />{/if}{/if}
     <main class="content" class:immersive>{@render body()}</main>
   </div>
-  {#if !immersive}<BottomNav {active} {onselect} {withPlan} />{/if}
+  {#if !immersive && !typing}<BottomNav {active} {onselect} {withPlan} />{/if}
 </div>
 <style>
   .shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; background: var(--app-bg); }
@@ -59,9 +68,16 @@
     .columned .content, .columned .bar { scrollbar-gutter: stable both-edges; }
   }
   .shell.immersive { height: 100dvh; }
+  /* The chat's content box holds the Coach screen's own scroller (its gutters are that scroller's). */
+  .shell.chat .content { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
   .content.immersive { padding: 0; overflow: hidden; }
   @media (max-width: 720px) {
     .shell { flex-direction: column; height: auto; min-height: 100vh; min-height: 100dvh; overflow: visible; }
+    /* The chat on a phone: the window's height, its foot clear of the tab bar (52 px tall, its hairline, its
+       bottom padding), or, with the keyboard up and the bar gone, on the keyboard. */
+    .shell.chat { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+    .shell.chat .content { padding: 0 0 calc(53px + max(2px, env(safe-area-inset-bottom))); }
+    .shell.chat.typing .content { padding-bottom: 0; }
     .content {
       overflow: visible;
       padding:

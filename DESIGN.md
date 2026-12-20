@@ -5,8 +5,9 @@ approved [design brief](docs/design/brief.txt) ("the precision of a training ins
 photographic character of an endurance field guide") and the values in
 [`tokens.css`](web/src/lib/tokens.css), chosen by the owner on 2026-10-03 ("C tuned"), its colours
 since 2026-12-13 in palettes (Colour, below). The brief
-predates the final design: where it puts a coach in the interface, read the plan's own words and
-the athlete's check-ins beside what they are about; there is no in-app coach and no chat. The
+predates the final design: the coach the athlete talks to has one page, Coach, a conversation
+(the owner, 2026-12-19; Coach, below); everywhere else, where the brief puts a coach in the
+interface, read the plan's own words and the athlete's check-ins beside what they are about. The
 rules code cites by number (the non-negotiables, the chart rules, the accessibility floor) are at
 the foot of this page; keep their numbers when they change. The rounds of the redesign and their
 open list: `git show 6627d08a6:wiki/design-log.md`.
@@ -52,7 +53,7 @@ pool. Calm, dense where density helps, never decorated.
    swim, log the sets); a done session has none. A secondary action is an outline button. Going
    somewhere is a row with a chevron, or a button that names the place. An inline action is an
    underlined word. The same action looks the same, in the same place, on every sport.
-5. **Quiet chrome.** The five top-level screens carry their uppercase title. An opened screen (a
+5. **Quiet chrome.** The six top-level screens carry their uppercase title. An opened screen (a
    session, an activity, the list, a suggestion) leads its bar with Back, named for the screen
    beneath it, and keeps Sync where every screen has it. Its own card carries its title.
 6. **Show what the moment needs.** On a session of today or before, its action comes first, right
@@ -202,6 +203,42 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   figure, in at most two lines, rather than under them, so a desktop's cards are shorter. The size sets a
   card's least width, so a wider screen fits more across: Small 416 px (three from 1600 px, at most six,
   the most cards a chapter holds), Medium half the row up to 640 px, Large the row up to 1200 px.
+
+## Coach
+
+The second page (`#/coach`, a speech bubble in the tab bar) is one conversation with the coach. It
+reads like the chat apps the athlete already knows (the owner asked for Claude's and ChatGPT's feel,
+12-19), in traen's tokens: no name, face or avatar, and no greeting. The screens and their logic:
+`web/src/lib/components/coach/`, `coach.js`, `coachStore.svelte.js`, `coachMarkdown.js`.
+
+- **The thread.** The athlete's words sit right in a `--surface-2` bubble as they wrote them; the
+  coach's answer takes the column's width as plain text on the page, its Markdown drawn by traen's own
+  renderer (no HTML passes through, a link opens in a new tab, a table scrolls in its own box, a
+  heading never louder than a card's title). A quiet time under each message, a day's name over its
+  first ("Today", "Yesterday", `Tue 3 Dec`). A finished answer has a copy button at its foot. One
+  column, 760 px on a desktop; on a phone the composer sits on the tab bar, and the tab bar steps
+  aside while the keyboard is up.
+- **Work in progress.** Until its first word the answer is a line: "Thinking", then the coach's latest
+  note in its place, a glint passing over the letters. Each tool the coach calls is a line in the
+  answer: its label glinting while it runs, then a tick, or a mark of its own (and "failed" to a screen
+  reader). Two calls or more in a row fold to "Used 3 tools", opened by a tap. The words stream in
+  behind a caret.
+- **The composer.** A rounded box that grows from one line to eight, then scrolls; "Message the coach".
+  The round button is Send (an up arrow) and, while the coach works, Stop (a square): the box stays
+  open for typing meanwhile, and Send returns when the answer is in. Send is never disabled: pressed
+  empty it says "Write a message first." On a desktop Enter sends and Shift+Enter breaks the line; on
+  a phone Enter breaks the line; a word still being composed (an IME) never sends. The draft survives
+  a reload.
+- **Scrolling.** The thread opens at its end and follows a reply while the athlete is there; scrolled
+  up, nothing pulls them down, and a round button returns them. Older messages load at the top
+  without moving what is on screen.
+- **When it goes wrong.** "The coach could not answer." with Retry; "Stopped" under an answer the
+  athlete stopped; the month's limit as the server words it; "Reconnecting" only after three seconds
+  without the stream, so a blip says nothing.
+- **Motion.** A new message rises 6 px and fades in (220 ms, ease-out), a folded group opens 4 px; the
+  glint and the caret are opacity only. Nothing on load, nothing under reduced motion.
+- **Read aloud.** The thread is a `log`; a finished answer is announced once, politely, never word by
+  word.
 
 ## Inspiration, and what we take from it
 

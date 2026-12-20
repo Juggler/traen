@@ -3,8 +3,8 @@ import { mount, unmount } from "svelte";
 import { emptyPlan } from "./fixtures/plan.js";
 import { json, navigate } from "./testing.js";
 
-// The screens nothing of Today needs (the Plan, the Profile, the Activities list, one activity and
-// Stats) load the first time they open, or once the first screen is up and the browser is idle, so
+// The screens nothing of Today needs (the Coach, the Plan, the Profile, the Activities list, one activity
+// and Stats) load the first time they open, or once the first screen is up and the browser is idle, so
 // the app opens on Today without their code (App.svelte's `lazy`). Each mock below records when its
 // screen's module is first evaluated. Invented payloads.
 const loaded = vi.hoisted(() => []);
@@ -13,14 +13,15 @@ vi.mock("./components/Profile.svelte", async (original) => { loaded.push("profil
 vi.mock("./components/activity/ActivityIndex.svelte", async (original) => { loaded.push("activities"); return original(); });
 vi.mock("./components/activity/ActivityDetail.svelte", async (original) => { loaded.push("activity"); return original(); });
 vi.mock("./components/Stats.svelte", async (original) => { loaded.push("stats"); return original(); });
+vi.mock("./components/coach/Coach.svelte", async (original) => { loaded.push("coach"); return original(); });
 
 const { default: App } = await import("../App.svelte");
 const { signedOut, auth } = await import("./auth.svelte.js");
-// The same five screens, mocked afresh for the idle test's fresh module graph.
+// The same six screens, mocked afresh for the idle test's fresh module graph.
 const SCREENS = {
   plan: "./components/PlanPage.svelte", profile: "./components/Profile.svelte",
   activities: "./components/activity/ActivityIndex.svelte", activity: "./components/activity/ActivityDetail.svelte",
-  stats: "./components/Stats.svelte",
+  stats: "./components/Stats.svelte", coach: "./components/coach/Coach.svelte",
 };
 
 const identity = { email: "athlete@example.test" };
@@ -31,6 +32,7 @@ const PAGES = {
   "/api/today": { identity, generated_at: "2026-10-19T09:00:00Z", plan: null, readiness: null },
   "/api/snapshot": { generated_at: "2026-10-19T09:00:00Z", views: {}, profile: {} },
   "/api/plan": emptyPlan(),
+  "/api/coach": { messages: [], has_more: false, turn: null },
 };
 
 let app;
@@ -67,6 +69,9 @@ describe("the screens Today does not show", () => {
   it("each load the first time it opens, and then show", async () => {
     app = mount(App, { target });
     await vi.waitFor(() => expect(target.textContent).toContain("No plan yet"));
+    navigate("coach");
+    await vi.waitFor(() => expect(target.textContent).toContain("Ask about your training"));
+    expect(loaded).toContain("coach");
     navigate("plan");
     await vi.waitFor(() => expect(loaded).toContain("plan"));
     navigate("profile");
@@ -97,7 +102,7 @@ describe("the screens Today does not show", () => {
       expect(loaded).toEqual([]);
       idle[0]();
       await vi.waitFor(() => expect(sessionStorage.getItem("traen:preload-reload")).toBeNull());
-      expect([...loaded].sort()).toEqual(["activities", "activity", "plan", "profile", "stats"]);
+      expect([...loaded].sort()).toEqual(["activities", "activity", "coach", "plan", "profile", "stats"]);
     } finally {
       await svelte.unmount(fresh);
     }

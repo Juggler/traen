@@ -1,0 +1,278 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushSync, mount, tick, unmount } from "svelte";
+import Coach from "./Coach.svelte";
+import CoachMessage from "./CoachMessage.svelte";
+import Composer from "./Composer.svelte";
+import ToolCalls from "./ToolCalls.svelte";
+import { coach } from "../../coachStore.svelte.js";
+import { bare, json, markup } from "../../testing.js";
+
+// The Coach screen's components (components/coach/). Invented messages throughout.
+const at = "2026-12-19T09:00:00Z";
+const athlete = (id, seq, text) => ({ id, seq, role: "athlete", created_at: at, turn_id: null, state: "complete",
+                                     parts: [{ type: "text", text }] });
+const coachMsg = (id, seq, parts, extra = {}) => ({ id, seq, role: "coach", created_at: at, turn_id: "t1",
+                                                   state: "complete", parts, ...extra });
+const text = (t) => ({ type: "text", text: t });
+const tool = (label, status = "done") => ({ type: "tool", name: "week_review", label, status });
+
+let app;
+let target;
+beforeEach(() => {
+  document.body.innerHTML = '<div id="page"></div>';
+  target = document.querySelector("#page");
+});
+afterEach(async () => {
+  if (app) await unmount(app);
+  app = null;
+  vi.unstubAllGlobals();
+});
+
+/** A touch screen: the composer's Enter is a new line there. */
+function touchScreen() {
+  vi.stubGlobal("matchMedia", vi.fn((query) => ({
+    matches: query.includes("coarse"), addEventListener() {}, removeEventListener() {},
+  })));
+}
+const key = (el, init) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }));
+function type(field, value) {
+  field.value = value;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+}
+
+describe("the composer", () => {
+  function composer(props = {}) {
+    const onsend = vi.fn();
+    const onstop = vi.fn();
+    app = mount(Composer, { target, props: { value: "", onsend, onstop, ...props } });
+    flushSync();
+    return { onsend, onstop, field: target.querySelector("textarea"), button: target.querySelector("button.act") };
+  }
+
+  it("sends on Enter on a desktop, and starts a new line on Shift+Enter", () => {
+    const { onsend, field } = composer();
+    type(field, "How was my week?");
+    expect(key(field, { shiftKey: true })).toBe(true);
+    expect(onsend).not.toHaveBeenCalled();
+    expect(key(field)).toBe(false);
+    expect(onsend).toHaveBeenCalledOnce();
+  });
+
+  it("never sends from an input method's composition", () => {
+    const { onsend, field } = composer();
+    type(field, "練習");
+    key(field, { isComposing: true });
+    key(field, { keyCode: 229 });
+    expect(onsend).not.toHaveBeenCalled();
+  });
+
+  it("keeps Enter a new line on a touch screen, where the button sends", () => {
+    touchScreen();
+    const { onsend, field, button } = composer();
+    type(field, "Line one");
+    expect(key(field)).toBe(true);
+    expect(onsend).not.toHaveBeenCalled();
+    expect(field.getAttribute("enterkeyhint")).toBe("enter");
+    button.click();
+    expect(onsend).toHaveBeenCalledOnce();
+  });
+
+  it("is never disabled: pressed with nothing written it says so and puts the cursor in the field", () => {
+    const { onsend, field, button } = composer();
+    expect(button.getAttribute("aria-label")).toBe("Send");
+    expect(button.hasAttribute("disabled")).toBe(false);
+    button.click();
+    flushSync();
+    expect(onsend).not.toHaveBeenCalled();
+    expect(target.querySelector(".said").textContent).toBe("Write a message first.");
+    expect(document.activeElement).toBe(field);
+    type(field, "Now something");
+    expect(target.querySelector(".said")).toBeNull();
+  });
+
+  it("becomes Stop while the coach answers, and Enter waits for the answer to end", () => {
+    const { onsend, onstop, field, button } = composer({ value: "Next question", busy: true });
+    expect(button.getAttribute("aria-label")).toBe("Stop");
+    expect(button.classList.contains("stop")).toBe(true);
+    key(field);
+    expect(onsend).not.toHaveBeenCalled();
+    button.click();
+    expect(onstop).toHaveBeenCalledOnce();
+    expect(field.value).toBe("Next question");
+  });
+
+  it("says how many characters are left near the limit, and how many too many past it", () => {
+    const { field } = composer({ max: 20 });
+    type(field, "a".repeat(19));
+    expect(target.querySelector(".said").textContent).toBe("1 character left");
+    type(field, "a".repeat(23));
+    expect(target.querySelector(".said").textContent).toBe("3 characters too many");
+  });
+});
+
+describe("a message", () => {
+  it("sets the athlete's words in a bubble, as text", () => {
+    const html = bare(markup(CoachMessage, { message: athlete("a1", 1, "Is **this** <b>bold</b>?") }));
+    expect(html).toContain('class="bubble');
+    expect(html).toContain("Is **this** &lt;b&gt;bold&lt;/b&gt;?");
+    expect(html).toContain('datetime="2026-12-19T09:00:00Z"');
+  });
+
+  it("sets the coach's words full width, as Markdown, with Copy and its time once finished", () => {
+    const html = bare(markup(CoachMessage, { message: coachMsg("c1", 2, [text("Keep it **easy**.")]) }));
+    expect(html).not.toContain('class="bubble');
+    expect(html).toContain("<strong>easy</strong>");
+    expect(html).toContain('aria-label="Copy"');
+    expect(html).not.toContain('class="caret"');
+  });
+
+  it("shows a caret and no Copy while the words arrive, and the thinking line between steps", () => {
+    const streaming = markup(CoachMessage, { message: coachMsg("c1", null, [text("Keep it")], { state: "streaming" }) });
+    expect(streaming).toContain('class="caret"');
+    expect(streaming).not.toContain('aria-label="Copy"');
+    const between = markup(CoachMessage, { message: coachMsg("c1", null, [text("Let me look."), tool("Read your week")], { state: "streaming" }),
+                                           note: { turnId: "t1", text: "Looking at last week" } });
+    expect(between).toContain("Looking at last week");
+    const running = markup(CoachMessage, { message: coachMsg("c1", null, [tool("Reading your week", "running")], { state: "streaming" }) });
+    expect(running).not.toContain("Thinking");
+  });
+
+  it("says the coach could not answer, with Retry when it is the last, and Stopped for a stopped answer", () => {
+    const onretry = vi.fn();
+    app = mount(CoachMessage, { target, props: { message: coachMsg("c1", 2, [tool("Reading your plan", "error")], { state: "failed" }), onretry } });
+    flushSync();
+    expect(target.querySelector(".ended.failed").textContent).toContain("The coach could not answer.");
+    target.querySelector(".ended.failed button").click();
+    expect(onretry).toHaveBeenCalledOnce();
+    expect(target.querySelector('[aria-label="Copy"]')).toBeNull();
+    const stopped = markup(CoachMessage, { message: coachMsg("c2", 3, [text("Half an answer")], { state: "stopped" }) });
+    expect(stopped).toContain(">Stopped<");
+    expect(stopped).toContain('aria-label="Copy"');
+  });
+
+  it("copies its words", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    app = mount(CoachMessage, { target, props: { message: coachMsg("c1", 2, [text("First."), tool("Read"), text("Second.")]) } });
+    flushSync();
+    target.querySelector("button.copy").click();
+    await vi.waitFor(() => expect(target.querySelector("button.copy").getAttribute("aria-label")).toBe("Copied"));
+    expect(writeText).toHaveBeenCalledWith("First.\n\nSecond.");
+  });
+});
+
+describe("the tool calls", () => {
+  it("draws one call as its line, settled with a tick once done", () => {
+    const html = markup(ToolCalls, { tools: [tool("Read your week")] });
+    expect(html).toContain("Read your week");
+    expect(html).toContain("glyph done");
+    expect(html).not.toContain("<button");
+  });
+
+  it("folds a run into one line that opens to each call", () => {
+    app = mount(ToolCalls, { target, props: { tools: [tool("Read your week"), tool("Read your plan"), tool("Checked thresholds", "error")] } });
+    flushSync();
+    const head = target.querySelector("button.head");
+    expect(head.textContent).toContain("Used 3 tools");
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+    expect(target.querySelector(".calls")).toBeNull();
+    head.click();
+    flushSync();
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    expect([...target.querySelectorAll(".calls li")].map((li) => li.textContent.trim())).toEqual(
+      ["Read your week", "Read your plan", "Checked thresholds, failed"]);
+  });
+
+  it("shows the running call under its light while the answer is written, and as ended once it is not", () => {
+    const live = markup(ToolCalls, { tools: [tool("Read your week"), tool("Reading your plan", "running")], live: true });
+    expect(live).toContain('class="shimmer');
+    expect(live).toContain("Reading your plan");
+    const ended = markup(ToolCalls, { tools: [tool("Reading your plan", "running")], live: false });
+    expect(ended).not.toContain('class="shimmer');
+    expect(ended).toContain("glyph ended");
+  });
+});
+
+describe("the Coach screen", () => {
+  class FakeSource {
+    static all = [];
+    constructor(url) { this.url = url; this.readyState = 0; this.listeners = {}; FakeSource.all.push(this); }
+    addEventListener(name, fn) { (this.listeners[name] ??= []).push(fn); }
+    close() { this.readyState = 2; }
+    emit(name, data) { for (const fn of this.listeners[name] ?? []) fn({ data: JSON.stringify(data), lastEventId: "" }); }
+  }
+  let thread;
+  beforeEach(() => {
+    coach.reset();
+    FakeSource.all = [];
+    vi.stubGlobal("EventSource", FakeSource);
+    thread = { messages: [athlete("a1", 1, "Hello"), coachMsg("c1", 2, [text("Hi. **Ready** when you are.")])], has_more: false, turn: null };
+    vi.stubGlobal("fetch", vi.fn((url, init = {}) => Promise.resolve(
+      url === "/api/coach" ? json(thread)
+        : url === "/api/coach/messages" && init.method === "POST"
+          ? json({ message: athlete("a3", 3, JSON.parse(init.body).text), turn: { id: "t2", status: "queued", error: null } }, 202)
+          : url === "/api/coach/turns/t1/retry" ? json({ id: "t1", status: "queued", error: null }, 202)
+            : json({}))));
+  });
+  afterEach(() => coach.reset());
+
+  it("draws the thread as a log, its stream open, and closes the stream when it is left", async () => {
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector('[role="log"]')).not.toBeNull());
+    const log = target.querySelector('[role="log"]');
+    expect(log.getAttribute("aria-live")).toBe("off");
+    expect(log.querySelector(".day").textContent).toBeTruthy();
+    expect(log.querySelector(".bubble").textContent).toBe("Hello");
+    expect(log.querySelector(".md strong").textContent).toBe("Ready");
+    await vi.waitFor(() => expect(FakeSource.all).toHaveLength(1));
+    expect(FakeSource.all[0].url).toBe("/api/coach/stream?last_event_id=2");
+    await unmount(app);
+    app = null;
+    expect(FakeSource.all[0].readyState).toBe(2);
+  });
+
+  it("invites a first message in an empty thread", async () => {
+    thread = { messages: [], has_more: false, turn: null };
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector(".empty")).not.toBeNull());
+    expect(target.querySelector(".empty").textContent).toBe("Ask about your training, your plan or a session.");
+  });
+
+  it("sends with Enter, draws the athlete's words at once and waits for the coach, which then streams in", async () => {
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector(".bubble")).not.toBeNull());
+    type(target.querySelector("textarea"), "What about tomorrow?");
+    key(target.querySelector("textarea"));
+    flushSync();
+    expect([...target.querySelectorAll(".bubble")].map((b) => b.textContent)).toEqual(["Hello", "What about tomorrow?"]);
+    expect(target.querySelector("textarea").value).toBe("");
+    expect(target.querySelector(".thinking")).not.toBeNull();
+    expect(target.querySelector("button.act").getAttribute("aria-label")).toBe("Stop");
+    await vi.waitFor(() => expect(coach.thread.turn?.id).toBe("t2"));
+    const [, init] = fetch.mock.calls.find(([url, i]) => url === "/api/coach/messages" && i?.method === "POST");
+    expect(JSON.parse(init.body)).toEqual({ text: "What about tomorrow?" });
+    const es = FakeSource.all.at(-1);
+    es.emit("turn", { id: "t2", status: "running", error: null });
+    es.emit("delta", { turn_id: "t2", message_id: "c4", part_index: 0, text: "Tomorrow is **easy**" });
+    flushSync();
+    expect(target.querySelector(".thinking")).toBeNull();
+    expect([...target.querySelectorAll(".md strong")].at(-1).textContent).toBe("easy");
+    es.emit("message", { message: { ...coachMsg("c4", 4, [text("Tomorrow is **easy**.")]), turn_id: "t2" } });
+    es.emit("turn", { id: "t2", status: "done", error: null });
+    flushSync();
+    expect(target.querySelector("button.act").getAttribute("aria-label")).toBe("Send");
+    await tick();
+    expect(target.querySelector("p.sr[aria-live='polite']").textContent).toBe("Tomorrow is easy.");
+  });
+
+  it("offers Retry on the last answer that failed", async () => {
+    thread = { messages: [athlete("a1", 1, "Hello"), coachMsg("c1", 2, [], { state: "failed" })], has_more: false, turn: null };
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector(".ended.failed button")).not.toBeNull());
+    target.querySelector(".ended.failed button").click();
+    await vi.waitFor(() => expect(fetch.mock.calls.some(([url]) => url === "/api/coach/turns/t1/retry")).toBe(true));
+    await vi.waitFor(() => expect(target.querySelector(".ended.failed")).toBeNull());
+    expect(target.querySelector(".thinking")).not.toBeNull();
+  });
+});
