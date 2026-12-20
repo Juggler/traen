@@ -32,6 +32,7 @@ from traen.schemas.dashboard import (
     LoadTrajectoryPlot,
     MonthGridPlot,
     MonthRow,
+    MonthRunningPlot,
     OptionText,
     PlotKind,
     RangeChip,
@@ -86,6 +87,7 @@ def _every_plot() -> list:
             IllnessRow(id="i_illness00001", first_day=TODAY, last_day=TODAY + timedelta(days=3), days=4, site="chest"),
             IllnessRow(id="i_illness00002", site="flu"),
         ]),
+        MonthRunningPlot(month=date(2026, 9, 1), today=date(2026, 9, 2), values=[0.75, 1.5] + [None] * 28),
     ]
 
 
@@ -255,3 +257,10 @@ def test_an_unknown_plot_kind_is_refused():
 def test_a_trend_is_dense_unless_it_says_sparse():
     plot = TrendPlot(start=TODAY, end=TODAY)
     assert plot.sparse is False and plot.unit is None and plot.averages is None and plot.baselines is None
+
+
+def test_a_month_running_total_has_a_value_for_each_of_its_days():
+    """The Coach cost card's month (``traen.app.coach_cost``): a value a day of that month, so the chart's x is
+    the day; September's 30 pass in `_every_plot`."""
+    with pytest.raises(ValidationError, match="a value for each of its days"):
+        MonthRunningPlot(month=date(2026, 9, 1), values=[0.0] * 31)

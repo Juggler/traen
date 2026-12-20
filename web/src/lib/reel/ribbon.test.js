@@ -48,20 +48,22 @@ describe("ribbonChapters", () => {
 });
 
 describe("the registry", () => {
-  it("is the 20 approved cards, each in a known chapter, once (Illness joined Body, D221)", () => {
+  it("is the 21 approved cards, each in a known chapter, once (Illness joined Body, D221; Coach cost, D304)", () => {
     const ids = VIEWS.map((v) => v.id);
     expect(ids).toEqual([
       "load.weekly", "load.trajectory", "plan.completion", "int.weekly", "vol.longest", "cons.heatmap",
       "perf.threshold_history", "perf.best_efforts", "perf.efficiency", "perf.aerobic", "tbl.bests",
       "well.hrv", "well.rhr", "well.sleep", "well.weight", "well.illness",
       "vol.year_over_year", "load.ctl_year_over_year", "vol.year_by_year", "vol.months_by_year",
+      "coach.cost",
     ]);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(CATEGORIES).toEqual(["Training", "Progress", "Body", "Years"]);
+    expect(CATEGORIES).toEqual(["Training", "Progress", "Body", "Years", "Coach"]);
     expect(VIEWS.every((v) => CATEGORIES.includes(v.cat))).toBe(true);
   });
 
-  it("holds the years in their own chapter, the last (WP24)", () => {
+  it("holds the years in their own chapter (WP24), and the coach's cost alone after them, the last", () => {
+    expect(VIEWS.at(-1)).toEqual({ id: "coach.cost", cat: "Coach", title: "Coach cost" });
     expect(VIEWS.filter((v) => v.cat === "Years").map((v) => v.title)).toEqual(["Year over year", "CTL year over year", "Year by year", "Months by year"]);
   });
 

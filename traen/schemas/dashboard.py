@@ -24,6 +24,7 @@ Bump `schema_version` on any breaking change.
 """
 from __future__ import annotations
 
+import calendar as _calendar
 import datetime as _dt
 from collections.abc import Callable, Sequence
 from datetime import date, datetime
@@ -52,6 +53,7 @@ class PlotKind(StrEnum):
     YEAR_BARS = "year_bars"
     MONTH_GRID = "month_grid"
     ILLNESSES = "illnesses"
+    MONTH_RUNNING = "month_running"
 
 
 #: A card's ranges, shortest first: the range row's chips, labelled as their keys.
@@ -471,9 +473,33 @@ class IllnessesPlot(BaseModel):
     rows: list[IllnessRow] = Field(default_factory=list)
 
 
+class MonthRunningPlot(BaseModel):
+    """One calendar month's running total, day by day, from nothing on its first day (the Coach cost
+    card, ``traen.app.coach_cost``): ``values[d - 1]`` is the total at the end of day ``d``. The month
+    still running stops at ``today`` (None after it); an ended month has no ``today``."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal[PlotKind.MONTH_RUNNING] = PlotKind.MONTH_RUNNING
+    unit: Literal["USD"] = "USD"
+    month: date  # its first day
+    today: date | None = None
+    values: list[float | None] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _a_value_a_day(self) -> Self:
+        if self.month.day != 1:
+            raise ValueError("a month starts on its first day")
+        if len(self.values) != _calendar.monthrange(self.month.year, self.month.month)[1]:
+            raise ValueError("a month has a value for each of its days")
+        if self.today is not None and (self.today.year, self.today.month) != (self.month.year, self.month.month):
+            raise ValueError("today is in the month it stops")
+        return self
+
+
 Plot = Annotated[
     WeekBarsPlot | LoadTrajectoryPlot | IntensityWeeksPlot | HeatmapPlot | YearOverYearPlot
-    | ThresholdStepsPlot | BestCurvePlot | TrendPlot | BestsPlot | YearBarsPlot | MonthGridPlot | IllnessesPlot,
+    | ThresholdStepsPlot | BestCurvePlot | TrendPlot | BestsPlot | YearBarsPlot | MonthGridPlot | IllnessesPlot
+    | MonthRunningPlot,
     Field(discriminator="kind"),
 ]
 

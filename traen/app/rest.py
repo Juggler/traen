@@ -3,7 +3,8 @@
 Same app, same core, same Google identity as the Google login. Today, Week, Grid, Session,
 Activity, Plan and Stats/Profile are built by ``traen.pages`` and kept there until a write makes
 them stale (``traen.pages.cache``); this layer validates the request, adds what belongs to the requester
-(the identity on Today) and records ``cache=hit|miss|wait`` on the request's log line. Returns the
+(the identity on Today) and what no page reads (the coach's cost card on Stats, ``traen.app.coach_cost``), and
+records ``cache=hit|miss|wait`` on the request's log line. Returns the
 exact ``dashboard.json`` / activity shapes the Svelte app consumes. Each route is scoped to the
 caller's athlete via ``require_athlete`` + ``use_athlete`` (RLS enforced).
 """
@@ -19,6 +20,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from starlette.responses import JSONResponse
 
 from traen.app.bootstrap_response import BrowserIdentity, TodayBootstrap, TodayFailure
+from traen.app.coach_cost import VIEW_ID as COST_VIEW
+from traen.app.coach_cost import build_cost_view
 from traen.app.refusals import RefusalAnswer
 from traen.app.telemetry import record_page_cache, request_phase
 from traen.app.web_auth import Identity, require_athlete, require_identity
@@ -76,8 +79,12 @@ def today(identity: Identity = Depends(require_identity)):
 
 @router.get("/snapshot")
 def snapshot(athlete_id: uuid.UUID = Depends(require_athlete)):
-    """The Stats and Profile read (the views, the profile)."""
-    return JSONResponse(_serve(athlete_id, PageRequest(page=PageName.STATS), "snapshot_build").document)
+    """The Stats and Profile read (the views, the profile), and the coach's cost card, read as it is served:
+    no page reads the ledger it sums (``traen.app.coach_cost``)."""
+    document = _serve(athlete_id, PageRequest(page=PageName.STATS), "snapshot_build").document
+    with use_athlete(athlete_id), open_session() as s:
+        card = build_cost_view(s, now=dt.datetime.now(dt.timezone.utc))
+    return JSONResponse({**document, "views": {**document["views"], COST_VIEW: card.model_dump(mode="json")}})
 
 
 @router.get("/plan")

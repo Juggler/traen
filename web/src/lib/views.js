@@ -4,8 +4,9 @@
 // the approved list, and WP24 its change: Weekly volume took Weekly load's id and Weekly hours' chips,
 // and the Years chapter holds Year over year and two cards of its own. Illness closes Body (D221); a
 // server whose role cannot read the plan store sends no such card, and the screen shows none. CTL year
-// over year follows Year over year (the owner's ask, 12-20).
-export const CATEGORIES = ["Training", "Progress", "Body", "Years"];
+// over year follows Year over year (the owner's ask, 12-20). Coach cost comes last, in a chapter of its own (the
+// owner's ask, 12-20): the server adds it to the snapshot as it serves it (traen/app/coach_cost.py).
+export const CATEGORIES = ["Training", "Progress", "Body", "Years", "Coach"];
 
 export const VIEWS = [
   { id: "load.weekly", cat: "Training", title: "Weekly volume" },
@@ -28,6 +29,7 @@ export const VIEWS = [
   { id: "load.ctl_year_over_year", cat: "Years", title: "CTL year over year" },
   { id: "vol.year_by_year", cat: "Years", title: "Year by year" },
   { id: "vol.months_by_year", cat: "Years", title: "Months by year" },
+  { id: "coach.cost", cat: "Coach", title: "Coach cost" },
 ];
 
 /** The card a Stats visit lands on when the URL names none, or one that no longer exists. */

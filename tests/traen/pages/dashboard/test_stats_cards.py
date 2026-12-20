@@ -1,4 +1,5 @@
-"""The 20 cards as a set: one shape, one question each, few words.
+"""The 20 cards the Stats page builds, as a set: one shape, one question each, few words. The 21st, Coach
+cost, is added as the snapshot is served (``tests/traen/app/test_coach_cost.py``).
 
 The titles live in the client's registry (``web/src/lib/views.js``), so they are restated here:
 a takeaway never repeats its card's title (``DESIGN.md``'s chart rule 1). Every option's words are

@@ -58,9 +58,10 @@ reads relative (FEAT-004's "no threshold" state). Four options shape the Week sc
   and a strength session a week, with zones, heart rate, power and VO2max), the years before them by the
   month back to the tenth (the oldest four imported-style: a duration only, its load the flat per-hour
   fallback), peak efforts at five depths from three weeks to near three years back, thresholds that have
-  moved twice, and two years of the body's readings (the nights before the wellness feed's, the 7-day
-  HRV, the endurance score and weight). Every value is invented. Its weekly runs and rides are steady
-  aerobic sessions (`STEADY_AEROBIC`), the only ones the Efficiency card counts.
+  moved twice, two years of the body's readings (the nights before the wellness feed's, the 7-day HRV,
+  the endurance score and weight), and the coach's spend this month and last. Every value is invented.
+  Its weekly runs and rides are steady aerobic sessions (`STEADY_AEROBIC`), the only ones the Efficiency
+  card counts.
 - `suggestion=True` stores one suggestion of the athlete's, so Suggest shows its filled list.
 - `busy_day=True` gives today three sessions, as a training camp's day has them: the board's run, a
   strength session already done (`BUSY_STRENGTH`, matched to a recording of today's) whose long title
@@ -872,10 +873,32 @@ def _stats_illnesses(s, today: dt.date) -> None:
                                "rests_on": fact, "current_state": "made-up words"})
 
 
+def coach_cost_months() -> list[tuple[str, str]]:
+    """The Coach cost card's month chips for ``_stats_coach_cost``'s rows, the newest first: key and label."""
+    this = dt.datetime.now(dt.UTC).date().replace(day=1)
+    last = (this - dt.timedelta(days=1)).replace(day=1)
+    return [(f"{m:%Y-%m}", f"{m:%b}") for m in (this, last)]
+
+
+def _stats_coach_cost(s) -> None:
+    """The in-app coach's spend, in the ledger (``traen.app.coach_cost``): three days of last month and today
+    (its first second, UTC, the card's calendar), so both month chips draw a line. Invented amounts."""
+    from traen.db.cost_models import LLMCostEvent
+
+    now = dt.datetime.now(dt.UTC)
+    last = (now.replace(day=1) - dt.timedelta(days=1)).replace(day=1, hour=9, minute=0, second=0, microsecond=0)
+    stamps = [(last.replace(day=d), usd) for d, usd in ((3, 1.84), (12, 0.62), (24, 3.15))]
+    stamps.append((now.replace(hour=0, minute=0, second=1, microsecond=0), 2.47))
+    for i, (stamp, usd) in enumerate(stamps):
+        s.add(LLMCostEvent(id=f"ce_gallery{i:04d}", occurred_at=stamp.isoformat(), consumer="coach:turn",
+                           model="claude-opus-5-5", cost_usd=usd, cost_source="computed"))
+
+
 def _seed_stats_evidence(aid, today: dt.date) -> None:
     """What the Stats cards read and the rest of the seed never writes (``stats=True``)."""
     with use_athlete(aid), open_session() as s:
         _stats_activities(s, today)
+        _stats_coach_cost(s)
         _stats_earlier_years(s, today)
         _stats_peaks(s, today)
         _stats_body(s, today)

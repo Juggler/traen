@@ -20,6 +20,7 @@
     trend: () => import("./stats/Trend.svelte"),
     bests: () => import("./stats/Bests.svelte"),
     illnesses: () => import("./stats/Illnesses.svelte"),
+    month_running: () => import("./stats/MonthRunning.svelte"),
   };
   const moduleCache = new Map();
 
