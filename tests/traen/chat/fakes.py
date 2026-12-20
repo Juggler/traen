@@ -3,7 +3,8 @@
 ``FakeAnthropic(script)`` answers ``client.beta.messages.stream(**request)`` with the next item of ``script``:
 a :class:`Reply` (its blocks streamed as the SDK's events, then the final message), an exception to raise
 when the stream opens, or a :class:`Hold` that streams some text and then waits until it is cancelled (a
-stop). Each request's keyword arguments are kept in ``requests``, deep-copied as sent.
+stop), or a :class:`Breaks` that streams some text and then fails as an overloaded API does mid-stream.
+Each request's keyword arguments are kept in ``requests``, deep-copied as sent.
 """
 
 from __future__ import annotations
@@ -34,6 +35,15 @@ class Hold:
     """Stream ``text`` as one text block, then wait for the stop."""
 
     text: str = "Half an ans"
+
+
+@dataclass
+class Breaks:
+    """Stream ``text`` (the request already read ``input_tokens``), then fail with ``status``."""
+
+    text: str = "Half an ans"
+    status: int = 529
+    input_tokens: int = 1_000
 
 
 def text(value: str, **kw) -> Reply:
@@ -81,8 +91,13 @@ class _Stream:
 
     async def _events(self):
         item = self.item
-        start = {"input_tokens": 50}
+        start = {"input_tokens": item.input_tokens if isinstance(item, Breaks) else 50}
         yield SimpleNamespace(type="message_start", message=SimpleNamespace(model=MODEL, usage=_usage(start)))
+        if isinstance(item, Breaks):
+            yield SimpleNamespace(type="content_block_start", index=0, content_block=SimpleNamespace(type="text"))
+            yield SimpleNamespace(type="content_block_delta", index=0,
+                                  delta=SimpleNamespace(type="text_delta", text=item.text))
+            raise status_error(item.status)
         if isinstance(item, Hold):
             yield SimpleNamespace(type="content_block_start", index=0, content_block=SimpleNamespace(type="text"))
             yield SimpleNamespace(type="content_block_delta", index=0,

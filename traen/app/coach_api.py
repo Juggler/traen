@@ -101,9 +101,11 @@ async def stream(request: Request, last_event_id: str | None = Query(None, max_l
                  athlete_id: uuid.UUID = Depends(require_athlete)):
     chat = _chat(request)
     after = _last_seen(request, last_event_id)
-    queue = chat.hub.subscribe(athlete_id)
 
     async def events():
+        # Subscribed inside the generator, so a response cancelled before it starts leaves no queue behind
+        # (a queue left behind reads as a listener, and the reply's push is skipped).
+        queue = chat.hub.subscribe(athlete_id)
         try:
             yield "retry: 3000\n\n"
             for name, data, event_id in await chat.replay(athlete_id, after):

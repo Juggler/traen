@@ -192,12 +192,14 @@ class ChatResult(BaseModel):
 class ChatCallFailed(Exception):  # noqa: N818 (a failure, not a bug: the turn is retried)
     """A chat request that did not finish: the provider was unreachable, overloaded or refused the request.
     ``code`` is a short stable word (``overloaded``, ``rate_limited``, ``refused_request``, ``unavailable``);
-    the provider's own message is not kept (it can quote the request)."""
+    the provider's own message is not kept (it can quote the request). ``usage`` is what a request that failed
+    mid-stream had already reported (its input is billed), so the ledger still counts it; None before that."""
 
-    def __init__(self, code: str, status: int | None = None) -> None:
+    def __init__(self, code: str, status: int | None = None, *, usage: TokenUsage | None = None) -> None:
         super().__init__(code)
         self.code = code
         self.status = status
+        self.usage = usage
 
 
 class ChatDriver(Protocol):

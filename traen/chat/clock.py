@@ -21,11 +21,9 @@ from sqlalchemy.orm import Session
 from traen.db.coach_models import PlanRevision
 from traen.db.interactions_models import Answer
 from traen.db.models import RawActivity
+from traen.plan.dates import weekday_name
 
 logger = structlog.get_logger(__name__)
-
-_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-
 
 def _aware(value: dt.datetime) -> dt.datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=dt.timezone.utc)
@@ -51,7 +49,7 @@ def _day_word(then: dt.date, today: dt.date) -> str:
         return "today"
     if then == today - dt.timedelta(days=1):
         return "yesterday"
-    return f"{_DAYS[then.weekday()]} {then.isoformat()}"
+    return f"{weekday_name(then)} {then.isoformat()}"
 
 
 def _changes_since(s: Session, since: dt.datetime) -> list[str]:
@@ -83,7 +81,7 @@ def clock_line(s: Session, *, now: dt.datetime, zone: dt.tzinfo, zone_name: str,
                previous: dt.datetime | None) -> str:
     """The line for an athlete message sent at ``now`` (UTC), after one sent at ``previous`` (or none)."""
     local = _aware(now).astimezone(zone)
-    line = f"Now: {_DAYS[local.weekday()]} {local.date().isoformat()}, {local:%H:%M} ({zone_name})."
+    line = f"Now: {weekday_name(local.date())} {local.date().isoformat()}, {local:%H:%M} ({zone_name})."
     if previous is None:
         return f"{line} This is the athlete's first message here."
     before = _aware(previous).astimezone(zone)

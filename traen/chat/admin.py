@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from traen.chat import cap, store
 from traen.chat.request import context_tokens
 from traen.db.coach_chat_models import CoachEpoch, CoachMessage, CoachTurn
+from traen.timezone import athlete_local
 
 
 def _cap_text(value: Decimal | None) -> str:
@@ -26,14 +27,15 @@ def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
     thread = store.thread_of(s)
     if thread is None:
         return ["thread: none (no message yet)"]
-    lines = [f"thread: since {thread.created_at:%Y-%m-%d}; cap {_cap_text(thread.monthly_cap_usd)}; "
+    lines = [f"thread: since {athlete_local(thread.created_at):%Y-%m-%d}; cap {_cap_text(thread.monthly_cap_usd)}; "
              f"spent this month {cap.month_spend(s, now=now):.2f} USD"]
     epochs = s.execute(select(CoachEpoch.number, CoachEpoch.kind, CoachEpoch.model, CoachEpoch.effort,
                               CoachEpoch.release, CoachEpoch.first_seq, CoachEpoch.started_at)
                        .where(CoachEpoch.thread_id == thread.id).order_by(CoachEpoch.number)).all()
     lines.append(f"epochs: {len(epochs)}")
     for e in epochs[-3:]:
-        lines.append(f"  epoch {e.number} ({e.kind}) from message {e.first_seq}, {e.started_at:%Y-%m-%d %H:%M} UTC: "
+        started = athlete_local(e.started_at)
+        lines.append(f"  epoch {e.number} ({e.kind}) from message {e.first_seq}, {started:%Y-%m-%d %H:%M}: "
                      f"{e.model} at {e.effort}, release {e.release[:12]}")
     kinds = dict(s.execute(select(CoachMessage.kind, func.count()).where(CoachMessage.thread_id == thread.id)
                            .group_by(CoachMessage.kind)).all())

@@ -17,8 +17,9 @@ sweep runs it again, at most :data:`MAX_ATTEMPTS` times in all.
 **The sweep** (every :data:`SWEEP_EVERY`) adopts such turns and runs the nightly compaction where it is due
 (``traen.chat.compaction``). A size compaction starts after a reply passes ``coach_compact_at_tokens``.
 
-**The request form**: the first request the API refuses outright (a 400) is sent again in the plain form
-(``traen.chat.request.PLAIN``), and the process stays plain; logged once, by code.
+**The request form**: a request the API refuses outright (a 400) is sent again in the plain form
+(``traen.chat.request.PLAIN``); when that one answers, the process stays plain, logged by code. A 400 the plain
+form gets too (a history the API will not take) fails the turn and leaves the form as it was.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from traen.chat.tools import CoachTools, label
 from traen.config import TraenSettings, get_settings
 from traen.db.coach_chat_models import CoachThread, CoachTurn
 from traen.db.context import use_athlete
+from traen.db.errors import loggable_traceback
 from traen.db.session import open_session
 from traen.job_queue import athlete_ids, login_of
 from traen.llm.accounting import tracked_chat
@@ -218,12 +220,19 @@ class ChatRuntime:
         return {"message": message, "turn": turn}
 
     def _start(self, athlete_id: uuid.UUID, turn_id: uuid.UUID) -> None:
-        if self._closing:
+        running = self._turns.get(turn_id)
+        if self._closing or (running is not None and not running.done()):
             return
-        stop = self._stops.setdefault(turn_id, asyncio.Event())
+        stop = self._stops[turn_id] = asyncio.Event()
         task = asyncio.ensure_future(self._run_turn(athlete_id, turn_id, stop))
         self._turns[turn_id] = task
-        task.add_done_callback(lambda _t: (self._turns.pop(turn_id, None), self._stops.pop(turn_id, None)))
+
+        def forget(done: asyncio.Task) -> None:
+            if self._turns.get(turn_id) is done:  # a later runner of the same turn keeps its entries
+                self._turns.pop(turn_id, None)
+                self._stops.pop(turn_id, None)
+
+        task.add_done_callback(forget)
 
     # ── stop and retry ────────────────────────────────────────────────────────────────────────────────────
     async def stop(self, athlete_id: uuid.UUID, turn_id: uuid.UUID) -> dict[str, Any]:
@@ -233,15 +242,16 @@ class ChatRuntime:
                 raise ChatRefused("NO_TURN", 404, "There is no such reply.")
             if turn.status in ("queued", "running"):
                 turn.stop_requested = True
-            return display.turn_view(turn), turn.status
+            return display.turn_view(turn), turn.status, turn.status == "queued" or self._lost(turn, _now())
 
-        view, status = await self._db(athlete_id, run)
+        view, status, unowned = await self._db(athlete_id, run)
         event = self._stops.get(turn_id)
         if event is not None:
             event.set()
-        elif status in ("queued", "running"):
-            # No runner here (another process, or one about to be adopted): end it as stopped now.
-            view = await self._finish(athlete_id, turn_id, "stopped", None, partial="")
+        elif status in ("queued", "running") and unowned:
+            # Queued or lost with no runner here: end it as stopped now. A turn running in another process
+            # (a deploy's overlap) reads its stop at its next beat instead.
+            view = await self._finish(athlete_id, turn_id, "stopped", None, partial="") or view
         return view
 
     async def retry(self, athlete_id: uuid.UUID, turn_id: uuid.UUID) -> dict[str, Any]:
@@ -262,7 +272,8 @@ class ChatRuntime:
                 raise ChatRefused("COACH_CAP_REACHED", 429,
                                   "This month’s coach budget is used up. It opens again on the 1st.")
             turn.status, turn.error, turn.attempts, turn.stop_requested = "queued", None, 0, False
-            turn.finished_at = None
+            # A fresh stamp, so the sweep does not take the queued turn for a lost one before it starts.
+            turn.finished_at, turn.heartbeat_at = None, _naive(now)
             s.flush()
             return display.turn_view(turn)
 
@@ -296,7 +307,7 @@ class ChatRuntime:
         self.hub.publish(athlete_id, "turn", {"id": str(turn_id), "status": "running", "error": None})
         live = LiveReply(turn_id, created_at)
         self.hub.live[athlete_id] = live
-        beat = asyncio.ensure_future(self._beat(athlete_id, turn_id))
+        beat = asyncio.ensure_future(self._beat(athlete_id, turn_id, stop))
         status, error, partial = "failed", "internal", ""
         try:
             if attempts > MAX_ATTEMPTS:
@@ -309,7 +320,7 @@ class ChatRuntime:
             self.hub.live.pop(athlete_id, None)
             raise
         except Exception as exc:
-            logger.exception("coach_turn_crashed", error_type=type(exc).__name__)
+            logger.error("coach_turn_crashed", error_type=type(exc).__name__, exc_info=loggable_traceback(exc))
             status, error = "failed", "internal"
         finally:
             beat.cancel()
@@ -318,15 +329,17 @@ class ChatRuntime:
         if status == "done" and not self.hub.listening(athlete_id):
             notify_later(athlete_id, notify_coach_reply, str(turn_id))
 
-    async def _beat(self, athlete_id: uuid.UUID, turn_id: uuid.UUID) -> None:
+    async def _beat(self, athlete_id: uuid.UUID, turn_id: uuid.UUID, stop: asyncio.Event) -> None:
+        """Stamp the running turn every :data:`HEARTBEAT_EVERY`, and pick up a stop asked in another process."""
         def run(s):
-            s.execute(update(CoachTurn).where(CoachTurn.id == turn_id, CoachTurn.status == "running")
-                      .values(heartbeat_at=_naive(_now())))
+            return s.execute(update(CoachTurn).where(CoachTurn.id == turn_id, CoachTurn.status == "running")
+                             .values(heartbeat_at=_naive(_now())).returning(CoachTurn.stop_requested)).scalar()
 
         while True:
             await asyncio.sleep(HEARTBEAT_EVERY)
             try:
-                await self._db(athlete_id, run)
+                if await self._db(athlete_id, run):
+                    stop.set()
             except Exception as exc:  # a missed beat only risks an early adoption
                 logger.warning("coach_turn_beat_failed", error_type=type(exc).__name__)
 
@@ -338,6 +351,9 @@ class ChatRuntime:
             turn = store.turn(s, turn_id, lock=True)
             if thread is None or turn is None:
                 return None, None
+            if turn.status not in ("queued", "running"):
+                # Settled already (a stop from another process): nothing more to write.
+                return display.turn_view(turn), None
             if status == "stopped":
                 if partial.strip():
                     store.append(s, thread, role="assistant", kind="reply",
@@ -351,7 +367,8 @@ class ChatRuntime:
         try:
             view, message = await self._db(athlete_id, run)
         except Exception as exc:
-            logger.exception("coach_turn_settle_failed", error_type=type(exc).__name__)
+            logger.error("coach_turn_settle_failed", error_type=type(exc).__name__,
+                         exc_info=loggable_traceback(exc))
             return None
         if message is not None:
             self.hub.publish(athlete_id, "message", {"message": message}, event_id=message.get("seq"))
@@ -368,7 +385,9 @@ class ChatRuntime:
         for _ in range(MAX_ROUNDS):
             if stop.is_set():
                 return "stopped", None, ""
-            await self._before_request(athlete_id)
+            await self._before_request(athlete_id, stop)
+            if stop.is_set():
+                return "stopped", None, ""
 
             def load(s):
                 thread = store.thread_of(s)
@@ -443,18 +462,22 @@ class ChatRuntime:
                 if note:
                     self.hub.publish(athlete_id, "note", {"turn_id": str(live.turn_id), "text": note})
 
-        for attempt in range(2):
-            request, betas = turn_request(epoch, rows, max_tokens=self.settings.coach_max_tokens, form=self.form)
+        for form in (FULL, PLAIN) if self.form == FULL else (PLAIN,):
+            request, betas = turn_request(epoch, rows, max_tokens=self.settings.coach_max_tokens, form=form)
             try:
-                return await tracked_chat(consumer="coach:turn", subject=subject or "", model_ref=epoch.model,
-                                          effort=epoch.effort, request=request, betas=betas, on_event=on_event,
-                                          stop=stop, client=self.client)
+                result = await tracked_chat(consumer="coach:turn", subject=subject or "", model_ref=epoch.model,
+                                            effort=epoch.effort, request=request, betas=betas, on_event=on_event,
+                                            stop=stop, client=self.client)
             except ChatCallFailed as exc:
-                if exc.code == "refused_request" and self.form == FULL and attempt == 0 and not live.blocks:
+                if form == FULL and exc.code == "refused_request" and not live.blocks:
                     logger.warning("coach_request_plain", status=exc.status)
-                    self.form = PLAIN
                     continue
                 raise
+            if form != self.form:
+                # The plain form answered where the full one was refused: the process stays plain.
+                logger.warning("coach_request_form_plain")
+                self.form = form
+            return result
         raise ChatCallFailed("refused_request")
 
     async def _run_tools(self, athlete_id, turn_id, tools: CoachTools, calls: list[dict[str, Any]],
@@ -488,8 +511,8 @@ class ChatRuntime:
         await self._db(athlete_id, save)
 
     # ── compaction ────────────────────────────────────────────────────────────────────────────────────────
-    async def _before_request(self, athlete_id: uuid.UUID) -> None:
-        """At the ceiling, wait for the size compaction (start it when none is running)."""
+    async def _before_request(self, athlete_id: uuid.UUID, stop: asyncio.Event) -> None:
+        """At the ceiling, wait for the size compaction (start it when none is running), or a stop."""
         def size(s):
             thread = store.thread_of(s)
             return compaction.last_context_tokens(s, thread) if thread else 0
@@ -497,8 +520,12 @@ class ChatRuntime:
         if await self._db(athlete_id, size) < self.settings.coach_ceiling_tokens:
             return
         task = self._compact_later(athlete_id, "size")
-        with anyio.move_on_after(CEILING_WAIT_S):
-            await asyncio.shield(task)
+        stopped = asyncio.ensure_future(stop.wait())
+        try:
+            await asyncio.wait({asyncio.shield(task), stopped}, timeout=CEILING_WAIT_S,
+                               return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            stopped.cancel()
 
     def _compact_later(self, athlete_id: uuid.UUID, kind: str) -> asyncio.Task:
         task = self._compactions.get(athlete_id)
@@ -520,10 +547,8 @@ class ChatRuntime:
             thread = store.locked_thread(s)
             if thread is None:
                 return None
-            if kind == "nightly":
-                latest = store.latest_turn(s, thread)
-                if latest is not None and latest.status == "failed":
-                    store.close_open_reply(s, thread, note=store.UNANSWERED_NOTE, turn_id=None)
+            # A failed latest turn stays as it is (Retry runs it): the thread then ends on no coach message,
+            # so there is nothing to summarize until it is answered or the next message closes it.
             snap = compaction.snapshot(s, thread, kind=kind)
             if snap is None:
                 return None

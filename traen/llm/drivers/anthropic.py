@@ -328,7 +328,9 @@ class AnthropicChatDriver:
         try:
             reader.result()
         except (APIStatusError, APIConnectionError) as exc:
-            raise _failure(exc) from None
+            failed = _failure(exc)
+            failed.usage = _usage(_UsageView(usage)) if usage else None
+            raise failed from None
         final = state["final"]
         stop_reason = getattr(final, "stop_reason", None)
         return ChatResult(
