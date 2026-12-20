@@ -80,10 +80,15 @@ def today(identity: Identity = Depends(require_identity)):
 @router.get("/snapshot")
 def snapshot(athlete_id: uuid.UUID = Depends(require_athlete)):
     """The Stats and Profile read (the views, the profile), and the coach's cost card, read as it is served:
-    no page reads the ledger it sums (``traen.app.coach_cost``)."""
+    no page reads the ledger it sums (``traen.app.coach_cost``). The card's read failing leaves the card out,
+    logged as a build failure, and the rest stands."""
     document = _serve(athlete_id, PageRequest(page=PageName.STATS), "snapshot_build").document
-    with use_athlete(athlete_id), open_session() as s:
-        card = build_cost_view(s, now=dt.datetime.now(dt.timezone.utc))
+    try:
+        with use_athlete(athlete_id), open_session() as s:
+            card = build_cost_view(s, now=dt.datetime.now(dt.timezone.utc))
+    except Exception as exc:
+        _log_build_failed("coach_cost_build_failed", exc)
+        return JSONResponse(document)
     return JSONResponse({**document, "views": {**document["views"], COST_VIEW: card.model_dump(mode="json")}})
 
 

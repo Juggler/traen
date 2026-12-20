@@ -58,6 +58,21 @@ def test_snapshot_shape_compute_on_read(client, monkeypatch):
     assert cost["takeaway"] == "Nothing spent on the coach yet."
 
 
+def test_a_failed_coach_cost_read_leaves_its_card_out_and_stats_standing(client, monkeypatch):
+    """The cost card is read beside the stored page (``traen.app.coach_cost``): its failure is its own."""
+    from traen.app import rest
+
+    def fails(_s, *, now):
+        raise RuntimeError("the ledger read failed")
+
+    provision_user("dev@example.com")
+    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
+    monkeypatch.setattr(rest, "build_cost_view", fails)
+    r = client.get("/api/snapshot")
+    assert r.status_code == 200, r.text
+    assert "coach.cost" not in r.json()["views"] and "load.weekly" in r.json()["views"]
+
+
 def test_activities_empty_index(client, monkeypatch):
     provision_user("dev@example.com")
     monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
