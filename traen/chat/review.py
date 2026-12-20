@@ -1,0 +1,119 @@
+"""The weekly review: a message traen sends in the coach chat every week, in the night after Sunday.
+
+The owner's ask (12-20, WORKLOG D301): the in-app coach runs his weekly review in the same endless conversation,
+after the night's compaction, and the conversation is compacted again once the review is answered. So, in the
+athlete's clock, on Monday between :data:`NIGHT_FROM` and :data:`REVIEW_UNTIL`:
+
+1. the nightly compaction runs as every night (``traen.chat.compaction.due_nightly``), when it has anything to do;
+2. then the review is due (:func:`due_review`) for a thread whose ``weekly_review`` is on: quiet for two hours, no
+   turn running and no failed message of the athlete's last (their Retry stays), tonight's compaction no longer due, and
+   no review sent since Monday began. traen appends :data:`PROMPT` as a ``user`` message of kind ``review`` with
+   its clock line, and the turn runs like any other, every push held (``pushes_held``): the athlete reads what
+   it wrote in its answer;
+3. once that turn is done, and while the athlete has not written since, the conversation is compacted again
+   (:func:`due_after_review`), within :data:`AFTER_REVIEW_WITHIN` of the review and once in a process.
+
+:data:`PROMPT` is product text (tier 2), the owner's own wording fitted to a Monday-night run: it says that traen
+sent it and that the athlete reads the answer later. A review message is no words of the athlete's: it is not
+searched (no ``search_text``) and the screen draws it as a "Weekly review" row. A review the monthly cap stops is
+skipped that week.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+
+from sqlalchemy import select
+
+from traen.chat import compaction, store
+from traen.chat.compaction import NIGHT_FROM, QUIET
+from traen.db.coach_chat_models import CoachMessage, CoachThread
+from traen.timezone import athlete_zone
+
+#: The review starts no later than this hour of Monday morning; a night too busy for it skips the week.
+REVIEW_UNTIL = 8
+#: How long after the review the compaction after it may still run (a late answer, a restart).
+AFTER_REVIEW_WITHIN = dt.timedelta(hours=6)
+
+PROMPT = """\
+Scheduled weekly review: traen sends this message every week in the night after Sunday, while I sleep, and I \
+read your answer in the morning.
+
+The aim: make me as fit and fast as possible for my A races, without getting me injured. Find the training \
+that improves me most over the season; injury risk is a limit to manage, not the goal. Read traen fresh, not \
+this conversation's memory.
+
+1. Run sync_now, then the opening reads that Keeping the plan names. If either fails, change nothing and tell \
+me what failed.
+
+2. The week that ended at midnight (in traen now "last week"):
+- What was the block meant to build, did I get that work done, and did I absorb it?
+- Am I getting fitter? Judge the trend over several weeks from tests and comparable key sessions; read load, \
+wellness and my reports over days, not one-off readings. Say when it's inconclusive.
+- What worked, what didn't, and what should we learn, your coaching included?
+- Settle what's due where the evidence allows, and name what this week should tell us.
+If the week closes a block, judge the block against its goal too.
+
+3. The week that starts today (in traen "this week"): given how I'm responding, does the block need more, less \
+or different training? Complete the week if it's empty or partly planned. If it's planned, change it only where \
+that would serve the block's goal better, such as after missed or failed key work, a multi-day trend of too \
+much or too little load, or a new constraint. No change is a good outcome. Leave later weeks alone unless \
+something forces a change.
+
+4. Record the review in traen as a review item for the week that ended.
+
+5. Respond with your verdict and this week's decision first; then the evidence, your reading and the lessons; \
+what changed and why, or why the week stands; this week by day, session and minutes; numbered questions only I \
+can answer, each with your recommendation, if there are any."""
+
+
+def _review_night(now: dt.datetime) -> dt.datetime | None:
+    """The start of this Monday on the athlete's clock (aware), when ``now`` is inside the review's hours."""
+    zone = athlete_zone()
+    local = now.astimezone(zone)
+    if local.isoweekday() != 1 or not NIGHT_FROM <= local.hour < REVIEW_UNTIL:
+        return None
+    return dt.datetime.combine(local.date(), dt.time.min, tzinfo=zone)
+
+
+def _latest_review(s, thread: CoachThread) -> CoachMessage | None:
+    return s.execute(select(CoachMessage).where(CoachMessage.thread_id == thread.id, CoachMessage.kind == "review")
+                     .order_by(CoachMessage.seq.desc()).limit(1)).scalar_one_or_none()
+
+
+def _utc(value: dt.datetime) -> dt.datetime:
+    return value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)
+
+
+def due_review(s, thread: CoachThread, *, now: dt.datetime) -> bool:
+    """Whether this week's review is due now (in the athlete's scope)."""
+    monday = _review_night(now)
+    if monday is None or not thread.weekly_review or store.active_turn(s, thread) is not None:
+        return False
+    latest_turn = store.latest_turn(s, thread)
+    if latest_turn is not None and latest_turn.status == "failed" and s.execute(
+            select(CoachMessage.kind).where(CoachMessage.thread_id == thread.id,
+                                            CoachMessage.seq == latest_turn.athlete_seq)).scalar() == "athlete":
+        return False
+    last = store.last_message(s, thread)
+    if last is None or now - _utc(last.created_at) < QUIET:
+        return False
+    if compaction.due_nightly(s, thread, now=now):
+        return False
+    latest = _latest_review(s, thread)
+    return latest is None or _utc(latest.created_at) < monday
+
+
+def due_after_review(s, thread: CoachThread, *, now: dt.datetime) -> uuid.UUID | None:
+    """The review's turn when the compaction after it is due: the latest turn is a review's, done, sent less than
+    :data:`AFTER_REVIEW_WITHIN` ago, and the review is still in the current epoch's context (in the athlete's
+    scope)."""
+    turn = store.latest_turn(s, thread)
+    if turn is None or turn.status != "done":
+        return None
+    review = _latest_review(s, thread)
+    if review is None or review.turn_id != turn.id or now - _utc(review.created_at) > AFTER_REVIEW_WITHIN:
+        return None
+    epoch = store.current_epoch(s, thread)
+    return turn.id if epoch is not None and epoch.first_seq <= review.seq else None

@@ -311,6 +311,24 @@ describe("the Coach screen", () => {
     expect(target.querySelector(".earlier button")).not.toBeNull();
   });
 
+  it("names the weekly review in a row of its own and keeps it open, with the reply to it, until it is answered", async () => {
+    const review = (id, seq) => ({ id, seq, role: "review", created_at: at, turn_id: "t2", state: "complete", parts: [] });
+    thread = { messages: [ago(athlete("a1", 1, "Hello"), 600), ago(coachMsg("c1", 2, [text("Hi.")]), 599),
+                          ago(review("r1", 3), 240), ago(coachMsg("c2", 4, [text("The week **stands**.")], { turn_id: "t2" }), 230)],
+               has_more: false, turn: { id: "t2", status: "done", error: null } };
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector(".review")).not.toBeNull());
+    expect(target.querySelector(".review").textContent).toContain("Weekly review");
+    expect(target.querySelector(".earlier button")).not.toBeNull();
+    expect(target.querySelector(".bubble")).toBeNull(); // the review is no words of the athlete's
+    expect(target.querySelector(".md strong").textContent).toBe("stands");
+    type(target.querySelector("textarea"), "Agreed");
+    key(target.querySelector("textarea"));
+    flushSync();
+    expect([...target.querySelectorAll(".bubble")].map((b) => b.textContent)).toEqual(["Agreed"]);
+    expect(target.querySelector(".review")).not.toBeNull();
+  });
+
   it("keeps an earlier conversation the athlete opened when they leave the screen and come back", async () => {
     thread = { messages: [ago(athlete("a1", 1, "Hello"), 120), ago(coachMsg("c1", 2, [text("Hi.")]), 119)],
                has_more: false, turn: null };

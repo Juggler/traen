@@ -1,13 +1,16 @@
 """The thread as the Coach screen shows it: the athlete's messages and, after each, the coach's answer.
 
 The screen's message (``web/src/lib/coach.js`` states the contract) is
-``{id, seq, role: "athlete" | "coach", created_at, turn_id, state, parts}``. An athlete message is one stored
-message (its id and seq). A coach message is one turn's answer, gathered from every reply of the turn in order:
-its text blocks as ``text`` parts and its tool calls as ``tool`` parts (``name``, ``label`` and ``status``:
+``{id, seq, role: "athlete" | "review" | "coach", created_at, turn_id, state, parts}``. An athlete message is one
+stored message (its id and seq); a review message is the weekly review traen sent (``traen.chat.review``), with no
+parts: the screen names it, and its words are traen's, not the athlete's. A coach message is one turn's answer,
+gathered from every reply of the turn in order: its text blocks as ``text`` parts and its tool calls as ``tool``
+parts (``name``, ``label`` and ``status``:
 ``running``, ``done`` or ``error``, from the call's result). Its id is ``reply-<turn id>``, its seq the seq of
 the turn's last stored reply, and its state the turn's: ``streaming`` while the turn runs (no seq then, so it
 sorts last), else ``complete``, ``failed`` or ``stopped``. Thinking, tool results, clock lines and traen's own
-notes are not shown. A page is a run of athlete messages, each with its answer (:func:`page`).
+notes are not shown. A page is a run of opening messages (the athlete's and the reviews), each with its answer
+(:func:`page`).
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from traen.chat.tools import label
-from traen.db.coach_chat_models import ACTIVE_TURN_STATUSES, CoachMessage, CoachThread, CoachTurn
+from traen.db.coach_chat_models import ACTIVE_TURN_STATUSES, TURN_START_KINDS, CoachMessage, CoachThread, CoachTurn
 
 _STATE = {"done": "complete", "failed": "failed", "stopped": "stopped"}
 
@@ -35,11 +38,12 @@ def reply_id(turn_id: uuid.UUID | str) -> str:
     return f"reply-{turn_id}"
 
 
-def athlete_message(row: CoachMessage, turn_id: uuid.UUID | None) -> dict[str, Any]:
-    text = row.search_text or ""
-    return {"id": str(row.id), "seq": row.seq, "role": "athlete", "created_at": iso(row.created_at),
-            "turn_id": str(turn_id) if turn_id else None, "state": "complete",
-            "parts": [{"type": "text", "text": text}]}
+def opening_message(row: CoachMessage, turn_id: uuid.UUID | None) -> dict[str, Any]:
+    """A message a turn starts from: the athlete's, with their words, or a review, with none."""
+    review = row.kind == "review"
+    return {"id": str(row.id), "seq": row.seq, "role": "review" if review else "athlete",
+            "created_at": iso(row.created_at), "turn_id": str(turn_id) if turn_id else None, "state": "complete",
+            "parts": [] if review else [{"type": "text", "text": row.search_text or ""}]}
 
 
 def reply_parts(rows: list[CoachMessage], *, active: bool) -> list[dict[str, Any]]:
@@ -104,14 +108,14 @@ def _turn_rows(s: Session, turn_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[Co
 
 def page(s: Session, thread: CoachThread, *, before: int | None = None, limit: int = 40,
          after: int | None = None) -> tuple[list[dict[str, Any]], bool]:
-    """Up to ``limit`` athlete messages before seq ``before`` (the latest when None), each with its answer,
+    """Up to ``limit`` opening messages before seq ``before`` (the latest when None), each with its answer,
     oldest first, and whether older ones exist. With ``after``, only what changed past that seq: every
-    athlete message and every finished answer whose seq is greater (a reconnect's replay)."""
-    query = select(CoachMessage).where(CoachMessage.thread_id == thread.id, CoachMessage.kind == "athlete")
+    opening message and every finished answer whose seq is greater (a reconnect's replay)."""
+    query = select(CoachMessage).where(CoachMessage.thread_id == thread.id, CoachMessage.kind.in_(TURN_START_KINDS))
     if before is not None:
         query = query.where(CoachMessage.seq < before)
     if after is not None:
-        # An answer past `after` may belong to an athlete message before it: start from the athlete message
+        # An answer past `after` may belong to an opening message before it: start from the opening message
         # of the oldest turn with a reply past `after`.
         first = s.execute(select(CoachTurn.athlete_seq).join(CoachMessage, CoachMessage.turn_id == CoachTurn.id)
                           .where(CoachTurn.thread_id == thread.id, CoachMessage.seq > after)
@@ -129,13 +133,14 @@ def page(s: Session, thread: CoachThread, *, before: int | None = None, limit: i
     for athlete in athletes:
         turn = turns.get(athlete.seq)
         if after is None or athlete.seq > after:
-            messages.append(athlete_message(athlete, turn.id if turn else None))
+            messages.append(opening_message(athlete, turn.id if turn else None))
         if turn is not None:
             answer = coach_message(turn, rows[turn.id])
             if answer is not None and (after is None or answer["seq"] is None or answer["seq"] > after):
                 messages.append(answer)
     oldest = athletes[0].seq
     has_more = s.execute(select(CoachMessage.id).where(
-        CoachMessage.thread_id == thread.id, CoachMessage.kind == "athlete", CoachMessage.seq < oldest).limit(1)
+        CoachMessage.thread_id == thread.id, CoachMessage.kind.in_(TURN_START_KINDS), CoachMessage.seq < oldest)
+        .limit(1)
     ).first() is not None
     return messages, has_more

@@ -179,6 +179,25 @@ describe("the rows the screen draws", () => {
       .toEqual(["Today", "a1", "a2", "a3", "10:30", "a4", "a5"]); // opened, the break shows its time
   });
 
+  it("keeps the weekly review open until the athlete writes after it, and draws it as its own row", () => {
+    const local = (day, hhmm) => new Date(`2026-12-${day}T${hhmm}:00`).toISOString();
+    const review = (id, seq, created_at) => ({ id, seq, role: "review", created_at, turn_id: "t2", state: "complete",
+                                               parts: [] });
+    const thread = createThread();
+    upsertMessage(thread, athlete("a1", 1, "x", { created_at: local("20", "18:00") }));
+    upsertMessage(thread, coachMsg("c1", 2, [], { created_at: local("20", "18:01") }));
+    upsertMessage(thread, review("r1", 3, local("21", "03:05")));
+    upsertMessage(thread, coachMsg("c2", 4, [], { created_at: local("21", "03:12"), turn_id: "t2" }));
+    const opened = Date.parse(local("21", "07:30"));
+    expect(conversationStart(thread.messages, opened)).toBe(2); // the review waits, what came before is folded
+    const rows = threadRows(thread, { now: new Date(local("21", "07:30")), from: 2 });
+    expect(rows.map((r) => [r.kind, r.label ?? r.key])).toEqual(
+      [["day", "Today"], ["review", "03:05"], ["message", "c2"]]);
+    upsertMessage(thread, athlete("a2", 5, "Thanks", { created_at: local("21", "07:31") }));
+    expect(conversationStart(thread.messages, Date.parse(local("21", "07:35")))).toBe(2); // the reply joins it
+    expect(conversationStart(thread.messages, Date.parse(local("21", "09:00")))).toBe(5); // answered: folds as any
+  });
+
   it("leaves a folded turn's failure out with its messages", () => {
     const thread = createThread();
     upsertMessage(thread, athlete("a1", 1, "Question"));

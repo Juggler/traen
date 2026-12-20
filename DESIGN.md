@@ -235,6 +235,10 @@ reads like the chat apps the athlete already knows (the owner asked for Claude's
   its middle (not while the coach is answering). The row opens it again, above what is in view;
   opened, the break shows its time like a day's name, and it stays open, across leaving the screen,
   until the athlete comes back after an hour in which nothing was written or opened.
+- **The weekly review.** The review traen sends in the night after Sunday (12-20) is one quiet row,
+  a calendar glyph, "Weekly review" and its time, like a day's name, never a bubble: the athlete did
+  not write it. Its conversation stays open, its answer in view, until the athlete writes in it (their
+  first words after it join it, however late); then it folds like any other. It sends no push, nor do its writes.
 - **Scrolling.** The thread opens at its end and follows a reply while the athlete is there; scrolled
   up, nothing pulls them down, and a round button returns them. Older messages load at the top
   without moving what is on screen.

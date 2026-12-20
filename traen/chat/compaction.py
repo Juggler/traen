@@ -32,7 +32,7 @@ from sqlalchemy import select
 
 from traen.chat import prompt, store
 from traen.chat.request import FULL
-from traen.db.coach_chat_models import CoachEpoch, CoachMessage, CoachThread
+from traen.db.coach_chat_models import TURN_START_KINDS, CoachEpoch, CoachMessage, CoachThread
 from traen.db.identity import SEED_ATHLETE_NAME, Athlete
 from traen.timezone import athlete_zone, zone_label
 
@@ -96,7 +96,7 @@ class Snapshot(NamedTuple):
 
 
 def _turn_starts(rows: list[CoachMessage]) -> list[int]:
-    return [i for i, r in enumerate(rows) if r.kind == "athlete"]
+    return [i for i, r in enumerate(rows) if r.kind in TURN_START_KINDS]
 
 
 def snapshot(s, thread: CoachThread, *, kind: str) -> Snapshot | None:
