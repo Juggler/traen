@@ -367,7 +367,7 @@ def test_the_dashboard_snapshot_is_anchored_on_the_athletes_day(monkeypatch):
 
         class _Snap:
             def model_dump(self, mode="json"):
-                return {}
+                return {"views": {}}  # a snapshot's shape: the route adds the coach's cost card to its views
 
         return _Snap()
 
