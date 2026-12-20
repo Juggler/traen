@@ -255,6 +255,12 @@
         {#each rows as row (row.message?.key ?? row.key)}
           {#if row.kind === "day"}
             <h2 class="day">{row.label}</h2>
+          {:else if row.kind === "review"}
+            <!-- The weekly review traen sent in the night: named, not drawn as the athlete's words. -->
+            <p class="review">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="2" /><path d="M2.5 6.5h11 M5.5 2v3 M10.5 2v3" /></svg>
+              <span>Weekly review</span><span class="when">{row.label}</span>
+            </p>
           {:else if row.kind === "message"}
             <CoachMessage message={row.message} note={thread.note?.turnId === row.message.turn_id ? thread.note : null}
                           onretry={retryFor(row.message)}
@@ -305,6 +311,13 @@
   .error { padding-top: var(--space-5); }
   /* A day's first message under its day, quiet and centred. */
   .day { margin: var(--space-6) 0 0; text-align: center; font: 600 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2); }
+  /* The weekly review traen sent: a quiet row like the day's names, its time beside it. */
+  .review { display: flex; justify-content: center; align-items: center; gap: var(--space-2); margin: var(--space-6) 0 0;
+            font: 600 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2); }
+  .day + .review { margin-top: var(--space-2); }
+  .review .when { font-weight: 500; color: var(--ink-3); }
+  .review svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round;
+                stroke-linejoin: round; }
   /* The earlier conversation, folded: one quiet row at the top, like the day's names. */
   .earlier { display: flex; justify-content: center; margin-top: var(--space-3); }
   .earlier button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px;

@@ -49,9 +49,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from traen.db.base import Base, NullableJSONB, UTCDateTime, UUIDPrimaryKeyMixin
 from traen.db.identity import AthleteScopedMixin
 
-#: A message's API role, and what traen made it from.
+#: A message's API role, and what traen made it from. ``review`` is the weekly review traen sends on the athlete's
+#: behalf (``traen.chat.review``), a ``user`` message the athlete did not type.
 MESSAGE_ROLES = ("user", "assistant", "system")
-MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note")
+MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note", "review")
+#: The kinds a turn starts from: the athlete's message, or the scheduled weekly review.
+TURN_START_KINDS = ("athlete", "review")
 #: A turn's life: queued, running, then one of the three ends.
 TURN_STATUSES = ("queued", "running", "done", "failed", "stopped")
 ACTIVE_TURN_STATUSES = ("queued", "running")

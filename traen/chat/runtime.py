@@ -14,8 +14,9 @@ on one before the next athlete message (``store.close_open_reply``), so the hist
 request. While it runs it beats (``heartbeat_at``); a running turn whose beat is stale lost its process and the
 sweep runs it again, at most :data:`MAX_ATTEMPTS` times in all.
 
-**The sweep** (every :data:`SWEEP_EVERY`) adopts such turns and runs the nightly compaction where it is due
-(``traen.chat.compaction``). A size compaction starts after a reply passes ``coach_compact_at_tokens``.
+**The sweep** (every :data:`SWEEP_EVERY`) adopts such turns, runs the nightly compaction where it is due
+(``traen.chat.compaction``), then the weekly review and the compaction after it (``traen.chat.review``). A size
+compaction starts after a reply passes ``coach_compact_at_tokens``.
 
 **The request form**: a request the API refuses outright (a 400) is sent again in the plain form
 (``traen.chat.request.PLAIN``); when that one answers, the process stays plain, logged by code. A 400 the plain
@@ -33,13 +34,13 @@ import anyio
 import structlog
 from sqlalchemy import select, update
 
-from traen.chat import cap, compaction, display, store
+from traen.chat import cap, compaction, display, review, store
 from traen.chat.clock import clock_line
 from traen.chat.hub import Hub, LiveReply
 from traen.chat.request import FULL, PLAIN, compaction_request, context_tokens, turn_request
 from traen.chat.tools import CoachTools, label
 from traen.config import TraenSettings, get_settings
-from traen.db.coach_chat_models import CoachThread, CoachTurn
+from traen.db.coach_chat_models import TURN_START_KINDS, CoachMessage, CoachThread, CoachTurn
 from traen.db.context import use_athlete
 from traen.db.errors import loggable_traceback
 from traen.db.session import open_session
@@ -173,6 +174,12 @@ class ChatRuntime:
             raise ChatRefused("EMPTY_MESSAGE", 422, "Write something first.")
         if len(text) > MAX_TEXT:
             raise ChatRefused("MESSAGE_TOO_LONG", 422, f"A message holds {MAX_TEXT:,} characters at most.")
+        message, turn = await self._queue(athlete_id, kind="athlete", text=text)
+        return {"message": message, "turn": turn}
+
+    async def _queue(self, athlete_id: uuid.UUID, *, kind: str, text: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Store a message that starts a turn (the athlete's, or the weekly review traen sends) and its clock line,
+        queue the turn and start it. Only the athlete's words are searched."""
 
         def prepare(s):
             thread = store.thread_of(s)
@@ -203,21 +210,21 @@ class ChatRuntime:
             turn = CoachTurn(thread_id=thread.id, athlete_seq=store.last_seq(s, thread) + 1, status="queued")
             s.add(turn)
             s.flush()
-            athlete = store.append(s, thread, role="user", kind="athlete", content=[{"type": "text", "text": text}],
-                                   turn_id=turn.id, search_text=text)
+            opening = store.append(s, thread, role="user", kind=kind, content=[{"type": "text", "text": text}],
+                                   turn_id=turn.id, search_text=text if kind == "athlete" else None)
             zone = athlete_zone()
             line = clock_line(s, now=now, zone=zone, zone_name=zone_label(zone),
                               previous=previous.created_at if previous else None)
             store.append(s, thread, role="system", kind="clock", content=line, turn_id=turn.id)
             s.flush()
-            s.refresh(athlete)
-            return display.athlete_message(athlete, turn.id), display.turn_view(turn), turn.id
+            s.refresh(opening)
+            return display.opening_message(opening, turn.id), display.turn_view(turn), turn.id
 
         message, turn, turn_id = await self._db(athlete_id, write)
         self.hub.publish(athlete_id, "message", {"message": message}, event_id=message["seq"])
         self.hub.publish(athlete_id, "turn", turn)
         self._start(athlete_id, turn_id)
-        return {"message": message, "turn": turn}
+        return message, turn
 
     def _start(self, athlete_id: uuid.UUID, turn_id: uuid.UUID) -> None:
         running = self._turns.get(turn_id)
@@ -292,7 +299,10 @@ class ChatRuntime:
                                            CoachTurn.created_at)).first()
             if claimed is None:
                 return None
-            return claimed.attempts, claimed.stop_requested, display.iso(claimed.created_at), login_of(s, athlete_id)
+            opened_by = s.execute(select(CoachMessage.kind).where(
+                CoachMessage.turn_id == turn_id, CoachMessage.kind.in_(TURN_START_KINDS))).scalar_one_or_none()
+            return (claimed.attempts, claimed.stop_requested, display.iso(claimed.created_at), login_of(s, athlete_id),
+                    opened_by)
 
         try:
             claimed = await self._db(athlete_id, claim)
@@ -301,7 +311,7 @@ class ChatRuntime:
             return
         if claimed is None:
             return
-        attempts, stop_requested, created_at, subject = claimed
+        attempts, stop_requested, created_at, subject, opened_by = claimed
         if stop_requested:
             stop.set()
         self.hub.publish(athlete_id, "turn", {"id": str(turn_id), "status": "running", "error": None})
@@ -326,7 +336,8 @@ class ChatRuntime:
             beat.cancel()
         self.hub.live.pop(athlete_id, None)
         await self._finish(athlete_id, turn_id, status, error, partial=partial)
-        if status == "done" and not self.hub.listening(athlete_id):
+        # The weekly review is answered in the night: it waits on the screen, with no push to wake the athlete.
+        if status == "done" and opened_by != "review" and not self.hub.listening(athlete_id):
             notify_later(athlete_id, notify_coach_reply, str(turn_id))
 
     async def _beat(self, athlete_id: uuid.UUID, turn_id: uuid.UUID, stop: asyncio.Event) -> None:
@@ -595,7 +606,8 @@ class ChatRuntime:
 
     # ── the sweep ─────────────────────────────────────────────────────────────────────────────────────────
     async def sweep_once(self) -> None:
-        """Adopt the turns a gone process left, and run each nightly compaction that is due."""
+        """Adopt the turns a gone process left, run each nightly compaction that is due, then the weekly review or
+        the compaction after it."""
         now = _now()
         for athlete_id in await anyio.to_thread.run_sync(athlete_ids):
             def inspect(s):
@@ -619,6 +631,35 @@ class ChatRuntime:
                 self._start(athlete_id, turn_id)
             if nightly and not lost:
                 await self._compact_later(athlete_id, "nightly")
+            if not lost:
+                await self._weekly_review(athlete_id)
+
+    async def _weekly_review(self, athlete_id: uuid.UUID) -> None:
+        """Send this week's review, or compact after its answer, where either is due (``traen.chat.review``)."""
+        now = _now()
+
+        def inspect(s):
+            thread = store.thread_of(s)
+            if thread is None:
+                return None
+            if review.due_after_review(s, thread, now=now):
+                return "compact"
+            return "review" if review.due_review(s, thread, now=now) else None
+
+        try:
+            step = await self._db(athlete_id, inspect)
+        except Exception as exc:
+            logger.warning("coach_review_check_failed", error_type=type(exc).__name__)
+            return
+        if step == "compact":
+            await self._compact_later(athlete_id, "nightly")
+        elif step == "review":
+            try:
+                await self._queue(athlete_id, kind="review", text=review.PROMPT)
+            except ChatRefused as exc:  # the cap, or a turn that started meanwhile: no review this time
+                logger.info("coach_review_skipped", code=exc.code)
+                return
+            logger.info("coach_review_sent")
 
     @staticmethod
     def _lost(turn: CoachTurn, now: dt.datetime) -> bool:

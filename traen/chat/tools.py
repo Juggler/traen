@@ -24,7 +24,7 @@ from typing import Any, Literal
 import anyio
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 
 from traen.app.mcp.calls import CallClient, record_call
 from traen.app.mcp.toolspec import ToolSpec, build_specs, served_json
@@ -175,7 +175,7 @@ def _when(value: dt.datetime) -> str:
 
 
 def _who(row: CoachMessage) -> str:
-    return "athlete" if row.kind == "athlete" else "coach"
+    return {"athlete": "athlete", "review": "traen (the scheduled weekly review)"}.get(row.kind, "coach")
 
 
 def _snippet(text: str, terms: list[str], width: int = 600) -> str:
@@ -237,10 +237,11 @@ def _shown(row: CoachMessage) -> dict[str, Any]:
 
 
 def read_conversation(thread_id: uuid.UUID, args: ReadConversation) -> dict[str, Any]:
-    """The athlete's messages and the coach's replies (tool results and clock lines are not shown)."""
+    """The athlete's messages, the weekly reviews traen sent and the coach's replies (tool results and clock
+    lines are not shown)."""
     with open_session() as s:
         shown = select(CoachMessage).where(CoachMessage.thread_id == thread_id,
-                                           or_(CoachMessage.kind == "athlete", CoachMessage.kind == "reply"))
+                                           CoachMessage.kind.in_(("athlete", "review", "reply")))
         if args.message is not None:
             before = list(s.execute(shown.where(CoachMessage.seq < args.message).order_by(
                 CoachMessage.seq.desc()).limit(args.before)).scalars())
