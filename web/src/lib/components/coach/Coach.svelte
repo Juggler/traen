@@ -12,6 +12,11 @@
   // up with the title; on a phone the screen is the window's height, the tab bar under it, and the
   // keyboard's when it is up (keyboard.svelte.js).
   //
+  // A new conversation: an hour or more after the last message (coach.js, `conversationStart`), what came
+  // before is folded under one quiet row, so the screen opens as a fresh start; the row opens it again,
+  // and it stays open until the athlete comes back after an hour in which neither they nor the coach
+  // wrote and nothing was opened.
+  //
   // Following the answer: while the reader is at the end, the end is kept in view as the words arrive
   // and the composer grows; once they scroll up they are left where they are, and a round button takes
   // them back. Near the top the page before loads, and the reader's place is kept as it lands above.
@@ -22,7 +27,8 @@
   import { tick, untrack } from "svelte";
   import { auth } from "../../auth.svelte.js";
   import { coach } from "../../coachStore.svelte.js";
-  import { isActive, messageText, threadRows } from "../../coach.js";
+  import { NEW_CONVERSATION_MS, conversationStart, dayLabel, isActive, messageText, threadRows, timeLabel }
+    from "../../coach.js";
   import { renderMarkdown } from "../../coachMarkdown.js";
   import { contentRendered } from "../../navigationTiming.js";
   import Skeleton from "../Skeleton.svelte";
@@ -45,9 +51,15 @@
   let touching = false;
   let lastTop = 0;
   let now = $state(new Date());
+  let opened = $state(Date.now()); // when the athlete last came to the screen
 
   const busy = $derived(coach.busy());
-  const rows = $derived(threadRows(thread, { now, sending: view.sending }));
+  const start = $derived(conversationStart(thread.messages, opened, { live: isActive(thread.turn) }));
+  // The earlier conversation the athlete opened stays open as long as the store keeps the thread.
+  const openedThrough = $derived(view.unfolded ? thread.messages.findIndex((m) => m.id === view.unfolded.through) : -1);
+  const folded = $derived(start > 0 && openedThrough < start - 1 ? start : 0);
+  const lastFolded = $derived(folded ? thread.messages[folded - 1] : null);
+  const rows = $derived(threadRows(thread, { now, sending: view.sending, from: folded }));
   const lastMessage = $derived(thread.messages.at(-1) ?? null);
   const empty = $derived(view.status === "ready" && rows.length === 0);
   const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -60,6 +72,7 @@
   async function open() {
     const ok = await coach.load();
     if (!ok) return;
+    returned();
     coach.connect();
     if (!settled) {
       await tick();
@@ -84,13 +97,16 @@
       else void open();
     };
     const onOnline = () => coach.reconnectNow();
+    const onFocus = () => { if (view.status === "ready") returned(); };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("online", onOnline);
+    window.addEventListener("focus", onFocus);
     // "Today" and "Yesterday" move on at midnight.
     const clock = setInterval(() => (now = new Date()), 60_000);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("focus", onFocus);
       clearInterval(clock);
     };
   });
@@ -144,7 +160,7 @@
 
   /** The page before the oldest, landing above the reader without moving what they are reading. */
   async function older() {
-    if (view.loadingOlder || !thread.hasMore) return;
+    if (view.loadingOlder || !thread.hasMore || folded) return;
     let mark = null;
     const added = await coach.loadOlder(() => { mark = { height: scroller.scrollHeight, top: scroller.scrollTop }; });
     if (!added || !mark || !scroller) return;
@@ -155,7 +171,31 @@
   }
   // A first page shorter than the screen leaves nothing to scroll up by: the page before loads straight away.
   function fillScreen() {
-    if (scroller && thread.hasMore && scroller.scrollHeight <= scroller.clientHeight + OLDER_PX) void older();
+    if (scroller && !folded && thread.hasMore && scroller.scrollHeight <= scroller.clientHeight + OLDER_PX) void older();
+  }
+
+  // The athlete is back (the screen opened, the tab or the window came to the front): an hour or more on,
+  // the screen starts a new conversation, and an earlier one they opened folds again.
+  function returned() {
+    const at = Date.now();
+    const lastWritten = Date.parse(thread.messages.at(-1)?.created_at ?? "") || 0;
+    if (view.unfolded && at - Math.max(view.unfolded.at, lastWritten) > NEW_CONVERSATION_MS) view.unfolded = null;
+    opened = at;
+  }
+
+  /** Open the earlier conversation above the one in view: at the end it lands above and the end stays;
+   *  scrolled up, the reader's place is kept and the view rises to show the earlier messages' end. */
+  async function unfold() {
+    const mark = { height: scroller.scrollHeight, top: scroller.scrollTop };
+    const stay = follow;
+    view.unfolded = { through: thread.messages[start - 1].id, at: Date.now() };
+    await tick();
+    if (stay) { toEnd(); fillScreen(); return; }
+    const grown = scroller.scrollHeight - mark.height;
+    scroller.scrollTop = mark.top + grown;
+    scroller.scrollBy({ top: -Math.min(grown, scroller.clientHeight / 2), behavior: reduced() ? "instant" : "smooth" });
+    lastTop = scroller.scrollTop;
+    fillScreen();
   }
 
   async function send() {
@@ -189,7 +229,15 @@
     {:else if view.status !== "ready"}
       <Skeleton kind="chat" />
     {:else}
-      {#if thread.hasMore || view.olderFailed}
+      {#if folded}
+        <div class="earlier">
+          <button type="button" aria-expanded="false" onclick={unfold}>
+            <span>Earlier conversation</span>
+            <span class="when">{dayLabel(lastFolded.created_at, now)}, {timeLabel(lastFolded.created_at)}</span>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg>
+          </button>
+        </div>
+      {:else if thread.hasMore || view.olderFailed}
         <div class="older">
           {#if view.olderFailed}
             <button type="button" class="inline" onclick={older}>Show earlier messages</button>
@@ -257,6 +305,18 @@
   .error { padding-top: var(--space-5); }
   /* A day's first message under its day, quiet and centred. */
   .day { margin: var(--space-6) 0 0; text-align: center; font: 600 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2); }
+  /* The earlier conversation, folded: one quiet row at the top, like the day's names. */
+  .earlier { display: flex; justify-content: center; margin-top: var(--space-3); }
+  .earlier button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px;
+                    padding: 0 var(--space-3); border: none; border-radius: var(--r-control); background: none;
+                    cursor: pointer; font: 600 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2);
+                    transition: color var(--dur-1) var(--ease-out); }
+  .earlier .when { font-weight: 500; color: var(--ink-3); }
+  .earlier svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round;
+                 stroke-linejoin: round; }
+  .earlier button:active { transform: scale(0.98); }
+  .earlier button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) { .earlier button:hover { color: var(--ink-0); } }
   .older { display: flex; justify-content: center; min-height: 44px; align-items: center; margin-top: var(--space-3);
            font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-3); }
   .empty { flex: 1; display: grid; place-items: center; margin: 0; padding: var(--space-7) var(--space-4); text-align: center;
