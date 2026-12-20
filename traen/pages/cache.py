@@ -82,6 +82,10 @@ DATA_VERSION_CHANNEL = "athlete_data_version"
 #: ``athlete_id`` is read" (``page_tables``). A write to one leaves every stored page current; were
 #: they triggered, a timer tick or a heartbeat would empty the cache.
 UNREAD_TABLES = {
+    "coach_threads": "the in-app coach chat's thread (/api/coach)",
+    "coach_epochs": "the chat's spans between compactions",
+    "coach_messages": "the chat's messages",
+    "coach_turns": "the chat's turns",
     "answers": "check-in answers (/api/state)",
     "answer_history": "what a check-in answer was before it was changed",
     "garmin_credentials": "the Garmin key",

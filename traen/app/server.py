@@ -4,16 +4,17 @@
 The athlete's own Claude reaches the tool registry (``traen.app.tools``) through the traen
 plugin: ``/mcp`` (``traen.app.mcp``), behind the app's own OAuth sign-in, publishes every
 tool and nothing else, and runs each call through ``traen.app.mcp.toolspec.build_specs`` as the
-``mcp`` surface. The in-app coach chat and the routines were deleted in the final-design
-cleanup (2026-10-29). The app makes two server-side model calls, each as detached work: the swim parse and
-the shoe pick (``traen.shoes.pick_job``).
+``mcp`` surface. The in-app coach chat (``traen.chat``, back on the owner's word of 2026-12-19, D298) runs
+in this process: its routes are ``traen.app.coach_api`` and its runtime lives for the app's lifetime. The app
+makes three server-side model calls: the swim parse and the shoe pick (``traen.shoes.pick_job``) as detached
+work, and the coach chat's turns.
 """
 
 from __future__ import annotations
 
 import structlog
 
-from traen.config import DEV_SESSION_SECRET, MODEL_REF_SETTINGS, get_settings
+from traen.config import DEV_SESSION_SECRET, MODEL_REF_SETTINGS, STREAMED_MODEL_SETTINGS, get_settings
 
 #: Paths the SPA's client-side routing never owns: an unknown path under them is a
 #: 404, not the dashboard shell — the MCP endpoint and its sign-in among them.
@@ -130,12 +131,12 @@ def _mount_spa(app) -> None:
 
 def model_ref_fields() -> tuple[str, ...]:
     """Every ``TraenSettings`` field naming a model ref for a server-side surface, read from
-    ``traen.config.MODEL_REF_SETTINGS``, the one list the settings resolve too.
+    ``traen.config.MODEL_REF_SETTINGS`` and ``STREAMED_MODEL_SETTINGS``, the lists the settings resolve too.
 
     ``tests/traen/app/test_model_runtime_preflight.py`` fails when a ``*_model`` setting is
     not one of these fields, so a surface added later cannot go missing from the preflight.
     """
-    return tuple(model_field for model_field, *_resolved_under in MODEL_REF_SETTINGS)
+    return (*(model_field for model_field, *_resolved_under in MODEL_REF_SETTINGS), *STREAMED_MODEL_SETTINGS)
 
 
 def configured_providers(settings) -> set[str]:
@@ -229,6 +230,7 @@ def build_app():
     from starlette.middleware.gzip import GZipMiddleware
     from starlette.middleware.sessions import SessionMiddleware
 
+    from traen.app.coach_api import router as coach_router
     from traen.app.feedback_api import router as feedback_router
     from traen.app.garmin_api import router as garmin_router
     from traen.app.health import router as health_router
@@ -279,6 +281,7 @@ def build_app():
     from traen.app.db_probe import start_db_probe
     from traen.app.mcp.server import McpSurface
     from traen.app.page_rebuilder import start_page_rebuilder
+    from traen.chat.runtime import ChatRuntime
     from traen.interactions import swim_jobs as _swim_jobs
     from traen.shoes.pick_job import SHOE_PICKS
 
@@ -300,10 +303,14 @@ def build_app():
         # Pages rebuilt when their data arrives, off the request threads; None while the page
         # cache is off (traen.app.page_rebuilder).
         rebuilder = start_page_rebuilder()
+        chat = ChatRuntime()
+        app_.state.chat = chat
+        await chat.start()
         try:
             async with mcp_surface.run():
                 yield
         finally:
+            await chat.close()
             if rebuilder is not None:
                 rebuilder.stop()
             # Both queues interrupted at once, then both waited for: each may wait out its timeout
@@ -336,6 +343,7 @@ def build_app():
     app.include_router(notifications_router)
     app.include_router(feedback_router)
     app.include_router(shoes_router)
+    app.include_router(coach_router)
     app.include_router(garmin_router)
     app.include_router(login_router)
     app.include_router(health_router)  # /health, for the uptime check and the deploy (traen.app.health)

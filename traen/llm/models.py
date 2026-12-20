@@ -140,6 +140,10 @@ _SPECS: tuple[ModelSpec, ...] = (
     # The shoe pick's thinking arm (WP46 tuning round 3). Thinking `disabled` returns a 400 on Sonnet 5.5
     # (E-A68), so thinking off is refused at settings construction.
     _anthropic("claude-sonnet-5-5", _ANTHROPIC_THINKING_EFFORTS),
+    # The in-app coach chat (D298), streamed (``traen.chat``), so the non-streaming ``max_tokens`` bound above
+    # binds only a bounded call on it. Thinking cannot be turned off on Opus 5.5, and its default effort is
+    # `medium`, so the chat names its effort on every request (`high`, the owner's choice of 2026-12-19).
+    _anthropic("claude-opus-5-5", _ANTHROPIC_THINKING_EFFORTS),
     _openai("gpt-5.6-sol"),
     _openai("gpt-5.6-terra"),
     _openai("gpt-5.6-luna"),

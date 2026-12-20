@@ -54,6 +54,7 @@ os.environ["APP_DATABASE_URL"] = TEST_DATABASE_URL
 # No shoe-pick sweep in an app a test builds, nor in the e2e server, which inherits this environment: a sweep
 # would write picks beside a test's own and call a model (``traen.shoes.pick_job``; its tests drive it directly).
 os.environ["SHOE_PICK_SWEEP"] = "false"
+os.environ["COACH_SWEEP"] = "false"
 
 from pathlib import Path  # noqa: E402  (after the env is forced)
 

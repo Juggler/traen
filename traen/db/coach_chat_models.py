@@ -1,0 +1,158 @@
+"""The in-app coach chat's tables (WORKLOG D298): one thread per athlete, kept whole and verbatim.
+
+- ``coach_threads``: one row per athlete. ``monthly_cap_usd`` is what the chat may spend in a calendar month
+  (``traen.chat.cap``); NULL is no cap.
+- ``coach_epochs``: a span of the thread between two compactions. It freezes what every request in it sends
+  before the conversation (the system prompt, the tool definitions, the model and its effort), so the
+  prompt cache's prefix stays byte-identical across the span, and holds the ``compaction`` block it starts
+  from (``summary``, NULL for the first epoch) and the first message its context replays (``first_seq``).
+  A new epoch takes the release's prompt and tools only when it keeps no message (``traen.chat.compaction``).
+- ``coach_messages``: every Messages API message of the thread, in order (``seq``), exactly as it was sent
+  or received (``content``, the wire JSON): the athlete's words, the clock line after each, the coach's
+  replies with their thinking and tool calls, the tool results, and the notes traen writes when a reply
+  never came. Append-only: the app role holds no UPDATE or DELETE on it
+  (``traen.db.readonly_grants.APPEND_ONLY_TABLES``), because a thinking block is bound to the exact history
+  before it. ``search_text`` is the words ``search_conversation`` finds (the athlete's and the coach's, never
+  a tool result), and ``search_vector`` its index.
+- ``coach_turns``: one per athlete message, the coach's answer to it: ``queued``, ``running``, then
+  ``done``, ``failed`` (a retry runs it again) or ``stopped``. ``error`` is a code, never text. At most one
+  turn of a thread is active (``uq_coach_turn_active``).
+
+The read-only role reads these by column only (``COLUMN_FENCED_TABLES``): structure, counts and token usage,
+never ``content``, ``search_text`` or ``summary``. No page reads them (``traen.pages.cache.UNREAD_TABLES``).
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    Computed,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+from sqlalchemy.orm import Mapped, mapped_column
+
+from traen.db.base import Base, NullableJSONB, UTCDateTime, UUIDPrimaryKeyMixin
+from traen.db.identity import AthleteScopedMixin
+
+#: A message's API role, and what traen made it from.
+MESSAGE_ROLES = ("user", "assistant", "system")
+MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note")
+#: A turn's life: queued, running, then one of the three ends.
+TURN_STATUSES = ("queued", "running", "done", "failed", "stopped")
+ACTIVE_TURN_STATUSES = ("queued", "running")
+#: Why an epoch began: the thread's start, the nightly compaction, the size compaction.
+EPOCH_KINDS = ("start", "nightly", "size")
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+class CoachThread(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
+    """The athlete's one conversation with the in-app coach."""
+
+    __tablename__ = "coach_threads"
+
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
+    monthly_cap_usd: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+
+    __table_args__ = (UniqueConstraint("athlete_id", name="uq_coach_thread_athlete"),)
+
+
+class CoachEpoch(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
+    """A span of the thread between two compactions, and the request prefix it froze."""
+
+    __tablename__ = "coach_epochs"
+
+    thread_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("coach_threads.id", ondelete="CASCADE"), nullable=False)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    effort: Mapped[str] = mapped_column(String(10), nullable=False)
+    system_prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    tools: Mapped[list] = mapped_column(JSONB, nullable=False)
+    #: A digest of model, effort, system prompt and tools: equal digests send the same prefix.
+    release: Mapped[str] = mapped_column(String(64), nullable=False)
+    summary: Mapped[dict | None] = mapped_column(NullableJSONB)
+    first_seq: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("thread_id", "number", name="uq_coach_epoch_number"),
+        CheckConstraint(_in("kind", EPOCH_KINDS), name="ck_coach_epoch_kind"),
+    )
+
+
+class CoachMessage(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
+    """One Messages API message of the thread, verbatim. Never updated, never deleted."""
+
+    __tablename__ = "coach_messages"
+
+    thread_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("coach_threads.id", ondelete="CASCADE"), nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    role: Mapped[str] = mapped_column(String(10), nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    #: The message's ``content`` as the API took or gave it: a list of blocks, or a system message's string.
+    content: Mapped[list | str] = mapped_column(JSON, nullable=False)
+    turn_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("coach_turns.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
+    search_text: Mapped[str | None] = mapped_column(Text)
+    search_vector = mapped_column(
+        TSVECTOR, Computed("to_tsvector('simple'::regconfig, coalesce(search_text, ''))", persisted=True)
+    )
+    #: A reply's request: the model that served, why it stopped, and its token buckets (numbers only).
+    model: Mapped[str | None] = mapped_column(Text)
+    stop_reason: Mapped[str | None] = mapped_column(String(40))
+    usage: Mapped[dict | None] = mapped_column(NullableJSONB)
+
+    __table_args__ = (
+        UniqueConstraint("thread_id", "seq", name="uq_coach_message_seq"),
+        CheckConstraint(_in("role", MESSAGE_ROLES), name="ck_coach_message_role"),
+        CheckConstraint(_in("kind", MESSAGE_KINDS), name="ck_coach_message_kind"),
+        Index("ix_coach_message_search", "search_vector", postgresql_using="gin"),
+        Index("ix_coach_message_turn", "turn_id"),
+    )
+
+
+class CoachTurn(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
+    """The coach's answer to one athlete message."""
+
+    __tablename__ = "coach_turns"
+
+    thread_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("coach_threads.id", ondelete="CASCADE"), nullable=False)
+    #: The seq of the athlete message this turn answers.
+    athlete_seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, server_default="queued")
+    error: Mapped[str | None] = mapped_column(String(40))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    stop_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    #: The runner's pulse while it runs: a ``running`` turn whose pulse is stale lost its runner (a restart) and
+    #: is adopted (``traen.chat.runtime``).
+    heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    __table_args__ = (
+        CheckConstraint(_in("status", TURN_STATUSES), name="ck_coach_turn_status"),
+        Index("ix_coach_turn_thread", "thread_id", "created_at"),
+        Index(
+            "uq_coach_turn_active", "thread_id", unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+    )
