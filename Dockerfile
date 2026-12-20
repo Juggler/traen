@@ -61,6 +61,8 @@ RUN uv sync --locked --no-dev --no-install-project
 #   • traen/db/migrate.py → alembic.ini + alembic/      (schema + RLS migrations)
 #   • traen/app/tools/skills.py → docs/mcp/ (the authoring contract, which
 #                                 read_authoring_contract serves)
+#   • traen/chat/prompt.py → plugins/traen/skills/ (the in-app coach's system prompt
+#                            carries the athlete-notes skill and the evidence themes)
 # uv sync installs the project EDITABLE, keeping the traen package in this tree so
 # parents[2] resolves to /app (where those assets live) while still creating the
 # `traen` console script. web/dist is resolved relative to the working directory.
@@ -68,6 +70,7 @@ COPY traen ./traen
 COPY alembic ./alembic
 COPY alembic.ini ./
 COPY docs/mcp ./docs/mcp
+COPY plugins/traen/skills ./plugins/traen/skills
 # The slot runner the scheduled Jobs start (cron/run.sh: the mirror sync and doctor).
 COPY cron ./cron
 RUN uv sync --locked --no-dev

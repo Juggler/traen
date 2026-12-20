@@ -1,6 +1,6 @@
 """The swim parse loads no agent code: the structured port stands apart from the agent port.
 
-The swim-report parse is one of the app's two model calls (the shoe pick, WP45, rides the same path). Its path runs
+The swim-report parse is one of the app's model calls (the shoe pick, WP45, rides the same path). Its path runs
 ``traen.llm.swim_parse`` → ``accounting.tracked_message`` → the structured port
 (``traen.llm.drivers``) → a structured driver, and until the cleanup's WP2a it loaded the
 whole dormant agent stack the moment it resolved that driver: the port's ``__init__``

@@ -342,7 +342,7 @@ class ChatRuntime:
                 if partial.strip():
                     store.append(s, thread, role="assistant", kind="reply",
                                  content=[{"type": "text", "text": partial}], turn_id=turn_id, search_text=partial)
-                store.close_open_reply(s, thread, note=store.STOPPED_NOTE, turn_id=turn_id)
+                store.close_open_reply(s, thread, note=store.STOPPED_NOTE, turn_id=turn_id, always=True)
             turn.status, turn.error, turn.finished_at = status, error, _naive(_now())
             s.flush()
             rows = display._turn_rows(s, [turn_id])[turn_id]

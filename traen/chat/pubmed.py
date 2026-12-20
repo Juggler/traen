@@ -22,6 +22,8 @@ logger = structlog.get_logger(__name__)
 PREFIX = "pubmed_"
 MAX_RESULT_CHARS = 40_000
 _TIMEOUT = httpx.Timeout(60.0, connect=10.0)
+#: The listing runs as a message is sent (a new epoch's first): it waits less than a call does.
+_LIST_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 _ids = itertools.count(1)
 
 
@@ -29,11 +31,12 @@ class PubMedUnavailable(Exception):  # noqa: N818 (the server did not answer: no
     pass
 
 
-async def _rpc(url: str, method: str, params: dict[str, Any], *, client: httpx.AsyncClient | None = None) -> Any:
+async def _rpc(url: str, method: str, params: dict[str, Any], *, client: httpx.AsyncClient | None = None,
+               timeout: httpx.Timeout = _TIMEOUT) -> Any:
     body = {"jsonrpc": "2.0", "id": next(_ids), "method": method, "params": params}
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     owned = client is None
-    client = client or httpx.AsyncClient(timeout=_TIMEOUT)
+    client = client or httpx.AsyncClient(timeout=timeout)
     try:
         response = await client.post(url, json=body, headers=headers)
         response.raise_for_status()
@@ -56,7 +59,7 @@ async def definitions(url: str, *, client: httpx.AsyncClient | None = None) -> l
     """The server's tools as Messages API definitions, in the server's order; [] when it does not answer (the
     epoch then has no PubMed tools, and the next epoch asks again)."""
     try:
-        result = await _rpc(url, "tools/list", {}, client=client)
+        result = await _rpc(url, "tools/list", {}, client=client, timeout=_LIST_TIMEOUT)
     except PubMedUnavailable as exc:
         logger.warning("coach_pubmed_unlisted", error_type=str(exc))
         return []
@@ -65,6 +68,7 @@ async def definitions(url: str, *, client: httpx.AsyncClient | None = None) -> l
         name, schema = tool.get("name"), tool.get("inputSchema")
         if not isinstance(name, str) or not isinstance(schema, dict):
             continue
+        schema = {k: v for k, v in schema.items() if k != "$schema"}  # a dialect marker the API does not need
         tools.append({"name": PREFIX + name, "description": tool.get("description") or "", "input_schema": schema})
     return tools
 

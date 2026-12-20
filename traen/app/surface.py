@@ -1,9 +1,10 @@
 """Which surface made a tool call, and so who authored its write.
 
-A tool call names its calling surface — the athlete's own Claude on /mcp (``mcp``) —
-and every tool write takes its author from it (``write_author``, ``write-authors``). The
-handler (``traen.app.mcp.toolspec``) captures the surface in its closure, like the
-subject (``traen.db.tenancy``), and sets it with ``use_tool_caller``.
+A tool call names its calling surface — the athlete's own Claude on /mcp (``mcp``) or the
+in-app coach chat (``coach``, ``traen.chat``) — and every tool write takes its author from
+it (``write_author``, ``write-authors``). The handler (``traen.app.mcp.toolspec``) captures
+the surface in its closure, like the subject (``traen.db.tenancy``), and sets it with
+``use_tool_caller``.
 """
 
 from __future__ import annotations
@@ -31,7 +32,8 @@ class NoSurfaceError(Refused):
 
 
 # Which SURFACE is calling a tool (step 7): "mcp" for the athlete's own Claude through the
-# traen plugin. None off a tool call (the dashboard's own routes, the CLI), where no tool
+# traen plugin, "coach" for the in-app coach chat (traen.chat.tools). None off a tool call
+# (the dashboard's own routes, the CLI), where no tool
 # write is made. Captured in the tool handler's closure (like the subject), because
 # contextvars set around a call do not reliably reach a callback the server schedules.
 _current_tool_caller: ContextVar[str | None] = ContextVar("current_tool_caller", default=None)
@@ -44,7 +46,8 @@ def current_tool_caller() -> str | None:
 
 def write_author() -> str:
     """Who made this write, as every tool records it: the calling surface, ``mcp`` (the
-    athlete's own Claude on /mcp, ``traen.app.mcp``) — "every write names its real author".
+    athlete's own Claude on /mcp, ``traen.app.mcp``) or ``coach`` (the in-app coach chat,
+    ``traen.chat``) — "every write names its real author".
 
     The one place a tool write learns its author: ``write-authors`` fails a tool module
     that spells an author itself. A call with no surface has no author, and is refused
@@ -55,11 +58,19 @@ def write_author() -> str:
     return caller
 
 
+#: The coarse channel each surface's records carry where a closed ``source`` list names it:
+#: the in-app coach chat is the ``chat`` channel those lists already hold (session reports,
+#: manual activities); every other surface is its own name.
+_CHANNELS = {"coach": "chat"}
+
+
 def write_channel() -> str:
-    """The coarse ``source`` a record of the athlete's words carries: the calling surface,
-    ``mcp``. The dashboard's own routes pass ``dashboard`` themselves; a tool never does. A
-    call with no surface is refused (:class:`NoSurfaceError`)."""
-    return write_author()
+    """The coarse ``source`` a record of the athlete's words carries: ``mcp`` for the athlete's
+    own Claude, ``chat`` for the in-app coach chat. The dashboard's own routes pass
+    ``dashboard`` themselves; a tool never does. A call with no surface is refused
+    (:class:`NoSurfaceError`)."""
+    author = write_author()
+    return _CHANNELS.get(author, author)
 
 
 @contextmanager

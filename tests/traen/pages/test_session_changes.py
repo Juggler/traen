@@ -149,6 +149,7 @@ def test_a_session_with_one_revision_lists_one_change_and_an_unknown_author_read
 
 @pytest.mark.parametrize(("stored", "label"), [
     ("mcp", "Your Claude"),
+    ("coach", "In-app coach"),
     ("chatgpt", "Another assistant"),
     ("codex", "Another assistant"),
     ("interactive", "Earlier in-app coach"),

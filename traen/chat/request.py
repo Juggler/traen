@@ -12,7 +12,7 @@ shown (``display: "updates"``), and a thinking block that fails the history chec
 (``block_binding``): the history is append-only, so a drop marks a bug or a planned change of prompt, never a
 normal turn. Server-side fallback on a refusal (``fallbacks: "default"``). A request the API refuses outright
 (a 400) is sent again once in :data:`PLAIN` form, without those three, and the chat stays plain for the rest of
-the process (``traen.chat.turns``): a beta that went away must not stop the coach.
+the process (``traen.chat.runtime``): a beta that went away must not stop the coach.
 
 **Compaction** (``compaction: {"type": "summarize", "instructions": ...}``, beta ``compact-2026-09-04``) carries
 exactly the messages it summarizes, under the conversation's own system prompt, tools and thinking: its reply is

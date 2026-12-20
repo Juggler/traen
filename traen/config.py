@@ -268,11 +268,15 @@ class TraenSettings(BaseSettings):
                 )
             except ValueError as exc:
                 raise ValueError(f"{model_field}/{effort_field}/{tokens_field}: {exc}") from exc
-        # The coach chat streams, so only its model and effort are checked (no non-streaming ceiling).
+        # The coach chat streams, so only its model and effort are checked (no non-streaming ceiling), and
+        # its requests are Anthropic's Messages API (compaction, the cache, a system line): Claude alone.
         from traen.llm.models import Effort, resolve
 
         try:
-            if Effort(self.coach_effort) not in resolve(self.coach_model).structured_efforts:
+            model = resolve(self.coach_model)
+            if model.provider != "anthropic":
+                raise ValueError(f"{self.coach_model} is not a Claude model; the chat's requests are Anthropic's")
+            if Effort(self.coach_effort) not in model.structured_efforts:
                 raise ValueError(f"{self.coach_model} does not take effort {self.coach_effort!r}")
         except ValueError as exc:
             raise ValueError(f"coach_model/coach_effort: {exc}") from exc

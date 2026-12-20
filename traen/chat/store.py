@@ -126,17 +126,20 @@ def tool_results(calls: list[dict[str, Any]], text: str) -> list[dict[str, Any]]
     return [{"type": "tool_result", "tool_use_id": c["id"], "content": text, "is_error": True} for c in calls]
 
 
-def close_open_reply(s: Session, thread: CoachThread, *, note: str, turn_id: uuid.UUID | None) -> None:
+def close_open_reply(s: Session, thread: CoachThread, *, note: str, turn_id: uuid.UUID | None,
+                     always: bool = False) -> None:
     """End the thread on an assistant message, so an athlete message may follow: answer a call left without a
-    result, then write ``note`` when the last message is not the coach's. Nothing when it already is."""
+    result, then write ``note`` when the last message is not the coach's (with ``always``, also after a reply
+    of the coach's: a stopped reply's words stay, and the note says they stop there; the API reads two assistant
+    messages in a row as one turn). Nothing when the thread already ends on a note."""
     last = last_message(s, thread)
-    if last is None:
+    if last is None or last.kind == "note":
         return
     calls = unanswered_tool_uses(last)
     if calls:
         last = append(s, thread, role="user", kind="results", content=tool_results(calls, TOOL_NOT_RUN),
                       turn_id=turn_id)
-    if last.role != "assistant":
+    if last.role != "assistant" or always:
         append(s, thread, role="assistant", kind="note", content=[{"type": "text", "text": note}], turn_id=turn_id)
 
 

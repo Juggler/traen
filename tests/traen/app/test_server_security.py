@@ -114,7 +114,8 @@ def test_oauth_mode_refuses_missing_openai_key(monkeypatch):
     OPENAI_API_KEY rather than fail on the first parse. The swim parse is pinned to an
     ``openai:`` ref here so the Anthropic branch — which runs FIRST and would raise
     about Claude auth instead — is out of the way: this test is about the OpenAI branch
-    regardless of which vendor serves the shipped defaults.
+    regardless of which vendor serves the shipped defaults. The coach chat is Claude's alone (D298), so the
+    Anthropic key is set and the OpenAI branch is the one left to fail.
     """
     monkeypatch.setenv("AUTH_MODE", "oauth")
     monkeypatch.setenv("SESSION_SECRET", "a-real-secret")
@@ -122,6 +123,7 @@ def test_oauth_mode_refuses_missing_openai_key(monkeypatch):
         monkeypatch.setenv(ref, "openai:gpt-5.6-sol")
     monkeypatch.setenv("SWIM_PARSE_EFFORT", "high")
     _clear_agent_auth(monkeypatch)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")
     with pytest.raises(RuntimeError, match="OPENAI_API_KEY"):
         build_app()
 

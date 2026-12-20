@@ -16,7 +16,9 @@ before building or reviewing a feature.
 
 You are a software engineer building `traen`. Coaching (reading an athlete's training, deciding
 what comes next, writing the plan, talking with the athlete) happens in the athlete's own Claude,
-through the plugin's tools. Nothing in this repository coaches, and neither does this session.
+through the plugin's tools, and in the app's coach chat (`traen/chat/`, D298), whose system prompt
+and tools are product text like the plugin's (tier 2). No other code here coaches, and neither
+does this session: never send a message in an athlete's chat.
 The connected traen plugin's tools act on a real athlete's plan: `AGENTS.md`, "Who decides what",
 says when a session may call one (never to coach).
 
