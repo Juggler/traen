@@ -40,15 +40,17 @@ class SendCapture:
     def gone(self, endpoint: str) -> None:
         self.failures[endpoint] = PushSubscriptionGone(endpoint, 410)
 
-    def __call__(self, subscription, push, *, settings, urgency="normal", topic=None, **_):
-        self.sent.append((subscription, push, urgency, topic))
+    # No ``topic`` and no ``**_``: a dispatch that passes a Topic again raises here, and
+    # the push counts as failed (Apple refuses every push that carries one, D303).
+    def __call__(self, subscription, push, *, settings, urgency="normal"):
+        self.sent.append((subscription, push, urgency))
         exc = self.failures.get(subscription.endpoint)
         if exc is not None:
             raise exc
 
     @property
     def payloads(self) -> list[dict]:
-        return [push.to_dict() for _, push, _, _ in self.sent]
+        return [push.to_dict() for _, push, _ in self.sent]
 
 
 def capture_sends(monkeypatch) -> SendCapture:

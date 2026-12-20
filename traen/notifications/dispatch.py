@@ -212,7 +212,7 @@ def _notify(
     for sub_id, endpoint, p256dh, auth in targets:
         try:
             info = PushSubscriptionInfo(endpoint=endpoint, p256dh=p256dh, auth=auth)
-            _send(info, push, settings=settings, urgency=urgency, topic=tag)
+            _send(info, push, settings=settings, urgency=urgency)
             results.append((sub_id, "ok", None))
         except PushSubscriptionGone as exc:
             results.append((sub_id, "gone", str(exc)))
