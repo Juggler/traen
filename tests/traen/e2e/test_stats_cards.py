@@ -4,7 +4,7 @@ The owner reads Stats on a phone, one card at a time: every card, every chip and
 390 x 844 with the page not scrolling, nothing cut off and no label on another, and the card takes the
 screen down to the bottom navigation, with no tiles above it. A card has at most two rows of chips (a
 sport, a measure) and a row of ranges; a chip the others rule out is drawn disabled where it always is,
-so no row moves. A wide screen has the same 20 cards in a grid of two or more columns under four
+so no row moves. A wide screen has the same 21 cards in a grid of two or more columns under five
 chapters (three at the Small size from 1600 px, six at 3440), and a size control (Small, Medium, Large) that
 sets the columns and the plots' height, kept by the browser; a card wide enough sets its chips beside its title
 and figure, in at most two lines, so it is shorter (DESIGN.md, "Desktop"). Each measure is taken on the
@@ -39,11 +39,14 @@ from traen.db.tenancy import provision_user
 CARDS = re.findall(r'\{ id: "([^"]+)", cat: "[^"]+", title: "([^"]+)" \}',
                    (ROOT / "web" / "src" / "lib" / "views.js").read_text(encoding="utf-8"))
 TITLES = dict(CARDS)
-CHAPTERS = ["Training", "Progress", "Body", "Years"]
+CHAPTERS = ["Training", "Progress", "Body", "Years", "Coach"]
 
 #: Each card's rows of chips by the row's name, as the screen names them (``stats_card_rows``).
 ROWS = {card: {LABELS[row]: [LABELS[chip] for chip in chips] for row, chips in rows.items()}
         for card, rows in KEY_ROWS.items()}
+#: The Coach cost card is added as the snapshot is served (``traen.app.coach_cost``), so no builder's table holds
+#: it: its month chips are the seed's this month and last, the newest first.
+ROWS["coach.cost"] = {"Month": [label for _key, label in seed.coach_cost_months()]}
 _KM_RULES = {"Measure": ["Km"]}
 #: The chips drawn disabled while every row is on its first chip, by row: no distance for All.
 DISABLED = {"load.weekly": _KM_RULES, "vol.year_over_year": _KM_RULES, "vol.year_by_year": _KM_RULES,
@@ -272,7 +275,7 @@ def _sweep(page, view: str, measure, *, tap: bool = False) -> None:
 
 
 def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, shared_seed):
-    """390 x 844, on a touch phone: all 20 cards in the registry's order, one at a time, stepped through
+    """390 x 844, on a touch phone: all 21 cards in the registry's order, one at a time, stepped through
     with the next button. No card, chip or range scrolls the page or the card, or draws a label on another,
     and every control the phone can reach, a disabled chip included, is a 44 px target. Each card reaches
     down to the bottom navigation, and the grid's size control is not on the phone."""
@@ -290,7 +293,7 @@ def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, sha
     expect(page.locator('[data-view="load.weekly"][data-focal]')).to_be_visible(timeout=TIMEOUT)
     expect(page.get_by_role("radiogroup", name="Chart size")).to_have_count(0)
 
-    assert len(CARDS) == 20
+    assert len(CARDS) == 21
     for i, (view, title) in enumerate(CARDS):
         card = page.locator(f'[data-view="{view}"][data-focal]')
         expect(card, f"card {i + 1} is {view}").to_be_visible(timeout=TIMEOUT)
@@ -303,7 +306,7 @@ def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, sha
 
 
 def test_every_card_chip_and_range_holds_in_a_wide_grid(page_factory, dashboard_url, shared_seed):
-    """1280 px, the narrowest grid: the same 20 cards in at least two columns, under their four chapters, no
+    """1280 px, the narrowest grid: the same 21 cards in at least two columns, under their five chapters, no
     page scrolling sideways, and no label on another on any chip or range, whether a card sets its chips beside
     its title or under it. A wider window only widens the tracks (the size control's test measures 3440)."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
@@ -618,7 +621,8 @@ def test_a_deep_link_lands_on_its_card(page_factory, dashboard_url, shared_seed,
     expect(card).to_be_in_viewport(timeout=TIMEOUT)
     expect(page).to_have_url(re.compile(r"#/stats/vol\.months_by_year$"))
     if focal:
-        expect(page.locator(".pos")).to_have_text(f"{len(CARDS)} of {len(CARDS)}")
+        place = [view for view, _title in CARDS].index("vol.months_by_year") + 1
+        expect(page.locator(".pos")).to_have_text(f"{place} of {len(CARDS)}")
     # A hash changed while the screen is open goes to its card too.
     page.evaluate("() => { location.hash = '#/stats/load.trajectory'; }")
     expect(page.locator('[data-view="load.trajectory"][data-focal]')).to_be_in_viewport(timeout=TIMEOUT)

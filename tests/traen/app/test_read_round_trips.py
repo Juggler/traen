@@ -112,7 +112,11 @@ EMAIL = "dev@example.com"
 # Snapshot re-measured 2026-12-09 at 25, two ABOVE (D221): the body cards leave a recorded illness's
 # days out of their 28-day references, so they read the role's grant on the plan store (a fenced role
 # leaves illness out rather than abort the transaction) and then the illness episodes.
-SNAPSHOT_CEILING = 25
+#
+# Snapshot re-measured 2026-12-20 at 26, one ABOVE (D304): the Coach cost card is read as the snapshot is
+# served, one SELECT of the chat's ledger rows summed by day; an athlete with coach spend adds the thread's
+# cap, one more (`traen.app.coach_cost`). The seeded shape here has none.
+SNAPSHOT_CEILING = 26
 
 # Answer reads are batched by cadence. Once a cadence is represented, more
 # due questions must add ZERO statements (daily by date, others latest-created).

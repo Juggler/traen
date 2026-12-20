@@ -51,9 +51,26 @@ def test_snapshot_shape_compute_on_read(client, monkeypatch):
     body = r.json()
     # No headline tiles (WP24); Profile's Shoes card beside the profile (WP45).
     assert set(body) == {"schema_version", "generated_at", "views", "profile", "shoes"}
-    assert isinstance(body["views"], dict) and len(body["views"]) == 20  # every computed view
+    assert isinstance(body["views"], dict) and len(body["views"]) == 21  # every computed view, the coach's cost
     (card,) = body["views"]["load.weekly"]["options"]  # nothing yet: one option, and it says why
     assert card["plot"] is None and card["takeaway"]
+    (cost,) = body["views"]["coach.cost"]["options"]  # read as it is served, beside the stored page
+    assert cost["takeaway"] == "Nothing spent on the coach yet."
+
+
+def test_a_failed_coach_cost_read_leaves_its_card_out_and_stats_standing(client, monkeypatch):
+    """The cost card is read beside the stored page (``traen.app.coach_cost``): its failure is its own."""
+    from traen.app import rest
+
+    def fails(_s, *, now):
+        raise RuntimeError("the ledger read failed")
+
+    provision_user("dev@example.com")
+    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
+    monkeypatch.setattr(rest, "build_cost_view", fails)
+    r = client.get("/api/snapshot")
+    assert r.status_code == 200, r.text
+    assert "coach.cost" not in r.json()["views"] and "load.weekly" in r.json()["views"]
 
 
 def test_activities_empty_index(client, monkeypatch):
