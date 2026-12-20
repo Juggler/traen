@@ -53,7 +53,7 @@ logger = structlog.get_logger(__name__)
 
 MAX_ROUNDS = 40
 MAX_ATTEMPTS = 3
-MAX_TEXT = 8_000
+MAX_TEXT = 25_000  # the owner's limit (12-20); a long paste, such as a race report, fits
 HEARTBEAT_EVERY = 20.0
 STALE_AFTER = dt.timedelta(seconds=90)
 SWEEP_EVERY = 300.0
@@ -172,7 +172,7 @@ class ChatRuntime:
         if not text:
             raise ChatRefused("EMPTY_MESSAGE", 422, "Write something first.")
         if len(text) > MAX_TEXT:
-            raise ChatRefused("MESSAGE_TOO_LONG", 422, f"A message holds {MAX_TEXT} characters at most.")
+            raise ChatRefused("MESSAGE_TOO_LONG", 422, f"A message holds {MAX_TEXT:,} characters at most.")
 
         def prepare(s):
             thread = store.thread_of(s)

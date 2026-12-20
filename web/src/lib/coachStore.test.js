@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCoach, DRAFT_KEY, RECONNECTING_AFTER_MS, STALE_AFTER_MS } from "./coachStore.svelte.js";
+import { createCoach, DRAFT_KEY, MAX_TEXT, RECONNECTING_AFTER_MS, STALE_AFTER_MS } from "./coachStore.svelte.js";
 import { json, memoryStorage } from "./testing.js";
 
 // The Coach screen's store (coachStore.svelte.js) against a fake server: `fetch` answers from `routes`,
@@ -165,6 +165,19 @@ describe("sending", () => {
     expect(await sent).toBe("sent");
     expect(coach.view.draft).toBe("");
     expect(coach.thread.messages.filter((m) => m.role === "athlete").map((m) => m.id)).toEqual(["a1", "a3"]);
+  });
+
+  it("sends a message of 25,000 characters and keeps one longer, with the limit in words", async () => {
+    expect(MAX_TEXT).toBe(25000); // the owner's limit (12-20), the server's too (traen/chat/runtime.py)
+    routes["POST /api/coach/messages"] = json({ message: athlete("a3", 3, "x"), turn: turn("queued", "t2") }, 202);
+    const coach = store();
+    await coach.load();
+    coach.setDraft("x".repeat(MAX_TEXT + 1));
+    expect(await coach.send()).toBe("failed");
+    expect(coach.view.notice).toEqual({ kind: "refused", text: "A message holds 25,000 characters at most." });
+    expect(calls.filter((c) => c.method === "POST")).toEqual([]);
+    coach.setDraft("x".repeat(MAX_TEXT));
+    expect(await coach.send()).toBe("sent");
   });
 
   it("keeps the draft in the tab's storage, and reads it back", () => {

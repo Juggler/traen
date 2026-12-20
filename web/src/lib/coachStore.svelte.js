@@ -28,7 +28,7 @@ import {
 
 export const DRAFT_KEY = "traen.coach.draft";
 /** The longest message the server takes. */
-export const MAX_TEXT = 8000;
+export const MAX_TEXT = 25000; // the server's limit (traen/chat/runtime.py)
 export const RECONNECTING_AFTER_MS = 3000;
 export const STALE_AFTER_MS = 45000;
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
@@ -177,7 +177,7 @@ export function createCoach({
     if (!text) return "empty";
     if (busy()) return "busy";
     if (text.length > MAX_TEXT) {
-      view.notice = { kind: "refused", text: `A message holds ${MAX_TEXT} characters at most.` };
+      view.notice = { kind: "refused", text: `A message holds ${MAX_TEXT.toLocaleString("en-GB")} characters at most.` };
       return "failed";
     }
     view.notice = null;
