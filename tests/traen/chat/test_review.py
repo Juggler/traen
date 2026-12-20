@@ -232,6 +232,14 @@ def test_the_review_is_due_on_monday_night_after_tonights_compaction_once_and_on
         turn.status = "failed"
         s.flush()
         assert not review.due_review(s, thread, now=monday)  # the athlete's Retry comes first
+        failed_review = CoachTurn(thread_id=thread.id, athlete_seq=3, status="failed")
+        s.add(failed_review)
+        s.flush()
+        old = store.append(s, thread, role="user", kind="review", content=[{"type": "text", "text": "R"}],
+                           turn_id=failed_review.id)
+        old.created_at = (monday - dt.timedelta(days=7)).astimezone(utc).replace(tzinfo=None)
+        s.flush()
+        assert review.due_review(s, thread, now=monday)  # last week's failed review blocks nothing
         turn.status = "done"
         last_week = store.append(s, thread, role="user", kind="review", content=[{"type": "text", "text": "R"}])
         last_week.created_at = (monday - dt.timedelta(days=7)).astimezone(utc).replace(tzinfo=None)
@@ -256,16 +264,17 @@ def test_the_compaction_after_the_review_waits_for_its_answer_and_not_after_the_
                             turn_id=turn.id)
         sent.created_at = naive(monday - dt.timedelta(minutes=10))
         s.flush()
-        assert review.due_after_review(s, thread) is None  # still answering
+        assert review.due_after_review(s, thread, now=monday) is None  # still answering
         turn.status, turn.finished_at = "done", naive(monday - dt.timedelta(minutes=5))
         s.flush()
-        assert review.due_after_review(s, thread) == turn.id
+        assert review.due_after_review(s, thread, now=monday) == turn.id
+        assert review.due_after_review(s, thread, now=monday + dt.timedelta(hours=7)) is None  # too long after
         s.execute(update(CoachEpoch).values(first_seq=sent.seq + 1))
-        assert review.due_after_review(s, thread) is None  # compacted already
+        assert review.due_after_review(s, thread, now=monday) is None  # compacted already
         s.execute(update(CoachEpoch).values(first_seq=1))
         later = CoachTurn(thread_id=thread.id, athlete_seq=5, status="done", finished_at=naive(monday))
         s.add(later)
         s.flush()
         store.append(s, thread, role="user", kind="athlete", content=[{"type": "text", "text": "Up early"}],
                      turn_id=later.id)
-        assert review.due_after_review(s, thread) is None  # the athlete wrote
+        assert review.due_after_review(s, thread, now=monday) is None  # the athlete wrote

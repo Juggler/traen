@@ -1,9 +1,11 @@
 """coach_messages.kind takes ``review``, coach_threads.weekly_review: the weekly review in the coach chat (D301)
 
 The kind check constraint is replaced by one that adds ``review`` to the closed list, and ``coach_threads`` takes
-``weekly_review`` (boolean, not null): true for every thread that exists now (the owner's: he asked for it), false
-for every thread made after (a friend's review is their own choice, ``traen chat review``). No message is touched.
-What a review is: ``traen/chat/review.py``.
+``weekly_review`` (boolean, not null, false): switched on for a thread whose monthly cap is lifted, which is the
+owner's alone (D300: a friend's thread starts with the default cap), since he asked for the review; every other
+thread, and every one made after, stays off until ``traen chat review --on``. No message is touched. FORCE hides
+every row from the owner role a migration runs as, so it is lifted for that one update in this transaction. What a
+review is: ``traen/chat/review.py``.
 
 The first statement bounds every lock this takes: after five seconds the upgrade fails instead of queueing
 readers behind it, and the deploy can be run again.
@@ -36,8 +38,10 @@ def upgrade() -> None:
     op.drop_constraint("ck_coach_message_kind", "coach_messages", type_="check")
     op.create_check_constraint("ck_coach_message_kind", "coach_messages", _NEW)
     op.add_column("coach_threads", sa.Column("weekly_review", sa.Boolean(), nullable=False,
-                                             server_default=sa.text("true")))
-    op.alter_column("coach_threads", "weekly_review", server_default=sa.text("false"))
+                                             server_default=sa.text("false")))
+    op.execute("ALTER TABLE coach_threads NO FORCE ROW LEVEL SECURITY")
+    op.execute("UPDATE coach_threads SET weekly_review = true WHERE monthly_cap_usd IS NULL")
+    op.execute("ALTER TABLE coach_threads FORCE ROW LEVEL SECURITY")
 
 
 def downgrade() -> None:

@@ -646,7 +646,7 @@ class ChatRuntime:
             thread = store.thread_of(s)
             if thread is None:
                 return None, None
-            answered = review.due_after_review(s, thread)
+            answered = review.due_after_review(s, thread, now=now)
             if answered is not None:
                 return "compact", answered
             return ("review" if review.due_review(s, thread, now=now) else None), None
@@ -656,7 +656,8 @@ class ChatRuntime:
         except Exception as exc:
             logger.warning("coach_review_check_failed", error_type=type(exc).__name__)
             return
-        if step == "compact" and answered not in self._after_review:
+        running = self._compactions.get(athlete_id)
+        if step == "compact" and answered not in self._after_review and (running is None or running.done()):
             self._after_review.add(answered)
             await self._compact_later(athlete_id, "nightly")
         elif step == "review":
