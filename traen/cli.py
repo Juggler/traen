@@ -13,6 +13,7 @@ import typer
 from typer.core import TyperGroup
 
 from traen.commands.athlete import athlete_app
+from traen.commands.chat import chat_app
 from traen.commands.coach import coach_app
 from traen.commands.commitments import commitments_app
 from traen.commands.db import db_app
@@ -220,6 +221,11 @@ app.add_typer(
     athlete_app,
     name="athlete",
     help="The athlete's own settings: `athlete timezone` / `athlete set-timezone <IANA>` (the calendar zone).",
+)
+app.add_typer(
+    chat_app,
+    name="chat",
+    help="The in-app coach chat: `chat status` (counts), `chat cap --usd N | --none`, `chat probe` (the API check).",
 )
 app.add_typer(notify_app, name="notify", help="Mobile push notifications (`notify keygen`, `notify test`).")
 app.add_typer(

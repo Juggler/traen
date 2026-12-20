@@ -21,6 +21,9 @@ MODEL_REF_SETTINGS: tuple[tuple[str, str, str], ...] = (
     ("swim_parse_escalation_model", "swim_parse_effort", "swim_parse_max_tokens"),
     ("shoe_pick_model", "shoe_pick_effort", "shoe_pick_max_tokens"),
 )
+#: The streamed surface's model setting (the coach chat): resolved with its effort, but held to no
+#: non-streaming ceiling. The boot preflight reads it beside the rows above.
+STREAMED_MODEL_SETTINGS: tuple[str, ...] = ("coach_model",)
 
 
 class TraenSettings(BaseSettings):
@@ -97,8 +100,8 @@ class TraenSettings(BaseSettings):
     # provider: one field selects the vendor and the model together, so there is nothing
     # for a second setting to disagree with. Every ref (and its paired effort) is resolved
     # in `_validate_model_refs` below, which runs at settings construction — a typo is a
-    # startup failure, not a spend-time one. The app makes two server-side model calls, the
-    # swim parse and the shoe pick, both on Anthropic (ANTHROPIC_API_KEY).
+    # startup failure, not a spend-time one. The app makes three server-side model calls, the
+    # swim parse, the shoe pick and the coach chat, all on Anthropic (ANTHROPIC_API_KEY).
     # --- Swim-report parsing ---------------------------------------------------
     # Turning an athlete's written set description into structure is a bounded
     # extraction with a schema and a deterministic gate behind it. It needs coaching
@@ -159,6 +162,25 @@ class TraenSettings(BaseSettings):
     # app's background. Off only in the test suite (tests/traen/conftest.py), so no sweep
     # writes beside a test or calls a model from a test server.
     shoe_pick_sweep: bool = True
+    # --- The in-app coach chat (traen.chat, D298) -------------------------------
+    # One continuous conversation per athlete, on Opus 5.5 at effort `high` (the owner's choice of
+    # 2026-12-19: Fable 5.2 only on his word). Streamed, so its output ceiling is not bound by the
+    # non-streaming one.
+    coach_model: str = "anthropic:claude-opus-5-5"
+    coach_effort: str = "high"
+    coach_max_tokens: int = 64_000
+    # What a new thread may spend in a calendar month, in USD (the owner's choice: 60 for a friend);
+    # `traen chat cap` sets one thread's cap, or lifts it.
+    coach_monthly_cap_usd: float = 60.0
+    # A request this large starts a background compaction that keeps the latest turns; the owner's
+    # ceiling (400k) is where a turn waits for one rather than grow further.
+    coach_compact_at_tokens: int = 350_000
+    coach_ceiling_tokens: int = 400_000
+    # The nightly compaction, the size compaction and the adoption of a turn a restart interrupted run
+    # in the app's background. Off only in the test suite (tests/traen/conftest.py), as the shoe sweep.
+    coach_sweep: bool = True
+    # The PubMed MCP server the coach's literature tools call (the one the claude.ai connector uses).
+    coach_pubmed_url: str = "https://pubmed.mcp.claude.com/mcp"
     # --- Mobile push notifications (Web Push + VAPID) --------------------------
     # The dashboard, added to a phone's Home Screen, can receive push
     # notifications — a new check-in, a change to the plan — through the browser's own
@@ -246,6 +268,18 @@ class TraenSettings(BaseSettings):
                 )
             except ValueError as exc:
                 raise ValueError(f"{model_field}/{effort_field}/{tokens_field}: {exc}") from exc
+        # The coach chat streams, so only its model and effort are checked (no non-streaming ceiling), and
+        # its requests are Anthropic's Messages API (compaction, the cache, a system line): Claude alone.
+        from traen.llm.models import Effort, resolve
+
+        try:
+            model = resolve(self.coach_model)
+            if model.provider != "anthropic":
+                raise ValueError(f"{self.coach_model} is not a Claude model; the chat's requests are Anthropic's")
+            if Effort(self.coach_effort) not in model.structured_efforts:
+                raise ValueError(f"{self.coach_model} does not take effort {self.coach_effort!r}")
+        except ValueError as exc:
+            raise ValueError(f"coach_model/coach_effort: {exc}") from exc
         return self
 
 

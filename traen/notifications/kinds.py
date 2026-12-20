@@ -29,6 +29,9 @@ class NotificationKind(str, enum.Enum):
     # The evening reminder (traen/notifications/evening.py): a check-in Today asks is still unanswered.
     CHECK_IN_REMINDER = "check_in_reminder"
     TEST = "test"  # the athlete's own test send from the profile card
+    # The in-app coach answered while the athlete was away from the Coach screen (traen.chat.turns). No
+    # switch: the athlete asked the question, which is consent enough to hear that the answer is in.
+    COACH_REPLY = "coach_reply"
 
 
 class KindCopy(BaseModel):
@@ -83,6 +86,6 @@ _SWITCHED_BY: dict[NotificationKind, NotificationKind] = {
 
 def switch_for(kind: NotificationKind) -> NotificationKind | None:
     """The switch that governs ``kind`` (a member of :data:`SWITCHABLE_KINDS`), or None for a kind
-    no switch governs (``TEST``)."""
+    no switch governs (``TEST``, ``COACH_REPLY``)."""
     switch = _SWITCHED_BY.get(kind, kind)
     return switch if switch in SWITCHABLE_KINDS else None

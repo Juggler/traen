@@ -19,6 +19,12 @@ Two verbs:
   caller drives the loop (runs each ``tool_use``, appends the results, asks again), so
   there is no agent harness here and nothing is sent that the caller did not write.
   Anthropic only: the eval measures Claude (:func:`get_turn_driver`).
+- **chat** — ONE streamed Messages API request of the in-app coach chat (``traen.chat``, D298): the
+  request is the chat's own, written whole by ``traen.chat.request`` (its cache breakpoints, a
+  ``compaction`` block or parameter, thinking settings, beta names), because a chat thread is
+  Anthropic's wire format by design and is stored verbatim. The driver streams it, hands each block's
+  start, text and progress note to the caller as it comes, stops when asked, and returns the content
+  blocks exactly as the API sent them. Anthropic only (:func:`get_chat_driver`).
 
 Nothing here imports the tool registry, so the model calls the app makes load no tool
 code — not at import, and not when it resolves its driver
@@ -156,3 +162,55 @@ def get_turn_driver(provider: Provider) -> TurnDriver:
 
         return AnthropicTurnDriver()
     raise ValueError(f"no turn driver for provider {provider!r}: the tool loop runs on Anthropic only")
+
+
+class ChatSpec(BaseModel):
+    """One streamed request of the coach chat: the model, the beta names, and every other field of the
+    request as the Messages API takes it (``system``, ``tools``, ``messages``, ``max_tokens``, ``thinking``,
+    ``output_config``, ``cache_control``, ``compaction``, ...). The dicts stay the API's own (``TurnSpec``)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    model: ModelSpec
+    betas: tuple[str, ...] = ()
+    request: dict[str, Any]
+
+
+class ChatResult(BaseModel):
+    """What one chat request produced. ``content`` is every block as the API returned it when the stream
+    ended; when ``stopped`` (the caller asked mid-stream) it is the blocks that had finished, and
+    ``partial_text`` the text the reader had already seen of a text block that had not."""
+
+    content: list[dict[str, Any]]
+    stop_reason: str | None = None
+    model: str
+    usage: TokenUsage | None = None
+    stopped: bool = False
+    partial_text: str = ""
+
+
+class ChatCallFailed(Exception):  # noqa: N818 (a failure, not a bug: the turn is retried)
+    """A chat request that did not finish: the provider was unreachable, overloaded or refused the request.
+    ``code`` is a short stable word (``overloaded``, ``rate_limited``, ``refused_request``, ``unavailable``);
+    the provider's own message is not kept (it can quote the request). ``usage`` is what a request that failed
+    mid-stream had already reported (its input is billed), so the ledger still counts it; None before that."""
+
+    def __init__(self, code: str, status: int | None = None, *, usage: TokenUsage | None = None) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+        self.usage = usage
+
+
+class ChatDriver(Protocol):
+    async def stream(self, spec: ChatSpec, *, on_event: Any, stop: Any, client: Any = None) -> ChatResult: ...
+
+
+def get_chat_driver(provider: Provider) -> ChatDriver:
+    """The chat driver: Anthropic's Messages API, streamed. The chat's stored thread is that API's own
+    format, so no other provider can serve it."""
+    if provider == Provider.ANTHROPIC:
+        from traen.llm.drivers.anthropic import AnthropicChatDriver
+
+        return AnthropicChatDriver()
+    raise ValueError(f"no chat driver for provider {provider!r}: the coach chat runs on Anthropic only")

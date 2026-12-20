@@ -61,7 +61,7 @@ describe("the session's changes", () => {
   });
 
   it("sets each author label as one part of the line, so a line breaks between parts, never inside one", () => {
-    for (const author of ["Your Claude", "Another assistant", "Earlier in-app coach", "By hand", "Other source"]) {
+    for (const author of ["Your Claude", "In-app coach", "Another assistant", "Earlier in-app coach", "By hand", "Other source"]) {
       const body = show([change(30, { kind: "removed", author })]);
       expect(body).toMatch(new RegExp(`Removed</span><span class="p[^"]*">[\\s\\S]*?${author}</span>`));
     }

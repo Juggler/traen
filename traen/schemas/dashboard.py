@@ -873,9 +873,9 @@ class SessionChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     day: date = Field(description="The day the change was made, on the athlete's calendar (their own zone).")
     time: str = Field(description="The clock time the change was made, HH:MM in the athlete's own zone.")
-    author: str = Field(description="Who made it, as the screen names them: 'Your Claude', 'Another assistant', "
-                                    "'Earlier in-app coach', 'By hand', or 'Other source' for any other stored "
-                                    "author (``pages.dashboard._text.AUTHOR_LABELS``).")
+    author: str = Field(description="Who made it, as the screen names them: 'Your Claude', 'In-app coach', "
+                                    "'Another assistant', 'Earlier in-app coach', 'By hand', or 'Other source' "
+                                    "for any other stored author (``pages.dashboard._text.AUTHOR_LABELS``).")
     kind: Literal["created", "changed", "removed", "restored"] = Field(
         description="'created' for the session's first revision, 'removed' for a removal, 'restored' for the "
                     "revision that directly follows a removal (the session brought back), else 'changed'.")

@@ -13,6 +13,10 @@ drives the loop (runs each tool, sends the results back) and so writes every byt
 no agent harness rides along. Its ledger writer is injectable (``ledger_writer``), so an eval run on
 production's read-only role, which cannot insert a ledger row, collects its events instead.
 
+``tracked_chat`` is **one streamed request of the in-app coach chat** (``traen.chat``, D298): the
+request the chat wrote whole, streamed to the caller as it comes, priced and recorded as one row
+whether it finished, was stopped mid-stream (what it had read and written by then) or failed.
+
 **No vendor SDK is imported here.** The drivers under ``traen/llm/drivers/`` own that,
 and the harness (``check_llm_accounting_chokepoint``) fails any other module that
 imports one — so a future consumer cannot reach a provider directly and spend outside
@@ -30,6 +34,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from typing import Any, NamedTuple
 
 import anyio
 import structlog
@@ -331,3 +336,62 @@ async def tracked_turn(
     await _account(consumer=consumer, subject=subject, spec_model=spec_model, result=result,
                    ledger_writer=ledger_writer)
     return result
+
+
+async def tracked_chat(
+    *,
+    consumer: str,
+    subject: str,
+    model_ref: str,
+    effort: str,
+    request: dict,
+    betas: tuple[str, ...] = (),
+    on_event,
+    stop,
+    client=None,
+    ledger_writer=None,
+):
+    """The accounted chat request: ONE streamed Messages API request the coach chat wrote whole
+    (``traen.chat.request``). Returns the driver's ``ChatResult``; raises ``ChatCallFailed`` when the
+    request did not finish.
+
+    ``model_ref`` and ``effort`` are checked against the registry before anything is spent; the output
+    ceiling is not, since the request streams (``ANTHROPIC_NONSTREAMING_MAX_TOKENS`` binds a bounded call
+    only). ``on_event`` is awaited with each event the driver hands over; ``stop`` is an ``asyncio.Event``
+    the caller sets to end the stream. ``client`` is injected in tests; ``ledger_writer`` as for
+    ``tracked_turn``. A request that fails after the provider reported usage is recorded with that usage
+    before ``ChatCallFailed`` is raised.
+    """
+    if not _CONSUMER_RE.fullmatch(consumer):
+        raise ValueError(f"consumer must look like '<surface>:<variant>', got {consumer!r}")
+
+    from traen.llm.drivers import ChatSpec, get_chat_driver
+    from traen.llm.models import Effort, EffortNotSupportedError, resolve
+
+    spec_model = resolve(model_ref)
+    if Effort(effort) not in spec_model.structured_efforts:
+        raise EffortNotSupportedError(f"{model_ref} does not take effort {effort!r}")
+    from traen.llm.drivers import ChatCallFailed
+
+    driver = get_chat_driver(spec_model.provider)
+    try:
+        result = await driver.stream(
+            ChatSpec(model=spec_model, betas=tuple(betas), request=request), on_event=on_event, stop=stop,
+            client=client,
+        )
+    except ChatCallFailed as exc:
+        # A request that failed mid-stream was billed for what it had read: counted, then raised.
+        if exc.usage is not None:
+            await _account(consumer=consumer, subject=subject, spec_model=spec_model,
+                           result=_Unfinished(usage=exc.usage, model=None), ledger_writer=ledger_writer)
+        raise
+    await _account(consumer=consumer, subject=subject, spec_model=spec_model, result=result,
+                   ledger_writer=ledger_writer)
+    return result
+
+
+class _Unfinished(NamedTuple):
+    """What ``_account`` reads of a request that failed mid-stream: its usage so far."""
+
+    usage: Any
+    model: str | None

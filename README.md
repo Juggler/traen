@@ -36,8 +36,9 @@ docstring (`traen/sync/`, `traen/transformers/`, `traen/analytics/`).
    ┌────────── one FastAPI app: `traen serve`, one Scaleway container ────────────┐
    │  /api/*  the dashboard's views          /mcp  the published tools            │
    │  TRAEN CORE: plan verbs and gates, load, zone and threshold math, analytics  │
-   │  two model calls, run as server jobs: the swim-report parse, the shoe pick   │
-   │    └──► both ──► Anthropic                                                    │
+   │  /api/coach  the coach chat: one endless thread, the published tools in-app  │
+   │  three model calls: the swim-report parse, the shoe pick, the coach chat     │
+   │    └──► all three ──► Anthropic                                              │
    └───────────────────────────────────────────┬──────────────────────────────────┘
                                                ▼
                       one Postgres database (row-level security, Alembic)

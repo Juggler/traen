@@ -382,6 +382,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("contained-paths", architecture.check_contained_paths),
     _check("page-cache-reads", architecture.check_page_cache_reads),
     _check("model-jobs-fenced", architecture.check_model_jobs_fenced),
+    _check("chat-reads-through-tools", architecture.check_chat_reads_through_tools),
     _check("job-claim-writes", architecture.check_job_claim_writes),
     _check("typed-field-readers", domain_rules.check_typed_field_readers),
     _check("no-db-exception-text", architecture.check_no_db_exception_text),

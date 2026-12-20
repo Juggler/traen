@@ -174,6 +174,7 @@ def register_models() -> None:
     every ``__tablename__`` declared under ``traen/db/``, in a fresh interpreter, so a
     new model module cannot be forgotten here silently.
     """
+    import traen.db.coach_chat_models  # noqa: F401  (register the in-app coach chat)
     import traen.db.coach_models  # noqa: F401  (register the plan tables)
     import traen.db.commitment_models  # noqa: F401  (register the standing commitments)
     import traen.db.cost_models  # noqa: F401  (register the llm_cost_events ledger)

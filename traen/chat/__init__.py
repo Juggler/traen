@@ -1,0 +1,32 @@
+"""The in-app coach chat (WORKLOG D298): one continuous conversation per athlete with a coach on Claude.
+
+The athlete talks to their coach on the Coach screen; the coach reads their training and writes their plan
+through traen's published tools, as the athlete's own Claude does through the plugin, and the two coaches
+share the plan (each write is labelled with who made it: ``coach`` here, ``mcp`` there). The chat is traen's
+third model call. Its rules, each said once, here:
+
+- **One thread per athlete, stored whole** (``traen/db/coach_chat_models.py``). Every Messages API message is
+  kept verbatim and append-only, because a thinking block is valid only after the exact history that
+  produced it: nothing sent is ever edited, reordered or dropped from the history a request replays.
+- **A turn** (``turns``): the athlete's message, then a clock line, then the coach's reply, as many tool
+  rounds as it takes. One turn of a thread runs at a time; the athlete can stop it (Stop) or run a failed
+  one again (Retry). It runs in the app process, an asyncio task beside the request that started it.
+- **The clock line** (``clock``): a ``role: "system"`` message after every athlete message, written by
+  traen: the athlete's local date and time, how long since their previous message, and what changed in
+  traen since then, as counts. The coach therefore always knows the day and the gap.
+- **Epochs and compaction** (``compaction``): an epoch freezes the system prompt, the tools and the model, so
+  the cached prefix stays byte-identical. The conversation is compacted on demand (Anthropic's
+  ``compaction`` parameter) every night when the athlete has been quiet for two hours, and in the
+  background once a request passes ``coach_compact_at_tokens``; the summary block starts the next epoch.
+  A release's new prompt and tools land at the nightly compaction.
+- **Search** (``tools``): ``search_conversation`` and ``read_conversation`` find and read any message of the
+  thread, with its date, so nothing the athlete said is lost to a summary.
+- **Tools**: the 32 published traen tools, called in process as the athlete (``caller="coach"``, same gates
+  and row-level security), the two chat tools, ``read_training_evidence`` (the plugin's evidence skill), and
+  PubMed, which traen proxies (``pubmed``).
+- **Cost**: every request is one ``llm_cost_events`` row (consumer ``coach:turn`` or ``coach:compact``); a
+  thread's ``monthly_cap_usd`` bounds a calendar month's spend (``cap``).
+
+What the athlete sees comes from ``display``; the web routes are ``traen.app.coach_api``; the process-level
+runner (adoption at boot, the nightly sweep) is ``runtime``.
+"""

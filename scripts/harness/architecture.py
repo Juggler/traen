@@ -205,7 +205,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "traen.interactions.swim_export",
     )),
     ("pages", ("traen.pages",)),
-    ("host", ("traen.app",)),
+    # The app, and the coach chat it runs: the chat runs the published tools (`traen.app.mcp`) in process.
+    ("host", ("traen.app", "traen.chat")),
     ("entry", ("traen.cli", "traen.commands")),
 )
 
@@ -1685,6 +1686,32 @@ def _model_job_fences() -> tuple[Fence, ...]:
     )
 
 
+def _fence_offenders(rel: str, fences: tuple[Fence, ...]) -> list[str]:
+    """What one module does that a fence forbids: imports a fenced package or models module (but from
+    ``MODEL_JOB_MODELS_IMPORTER``), runs SQL on a fenced table in a string that is not a docstring, or, outside
+    the models module, names a fenced class or holds a string equal to a fenced table's name."""
+    path = _paths.ROOT / rel
+    tree = parsed(path)
+    imported = _imported_modules(path)
+    prose = docstring_nodes(tree)
+    strings = [node.value for node in walked(tree)
+               if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose]
+    offenders: list[str] = []
+    for fence in fences:
+        models_module = fence.models.removesuffix(".py").replace("/", ".")
+        reached = [f"{rel} imports {module}" for module in imported
+                   if any(module == root or module.startswith(root + ".") for root in fence.packages)
+                   or (module == models_module and rel != MODEL_JOB_MODELS_IMPORTER)]
+        reached += [f"{rel} runs SQL on {table}" for table in fence.sql_tables
+                    if any(re.search(_SQL_TABLE_VERBS + re.escape(table) + r"\b", s, re.IGNORECASE)
+                           for s in strings)]
+        if rel != fence.models:
+            reached += [f"{rel} names {symbol}" for symbol in fence.symbols if _references_symbol(tree, symbol)]
+            reached += [f"{rel} names the table {table}" for table in fence.named_tables if table in strings]
+        offenders += [f"{o} ({fence.what})" for o in reached]
+    return offenders
+
+
 def check_model_jobs_fenced(fences: tuple[Fence, ...] | None = None) -> CheckResult:
     """No model job reaches the plan store or a stored page: neither is ever a model's input.
 
@@ -1712,31 +1739,47 @@ def check_model_jobs_fenced(fences: tuple[Fence, ...] | None = None) -> CheckRes
     if MODEL_JOB_SANITY_MODULE not in seen:
         return CheckResult(name, False, f"the model jobs' closure lacks {MODEL_JOB_SANITY_MODULE}: a broken walk")
     fences = fences if fences is not None else _model_job_fences()
-    offenders: list[str] = []
-    for rel in sorted(seen):
-        path = _paths.ROOT / rel
-        tree = parsed(path)
-        imported = _imported_modules(path)
-        prose = docstring_nodes(tree)
-        strings = [node.value for node in walked(tree)
-                   if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose]
-        for fence in fences:
-            models_module = fence.models.removesuffix(".py").replace("/", ".")
-            reached = [f"{rel} imports {module}" for module in imported
-                       if any(module == root or module.startswith(root + ".") for root in fence.packages)
-                       or (module == models_module and rel != MODEL_JOB_MODELS_IMPORTER)]
-            reached += [f"{rel} runs SQL on {table}" for table in fence.sql_tables
-                        if any(re.search(_SQL_TABLE_VERBS + re.escape(table) + r"\b", s, re.IGNORECASE)
-                               for s in strings)]
-            if rel != fence.models:
-                reached += [f"{rel} names {symbol}" for symbol in fence.symbols if _references_symbol(tree, symbol)]
-                reached += [f"{rel} names the table {table}" for table in fence.named_tables if table in strings]
-            offenders += [f"{o} ({fence.what})" for o in reached]
+    offenders = [o for rel in sorted(seen) for o in _fence_offenders(rel, fences)]
     if offenders:
         return CheckResult(name, False, "A model job reaches what must never be a model's input:\n"
                            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)))
     return CheckResult(name, True, f"The model jobs' closure ({len(seen)} modules from {len(entries)} entries) "
                                    f"reaches none of {len(fences)} fences (module-level; see the docstring).")
+
+
+#: The in-app coach chat (``traen.chat``): its own modules, each checked by itself (``chat-reads-through-tools``).
+CHAT_PACKAGE = "traen/chat"
+
+
+def check_chat_reads_through_tools(fences: tuple[Fence, ...] | None = None, package: str | None = None) -> CheckResult:
+    """The coach chat's own code reaches the plan store and the stored pages only through traen's published tools.
+
+    Each module directly under `CHAT_PACKAGE` (not its closure: the published tools it runs read the plan store,
+    as they do for the athlete's own Claude) is held to `model-jobs-fenced`'s fences (`_fence_offenders`): no
+    import of the plan store's packages or the pages, no naming their models, no SQL on their tables. A package
+    with no module fails ("a broken walk").
+    Why: the chat sends what its tools return to a model, as the athlete's own Claude does (D298), so the tools'
+    gates and the call record must stand between the model and the store; a direct read in the chat's own code
+    (its prompt, clock line, search or compaction) would be an unrecorded, ungated route. Fix: read it through a
+    published tool the coach calls, or leave it out. `fences` and `package` are for the check's own tests.
+    """
+    name = "chat-reads-through-tools"
+    modules = sorted((_paths.ROOT / (package or CHAT_PACKAGE)).glob("*.py"))
+    if not modules:
+        return CheckResult(name, False, f"{package or CHAT_PACKAGE} holds no module: a broken walk")
+    if fences is None:
+        from traen.app import tools as app_tools
+
+        # A published tool's name may equal a table's (`plan_items`): the chat's labels name the tool, not the table.
+        tool_names = {tool for tool, _ in app_tools.iter_tools()}
+        fences = tuple(f._replace(named_tables=tuple(t for t in f.named_tables if t not in tool_names))
+                       for f in _model_job_fences())
+    offenders = [o for path in modules for o in _fence_offenders(path.relative_to(_paths.ROOT).as_posix(), fences)]
+    if offenders:
+        return CheckResult(name, False, "The coach chat's own code reaches the plan store or a stored page:\n"
+                           + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)))
+    return CheckResult(name, True, f"The coach chat's {len(modules)} modules reach none of {len(fences)} fences "
+                                   "but through the published tools.")
 
 
 #: The model jobs' queues: each module, its job model and that model's table (``job-claim-writes``).

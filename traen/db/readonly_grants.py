@@ -123,6 +123,18 @@ COLUMN_FENCED_TABLES: dict[str, ColumnFence] = {
         readable=("athlete_id", "page", "params", "as_of", "zone", "build", "data_version", "built_at"),
         fenced=("payload",),
     ),
+    # The in-app coach chat (``traen/db/coach_chat_models.py``): its structure, counts and token usage, never
+    # the athlete's words, the coach's replies, a tool's result or a summary.
+    "coach_messages": ColumnFence(
+        readable=("id", "athlete_id", "thread_id", "seq", "role", "kind", "turn_id", "created_at", "model",
+                  "stop_reason", "usage"),
+        fenced=("content", "search_text", "search_vector"),
+    ),
+    "coach_epochs": ColumnFence(
+        readable=("id", "athlete_id", "thread_id", "number", "kind", "started_at", "model", "effort", "release",
+                  "first_seq"),
+        fenced=("system_prompt", "tools", "summary"),
+    ),
 }
 #: Views allowed to depend on a fenced object, each with its column names pinned, in order.
 #: Owned by the tables' owner, never text: the item store's two counts views (migration
@@ -155,7 +167,7 @@ DEFINER_FUNCTIONS_ALLOWED = ("public.bump_athlete_data_version()",)
 #: owner bump another athlete's data version.
 TRIGGER_FUNCTION = "public.bump_athlete_data_version()"
 #: Tables the app role may only insert into and read.
-APPEND_ONLY_TABLES = ("answer_history", "tool_calls", "plan_item_revisions", "athlete_inputs")
+APPEND_ONLY_TABLES = ("answer_history", "tool_calls", "plan_item_revisions", "athlete_inputs", "coach_messages")
 #: Tables the app role may not delete from (nothing in the app deletes an athlete).
 NO_DELETE_TABLES = ("athletes",)
 

@@ -85,6 +85,7 @@ NAVIGATE_TODAY = "/#/today"
 NAVIGATE_CALENDAR = "/#/calendar"
 NAVIGATE_PLAN = "/#/plan"
 NAVIGATE_PROFILE = "/#/profile"
+NAVIGATE_COACH = "/#/coach"
 
 #: The device icon (the SW path shows it; iOS uses the Home Screen icon regardless).
 _ICON_PATH = "/icon-192.png"
@@ -396,6 +397,19 @@ def notify_check_in_reminder(prompts: list[str], day: dt.date) -> NotifyOutcome:
         navigate=NAVIGATE_TODAY,
         tag="traen-check-in-reminder",
         source_id=day.isoformat(),
+    )
+
+
+def notify_coach_reply(turn_id: str) -> NotifyOutcome:
+    """The in-app coach answered a message while the athlete was not on the Coach screen
+    (``traen.chat.turns``). The body names no words of the reply: a lock screen is not the chat."""
+    return notify(
+        NotificationKind.COACH_REPLY,
+        title="Your coach replied",
+        body="Open the chat to read it.",
+        navigate=NAVIGATE_COACH,
+        tag="traen-coach-reply",
+        source_id=turn_id,
     )
 
 

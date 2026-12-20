@@ -58,6 +58,12 @@ ANTHROPIC_5_5_REVISION = "anthropic-2026-11-17"
 # the two 5.5 cards are; rows the August card priced keep its revision and can be re-priced.
 ANTHROPIC_SONNET_5_REVISION = "anthropic-2026-11-21"
 
+# Claude Opus 5.5 (the in-app coach chat, D298): 4 / 20 USD per million tokens and a cache read at 0.20 (0.05x),
+# from the Claude API skill's model table of 2026-11-03 and the pricing page's multiples (a 1-hour cache write is
+# 2x input), not from an invoice. The chat writes only 1-hour cache entries, so this card's one write rate is the
+# 1-hour one (8.00), not the 5-minute 1.25x every other Anthropic card carries.
+ANTHROPIC_OPUS_5_5_REVISION = "anthropic-2026-12-19"
+
 
 class RateTier(BaseModel):
     """USD per 1M tokens, for requests whose total input is at least ``min_input_tokens``."""
@@ -130,7 +136,7 @@ def _gpt56(wire_id: str, *, inp: float, cached: float, write: float, out: float)
 # takes no floor.
 def _anthropic(
     wire_id: str, *, inp: float, out: float, revision: str = ANTHROPIC_REVISION, effective_from: str = "2026-08-11",
-    cache_read: float = 0.1,
+    cache_read: float = 0.1, cache_write: float = 1.25,
 ) -> RateCard:
     return RateCard(
         model_ref=f"anthropic:{wire_id}",
@@ -141,7 +147,7 @@ def _anthropic(
                 min_input_tokens=0,
                 input=inp,
                 cached_input=inp * cache_read,
-                cache_write=inp * 1.25,
+                cache_write=inp * cache_write,
                 output=out,
             ),
         ),
@@ -162,6 +168,8 @@ CARDS: dict[str, RateCard] = {
                    revision=ANTHROPIC_HAIKU_5_5_REVISION, effective_from="2026-11-16"),
         _anthropic("claude-sonnet-5-5", inp=2.00, out=10.00, cache_read=0.05,
                    revision=ANTHROPIC_5_5_REVISION, effective_from="2026-11-17"),
+        _anthropic("claude-opus-5-5", inp=4.00, out=20.00, cache_read=0.05, cache_write=2.0,
+                   revision=ANTHROPIC_OPUS_5_5_REVISION, effective_from="2026-12-19"),
     )
 }
 

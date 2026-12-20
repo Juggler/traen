@@ -122,12 +122,14 @@ def anchor_words(anchor: str) -> str:
 #: copy). The values are the ones production's ``plan_revisions`` hold for sessions (a counts-only
 #: read, 2026-11-19; a plan item's revision takes the same, the D166 carry-over's having written ``operator``),
 #: and where each came from:
-#: ``mcp`` the athlete's own Claude on /mcp (``traen.app.surface.write_author``); ``chatgpt`` and
+#: ``mcp`` the athlete's own Claude on /mcp (``traen.app.surface.write_author``); ``coach`` the
+#: in-app coach chat that came back on 2026-12-20 (``traen.chat``, D298); ``chatgpt`` and
 #: ``codex`` another vendor's assistant that wrote the plan before the plugin; ``interactive`` the
 #: in-app coach chat and ``routine:<name>`` its scheduled routines (the in-app agents removed on
 #: 2026-10-29); ``human``, ``owner``, ``operator`` and ``cli`` a person through the command line.
 AUTHOR_LABELS = {
     "mcp": "Your Claude",
+    "coach": "In-app coach",
     "chatgpt": "Another assistant",
     "codex": "Another assistant",
     "interactive": "Earlier in-app coach",

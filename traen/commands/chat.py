@@ -1,0 +1,64 @@
+"""`traen chat status | cap | probe`: the in-app coach chat from the command line, counts and settings only.
+
+Thin, like every command module: parse, call ``traen.chat.admin`` or ``traen.chat.probe``, print. ``status``
+reads one athlete's chat as counts on the read-only role; ``cap`` sets their monthly cap (``--write`` on
+production); ``probe`` sends one synthetic turn and one compaction to the real API, no athlete and no database.
+No command writes or reads a message's words.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+import typer
+
+from traen.commands.subject import require_subject
+
+chat_app = typer.Typer(no_args_is_help=True)
+
+
+@chat_app.command("status")
+def status() -> None:
+    """Print the athlete's chat as counts: the cap and this month's spend, the epochs, the messages by kind, the
+    turns by status and the latest reply's context size. Read-only."""
+    import datetime as dt
+
+    from traen.chat import admin
+    from traen.db.session import open_session
+
+    require_subject("traen chat status reads one athlete's chat")
+    with open_session() as session:
+        lines = admin.status_lines(session, now=dt.datetime.now(dt.timezone.utc))
+        session.rollback()
+    for line in lines:
+        typer.echo(line)
+
+
+@chat_app.command("cap")
+def set_cap(
+    usd: Annotated[float | None, typer.Option(help="The monthly cap in USD.", min=0)] = None,
+    none: Annotated[bool, typer.Option("--none", help="Lift the cap: no monthly limit.")] = False,
+) -> None:
+    """Set the athlete's monthly coach budget (--usd N), or lift it (--none)."""
+    from traen.chat import admin
+    from traen.db.session import open_session
+
+    require_subject("traen chat cap sets one athlete's chat budget")
+    if none == (usd is not None):
+        typer.echo("error: give --usd N or --none", err=True)
+        raise typer.Exit(2)
+    with open_session() as session:
+        typer.echo(admin.set_cap(session, None if none else usd))
+
+
+@chat_app.command("probe")
+def probe() -> None:
+    """Send one synthetic turn and one compaction to the real API with this release's prompt and tools, and
+    print what it took: each request's form, stop reason, tokens and the cost (not written to the ledger)."""
+    import asyncio
+
+    from traen.chat import probe as chat_probe
+    from traen.config import get_settings
+
+    for line in asyncio.run(chat_probe.run(get_settings())):
+        typer.echo(line)

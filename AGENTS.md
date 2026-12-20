@@ -7,24 +7,27 @@ The shared guide for every coding agent here; Claude Code reads it through `CLAU
 An endurance-training app (triathlon, running, cycling) for a small, closed circle, not a
 commercial product. One core, the `traen/` Python package (also a CLI), serves:
 
-- **The web app** (Today, Calendar, Plan, Session, Activity, Stats, Profile): a Svelte SPA in `web/`,
-  served with its REST API by one FastAPI host (`traen serve`) behind Google login.
+- **The web app** (Today, Calendar, Plan, Session, Activity, Stats, Coach, Profile): a Svelte SPA in
+  `web/`, served with its REST API by one FastAPI host (`traen serve`) behind Google login.
 - **The Garmin pipeline**: the Scaleway Job `mirror-sync` runs `traen sync --all` every hour,
   then `traen doctor --all`, which fails on a dead feed unless that athlete's alarm is muted.
 - **The traen plugin** (`plugins/traen/`, served at `/mcp` by `traen/app/mcp/`): the athlete's own
-  Claude reads the data and writes the plan through it. All coaching happens there.
+  Claude reads the data and writes the plan through it.
+- **The coach chat** (`traen/chat/`, the Coach screen, D298): the in-app coach, one endless thread
+  per athlete, which runs the same published tools in the app as the `coach` surface. Coaching
+  happens in these two, the athlete's own Claude and the coach chat, and nowhere else.
 
-The app makes two model calls, each as a background job: the swim-report parse and the shoe pick
-(which row of the shoe table a planned run is). Push tells the athlete when their Claude adds a
-check-in or changes the plan, and at 20:00 when a check-in on Today is still unanswered (the
-Scaleway Job `evening-push`). All state is in **one Postgres database**, athlete-scoped by
-**row-level security**, its schema owned by **Alembic**. It runs on Scaleway.
+The app makes three model calls: the swim-report parse and the shoe pick (which row of the shoe
+table a planned run is), each a background job, and the coach chat's turns. Push tells the athlete
+when their Claude adds a check-in or changes the plan, and at 20:00 when a check-in on Today is
+still unanswered (the Scaleway Job `evening-push`). All state is in **one Postgres database**,
+athlete-scoped by **row-level security**, its schema owned by **Alembic**. It runs on Scaleway.
 
-Out of scope on the owner's word: a workout push to the watch (D39); in-app coach buttons, an
-admin page or health forms (D5); an illness beyond the plan store's episode, so no severity,
-symptoms or inferred illness (D221); a plan item measure outside its closed list, such as ACWR, a
-ramp rate or a vendor score (D123). An athlete's Garmin Personal API key serves only that
-athlete's own data (Garmin's terms, D219).
+Out of scope on the owner's word: a workout push to the watch (D39); coach buttons outside the
+Coach screen, an admin page or health forms (D5, whose "no in-app coach" D298 reverses); an
+illness beyond the plan store's episode, so no severity, symptoms or inferred illness (D221); a
+plan item measure outside its closed list, such as ACWR, a ramp rate or a vendor score (D123). An
+athlete's Garmin Personal API key serves only that athlete's own data (Garmin's terms, D219).
 
 ## The MCP surface
 
@@ -172,8 +175,8 @@ what, why, how to reverse it.
   in tests (invent values that keep the relations; D189).
 - The call record (`tool_calls`) never stores a call's arguments, results or text, and a refusal
   only as its code; a log carries an exception's type and a refusal's code, never its message
-  (D126, D195). No athlete text goes to a model provider whose terms let it use the text: both
-  model calls run on Anthropic (D108, D199).
+  (D126, D195). No athlete text goes to a model provider whose terms let it use the text: all
+  three model calls run on Anthropic (D108, D199, D298).
 - An agent of another vendor reads the repository itself, in its own clone (`CLAUDE.md`, the
   advisors), and gets structure-only material beside it, nothing else, except
   the owner's own training numbers that `traen db export-snapshot` writes (his word, 2026-12-02).

@@ -1,0 +1,336 @@
+"""The coach's tools: their definitions as an epoch freezes them, how each call runs, and the label the athlete sees.
+
+Four kinds, in this fixed order in every epoch's list:
+
+- **traen's published tools** (``ALL_TOOLS``), built by ``traen.app.mcp.toolspec.build_specs`` with
+  ``caller="coach"``: the same handler ``/mcp`` runs (argument validation, the athlete's scope, every gate, the
+  call record), so the coach's plan writes are labelled ``coach``;
+- **the chat's own reads**: ``search_conversation`` and ``read_conversation``, over this thread;
+- **read_training_evidence**: one theme of the plugin's evidence skill (``traen.chat.prompt``);
+- **PubMed** (``traen.chat.pubmed``), when its server answered as the epoch began.
+
+A call names its tool; a tool the epoch lists but this release no longer has answers an error, and the coach
+goes on. Every call is recorded in ``tool_calls`` (caller ``coach``): traen's tools by their handler, the
+others here, by name and outcome only.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import time
+import uuid
+from typing import Any, Literal
+
+import anyio
+import structlog
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import func, or_, select
+
+from traen.app.mcp.calls import CallClient, record_call
+from traen.app.mcp.toolspec import ToolSpec, build_specs, served_json
+from traen.chat import prompt, pubmed
+from traen.db.coach_chat_models import CoachMessage
+from traen.db.context import use_athlete
+from traen.db.session import open_session
+from traen.timezone import athlete_zone
+
+logger = structlog.get_logger(__name__)
+
+COACH_CALLER = "coach"
+
+#: What the athlete sees while a call runs and after it, by tool. Any other name reads as its words.
+LABELS = {
+    "plan_brief": "Reading the plan",
+    "athlete_overview": "Reading your overview",
+    "sync_status": "Checking the Garmin sync",
+    "sync_now": "Syncing from Garmin",
+    "recent_activities": "Looking at recent activities",
+    "activity_detail": "Reading an activity",
+    "week_review": "Reviewing the week",
+    "training_load": "Reading training load",
+    "wellness": "Reading sleep and recovery",
+    "training_forecast": "Forecasting training load",
+    "thresholds": "Reading thresholds",
+    "test_review": "Reviewing a test",
+    "declare_threshold": "Recording a threshold",
+    "session_context": "Reading a session",
+    "session_structure": "Reading a session",
+    "session_stats": "Reading a session",
+    "query_training_data": "Querying your training data",
+    "plan_items": "Reading the plan",
+    "put_plan_items": "Updating the plan",
+    "plan_week": "Reading the plan",
+    "plan_session": "Reading a session",
+    "plan_audit": "Checking the plan",
+    "put_sessions": "Updating the plan",
+    "plan_history": "Reading the plan's history",
+    "plan_revert": "Undoing a plan change",
+    "read_authoring_contract": "Reading the plan format",
+    "log_activity": "Logging an activity",
+    "record_session_report": "Recording a session report",
+    "list_interactions": "Reading your check-ins",
+    "create_check_in": "Adding a check-in",
+    "update_check_in": "Updating a check-in",
+    "answer_check_in": "Answering a check-in",
+    "search_conversation": "Searching our conversation",
+    "read_conversation": "Reading earlier messages",
+    "read_training_evidence": "Reading training evidence",
+    "pubmed_search_articles": "Searching PubMed",
+    "pubmed_get_article_metadata": "Reading a paper's details",
+    "pubmed_find_related_articles": "Finding related papers",
+    "pubmed_lookup_article_by_citation": "Looking up a paper",
+    "pubmed_convert_article_ids": "Looking up a paper",
+    "pubmed_get_full_text_article": "Reading a paper",
+    "pubmed_get_copyright_status": "Checking a paper's licence",
+}
+
+
+def label(name: str) -> str:
+    return LABELS.get(name) or name.replace("_", " ").capitalize()
+
+
+class SearchConversation(BaseModel):
+    """search_conversation's input."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=1, max_length=500, description="Words to find; each must appear.")
+    who: Literal["athlete", "coach", "any"] = Field("any", description="Whose messages to search.")
+    since: dt.date | None = Field(None, description="Only messages on or after this day (ISO date).")
+    until: dt.date | None = Field(None, description="Only messages on or before this day (ISO date).")
+    limit: int = Field(10, ge=1, le=30, description="How many hits to return, best first.")
+
+
+class ReadConversation(BaseModel):
+    """read_conversation's input: one message and its neighbours, or one day."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message: int | None = Field(None, ge=1, description="A message number, as search_conversation returns it.")
+    day: dt.date | None = Field(None, description="A day to read whole (ISO date), when no message is given.")
+    before: int = Field(4, ge=0, le=40, description="Messages to include before it.")
+    after: int = Field(4, ge=0, le=40, description="Messages to include after it.")
+
+
+class ReadTrainingEvidence(BaseModel):
+    """read_training_evidence's input."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    theme: str = Field(description="The theme, as the system prompt's Training evidence section names it.")
+
+
+def _schema(model: type[BaseModel]) -> dict[str, Any]:
+    schema = model.model_json_schema()
+    schema.pop("title", None)
+    schema.pop("description", None)
+    for field in schema.get("properties", {}).values():
+        field.pop("title", None)
+    return schema
+
+
+CHAT_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "search_conversation",
+        "description": (
+            "Find earlier messages of this conversation, the athlete's and yours, by their words: every message "
+            "ever written here is kept, including what a summary left out. Returns the best hits first, each "
+            "with its message number, who wrote it, its local date and time and a snippet, and how many "
+            "matched. Read a hit in context with read_conversation."
+        ),
+        "input_schema": _schema(SearchConversation),
+    },
+    {
+        "name": "read_conversation",
+        "description": (
+            "Read earlier messages of this conversation as they were written: a message by its number with the "
+            "messages around it, or a whole day. Each comes with its number, who wrote it and its local date "
+            "and time; your replies show the tools they used."
+        ),
+        "input_schema": _schema(ReadConversation),
+    },
+    {
+        "name": "read_training_evidence",
+        "description": (
+            "Read one theme of traen's sports science reviews: graded findings with their PMIDs and where the "
+            "evidence stops. The themes are listed in the system prompt."
+        ),
+        "input_schema": _schema(ReadTrainingEvidence),
+    },
+]
+
+
+class ToolOutcome(BaseModel):
+    """What one call answered: the text the model reads, and whether it is an error."""
+
+    model_config = ConfigDict(frozen=True)
+
+    text: str
+    is_error: bool = False
+
+
+def _when(value: dt.datetime) -> str:
+    local = (value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)).astimezone(athlete_zone())
+    return f"{local:%a} {local:%Y-%m-%d %H:%M}"
+
+
+def _who(row: CoachMessage) -> str:
+    return "athlete" if row.kind == "athlete" else "coach"
+
+
+def _snippet(text: str, terms: list[str], width: int = 600) -> str:
+    lowered = text.lower()
+    at = min((lowered.find(t) for t in terms if lowered.find(t) >= 0), default=0)
+    start = max(0, at - width // 3)
+    piece = text[start:start + width]
+    return ("…" if start else "") + piece + ("…" if start + width < len(text) else "")
+
+
+def _day_bounds(day: dt.date) -> tuple[dt.datetime, dt.datetime]:
+    zone = athlete_zone()
+    start = dt.datetime.combine(day, dt.time.min, tzinfo=zone).astimezone(dt.timezone.utc)
+    return start, start + dt.timedelta(days=1)
+
+
+def search_conversation(thread_id: uuid.UUID, args: SearchConversation) -> dict[str, Any]:
+    """Full-text hits (``simple`` configuration, every word), ranked by relevance and then recency; when the
+    index finds nothing, every word as a substring instead (a part of a word, a number)."""
+    terms = [t.lower() for t in args.query.split() if t.strip()]
+    with open_session() as s:
+        base = select(CoachMessage).where(CoachMessage.thread_id == thread_id, CoachMessage.search_text.is_not(None))
+        if args.who == "athlete":
+            base = base.where(CoachMessage.kind == "athlete")
+        elif args.who == "coach":
+            base = base.where(CoachMessage.kind != "athlete")
+        if args.since:
+            base = base.where(CoachMessage.created_at >= _day_bounds(args.since)[0])
+        if args.until:
+            base = base.where(CoachMessage.created_at < _day_bounds(args.until)[1])
+        tsquery = func.plainto_tsquery("simple", args.query)
+        ranked = base.where(CoachMessage.search_vector.op("@@")(tsquery))
+        total = s.execute(select(func.count()).select_from(ranked.subquery())).scalar_one()
+        rows = list(s.execute(ranked.order_by(func.ts_rank(CoachMessage.search_vector, tsquery).desc(),
+                                              CoachMessage.seq.desc()).limit(args.limit)).scalars())
+        if not rows and terms:
+            loose = base.where(*[CoachMessage.search_text.ilike(f"%{_escaped(t)}%", escape="\\") for t in terms])
+            total = s.execute(select(func.count()).select_from(loose.subquery())).scalar_one()
+            rows = list(s.execute(loose.order_by(CoachMessage.seq.desc()).limit(args.limit)).scalars())
+        hits = [{"message": r.seq, "who": _who(r), "when": _when(r.created_at),
+                 "snippet": _snippet(r.search_text or "", terms)} for r in rows]
+    return {"matched": total, "hits": hits}
+
+
+def _escaped(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _shown(row: CoachMessage) -> dict[str, Any]:
+    item: dict[str, Any] = {"message": row.seq, "who": _who(row), "when": _when(row.created_at)}
+    text = row.search_text or ""
+    if text:
+        item["text"] = text
+    if isinstance(row.content, list):
+        used = [b.get("name") for b in row.content if isinstance(b, dict) and b.get("type") == "tool_use"]
+        if used:
+            item["tools_used"] = used
+    return item
+
+
+def read_conversation(thread_id: uuid.UUID, args: ReadConversation) -> dict[str, Any]:
+    """The athlete's messages and the coach's replies (tool results and clock lines are not shown)."""
+    with open_session() as s:
+        shown = select(CoachMessage).where(CoachMessage.thread_id == thread_id,
+                                           or_(CoachMessage.kind == "athlete", CoachMessage.kind == "reply"))
+        if args.message is not None:
+            before = list(s.execute(shown.where(CoachMessage.seq < args.message).order_by(
+                CoachMessage.seq.desc()).limit(args.before)).scalars())
+            rest = list(s.execute(shown.where(CoachMessage.seq >= args.message).order_by(
+                CoachMessage.seq).limit(args.after + 1)).scalars())
+            rows = [*reversed(before), *rest]
+        elif args.day is not None:
+            start, end = _day_bounds(args.day)
+            rows = list(s.execute(shown.where(CoachMessage.created_at >= start, CoachMessage.created_at < end)
+                                  .order_by(CoachMessage.seq).limit(200)).scalars())
+        else:
+            return {"error": "name a message or a day"}
+        return {"messages": [_shown(r) for r in rows if r.search_text or isinstance(r.content, list)]}
+
+
+class CoachTools:
+    """One athlete's tools for one epoch: definitions in, calls out."""
+
+    def __init__(self, *, athlete_id: uuid.UUID, subject: str | None, thread_id: uuid.UUID, pubmed_url: str):
+        self.athlete_id = athlete_id
+        self.subject = subject
+        self.thread_id = thread_id
+        self.pubmed_url = pubmed_url
+        self._specs: dict[str, ToolSpec] | None = None
+
+    def traen_specs(self) -> dict[str, ToolSpec]:
+        if self._specs is None:
+            self._specs = {spec.name: spec for spec in build_specs(self.subject or "", caller=COACH_CALLER)} \
+                if self.subject else {}
+        return self._specs
+
+    def traen_definitions(self) -> list[dict[str, Any]]:
+        return [{"name": spec.name, "description": spec.description, "input_schema": spec.json_schema}
+                for spec in self.traen_specs().values()]
+
+    async def definitions(self) -> list[dict[str, Any]]:
+        """Every definition, in the fixed order: traen's, the chat's, PubMed's."""
+        return [*self.traen_definitions(), *CHAT_DEFINITIONS, *await pubmed.definitions(self.pubmed_url)]
+
+    def _record(self, name: str, outcome: str, started: float) -> None:
+        if not self.subject:
+            return
+        record_call(self.subject, tool=name, caller=COACH_CALLER, outcome=outcome,  # type: ignore[arg-type]
+                    duration_ms=round((time.perf_counter() - started) * 1000), client=CallClient())
+
+    async def call(self, name: str, arguments: Any) -> ToolOutcome:
+        """Run one call. Never raises: a failure is an error result the coach reads."""
+        if not isinstance(arguments, dict):
+            return ToolOutcome(text=f"ERROR: {name} takes an object of arguments.", is_error=True)
+        spec = self.traen_specs().get(name)
+        if spec is not None:
+            result = await spec.handler(arguments)
+            return ToolOutcome(text=result.output, is_error=result.is_error)
+        started = time.perf_counter()
+        try:
+            outcome = await self._own(name, arguments)
+        except ValidationError as exc:
+            await anyio.to_thread.run_sync(self._record, name, "refused", started)
+            return ToolOutcome(text=f"ERROR: invalid arguments for {name}: {exc}", is_error=True)
+        except Exception as exc:  # a tool failure is the coach's to read, not the turn's end
+            logger.warning("coach_tool_failed", tool=name, error_type=type(exc).__name__)
+            await anyio.to_thread.run_sync(self._record, name, "error", started)
+            return ToolOutcome(text=f"ERROR: {name} failed ({type(exc).__name__}).", is_error=True)
+        if outcome is None:
+            return ToolOutcome(text=f"ERROR: there is no tool {name!r} in this release.", is_error=True)
+        await anyio.to_thread.run_sync(self._record, name, "error" if outcome.is_error else "ok", started)
+        return outcome
+
+    async def _own(self, name: str, arguments: dict[str, Any]) -> ToolOutcome | None:
+        if name == "search_conversation":
+            args = SearchConversation.model_validate(arguments)
+            return ToolOutcome(text=served_json(await self._scoped(search_conversation, args)))
+        if name == "read_conversation":
+            args = ReadConversation.model_validate(arguments)
+            return ToolOutcome(text=served_json(await self._scoped(read_conversation, args)))
+        if name == "read_training_evidence":
+            args = ReadTrainingEvidence.model_validate(arguments)
+            text = prompt.evidence_text(args.theme)
+            if text is None:
+                return ToolOutcome(text=f"ERROR: no theme {args.theme!r}; the themes are "
+                                        f"{', '.join(prompt.evidence_themes())}.", is_error=True)
+            return ToolOutcome(text=text)
+        if name.startswith(pubmed.PREFIX):
+            text, is_error = await pubmed.call(self.pubmed_url, name[len(pubmed.PREFIX):], arguments)
+            return ToolOutcome(text=text, is_error=is_error)
+        return None
+
+    async def _scoped(self, fn, args):
+        def run():
+            with use_athlete(self.athlete_id):
+                return fn(self.thread_id, args)
+
+        return await anyio.to_thread.run_sync(run)

@@ -37,15 +37,32 @@ writes only its own new tail. Four is the API's limit, and three is all a loop n
 block comes back as a plain dict (``model_dump(mode="json", exclude_none=True)``), thinking blocks
 included: with thinking on, the API requires the previous turn's thinking blocks back unchanged in
 the next request, so the caller appends the assistant turn exactly as it came.
+
+**The chat** (:class:`AnthropicChatDriver`, the third verb) streams one request the coach chat wrote
+whole (``client.beta.messages.stream``): the request carries its own breakpoints, betas and thinking
+settings, so nothing here adds to it. Each block's start, its text and its thinking's progress notes
+are handed to the caller as they arrive. A stop asked mid-stream cancels the read, which closes the
+response; the blocks that had finished come back, and the text of the one that had not. Usage is
+taken from the stream's own events (``message_start``, then ``message_delta``), so a stopped request
+is still accounted for what it read and wrote.
 """
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
-from anthropic import AsyncAnthropic
+from anthropic import APIConnectionError, APIStatusError, AsyncAnthropic
 
-from traen.llm.drivers import StructuredResult, StructuredSpec, TurnResult, TurnSpec
+from traen.llm.drivers import (
+    ChatCallFailed,
+    ChatResult,
+    ChatSpec,
+    StructuredResult,
+    StructuredSpec,
+    TurnResult,
+    TurnSpec,
+)
 from traen.llm.events import TokenUsage
 from traen.llm.models import Effort
 
@@ -200,4 +217,125 @@ class AnthropicTurnDriver:
             model=getattr(response, "model", None) or spec.model.wire_id,
             usage=_usage(getattr(response, "usage", None)),
             truncated=stop_reason in _CUT_OFF,
+        )
+
+
+def _failure(exc: Exception) -> ChatCallFailed:
+    """A provider error as a stable code; its message is not kept (it can quote the request)."""
+    if isinstance(exc, APIStatusError):
+        status = exc.status_code
+        if status == 429:
+            return ChatCallFailed("rate_limited", status)
+        if status in (500, 502, 503, 504, 529):
+            return ChatCallFailed("overloaded", status)
+        if status in (400, 404, 409, 413, 422):
+            return ChatCallFailed("refused_request", status)
+        return ChatCallFailed("unavailable", status)
+    return ChatCallFailed("unavailable")
+
+
+def _merge_usage(into: dict[str, Any], raw: Any) -> None:
+    """Fold a stream event's usage into the running totals (``message_delta`` repeats them cumulatively)."""
+    if raw is None:
+        return
+    data = raw.model_dump(mode="json", exclude_none=True) if hasattr(raw, "model_dump") else dict(raw)
+    for key, value in data.items():
+        if value is not None:
+            into[key] = value
+
+
+class _UsageView:
+    """The running usage dict read as the SDK's usage object (what :func:`_usage` takes)."""
+
+    def __init__(self, data: dict[str, Any]) -> None:
+        self._data = data
+
+    def __getattr__(self, name: str) -> Any:
+        return self._data.get(name)
+
+    def model_dump(self, mode: str = "json") -> dict[str, Any]:
+        return dict(self._data)
+
+
+class AnthropicChatDriver:
+    """``client.beta.messages.stream`` of a request the chat wrote whole, read event by event."""
+
+    async def stream(self, spec: ChatSpec, *, on_event: Any, stop: asyncio.Event, client: Any = None) -> ChatResult:
+        # Injected in tests; a client made here is this call's own and closed when it ends (``parse``).
+        if client is None:
+            async with AsyncAnthropic() as owned:
+                return await self.stream(spec, on_event=on_event, stop=stop, client=owned)
+
+        finished: dict[int, dict[str, Any]] = {}
+        texts: dict[int, str] = {}
+        usage: dict[str, Any] = {}
+        state: dict[str, Any] = {"final": None, "stop_reason": None, "model": None}
+
+        async def consume() -> None:
+            kwargs = dict(spec.request)
+            if spec.betas:
+                kwargs["betas"] = list(spec.betas)
+            async with client.beta.messages.stream(model=spec.model.wire_id, **kwargs) as stream:
+                async for event in stream:
+                    kind = getattr(event, "type", None)
+                    if kind == "message_start":
+                        message = getattr(event, "message", None)
+                        state["model"] = getattr(message, "model", None)
+                        _merge_usage(usage, getattr(message, "usage", None))
+                    elif kind == "message_delta":
+                        _merge_usage(usage, getattr(event, "usage", None))
+                        state["stop_reason"] = getattr(getattr(event, "delta", None), "stop_reason", None)
+                    elif kind == "content_block_start":
+                        block = event.content_block
+                        texts[event.index] = ""
+                        await on_event({"type": "block_start", "index": event.index, "block": block.type,
+                                        "name": getattr(block, "name", None), "id": getattr(block, "id", None)})
+                    elif kind == "content_block_delta":
+                        delta = event.delta
+                        if delta.type == "text_delta":
+                            texts[event.index] = texts.get(event.index, "") + delta.text
+                            await on_event({"type": "text", "index": event.index, "text": delta.text})
+                        elif delta.type == "thinking_delta" and delta.thinking:
+                            await on_event({"type": "note", "index": event.index, "text": delta.thinking})
+                    elif kind == "content_block_stop":
+                        block = getattr(event, "content_block", None)
+                        if block is not None:
+                            finished[event.index] = _block(block)
+                        await on_event({"type": "block_stop", "index": event.index})
+                state["final"] = await stream.get_final_message()
+
+        reader = asyncio.ensure_future(consume())
+        waiter = asyncio.ensure_future(stop.wait())
+        try:
+            done, _ = await asyncio.wait({reader, waiter}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            waiter.cancel()
+        if reader not in done:
+            reader.cancel()
+            try:
+                await reader
+            except (asyncio.CancelledError, Exception):  # the read is abandoned: what it saw stays
+                pass
+            open_index = max((i for i in texts if i not in finished), default=None)
+            return ChatResult(
+                content=[finished[i] for i in sorted(finished)],
+                stop_reason=None,
+                model=state["model"] or spec.model.wire_id,
+                usage=_usage(_UsageView(usage)) if usage else None,
+                stopped=True,
+                partial_text=texts.get(open_index, "") if open_index is not None else "",
+            )
+        try:
+            reader.result()
+        except (APIStatusError, APIConnectionError) as exc:
+            failed = _failure(exc)
+            failed.usage = _usage(_UsageView(usage)) if usage else None
+            raise failed from None
+        final = state["final"]
+        stop_reason = getattr(final, "stop_reason", None)
+        return ChatResult(
+            content=[_block(block) for block in getattr(final, "content", None) or []],
+            stop_reason=stop_reason,
+            model=getattr(final, "model", None) or spec.model.wire_id,
+            usage=_usage(getattr(final, "usage", None)),
         )
