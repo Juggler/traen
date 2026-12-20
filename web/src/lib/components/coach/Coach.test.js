@@ -310,4 +310,31 @@ describe("the Coach screen", () => {
     expect([...target.querySelectorAll(".bubble")].map((b) => b.textContent)).toEqual(["New week, new plan?"]);
     expect(target.querySelector(".earlier button")).not.toBeNull();
   });
+
+  it("keeps an earlier conversation the athlete opened when they leave the screen and come back", async () => {
+    thread = { messages: [ago(athlete("a1", 1, "Hello"), 120), ago(coachMsg("c1", 2, [text("Hi.")]), 119)],
+               has_more: false, turn: null };
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector(".earlier button")).not.toBeNull());
+    target.querySelector(".earlier button").click();
+    await vi.waitFor(() => expect(target.querySelector(".bubble")).not.toBeNull());
+    type(target.querySelector("textarea"), "Back again");
+    key(target.querySelector("textarea"));
+    flushSync();
+    expect([...target.querySelectorAll(".bubble")].map((b) => b.textContent)).toEqual(["Hello", "Back again"]);
+    await unmount(app);
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector(".bubble")).not.toBeNull());
+    expect(target.querySelector(".earlier")).toBeNull();
+    expect([...target.querySelectorAll(".bubble")].map((b) => b.textContent)).toContain("Hello");
+  });
+
+  it("folds an opened conversation again when the athlete comes back an hour after anything happened", async () => {
+    thread = { messages: [ago(athlete("a1", 1, "Hello"), 180), ago(coachMsg("c1", 2, [text("Hi.")]), 179)],
+               has_more: false, turn: null };
+    coach.view.unfolded = { through: "c1", at: Date.now() - 120 * 60_000 }; // opened two hours ago
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector(".earlier button")).not.toBeNull());
+    expect(target.querySelector(".bubble")).toBeNull();
+  });
 });

@@ -14,7 +14,8 @@
   //
   // A new conversation: an hour or more after the last message (coach.js, `conversationStart`), what came
   // before is folded under one quiet row, so the screen opens as a fresh start; the row opens it again,
-  // and it stays open until the athlete comes back to the screen after another such hour.
+  // and it stays open until the athlete comes back after an hour in which neither they nor the coach
+  // wrote and nothing was opened.
   //
   // Following the answer: while the reader is at the end, the end is kept in view as the words arrive
   // and the composer grows; once they scroll up they are left where they are, and a round button takes
@@ -26,7 +27,8 @@
   import { tick, untrack } from "svelte";
   import { auth } from "../../auth.svelte.js";
   import { coach } from "../../coachStore.svelte.js";
-  import { conversationStart, dayLabel, isActive, messageText, threadRows, timeLabel } from "../../coach.js";
+  import { NEW_CONVERSATION_MS, conversationStart, dayLabel, isActive, messageText, threadRows, timeLabel }
+    from "../../coach.js";
   import { renderMarkdown } from "../../coachMarkdown.js";
   import { contentRendered } from "../../navigationTiming.js";
   import Skeleton from "../Skeleton.svelte";
@@ -50,13 +52,12 @@
   let lastTop = 0;
   let now = $state(new Date());
   let opened = $state(Date.now()); // when the athlete last came to the screen
-  let unfolded = $state(false);
-  let unfoldedFor = null; // the conversation the earlier one was opened in
 
   const busy = $derived(coach.busy());
-  const start = $derived(conversationStart(thread.messages, opened));
-  const startKey = (messages, at) => messages[at]?.id ?? `end:${messages.at(-1)?.id ?? ""}`;
-  const folded = $derived(start > 0 && !unfolded ? start : 0);
+  const start = $derived(conversationStart(thread.messages, opened, { live: isActive(thread.turn) }));
+  // The earlier conversation the athlete opened stays open as long as the store keeps the thread.
+  const openedThrough = $derived(view.unfolded ? thread.messages.findIndex((m) => m.id === view.unfolded.through) : -1);
+  const folded = $derived(start > 0 && openedThrough < start - 1 ? start : 0);
   const lastFolded = $derived(folded ? thread.messages[folded - 1] : null);
   const rows = $derived(threadRows(thread, { now, sending: view.sending, from: folded }));
   const lastMessage = $derived(thread.messages.at(-1) ?? null);
@@ -71,9 +72,7 @@
   async function open() {
     const ok = await coach.load();
     if (!ok) return;
-    const at = Date.now();
-    if (unfolded && startKey(thread.messages, conversationStart(thread.messages, at)) !== unfoldedFor) unfolded = false;
-    opened = at;
+    returned();
     coach.connect();
     if (!settled) {
       await tick();
@@ -98,13 +97,16 @@
       else void open();
     };
     const onOnline = () => coach.reconnectNow();
+    const onFocus = () => { if (view.status === "ready") returned(); };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("online", onOnline);
+    window.addEventListener("focus", onFocus);
     // "Today" and "Yesterday" move on at midnight.
     const clock = setInterval(() => (now = new Date()), 60_000);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("focus", onFocus);
       clearInterval(clock);
     };
   });
@@ -172,13 +174,21 @@
     if (scroller && !folded && thread.hasMore && scroller.scrollHeight <= scroller.clientHeight + OLDER_PX) void older();
   }
 
+  // The athlete is back (the screen opened, the tab or the window came to the front): an hour or more on,
+  // the screen starts a new conversation, and an earlier one they opened folds again.
+  function returned() {
+    const at = Date.now();
+    const lastWritten = Date.parse(thread.messages.at(-1)?.created_at ?? "") || 0;
+    if (view.unfolded && at - Math.max(view.unfolded.at, lastWritten) > NEW_CONVERSATION_MS) view.unfolded = null;
+    opened = at;
+  }
+
   /** Open the earlier conversation above the one in view: at the end it lands above and the end stays;
    *  scrolled up, the reader's place is kept and the view rises to show the earlier messages' end. */
   async function unfold() {
     const mark = { height: scroller.scrollHeight, top: scroller.scrollTop };
     const stay = follow;
-    unfoldedFor = startKey(thread.messages, start);
-    unfolded = true;
+    view.unfolded = { through: thread.messages[start - 1].id, at: Date.now() };
     await tick();
     if (stay) { toEnd(); fillScreen(); return; }
     const grown = scroller.scrollHeight - mark.height;

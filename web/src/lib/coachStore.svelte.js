@@ -61,6 +61,7 @@ export function createCoach({
     draft: readDraft(storage),
     stream: "closed", // closed · connecting · open · lost
     reconnecting: false,
+    unfolded: null, // the earlier conversation the athlete opened: {through: its last message's id, at: ms}
   });
 
   let loading = null;
@@ -377,7 +378,7 @@ export function createCoach({
     disconnect();
     Object.assign(thread, createThread());
     Object.assign(view, { status: "idle", error: null, loadingOlder: false, olderFailed: false, sending: false,
-                          stopping: false, notice: null });
+                          stopping: false, notice: null, unfolded: null });
     lastEventId = null;
     attempt = 0;
     setDraft("");

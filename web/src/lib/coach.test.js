@@ -168,6 +168,11 @@ describe("the rows the screen draws", () => {
     expect(conversationStart(thread.messages, opened("10:40"))).toBe(3); // 09:10 is an hour on: no new one
     expect(conversationStart(thread.messages, opened("11:36"))).toBe(5); // all earlier: a fresh start
     expect(conversationStart([], opened("10:40"))).toBe(0);
+    expect(conversationStart(thread.messages, opened("11:36"), { live: true })).toBe(3); // the coach is answering
+    const late = createThread(); // an answer that came late (a retry) stays with its question
+    upsertMessage(late, athlete("a1", 1, "x", { created_at: local("08:00") }));
+    upsertMessage(late, coachMsg("c1", 2, [], { created_at: local("09:30") }));
+    expect(conversationStart(late.messages, opened("09:40"))).toBe(0);
     const rows = threadRows(thread, { now, from: 3 }).map((r) => (r.kind === "day" ? r.label : r.key));
     expect(rows).toEqual(["Today", "a4", "a5"]);
     expect(threadRows(thread, { now }).map((r) => (r.kind === "day" ? r.label : r.key)))

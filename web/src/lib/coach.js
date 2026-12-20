@@ -241,20 +241,22 @@ export function timeLabel(iso) {
 /** After this long without a message, the next one starts a new conversation (the owner, 2026-12-20). */
 export const NEW_CONVERSATION_MS = 60 * 60 * 1000;
 
-const startsAfterGap = (messages, i) =>
-  i > 0 && Date.parse(messages[i].created_at) - Date.parse(messages[i - 1].created_at) > NEW_CONVERSATION_MS;
+// Only the athlete starts a conversation: an answer that comes late (a retry) stays with its question.
+const startsAfterGap = (messages, i) => i > 0 && messages[i].role === "athlete"
+  && Date.parse(messages[i].created_at) - Date.parse(messages[i - 1].created_at) > NEW_CONVERSATION_MS;
 
 /**
- * Where the conversation the athlete is in begins: the index in `messages` of its first message. A gap
- * of more than an hour between two messages starts a new one, and so does opening the screen (at
- * `opened`, ms) more than an hour after the last message: then every message is earlier and the index
- * is their count. The screen folds what lies before it under one row that opens it again.
+ * Where the conversation the athlete is in begins: the index in `messages` of its first message. An
+ * athlete message more than an hour after the one before it starts a new one, and so does opening the
+ * screen (at `opened`, ms) more than an hour after the last message, unless the coach is answering
+ * (`live`): then every message is earlier and the index is their count. The screen folds what lies
+ * before it under one row that opens it again.
  */
-export function conversationStart(messages, opened = Date.now()) {
+export function conversationStart(messages, opened = Date.now(), { live = false } = {}) {
   let start = 0;
   for (let i = 1; i < messages.length; i += 1) if (startsAfterGap(messages, i)) start = i;
   const last = messages.at(-1);
-  if (last && opened - Date.parse(last.created_at) > NEW_CONVERSATION_MS) start = messages.length;
+  if (last && !live && opened - Date.parse(last.created_at) > NEW_CONVERSATION_MS) start = messages.length;
   return start;
 }
 
