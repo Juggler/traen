@@ -195,6 +195,8 @@ describe("the tool calls", () => {
 });
 
 describe("the Coach screen", () => {
+  // A message `minutes` ago: the screen folds what came before an hour's quiet.
+  const ago = (message, minutes = 5) => ({ ...message, created_at: new Date(Date.now() - minutes * 60_000).toISOString() });
   class FakeSource {
     static all = [];
     constructor(url) { this.url = url; this.readyState = 0; this.listeners = {}; FakeSource.all.push(this); }
@@ -207,11 +209,13 @@ describe("the Coach screen", () => {
     coach.reset();
     FakeSource.all = [];
     vi.stubGlobal("EventSource", FakeSource);
-    thread = { messages: [athlete("a1", 1, "Hello"), coachMsg("c1", 2, [text("Hi. **Ready** when you are.")])], has_more: false, turn: null };
+    thread = { messages: [ago(athlete("a1", 1, "Hello")), ago(coachMsg("c1", 2, [text("Hi. **Ready** when you are.")]))],
+               has_more: false, turn: null };
     vi.stubGlobal("fetch", vi.fn((url, init = {}) => Promise.resolve(
       url === "/api/coach" ? json(thread)
         : url === "/api/coach/messages" && init.method === "POST"
-          ? json({ message: athlete("a3", 3, JSON.parse(init.body).text), turn: { id: "t2", status: "queued", error: null } }, 202)
+          ? json({ message: ago(athlete("a3", 3, JSON.parse(init.body).text), 0),
+                   turn: { id: "t2", status: "queued", error: null } }, 202)
           : url === "/api/coach/turns/t1/retry" ? json({ id: "t1", status: "queued", error: null }, 202)
             : json({}))));
   });
@@ -258,7 +262,7 @@ describe("the Coach screen", () => {
     flushSync();
     expect(target.querySelector(".thinking")).toBeNull();
     expect([...target.querySelectorAll(".md strong")].at(-1).textContent).toBe("easy");
-    es.emit("message", { message: { ...coachMsg("c4", 4, [text("Tomorrow is **easy**.")]), turn_id: "t2" } });
+    es.emit("message", { message: { ...ago(coachMsg("c4", 4, [text("Tomorrow is **easy**.")]), 0), turn_id: "t2" } });
     es.emit("turn", { id: "t2", status: "done", error: null });
     flushSync();
     expect(target.querySelector("button.act").getAttribute("aria-label")).toBe("Send");
@@ -267,12 +271,43 @@ describe("the Coach screen", () => {
   });
 
   it("offers Retry on the last answer that failed", async () => {
-    thread = { messages: [athlete("a1", 1, "Hello"), coachMsg("c1", 2, [], { state: "failed" })], has_more: false, turn: null };
+    thread = { messages: [ago(athlete("a1", 1, "Hello")), ago(coachMsg("c1", 2, [], { state: "failed" }))], has_more: false,
+               turn: null };
     app = mount(Coach, { target });
     await vi.waitFor(() => expect(target.querySelector(".ended.failed button")).not.toBeNull());
     target.querySelector(".ended.failed button").click();
     await vi.waitFor(() => expect(fetch.mock.calls.some(([url]) => url === "/api/coach/turns/t1/retry")).toBe(true));
     await vi.waitFor(() => expect(target.querySelector(".ended.failed")).toBeNull());
     expect(target.querySelector(".thinking")).not.toBeNull();
+  });
+
+  it("folds the conversation before an hour's quiet under one row, and opens it again", async () => {
+    thread = { messages: [ago(athlete("a1", 1, "Last week?"), 180), ago(coachMsg("c1", 2, [text("Solid.")]), 179),
+                          ago(athlete("a2", 3, "And tomorrow?"), 10), ago(coachMsg("c2", 4, [text("Easy.")]), 9)],
+               has_more: true, turn: null };
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector(".earlier button")).not.toBeNull());
+    const row = target.querySelector(".earlier button");
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    expect(row.textContent).toContain("Earlier conversation");
+    expect([...target.querySelectorAll(".bubble")].map((b) => b.textContent)).toEqual(["And tomorrow?"]);
+    expect(target.querySelector(".older")).toBeNull(); // nothing older loads while it is folded
+    row.click();
+    await vi.waitFor(() => expect(target.querySelector(".earlier")).toBeNull());
+    expect([...target.querySelectorAll(".bubble")].map((b) => b.textContent)).toEqual(["Last week?", "And tomorrow?"]);
+  });
+
+  it("opens as a fresh start an hour after the last message, the history folded above", async () => {
+    thread = { messages: [ago(athlete("a1", 1, "Hello"), 120), ago(coachMsg("c1", 2, [text("Hi.")]), 119)],
+               has_more: false, turn: null };
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector(".earlier button")).not.toBeNull());
+    expect(target.querySelector(".empty")).not.toBeNull();
+    expect(target.querySelector(".bubble")).toBeNull();
+    type(target.querySelector("textarea"), "New week, new plan?");
+    key(target.querySelector("textarea"));
+    flushSync();
+    expect([...target.querySelectorAll(".bubble")].map((b) => b.textContent)).toEqual(["New week, new plan?"]);
+    expect(target.querySelector(".earlier button")).not.toBeNull();
   });
 });

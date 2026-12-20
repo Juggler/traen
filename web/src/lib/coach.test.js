@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyEvent, applyTurn, compareMessages, createThread, dayLabel, groupParts, latestSeq, localMessage,
-  messageText, oldestSeq, refusalOf, threadRows, timeLabel, toolsSummary, upsertMessage,
+  conversationStart, messageText, oldestSeq, refusalOf, threadRows, timeLabel, toolsSummary, upsertMessage,
 } from "./coach.js";
 
 // The Coach screen's thread as plain data (coach.js). Invented messages throughout.
@@ -156,6 +156,29 @@ describe("the rows the screen draws", () => {
     upsertMessage(thread, athlete("a4", 4, "four", { created_at: new Date("2026-12-19T09:00:00").toISOString() }));
     expect(threadRows(thread, { now }).map((r) => (r.kind === "day" ? r.label : r.key))).toEqual(
       ["Thu 17 Dec", "a1", "Yesterday", "a2", "Today", "a3", "a4"]);
+  });
+
+  it("starts a new conversation after more than an hour's quiet, or on opening an hour after the last message", () => {
+    const local = (hhmm) => new Date(`2026-12-19T${hhmm}:00`).toISOString();
+    const thread = createThread();
+    for (const [i, hhmm] of ["08:00", "08:10", "09:10", "10:30", "10:35"].entries()) {
+      upsertMessage(thread, athlete(`a${i + 1}`, i + 1, "x", { created_at: local(hhmm) }));
+    }
+    const opened = (hhmm) => Date.parse(local(hhmm));
+    expect(conversationStart(thread.messages, opened("10:40"))).toBe(3); // 09:10 is an hour on: no new one
+    expect(conversationStart(thread.messages, opened("11:36"))).toBe(5); // all earlier: a fresh start
+    expect(conversationStart([], opened("10:40"))).toBe(0);
+    const rows = threadRows(thread, { now, from: 3 }).map((r) => (r.kind === "day" ? r.label : r.key));
+    expect(rows).toEqual(["Today", "a4", "a5"]);
+    expect(threadRows(thread, { now }).map((r) => (r.kind === "day" ? r.label : r.key)))
+      .toEqual(["Today", "a1", "a2", "a3", "10:30", "a4", "a5"]); // opened, the break shows its time
+  });
+
+  it("leaves a folded turn's failure out with its messages", () => {
+    const thread = createThread();
+    upsertMessage(thread, athlete("a1", 1, "Question"));
+    applyTurn(thread, { id: "t1", status: "failed" });
+    expect(threadRows(thread, { now, from: 1 })).toEqual([]);
   });
 
   it("shows the waiting row from the send until the coach writes, and after a failed answer while it is retried", () => {

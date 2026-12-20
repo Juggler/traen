@@ -229,6 +229,11 @@ reads like the chat apps the athlete already knows (the owner asked for Claude's
   empty it says "Write a message first." On a desktop Enter sends and Shift+Enter breaks the line; on
   a phone Enter breaks the line; a word still being composed (an IME) never sends. The draft survives
   a reload.
+- **A new conversation.** After more than an hour without a message, the next one starts a new
+  conversation (the owner, 12-20): what came before folds under one quiet row at the top, "Earlier
+  conversation" and its last time, so the screen opens as a fresh start, the invitation in its
+  middle. The row opens it again, above what is in view; opened, the break shows its time like a
+  day's name. It folds again only when the athlete comes back after another such hour.
 - **Scrolling.** The thread opens at its end and follows a reply while the athlete is there; scrolled
   up, nothing pulls them down, and a round button returns them. Older messages load at the top
   without moving what is on screen.

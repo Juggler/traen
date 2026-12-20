@@ -238,23 +238,49 @@ export function timeLabel(iso) {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/** After this long without a message, the next one starts a new conversation (the owner, 2026-12-20). */
+export const NEW_CONVERSATION_MS = 60 * 60 * 1000;
+
+const startsAfterGap = (messages, i) =>
+  i > 0 && Date.parse(messages[i].created_at) - Date.parse(messages[i - 1].created_at) > NEW_CONVERSATION_MS;
+
 /**
- * The thread as the screen lays it out, in order: a day's separator before its first message, each
- * message, and, while the coach is answering and has written nothing yet, its waiting row (the
- * thinking line); a failed or stopped turn the coach wrote nothing for ends on a row that says so.
- * `sending` is a send on its way (the turn is not known yet). Each row has a stable `key`.
+ * Where the conversation the athlete is in begins: the index in `messages` of its first message. A gap
+ * of more than an hour between two messages starts a new one, and so does opening the screen (at
+ * `opened`, ms) more than an hour after the last message: then every message is earlier and the index
+ * is their count. The screen folds what lies before it under one row that opens it again.
  */
-export function threadRows(thread, { now = new Date(), sending = false } = {}) {
+export function conversationStart(messages, opened = Date.now()) {
+  let start = 0;
+  for (let i = 1; i < messages.length; i += 1) if (startsAfterGap(messages, i)) start = i;
+  const last = messages.at(-1);
+  if (last && opened - Date.parse(last.created_at) > NEW_CONVERSATION_MS) start = messages.length;
+  return start;
+}
+
+/**
+ * The thread as the screen lays it out, in order: a day's separator before its first message (and the
+ * time before a message that starts a new conversation the same day), each message, and, while the
+ * coach is answering and has written nothing yet, its waiting row (the thinking line); a failed or
+ * stopped turn the coach wrote nothing for ends on a row that says so. `sending` is a send on its way
+ * (the turn is not known yet); `from` leaves out the messages before it (folded). Each row has a
+ * stable `key`.
+ */
+export function threadRows(thread, { now = new Date(), sending = false, from = 0 } = {}) {
   const rows = [];
   let day = null;
-  for (const message of thread.messages) {
+  thread.messages.forEach((message, i) => {
+    if (i < from) return;
     const d = localToday(new Date(message.created_at));
     if (d !== day) {
       day = d;
       rows.push({ kind: "day", key: `day:${d}`, label: dayLabel(message.created_at, now) });
+    } else if (startsAfterGap(thread.messages, i)) {
+      rows.push({ kind: "day", key: `gap:${message.id}`, label: timeLabel(message.created_at) });
     }
     rows.push({ kind: "message", key: message.id, message });
-  }
+  });
+  if (from > 0 && from >= thread.messages.length && !sending) return rows; // the last turn is folded with its messages
   const turn = thread.turn;
   const answered = turn && thread.messages.some((m) => m.role === "coach" && m.turn_id === turn.id
     && !(m.state === "failed" && isActive(turn)));
