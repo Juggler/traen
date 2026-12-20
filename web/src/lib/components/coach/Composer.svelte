@@ -11,8 +11,9 @@
   import { MediaQuery } from "svelte/reactivity";
   import { watchKeyboard } from "../../keyboard.svelte.js";
   import { count } from "../../words.js";
+  import { MAX_TEXT } from "../../coachStore.svelte.js";
 
-  let { value = $bindable(""), busy = false, stopping = false, max = 8000, onsend, onstop } = $props();
+  let { value = $bindable(""), busy = false, stopping = false, max = MAX_TEXT, onsend, onstop } = $props();
 
   const uid = $props.id();
   const touch = new MediaQuery("(hover: none) and (pointer: coarse)");

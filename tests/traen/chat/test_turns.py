@@ -15,7 +15,7 @@ from sqlalchemy import select
 from tests.traen.chat.fakes import Hold, settle, status_error, text, tool_call
 from traen.chat import store
 from traen.chat.request import FULL_BETAS, PLAIN, PLAIN_BETAS
-from traen.chat.runtime import ChatRefused
+from traen.chat.runtime import MAX_TEXT, ChatRefused
 from traen.db.coach_chat_models import CoachMessage, CoachTurn
 from traen.db.context import use_athlete
 from traen.db.session import open_session
@@ -196,9 +196,18 @@ async def test_at_the_cap_a_new_message_is_refused(athlete, fake, make_runtime):
     assert (refused.value.code, refused.value.status) == ("COACH_CAP_REACHED", 429)
 
 
+async def test_a_message_of_25000_characters_is_taken_and_one_more_is_refused(athlete, fake, make_runtime):
+    assert MAX_TEXT == 25_000  # the owner's limit (12-20); the composer's is the same (coachStore.svelte.js)
+    fake.add(text("Read it all."))
+    runtime = make_runtime()
+    sent = await runtime.send(athlete, "x" * MAX_TEXT)
+    assert sent["turn"]["status"] == "queued"
+    await settle(runtime)
+
+
 async def test_an_empty_or_too_long_message_is_refused(athlete, make_runtime):
     runtime = make_runtime()
-    for body, code in (("  ", "EMPTY_MESSAGE"), ("x" * 8_001, "MESSAGE_TOO_LONG")):
+    for body, code in (("  ", "EMPTY_MESSAGE"), ("x" * (MAX_TEXT + 1), "MESSAGE_TOO_LONG")):
         with pytest.raises(ChatRefused) as refused:
             await runtime.send(athlete, body)
         assert refused.value.code == code
