@@ -465,8 +465,8 @@ def test_each_chip_draws_its_own_years_and_drafted_part(years):
     assert plot.kind == "year_over_year" and plot.today == TODAY
     assert [(y.year, y.current) for y in plot.years] == [(2025, False), (2026, True)]
     this_year = plot.years[-1]
-    assert this_year.cumulative[plot.slot_today] == 10.0
-    assert all(v is None for v in this_year.cumulative[plot.slot_today + 1:])
+    assert this_year.values[plot.slot_today] == 10.0
+    assert all(v is None for v in this_year.values[plot.slot_today + 1:])
     # From today's total on: Sunday's 80 minutes and next Tuesday's 45 fall in one 7-day slot, and
     # the line stops where drafting does.
     assert [v for v in plot.drafted if v is not None] == [10.0, 12.1, 12.1]
@@ -511,6 +511,17 @@ def test_the_year_over_year_sentence_says_under_and_level(minutes_then, said):
         add_activity(s, dt.date(2026, 9, 1), minutes=300)
         add_activity(s, dt.date(2025, 9, 1), minutes=minutes_then)
     assert option(snapshot(), "vol.year_over_year", "hours.run").takeaway == f"{said} by this date in 2025."
+
+
+def test_year_over_year_reaches_this_year_and_the_five_before_it():
+    """The owner's ask (12-20): five years back, so 2021 is drawn on 2026's card and 2020 is not."""
+    with open_session() as s:
+        add_activity(s, dt.date(2026, 9, 1), minutes=60)
+        add_activity(s, dt.date(2021, 1, 1), minutes=120)  # the first year's first day
+        add_activity(s, dt.date(2020, 12, 31), minutes=600)  # a year too far back
+    plot = option(snapshot(), "vol.year_over_year", "hours.run").plot
+    assert [(y.year, y.current) for y in plot.years] == [(2021, False), (2026, True)]
+    assert plot.years[0].values[0] == 2.0 and plot.years[0].values[-1] == 2.0
 
 
 def test_year_over_year_with_nothing_yet_is_one_option_with_no_plot():

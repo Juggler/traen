@@ -229,25 +229,27 @@ class HeatmapPlot(BaseModel):
 
 
 class YearLine(BaseModel):
-    """One calendar year's running total, at the end of each 7-day slot of the year (slot 0 is 1–7
-    January). The current year stops at today (None after)."""
+    """One calendar year's value at the end of each 7-day slot of the year (slot 0 is 1–7 January):
+    a running total of hours, kilometres or TSS, or the CTL on the slot's last day. The current year
+    stops at today (None after); a CTL is None where the history holds none yet. Schema 6 named the
+    values ``cumulative``."""
 
     model_config = ConfigDict(extra="forbid")
     year: int
     current: bool = False
-    cumulative: list[float | None] = Field(default_factory=list)
+    values: list[float | None] = Field(default_factory=list)
 
 
 class YearOverYearPlot(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal[PlotKind.YEAR_OVER_YEAR] = PlotKind.YEAR_OVER_YEAR
-    unit: Literal["h", "km", "TSS"] = "h"
+    unit: Literal["h", "km", "TSS", "CTL"] = "h"
     today: date
     slot_today: int
     years: list[YearLine] = Field(default_factory=list)
-    #: The current year continued through the drafted weeks by their planned hours or load
-    #: (sessions and commitments), on the same slots; None where nothing is drafted. A distance has
-    #: none: a plan states one for only some sessions.
+    #: The current year continued through the drafted weeks on the same slots, from today's value: by
+    #: their planned hours or load (sessions and commitments), or by the forecast's CTL; None where
+    #: nothing is drafted. A distance has none: a plan states one for only some sessions.
     drafted: list[float | None] = Field(default_factory=list)
 
 
@@ -543,8 +545,8 @@ class ViewPayload(BaseModel):
     ranges: list[RangeChip] = Field(default_factory=list)
     default_range: RangeKey | None = None
     options: list[CardOption] = Field(min_length=1)
-    #: Only CTL's "CTL, ATL and TSB describe training, not fitness" (``DESIGN.md``'s chart rule 4). A note
-    #: that holds for one option alone is the option's (``CardOption.note``).
+    #: Only CTL's "describe training, not fitness" (``DESIGN.md``'s chart rule 4), on the two CTL cards. A
+    #: note that holds for one option alone is the option's (``CardOption.note``).
     note: str | None = None
 
     @model_validator(mode="after")
@@ -573,8 +575,9 @@ class ViewPayload(BaseModel):
 class DashboardSnapshot(BaseModel):
     model_config = ConfigDict(extra="forbid")
     #: 4: one card shape, the options a view's chips choose between. 5: no headline tiles (WP24).
-    #: 6: chip rows and ranges, and series as columns (WP24).
-    schema_version: int = 6
+    #: 6: chip rows and ranges, and series as columns (WP24). 7: a year line's ``values`` (was
+    #: ``cumulative``), which CTL year over year shares.
+    schema_version: int = 7
     generated_at: datetime
     views: dict[str, ViewPayload] = Field(default_factory=dict)
     profile: "ProfilePayload | None" = None

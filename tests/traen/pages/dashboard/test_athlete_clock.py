@@ -129,7 +129,7 @@ def test_the_cards_date_each_session_on_the_athletes_day(after_midnight):
     # New Year's Day 00:30 is in 2026, so 2025 has no line on the year's cards.
     years = _card(snap, "vol.year_over_year", "hours.run").plot.years
     assert [y.year for y in years] == [2026]
-    assert years[0].cumulative[0] == 0.5
+    assert years[0].values[0] == 0.5
 
 
 def test_a_new_york_evening_session_is_on_the_dashboard_the_day_it_happened():

@@ -1,11 +1,18 @@
-"""The year-over-year card (``vol.year_over_year``): each calendar year's running total of hours,
-kilometres or TSS, the current year continued through the drafted weeks by their planned hours or
-load. Its sentence reads the same date last year. It opens on All's hours, as it always did.
+"""The year-over-year cards, this year and the five before it (``YEARS_OVER_YEAR``), on the 7-day
+slots of the calendar year (``slot_of``). Each sentence reads the same date last year.
 
-Days are the athlete's calendar days (``athlete_day``), so a late-evening session lands on the day
-it was done, not the UTC one. A distance is offered only for a sport that records one, never for All
-(a swim's metres beside a ride's kilometres say nothing), and has no drafted continuation: a plan
-states a distance for only some sessions.
+**Year over year** (``vol.year_over_year``): each year's running total of hours, kilometres or TSS,
+the current year continued through the drafted weeks by their planned hours or load. It opens on
+All's hours, as it always did. Days are the athlete's calendar days (``athlete_day``), so a
+late-evening session lands on the day it was done, not the UTC one. A distance is offered only for
+a sport that records one, never for All (a swim's metres beside a ride's kilometres say nothing),
+and has no drafted continuation: a plan states a distance for only some sessions.
+
+**CTL year over year** (``load.ctl_year_over_year``): each year's CTL, all sports, on each slot's
+last day (the current year's on today, in the slot holding it), read from the curve the CTL, ATL,
+TSB card reads, and continued through the drafted weeks by the forecast's own CTL
+(``load.projected_days``). CTL is a state, not a total, so a year that starts low starts where the
+last one ended.
 """
 from __future__ import annotations
 
@@ -13,12 +20,12 @@ import datetime as dt
 from collections.abc import Callable
 
 from traen.db.models import ActivityResult
-from traen.pages.dashboard._card import MEASURE_UNIT, MEASURES, chip_view
+from traen.pages.dashboard._card import MEASURE_UNIT, MEASURES, chip_view, nothing_yet
 from traen.pages.dashboard._text import km_text, no_data
-from traen.pages.dashboard.stats_context import StatsContext
+from traen.pages.dashboard.load import CTL_NOTE, projected_days
+from traen.pages.dashboard.stats_context import YEARS_OVER_YEAR, StatsContext
 from traen.schemas.dashboard import CardOption, ViewPayload, YearLine, YearOverYearPlot
 
-YEARS = 3
 SLOTS = 53
 #: The sport chips. Strength has no earlier years to compare, so it has none; All still pools it.
 _CHIPS = (("all", "All"), ("run", "Run"), ("bike", "Bike"), ("swim", "Swim"))
@@ -30,6 +37,11 @@ _NONE = {"hours": "No hours", "km": "No distance", "tss": "No TSS"}
 def slot_of(day: dt.date) -> int:
     """The 7-day slot of the calendar year a day falls in: 1–7 January is slot 0."""
     return (day.timetuple().tm_yday - 1) // 7
+
+
+def _slot_end(year: int, slot: int) -> dt.date:
+    """A slot's last day in ``year``: the seventh day from its first, the last slot's 31 December."""
+    return min(dt.date(year, 1, 1) + dt.timedelta(days=7 * slot + 6), dt.date(year, 12, 31))
 
 
 def _same_date_last_year(day: dt.date) -> dt.date:
@@ -57,7 +69,7 @@ def _amount(a: ActivityResult, measure: str) -> float:
 
 def build_year_over_year(acts: list[ActivityResult], ctx: StatsContext) -> ViewPayload:
     today = ctx.today
-    years = [today.year - i for i in range(YEARS - 1, -1, -1)]
+    years = [today.year - i for i in range(YEARS_OVER_YEAR - 1, -1, -1)]
     last_year_to_date = _same_date_last_year(today)
     keys = [(sport, measure) for measure, _m in MEASURES for sport, _s in _CHIPS
             if not (measure == "km" and sport == "all")]
@@ -107,11 +119,11 @@ def build_year_over_year(acts: list[ActivityResult], ctx: StatsContext) -> ViewP
             if y != today.year and not any(totals[key][y]):
                 continue
             running = 0.0
-            cumulative: list[float | None] = []
+            values: list[float | None] = []
             for s in range(SLOTS):
                 running += totals[key][y][s] / per
-                cumulative.append(None if y == today.year and s > today_slot else round(running, 1))
-            lines.append(YearLine(year=y, current=y == today.year, cumulative=cumulative))
+                values.append(None if y == today.year and s > today_slot else round(running, 1))
+            lines.append(YearLine(year=y, current=y == today.year, values=values))
         if len(lines) <= 1 and not any(totals[key][today.year]):
             continue  # a chip with no data at all is left out
 
@@ -147,4 +159,56 @@ def build_year_over_year(acts: list[ActivityResult], ctx: StatsContext) -> ViewP
     return chip_view(
         options, [("sport", "Sport", list(_CHIPS)), ("measure", "Measure", list(MEASURES))],
         empty=no_data("volume"),
+    )
+
+
+def build_ctl_year_over_year(ctx: StatsContext) -> ViewPayload:
+    """CTL today, its sentence the CTL on this date last year; one line a year (the module's)."""
+    today = ctx.today
+    now = ctx.curve_at(today)
+    if now is None or now.ctl is None:
+        return nothing_yet("No load history yet.")
+    today_slot = slot_of(today)
+
+    def ctl_on(day: dt.date) -> float | None:
+        point = ctx.curve_at(day)
+        return None if point is None or point.ctl is None else round(point.ctl, 1)
+
+    lines: list[YearLine] = []
+    for y in range(today.year - YEARS_OVER_YEAR + 1, today.year + 1):
+        if y == today.year:
+            values = [ctl_on(today if s == today_slot else _slot_end(y, s)) if s <= today_slot else None
+                      for s in range(SLOTS)]
+        else:
+            values = [ctl_on(_slot_end(y, s)) for s in range(SLOTS)]
+        if y == today.year or any(v is not None for v in values):
+            lines.append(YearLine(year=y, current=y == today.year, values=values))
+
+    # From today's CTL on, the forecast's CTL on each later slot's last day through the last drafted
+    # Sunday, ending this year's line on 31 December.
+    drafted: list[float | None] = []
+    projection = {p.date: p.ctl for p in projected_days(ctx)}
+    if projection and max(projection) > today:
+        last = min(max(projection), dt.date(today.year, 12, 31))
+        last_slot = slot_of(last)
+        if last_slot > today_slot:
+            drafted = [None] * SLOTS
+            drafted[today_slot] = round(now.ctl, 1)
+            for s in range(today_slot + 1, last_slot + 1):
+                drafted[s] = round(projection[min(_slot_end(today.year, s), last)], 1)
+
+    then = ctl_on(_same_date_last_year(today))
+    if then is None:
+        takeaway = f"No CTL on this date in {today.year - 1}."
+    else:
+        change = round(now.ctl) - round(then)
+        side = f"{abs(change)} {'above' if change > 0 else 'below'}" if change else "Level with"
+        takeaway = f"{side} the {then:.0f} on this date in {today.year - 1}."
+    return ViewPayload(
+        options=[CardOption(
+            key="all", value=f"{now.ctl:.0f}", unit="CTL", caption="Chronic training load today",
+            takeaway=takeaway,
+            plot=YearOverYearPlot(unit="CTL", today=today, slot_today=today_slot, years=lines, drafted=drafted),
+        )],
+        note=CTL_NOTE,
     )

@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import YearOverYear from "./YearOverYear.svelte";
 
-// The card's plot as /api/stats serves it (traen/pages/dashboard/comparison.py): one running total
-// per year, at the end of each 7-day slot counted from 1 January. Synthetic totals.
-const line = (year, current = false) => ({ year, current, cumulative: Array.from({ length: 53 }, (_, i) => i) });
+// The card's plot as /api/stats serves it (traen/pages/dashboard/comparison.py): one value per year,
+// at the end of each 7-day slot counted from 1 January. Synthetic totals.
+const line = (year, current = false) => ({ year, current, values: Array.from({ length: 53 }, (_, i) => i) });
 const data = (year) => ({ unit: "h", slot_today: 30, drafted: [], years: [line(year - 1), line(year, true)] });
 
 let app;
@@ -45,10 +45,22 @@ it("the year's last slot is its last day or two", () => {
 });
 
 it("writes its y-axis ticks with the thousands separator Year by year uses", () => {
-  const km = { year: 2026, current: true, cumulative: Array.from({ length: 53 }, (_, i) => i * 250) };
+  const km = { year: 2026, current: true, values: Array.from({ length: 53 }, (_, i) => i * 250) };
   app = mount(YearOverYear, { target, props: { data: { unit: "km", slot_today: 52, drafted: [], years: [km] } } });
   flushSync();
   const ticks = [...target.querySelectorAll(".ytick")].map((t) => t.textContent);
   expect(ticks).toContain("10,000");
   expect(ticks).not.toContain("10000");
+});
+
+it("reads a CTL line as a level in its own unit, never as a running total", () => {
+  const ctl = (year, current = false) => ({ year, current, values: Array.from({ length: 53 }, (_, i) => 40 + i / 10) });
+  const plot = { unit: "CTL", slot_today: 52, drafted: [], years: [ctl(2025), ctl(2026, true)] };
+  app = mount(YearOverYear, { target, props: { data: plot } });
+  flushSync();
+  expect(target.querySelector("svg").getAttribute("aria-label")).toBe("CTL through the year, one line per year");
+  target.querySelector(".hit").dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: (10 / 52) * 330 }));
+  flushSync();
+  const rows = [...target.querySelectorAll(".tip .r")].map((r) => r.textContent);
+  expect(rows).toEqual(["202541 CTL", "202641 CTL"]);
 });

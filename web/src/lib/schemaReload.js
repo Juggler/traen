@@ -7,7 +7,7 @@
 // reshaped series apart from schema 5's, so such a bundle draws empty plots rather than throwing.
 
 /** The snapshot schema this bundle draws; `tests/traen/test_dashboard_schema.py` holds it to the server's. */
-export const SNAPSHOT_SCHEMA = 6;
+export const SNAPSHOT_SCHEMA = 7;
 
 const RELOAD_KEY = "traen:schema-reload";
 

@@ -66,7 +66,7 @@ def _every_plot() -> list:
                            unread=[10.0]),
         HeatmapPlot(cells=[HeatmapCell(date="2026-06-01", value=72.0), HeatmapCell(date="2026-06-02")],
                     unit="load", vmax=120.0),
-        YearOverYearPlot(today=TODAY, slot_today=38, years=[YearLine(year=2026, current=True, cumulative=[1.0, None])],
+        YearOverYearPlot(today=TODAY, slot_today=38, years=[YearLine(year=2026, current=True, values=[1.0, None])],
                          drafted=[None, 2.0]),
         ThresholdStepsPlot(start=TODAY, end=TODAY, today=TODAY, sport="bike", unit="W",
                            steps=[ThresholdStep(date=TODAY, value=300.0, status="authoritative")]),
@@ -99,7 +99,7 @@ def _view(plot=None) -> ViewPayload:
 def test_snapshot_roundtrips_and_reads_kind():
     snap = DashboardSnapshot(generated_at=datetime(2026, 6, 15, 12, 0), views={"load.weekly": _view(_week_bars())})
     again = DashboardSnapshot.model_validate_json(snap.model_dump_json())
-    assert again.schema_version == 6
+    assert again.schema_version == 7
     assert again.views["load.weekly"].options[0].plot.kind == "week_bars"
     assert again.views["load.weekly"].options[0].plot.bars()[2].done is None
     assert again == snap

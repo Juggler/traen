@@ -1,4 +1,4 @@
-"""The 19 cards as a set: one shape, one question each, few words.
+"""The 20 cards as a set: one shape, one question each, few words.
 
 The titles live in the client's registry (``web/src/lib/views.js``), so they are restated here:
 a takeaway never repeats its card's title (``DESIGN.md``'s chart rule 1). Every option's words are
@@ -34,7 +34,7 @@ from traen.coach.commitments import put_commitment
 from traen.db.models import AnchorId, AnchorSport, PeakEffort, WellnessMetric
 from traen.db.session import open_session
 from traen.enums import SportType
-from traen.pages.dashboard.load import TRAJECTORY_NOTE
+from traen.pages.dashboard.load import CTL_NOTE, TRAJECTORY_NOTE
 from traen.plan.commitments import StandingCommitment
 from traen.schemas.dashboard import DashboardSnapshot
 
@@ -57,6 +57,7 @@ CARDS = {
     "well.weight": ("trend", "Weight"),
     "well.illness": ("illnesses", "Illness"),
     "vol.year_over_year": ("year_over_year", "Year over year"),
+    "load.ctl_year_over_year": ("year_over_year", "CTL year over year"),
     "vol.year_by_year": ("year_bars", "Year by year"),
     "vol.months_by_year": ("month_grid", "Months by year"),
 }
@@ -147,7 +148,7 @@ def _texts(snap: DashboardSnapshot):
                 yield view_id, option, key, words
 
 
-def test_stats_has_exactly_the_19_cards_each_of_its_kind(full):
+def test_stats_has_exactly_the_20_cards_each_of_its_kind(full):
     assert list(full.views) == list(CARDS)
     for view_id, (kind, _title) in CARDS.items():
         for option in full.views[view_id].options:
@@ -215,15 +216,16 @@ def test_no_takeaway_reads_a_verdict_the_data_cannot_carry(full):
 
 
 def test_only_ctl_carries_a_note_where_no_load_is_estimated(full):
-    """CTL's label is the one card's note; a Years TSS option notes its estimated years itself, once a
-    year's load is mostly estimated (``test_stats_years``)."""
+    """CTL's label is the two CTL cards' note; a Years TSS option notes its estimated years itself, once
+    a year's load is mostly estimated (``test_stats_years``)."""
     notes = {view_id: view.note for view_id, view in full.views.items() if view.note}
-    assert notes == {"load.trajectory": TRAJECTORY_NOTE}
+    assert notes == {"load.trajectory": TRAJECTORY_NOTE, "load.ctl_year_over_year": CTL_NOTE}
     assert TRAJECTORY_NOTE.startswith("CTL, ATL and TSB describe training, not fitness. ")
+    assert CTL_NOTE == "CTL describes training, not fitness."
     assert not [option.key for view in full.views.values() for option in view.options if option.note]
 
 
-def test_an_empty_athlete_has_the_19_cards_each_one_option_saying_why(request):
+def test_an_empty_athlete_has_the_20_cards_each_one_option_saying_why(request):
     snap = snapshot()
     assert list(snap.views) == list(CARDS)
     for view_id, view in snap.views.items():
@@ -243,7 +245,7 @@ def test_a_plot_says_nothing_about_blocks_races_targets_or_exit_criteria(full):
 def test_the_snapshot_round_trips_through_its_own_json(full):
     again = DashboardSnapshot.model_validate_json(full.model_dump_json())
     assert again == full
-    assert full.schema_version == 6
+    assert full.schema_version == 7
 
 
 def test_a_monday_reads_the_same_shape():
