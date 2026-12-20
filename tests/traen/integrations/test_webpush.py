@@ -154,8 +154,7 @@ def test_send_posts_encrypted_body_with_vapid_and_delivery_headers():
     settings = _settings()
     seen: list[httpx.Request] = []
 
-    send_push(sub, _push(), settings=settings, ttl=3600, urgency="high", topic="traen question/1",
-              transport=_mock(201, seen))
+    send_push(sub, _push(), settings=settings, ttl=3600, urgency="high", transport=_mock(201, seen))
 
     [req] = seen
     assert str(req.url) == sub.endpoint
@@ -163,8 +162,8 @@ def test_send_posts_encrypted_body_with_vapid_and_delivery_headers():
     assert req.headers["content-type"] == "application/octet-stream"
     assert req.headers["ttl"] == "3600"
     assert req.headers["urgency"] == "high"
-    # Topic is sanitised to the base64url alphabet (RFC 8030 §5.4).
-    assert req.headers["topic"] == "traen-question-1"
+    # No Topic: Apple's push service refuses a push that carries one (400 BadWebPushTopic, D303).
+    assert "topic" not in req.headers
     # The VAPID token verifies against the key it carries, and that key is the one
     # the browser was handed as applicationServerKey.
     authz = req.headers["authorization"]
@@ -181,7 +180,6 @@ def test_ttl_defaults_to_the_configured_day():
     seen: list[httpx.Request] = []
     send_push(sub, _push(), settings=_settings(), transport=_mock(201, seen))
     assert seen[0].headers["ttl"] == "86400"
-    assert "topic" not in seen[0].headers
 
 
 @pytest.mark.parametrize("status", [404, 410])

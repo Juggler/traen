@@ -11,8 +11,12 @@ for Chrome, Mozilla's autopush for Firefox), carrying:
   identifies this app to the push service; the matching public key is what the
   browser was handed as ``applicationServerKey`` when it subscribed.
 - **RFC 8030 delivery headers**: ``TTL`` (how long the service holds a message for
-  an offline device), ``Urgency``, and an optional ``Topic`` (a later message on
-  the same topic replaces an undelivered earlier one).
+  an offline device) and ``Urgency``. No ``Topic``: Apple's push service answers
+  a push that carries one with 400 ``BadWebPushTopic``, even a short one of the
+  base64url alphabet such as ``traen-plan-change`` (every push to the owner's
+  devices was refused, 12-14 to 12-20, D303). What a Topic gave, a later message
+  replacing an undelivered earlier one, the notification's ``tag`` does on the
+  device for a shown one.
 
 The *payload* is a **Declarative Web Push** message (WebKit; Safari + iOS 18.4
 Home Screen web apps): a JSON document the browser displays itself, no service
@@ -43,7 +47,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import re
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -66,11 +69,6 @@ VAPID_TOKEN_LIFETIME = dt.timedelta(hours=12)
 GONE_STATUSES = frozenset({404, 410})
 #: RFC 8030 §5.3 — the only values a push service accepts.
 Urgency = Literal["very-low", "low", "normal", "high"]
-
-# A Topic is at most 32 characters of the base64url alphabet (RFC 8030 §5.4).
-_TOPIC_ALPHABET = re.compile(r"[^A-Za-z0-9_-]")
-_TOPIC_MAX = 32
-
 
 class PushConfigError(RuntimeError):
     """VAPID is not configured — refuse, fail-closed."""
@@ -277,10 +275,6 @@ def vapid_headers(vapid: Vapid02, *, audience: str, subject: str, now: dt.dateti
         raise PushConfigError(str(exc)) from exc
 
 
-def _topic(value: str) -> str:
-    return _TOPIC_ALPHABET.sub("-", value)[:_TOPIC_MAX]
-
-
 def send_push(
     subscription: PushSubscriptionInfo,
     push: DeclarativePush,
@@ -288,7 +282,6 @@ def send_push(
     settings: TraenSettings | None = None,
     ttl: int | None = None,
     urgency: Urgency = "normal",
-    topic: str | None = None,
     timeout: float = 10.0,
     transport: httpx.BaseTransport | None = None,
 ) -> None:
@@ -308,8 +301,6 @@ def send_push(
         "TTL": str(settings.push_ttl_seconds if ttl is None else ttl),
         "Urgency": urgency,
     }
-    if topic:
-        headers["Topic"] = _topic(topic)
     try:
         with httpx.Client(timeout=timeout, transport=transport) as client:
             resp = client.post(subscription.endpoint, content=body, headers=headers)

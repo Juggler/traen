@@ -102,8 +102,6 @@ def test_sends_a_declarative_payload_to_every_device_and_records_it(monkeypatch)
     assert n["icon"] == "https://app.traen.org/icon-192.png"
     assert n["tag"] == "traen-question-q_1"
     assert n["data"] == {"kind": "question", "source_id": "q_1"}
-    # The tag doubles as the push-service Topic, so an undelivered duplicate is replaced.
-    assert {topic for *_, topic in cap.sent} == {"traen-question-q_1"}
 
     [log] = _logs(aid)
     assert (log.kind, log.devices, log.delivered, log.failed, log.error) == ("question", 2, 2, 0, None)
