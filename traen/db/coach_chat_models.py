@@ -73,6 +73,9 @@ class CoachThread(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
 
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
     monthly_cap_usd: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    #: Whether traen sends this athlete's weekly review (``traen.chat.review``): off for a new thread, set with
+    #: ``traen chat review``; the threads that existed when it came (the owner's) were switched on.
+    weekly_review: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
     __table_args__ = (UniqueConstraint("athlete_id", name="uq_coach_thread_athlete"),)
 

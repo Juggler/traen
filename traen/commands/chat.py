@@ -1,9 +1,9 @@
-"""`traen chat status | cap | probe`: the in-app coach chat from the command line, counts and settings only.
+"""`traen chat status | cap | review | probe`: the in-app coach chat from the command line, counts and settings.
 
 Thin, like every command module: parse, call ``traen.chat.admin`` or ``traen.chat.probe``, print. ``status``
-reads one athlete's chat as counts on the read-only role; ``cap`` sets their monthly cap (``--write`` on
-production); ``probe`` sends one synthetic turn and one compaction to the real API, no athlete and no database.
-No command writes or reads a message's words.
+reads one athlete's chat as counts on the read-only role; ``cap`` sets their monthly cap and ``review`` switches
+their weekly review on or off (each ``--write`` on production); ``probe`` sends one synthetic turn and one
+compaction to the real API, no athlete and no database. No command writes or reads a message's words.
 """
 
 from __future__ import annotations
@@ -49,6 +49,20 @@ def set_cap(
         raise typer.Exit(2)
     with open_session() as session:
         typer.echo(admin.set_cap(session, None if none else usd))
+
+
+@chat_app.command("review")
+def weekly_review(
+    on: Annotated[bool, typer.Option("--on/--off", help="Send the athlete's weekly review, or stop it.")],
+) -> None:
+    """Switch the athlete's weekly review on (--on) or off (--off): in the night after Sunday the coach reviews
+    the week that ended and plans the one that starts (traen.chat.review)."""
+    from traen.chat import admin
+    from traen.db.session import open_session
+
+    require_subject("traen chat review switches one athlete's weekly review")
+    with open_session() as session:
+        typer.echo(admin.set_weekly_review(session, on))
 
 
 @chat_app.command("probe")

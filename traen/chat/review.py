@@ -5,21 +5,24 @@ after the night's compaction, and the conversation is compacted again once the r
 athlete's clock, on Monday between :data:`NIGHT_FROM` and :data:`REVIEW_UNTIL`:
 
 1. the nightly compaction runs as every night (``traen.chat.compaction.due_nightly``), when it has anything to do;
-2. then the review is due (:func:`due_review`): the thread quiet for two hours, no turn running, tonight's
-   compaction no longer due, and no review sent since Monday began. traen appends :data:`PROMPT` as a ``user``
-   message of kind ``review`` with its clock line, and the turn runs like any other;
-3. once that turn is done, the conversation is compacted again (:func:`due_after_review`), unless the athlete
-   has written since.
+2. then the review is due (:func:`due_review`) for a thread whose ``weekly_review`` is on: quiet for two hours, no
+   turn running and the latest not failed (Retry stays the athlete's), tonight's compaction no longer due, and
+   no review sent since Monday began. traen appends :data:`PROMPT` as a ``user`` message of kind ``review`` with
+   its clock line, and the turn runs like any other, every push held (``pushes_held``): the athlete reads what
+   it wrote in its answer;
+3. once that turn is done, and while the athlete has not written since, the conversation is compacted again
+   (:func:`due_after_review`), once (the runtime remembers the attempt).
 
 :data:`PROMPT` is product text (tier 2), the owner's own wording fitted to a Monday-night run: it says that traen
 sent it and that the athlete reads the answer later. A review message is no words of the athlete's: it is not
-searched (no ``search_text``), the screen draws it as a "Weekly review" row, and its answer sends no push in the
-night. A review the monthly cap stops is skipped that week.
+searched (no ``search_text``) and the screen draws it as a "Weekly review" row. A review the monthly cap stops is
+skipped that week.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 
 from sqlalchemy import select
 
@@ -84,7 +87,10 @@ def _utc(value: dt.datetime) -> dt.datetime:
 def due_review(s, thread: CoachThread, *, now: dt.datetime) -> bool:
     """Whether this week's review is due now (in the athlete's scope)."""
     monday = _review_night(now)
-    if monday is None or store.active_turn(s, thread) is not None:
+    if monday is None or not thread.weekly_review or store.active_turn(s, thread) is not None:
+        return False
+    latest_turn = store.latest_turn(s, thread)
+    if latest_turn is not None and latest_turn.status == "failed":
         return False
     last = store.last_message(s, thread)
     if last is None or now - _utc(last.created_at) < QUIET:
@@ -95,17 +101,14 @@ def due_review(s, thread: CoachThread, *, now: dt.datetime) -> bool:
     return latest is None or _utc(latest.created_at) < monday
 
 
-def due_after_review(s, thread: CoachThread, *, now: dt.datetime) -> bool:
-    """Whether the compaction after tonight's review is due: the latest turn is tonight's review, done, and the
-    review is still in the current epoch's context (in the athlete's scope)."""
-    monday = _review_night(now)
-    if monday is None:
-        return False
+def due_after_review(s, thread: CoachThread) -> uuid.UUID | None:
+    """The review's turn when the compaction after it is due: the latest turn is a review's, done, and the review
+    is still in the current epoch's context (in the athlete's scope)."""
     turn = store.latest_turn(s, thread)
     if turn is None or turn.status != "done":
-        return False
+        return None
     review = _latest_review(s, thread)
-    if review is None or review.turn_id != turn.id or _utc(review.created_at) < monday:
-        return False
+    if review is None or review.turn_id != turn.id:
+        return None
     epoch = store.current_epoch(s, thread)
-    return epoch is not None and epoch.first_seq <= review.seq
+    return turn.id if epoch is not None and epoch.first_seq <= review.seq else None

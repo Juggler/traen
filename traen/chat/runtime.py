@@ -26,6 +26,7 @@ form gets too (a history the API will not take) fails the turn and leaves the fo
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
 import uuid
 from typing import Any
@@ -47,7 +48,7 @@ from traen.db.session import open_session
 from traen.job_queue import athlete_ids, login_of
 from traen.llm.accounting import tracked_chat
 from traen.llm.drivers import ChatCallFailed
-from traen.notifications.dispatch import notify_coach_reply, notify_later
+from traen.notifications.dispatch import notify_coach_reply, notify_later, pushes_held
 from traen.timezone import athlete_zone, zone_label
 
 logger = structlog.get_logger(__name__)
@@ -96,6 +97,8 @@ class ChatRuntime:
         self._turns: dict[uuid.UUID, asyncio.Task] = {}
         self._stops: dict[uuid.UUID, asyncio.Event] = {}
         self._compactions: dict[uuid.UUID, asyncio.Task] = {}
+        #: The review turns whose compaction after them was tried: once each in a process.
+        self._after_review: set[uuid.UUID] = set()
         self._sweeper: asyncio.Task | None = None
         self._closing = False
 
@@ -323,7 +326,8 @@ class ChatRuntime:
             if attempts > MAX_ATTEMPTS:
                 status, error = "failed", "too_many_attempts"
             else:
-                status, error, partial = await self._rounds(athlete_id, turn_id, subject, stop, live)
+                with pushes_held() if opened_by == "review" else contextlib.nullcontext():
+                    status, error, partial = await self._rounds(athlete_id, turn_id, subject, stop, live)
         except asyncio.CancelledError:
             # The process is going down: the turn stays running, and the next process adopts it.
             beat.cancel()
@@ -641,23 +645,28 @@ class ChatRuntime:
         def inspect(s):
             thread = store.thread_of(s)
             if thread is None:
-                return None
-            if review.due_after_review(s, thread, now=now):
-                return "compact"
-            return "review" if review.due_review(s, thread, now=now) else None
+                return None, None
+            answered = review.due_after_review(s, thread)
+            if answered is not None:
+                return "compact", answered
+            return ("review" if review.due_review(s, thread, now=now) else None), None
 
         try:
-            step = await self._db(athlete_id, inspect)
+            step, answered = await self._db(athlete_id, inspect)
         except Exception as exc:
             logger.warning("coach_review_check_failed", error_type=type(exc).__name__)
             return
-        if step == "compact":
+        if step == "compact" and answered not in self._after_review:
+            self._after_review.add(answered)
             await self._compact_later(athlete_id, "nightly")
         elif step == "review":
             try:
                 await self._queue(athlete_id, kind="review", text=review.PROMPT)
             except ChatRefused as exc:  # the cap, or a turn that started meanwhile: no review this time
                 logger.info("coach_review_skipped", code=exc.code)
+                return
+            except Exception as exc:  # one athlete's review never stops the sweep for the others
+                logger.warning("coach_review_failed", error_type=type(exc).__name__)
                 return
             logger.info("coach_review_sent")
 
