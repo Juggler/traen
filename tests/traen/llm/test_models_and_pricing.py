@@ -181,10 +181,11 @@ def test_anthropic_cache_rates_are_derived_from_input_not_typed_separately():
         if not ref.startswith("anthropic:"):
             continue
         tier = card.tiers[0]
-        # The 5.5 cards' cache hits are priced at 0.05x (E-A71); every other card is 0.1x. Opus 5.5's one write
-        # rate is the 1-hour write (2x), the only kind the chat makes; every other card's is the 5-minute 1.25x.
-        read = 0.05 if ref in ("anthropic:claude-sonnet-5-5", "anthropic:claude-opus-5-5") else 0.1
-        write = 2.0 if ref == "anthropic:claude-opus-5-5" else 1.25
+        # The 5.5 and 5.6 cards' cache hits are priced at 0.05x (E-A71); every other card is 0.1x. The chat's Opus
+        # cards' one write rate is the 1-hour write (2x), the only kind it makes; every other card's is the 1.25x.
+        chat = ("anthropic:claude-opus-5-5", "anthropic:claude-opus-5-6")
+        read = 0.05 if ref in ("anthropic:claude-sonnet-5-5", *chat) else 0.1
+        write = 2.0 if ref in chat else 1.25
         assert tier.cached_input == pytest.approx(tier.input * read), ref
         assert tier.cache_write == pytest.approx(tier.input * write), ref
 
@@ -229,7 +230,7 @@ def test_haiku_5_5_is_carded_at_its_published_price_under_its_own_revision():
     for ref, other in pricing.CARDS.items():
         if ref.startswith("anthropic:") and ref not in (
             "anthropic:claude-haiku-5-5", "anthropic:claude-sonnet-5-5", "anthropic:claude-sonnet-5",
-            "anthropic:claude-opus-5-5",
+            "anthropic:claude-opus-5-5", "anthropic:claude-opus-5-6",
         ):
             assert other.revision == pricing.ANTHROPIC_REVISION, ref
     priced = pricing.price_request("anthropic:claude-haiku-5-5", input_tokens=900, output_tokens=60)
@@ -306,14 +307,18 @@ def test_an_anthropic_ceiling_past_that_bound_is_refused_and_an_openai_one_is_no
     assert resolve_structured("openai:gpt-5.6-terra", "xhigh", 128_000).max_tokens_limit is None
 
 
-def test_the_chats_opus_5_5_card_prices_the_one_hour_write():
-    """Opus 5.5 (the in-app coach chat): 4 / 20, a cache read at 0.20 and a 1-hour write at 8.00 per million."""
-    card = pricing.CARDS["anthropic:claude-opus-5-5"]
-    assert card.revision == pricing.ANTHROPIC_OPUS_5_5_REVISION
+@pytest.mark.parametrize(("ref", "revision"), [
+    ("anthropic:claude-opus-5-5", pricing.ANTHROPIC_OPUS_5_5_REVISION),
+    ("anthropic:claude-opus-5-6", pricing.ANTHROPIC_OPUS_5_6_REVISION),
+])
+def test_the_chats_opus_cards_price_the_one_hour_write(ref, revision):
+    """Opus 5.5 and 5.6 (the in-app coach chat): 4 / 20, a cache read at 0.20 and a 1-hour write at 8.00 per
+    million, each under its own revision."""
+    card = pricing.CARDS[ref]
+    assert card.revision == revision
     tier = card.tiers[0]
     assert (tier.input, tier.output, tier.cached_input, tier.cache_write) == pytest.approx((4.0, 20.0, 0.2, 8.0))
     priced = pricing.price_request(
-        "anthropic:claude-opus-5-5", input_tokens=1_000, output_tokens=500, cache_read_tokens=100_000,
-        cache_write_tokens=2_000,
+        ref, input_tokens=1_000, output_tokens=500, cache_read_tokens=100_000, cache_write_tokens=2_000,
     )
     assert priced.cost_usd == pytest.approx((1_000 * 4 + 500 * 20 + 100_000 * 0.2 + 2_000 * 8) / 1e6)

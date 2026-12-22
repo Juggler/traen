@@ -18,7 +18,7 @@ from typing import Any
 import anthropic
 import httpx
 
-MODEL = "claude-opus-5-5"
+MODEL = "claude-opus-5-6"
 
 
 @dataclass

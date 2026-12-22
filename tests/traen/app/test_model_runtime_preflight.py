@@ -20,6 +20,7 @@ import pytest
 
 from traen.app.server import _assert_model_runtime, configured_providers, model_ref_fields
 from traen.config import TraenSettings, get_settings
+from traen.llm import pricing
 
 _OPENAI_REF = "openai:gpt-5.6-sol"
 
@@ -116,7 +117,7 @@ def test_the_default_deployment_is_claude_alone_and_needs_only_the_anthropic_key
         "swim_parse_effort": "high",
         "shoe_pick_model": "anthropic:claude-haiku-5-5",
         "shoe_pick_effort": "high",
-        "coach_model": "anthropic:claude-opus-5-5",
+        "coach_model": "anthropic:claude-opus-5-6",
         "coach_effort": "high",
     }
     assert configured_providers(settings) == {"anthropic"}
@@ -151,3 +152,17 @@ def test_a_coach_chat_on_another_vendor_fails_at_settings_construction(monkeypat
         TraenSettings()
     monkeypatch.setenv("COACH_MODEL", "anthropic:claude-opus-5-5")
     assert TraenSettings().coach_model == "anthropic:claude-opus-5-5"
+
+
+def test_a_coach_model_with_no_rate_card_fails_the_boot(monkeypatch):
+    """Every turn's ledger row is priced from the model's rate card, and the monthly cap and the Coach cost card
+    sum those rows (D300, D304): an unpriced coach model would read as nothing spent, so the boot fails."""
+    _pin_every_surface_to_claude(monkeypatch)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")
+    monkeypatch.setattr("traen.llm.pricing.CARDS", {
+        ref: card for ref, card in pricing.CARDS.items() if ref != "anthropic:claude-opus-5-6"})
+    monkeypatch.setenv("COACH_MODEL", "anthropic:claude-opus-5-6")
+    with pytest.raises(RuntimeError, match="no rate card"):
+        _assert_model_runtime()
+    monkeypatch.setenv("COACH_MODEL", "anthropic:claude-opus-5-5")
+    _assert_model_runtime()

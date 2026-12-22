@@ -7,10 +7,10 @@ assistant message of its own; then every stored message of the epoch, verbatim, 
 above the newest message (the clock line is a message), so two consecutive requests are byte-identical up to the
 older one's end (``tests/traen/chat/test_request.py``) and each reads the cache the last wrote.
 
-**The settings.** Adaptive thinking (Opus 5.5 cannot turn it off) at the epoch's effort, its progress notes
-shown (``display: "updates"``), and a thinking block that fails the history check dropped rather than refused
-(``block_binding``): the history is append-only, so a drop marks a bug or a planned change of prompt, never a
-normal turn. Server-side fallback on a refusal (``fallbacks: "default"``). A request the API refuses outright
+**The settings.** Adaptive thinking (the chat's Opus models cannot turn it off) at the epoch's effort, its
+progress notes shown (``display: "updates"``), and a thinking block that fails the history check dropped rather
+than refused (``block_binding``): the history is append-only, so a drop marks a bug or a planned change of prompt,
+never a normal turn. Server-side fallback on a refusal (``fallbacks: "default"``). A request the API refuses outright
 (a 400) is sent again once in :data:`PLAIN` form, without those three, and the chat stays plain for the rest of
 the process (``traen.chat.runtime``): a beta that went away must not stop the coach.
 

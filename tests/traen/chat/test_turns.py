@@ -50,7 +50,7 @@ async def test_a_message_is_answered_and_the_request_carries_the_frozen_prefix(a
     assert _turns(athlete) == [("done", None)]
 
     request = fake.requests[0]
-    assert request["model"] == "claude-opus-5-5" and tuple(request["betas"]) == FULL_BETAS
+    assert request["model"] == "claude-opus-5-6" and tuple(request["betas"]) == FULL_BETAS
     assert request["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
     assert request["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
     assert request["thinking"]["display"] == "updates" and request["output_config"] == {"effort": "high"}
