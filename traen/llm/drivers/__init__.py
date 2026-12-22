@@ -214,3 +214,13 @@ def get_chat_driver(provider: Provider) -> ChatDriver:
 
         return AnthropicChatDriver()
     raise ValueError(f"no chat driver for provider {provider!r}: the coach chat runs on Anthropic only")
+
+
+def stored_usage(provider: Provider, detail: dict) -> TokenUsage | None:
+    """A ledger row's stored usage payload (``detail``) read again as its driver reads a reply's, for
+    ``traen chat reprice``. Anthropic only: no other provider serves the chat."""
+    if provider == Provider.ANTHROPIC:
+        from traen.llm.drivers.anthropic import usage_from_detail
+
+        return usage_from_detail(detail)
+    raise ValueError(f"no stored usage reader for provider {provider!r}")

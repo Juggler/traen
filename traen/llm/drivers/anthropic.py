@@ -79,24 +79,37 @@ def _thinking(effort: Effort) -> dict[str, Any]:
     return {"thinking": {"type": "adaptive", "display": "omitted"}, "output_config": {"effort": effort.value}}
 
 
+def _field(entry: Any, name: str) -> Any:
+    """One field of a usage entry, read the same from the SDK's object and a streamed dict."""
+    return entry.get(name) if isinstance(entry, dict) else getattr(entry, name, None)
+
+
 def _usage(raw: Any) -> TokenUsage | None:
     """Anthropic's usage block → traen's buckets.
 
-    A straight rename: Anthropic already reports disjoint buckets (``input_tokens``
-    excludes both cache reads and cache creations), which is where traen's convention
-    comes from. No reasoning split — thinking tokens are billed inside
-    ``output_tokens`` and never itemised.
+    Anthropic already reports disjoint buckets (``input_tokens`` excludes both cache reads
+    and cache creations), which is where traen's convention comes from. The top-level counts
+    leave out a summarization call, which is billed all the same: its tokens are the
+    ``compaction`` entries of ``iterations``, added here (on a compaction request the top level
+    is zero; Anthropic, "Compaction on demand", "Count compaction usage", read 2026-12-22). No
+    reasoning split — thinking tokens are billed inside ``output_tokens``.
     """
     if raw is None:
         return None
+    compactions = [e for e in getattr(raw, "iterations", None) or [] if _field(e, "type") == "compaction"]
+
+    def billed(name: str) -> int | None:
+        parts = [v for v in [getattr(raw, name, None), *(_field(e, name) for e in compactions)] if v is not None]
+        return sum(parts) if parts else None
+
     details = getattr(raw, "output_tokens_details", None)
     return TokenUsage(
-        input_tokens=getattr(raw, "input_tokens", None),
-        output_tokens=getattr(raw, "output_tokens", None),
+        input_tokens=billed("input_tokens"),
+        output_tokens=billed("output_tokens"),
         # The thinking share of the output, when the API itemises it (it is billed inside output_tokens).
         reasoning_tokens=getattr(details, "thinking_tokens", None) if details is not None else None,
-        cache_read_tokens=getattr(raw, "cache_read_input_tokens", None),
-        cache_write_tokens=getattr(raw, "cache_creation_input_tokens", None),
+        cache_read_tokens=billed("cache_read_input_tokens"),
+        cache_write_tokens=billed("cache_creation_input_tokens"),
         detail=raw.model_dump(mode="json") if hasattr(raw, "model_dump") else None,
     )
 
@@ -255,6 +268,11 @@ class _UsageView:
 
     def model_dump(self, mode: str = "json") -> dict[str, Any]:
         return dict(self._data)
+
+
+def usage_from_detail(detail: dict) -> TokenUsage | None:
+    """A ledger row's stored usage payload (``detail``) read again, for ``traen chat reprice``."""
+    return _usage(_UsageView(detail))
 
 
 class AnthropicChatDriver:
