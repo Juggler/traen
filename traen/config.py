@@ -166,7 +166,7 @@ class TraenSettings(BaseSettings):
     # One continuous conversation per athlete, on Opus 5.5 at effort `high` (the owner's choice of
     # 2026-12-19: Fable 5.2 only on his word). Streamed, so its output ceiling is not bound by the
     # non-streaming one.
-    coach_model: str = "anthropic:claude-opus-5-5"
+    coach_model: str = "anthropic:claude-opus-5-6"
     coach_effort: str = "high"
     coach_max_tokens: int = 64_000
     # What a new thread may spend in a calendar month, in USD (the owner's choice: 60 for a friend);

@@ -77,6 +77,22 @@ async def test_a_nightly_compaction_summarizes_everything_and_the_next_message_s
     assert messages[0]["content"][0]["type"] == "compaction"
 
 
+async def test_a_new_model_waits_for_the_nightly_compaction_which_still_runs_on_the_old_one(
+        athlete, fake, make_runtime):
+    """A release that changes the model (Opus 5.5 to 5.6, D300) leaves a running epoch on the model it froze, so
+    its cache and kept thinking hold; that night's compaction runs on it too, and the epoch it starts runs on the
+    new model."""
+    await _talk(make_runtime(coach_model="anthropic:claude-opus-5-5"), fake, athlete, "One")
+    runtime = make_runtime(coach_model="anthropic:claude-opus-5-6")
+    await _talk(runtime, fake, athlete, "Two")
+    fake.add(compaction_reply())
+    assert await runtime._compact(athlete, "nightly")
+    await _talk(runtime, fake, athlete, "Good morning")
+
+    assert [r["model"] for r in fake.requests] == ["claude-opus-5-5"] * 3 + ["claude-opus-5-6"]
+    assert "compaction" in fake.requests[2] and "compaction" not in fake.requests[3]
+
+
 async def test_a_refused_prefix_ending_on_the_answer_is_trimmed_and_that_answer_kept(athlete, fake, make_runtime):
     runtime = make_runtime()
     await _talk(runtime, fake, athlete, "One")

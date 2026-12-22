@@ -64,6 +64,10 @@ ANTHROPIC_SONNET_5_REVISION = "anthropic-2026-11-21"
 # 1-hour one (8.00), not the 5-minute 1.25x every other Anthropic card carries.
 ANTHROPIC_OPUS_5_5_REVISION = "anthropic-2026-12-19"
 
+# Claude Opus 5.6 (the coach chat from 2026-12-22, D300): the same 4 / 20, cache read 0.20 (0.05x) and 1-hour write
+# 8.00 (2x), read from Anthropic's pricing page and the model's page on 2026-12-22 (released 2026-12-21).
+ANTHROPIC_OPUS_5_6_REVISION = "anthropic-2026-12-22"
+
 
 class RateTier(BaseModel):
     """USD per 1M tokens, for requests whose total input is at least ``min_input_tokens``."""
@@ -170,6 +174,8 @@ CARDS: dict[str, RateCard] = {
                    revision=ANTHROPIC_5_5_REVISION, effective_from="2026-11-17"),
         _anthropic("claude-opus-5-5", inp=4.00, out=20.00, cache_read=0.05, cache_write=2.0,
                    revision=ANTHROPIC_OPUS_5_5_REVISION, effective_from="2026-12-19"),
+        _anthropic("claude-opus-5-6", inp=4.00, out=20.00, cache_read=0.05, cache_write=2.0,
+                   revision=ANTHROPIC_OPUS_5_6_REVISION, effective_from="2026-12-21"),
     )
 }
 

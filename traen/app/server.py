@@ -182,6 +182,14 @@ def _assert_model_runtime() -> None:
     if "openai" in providers and not os.environ.get("OPENAI_API_KEY"):
         raise RuntimeError("an OpenAI model is configured but OPENAI_API_KEY is not set.")
 
+    # Unpriced, every coach turn's ledger row would carry no cost, and the monthly cap and the Coach cost card
+    # would read nothing spent (D300, D304).
+    from traen.llm.pricing import CARDS
+
+    coach_model = get_settings().coach_model
+    if coach_model not in CARDS:
+        raise RuntimeError(f"the coach chat's model {coach_model} has no rate card, so its cap could not count it.")
+
 
 def _assert_rls_enforcing_role() -> None:
     """Refuse to serve as a role that bypasses RLS (superuser/BYPASSRLS).
