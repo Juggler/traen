@@ -1,9 +1,10 @@
-"""`traen chat status | cap | review | probe`: the in-app coach chat from the command line, counts and settings.
+"""`traen chat status | cap | review | reprice | probe`: the in-app coach chat from the command line.
 
 Thin, like every command module: parse, call ``traen.chat.admin`` or ``traen.chat.probe``, print. ``status``
 reads one athlete's chat as counts on the read-only role; ``cap`` sets their monthly cap and ``review`` switches
-their weekly review on or off (each ``--write`` on production); ``probe`` sends one synthetic turn and one
-compaction to the real API, no athlete and no database. No command writes or reads a message's words.
+their weekly review on or off (each ``--write`` on production); ``reprice`` prices their coach ledger rows again
+from the usage each stored and with ``--write`` corrects those that differ; ``probe`` sends one synthetic turn
+and one compaction to the real API, no athlete and no database. No command writes or reads a message's words.
 """
 
 from __future__ import annotations
@@ -63,6 +64,24 @@ def weekly_review(
     require_subject("traen chat review switches one athlete's weekly review")
     with open_session() as session:
         typer.echo(admin.set_weekly_review(session, on))
+
+
+@chat_app.command("reprice")
+def reprice(
+    write: Annotated[bool, typer.Option("--write", help="Correct the rows that differ; without it, only count.")]
+    = False,
+) -> None:
+    """Price the athlete's coach ledger rows again from the usage each stored, and print how many differ and the
+    spend before and after; --write corrects them (tokens, cost, rate revision)."""
+    from traen.chat import admin
+    from traen.db.session import open_session
+
+    require_subject("traen chat reprice prices one athlete's coach ledger rows again")
+    with open_session() as session:
+        line = admin.reprice(session, write=write)
+        if not write:
+            session.rollback()
+    typer.echo(line)
 
 
 @chat_app.command("probe")

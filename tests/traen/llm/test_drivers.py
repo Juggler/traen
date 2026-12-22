@@ -74,6 +74,36 @@ def test_anthropic_disables_thinking_and_sends_the_wire_id():
     assert result.usage.cache_write_tokens == 7
 
 
+def test_a_summarization_call_is_counted_from_its_compaction_iteration():
+    """The 12-22 probe on Opus 5.6: a compaction response says zero at the top level and bills its summary in
+    `usage.iterations`, so every coach:compact row had been priced at nothing."""
+    from anthropic.types.beta import BetaUsage
+
+    from traen.llm.drivers.anthropic import _usage
+
+    raw = BetaUsage.model_validate({
+        "input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
+        "iterations": [{"type": "compaction", "input_tokens": 144, "output_tokens": 276,
+                        "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 0}],
+    })
+    usage = _usage(raw)
+    assert (usage.input_tokens, usage.output_tokens, usage.cache_read_tokens, usage.cache_write_tokens) == (
+        144, 276, 9000, 0)
+
+
+def test_a_turns_message_iteration_is_not_counted_twice():
+    """Near miss: a turn's own iteration is already the top level (here as the stream's dict view)."""
+    from traen.llm.drivers.anthropic import _usage, _UsageView
+
+    raw = _UsageView({"input_tokens": 5, "output_tokens": 40, "cache_read_input_tokens": 900,
+                      "cache_creation_input_tokens": 60,
+                      "iterations": [{"type": "message", "input_tokens": 5, "output_tokens": 40,
+                                      "cache_read_input_tokens": 900, "cache_creation_input_tokens": 60}]})
+    usage = _usage(raw)
+    assert (usage.input_tokens, usage.output_tokens, usage.cache_read_tokens, usage.cache_write_tokens) == (
+        5, 40, 900, 60)
+
+
 # ── OpenAI ───────────────────────────────────────────────────────────────────
 
 
