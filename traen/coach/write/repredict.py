@@ -56,7 +56,7 @@ class RepredictOutcome(BaseModel):
     intensity_after: str | None = None
     load_before: float | None
     load_after: float | None
-    #: How many bouts carry an expected heart rate.
+    #: How many bouts carry the athlete's own expected heart rate.
     hr_bouts_before: int = 0
     hr_bouts_after: int = 0
 
@@ -117,16 +117,16 @@ def _load_moved(old: dict, again: dict) -> bool:
     return before is not None and after is not None and abs(after - before) > _LOAD_TOLERANCE * max(before, 1.0)
 
 
-def _hr_bouts(record: dict | None) -> set[int]:
-    """The bouts a record expects a heart rate of, by their flattened order."""
-    return {order for entry in (record or {}).get("expected_hr") or () for order in entry["orders"]}
+def _own_hr_bouts(record: dict | None) -> set[int]:
+    """The bouts a record gives the athlete's own heart-rate range, by their flattened order."""
+    return {order for entry in (record or {}).get("expected_hr") or ()
+            if entry["hr"]["basis"] == "own_rides_indoors" for order in entry["orders"]}
 
 
-def _hr_gained(old: dict, new: dict) -> bool:
-    """Whether the fresh record expects a heart rate of a bout the old one expected none of (WORKLOG D307: a zone the
-    old rules gave none for). A range that only moved is not one: it moves with the anchors, or with the athlete's
-    own line."""
-    return bool(_hr_bouts(new) - _hr_bouts(old))
+def _own_hr_gained(old: dict, new: dict) -> bool:
+    """Whether the fresh record gives the athlete's own range to a bout the old one gave none (WORKLOG D307). A range
+    that only moved is not one, nor is one from the tables that an anchor made possible (D1)."""
+    return bool(_own_hr_bouts(new) - _own_hr_bouts(old))
 
 
 def _class_intensity_and_load(record: dict | None) -> tuple[str | None, str | None, float | None]:
@@ -157,7 +157,7 @@ def repredict_sessions(
     OWN stored anchors and zone sets by today's rules, decides differently (its class, how it was
     reached, its effective intensity, its expected RPE labels: :func:`_rule_reading`; or its load, by
     more than 1 %, where no HR rung set it: :func:`_load_moved`, WORKLOG D255), or whose bouts now
-    have an expected heart rate where they had none (:func:`_hr_gained`), is re-issued, with today's
+    have the athlete's own heart-rate range where they had none (:func:`_own_hr_gained`), is re-issued, with today's
     anchors. Each outcome names its class, effective intensity and load before and after. A
     changed anchor alone issues nothing, as D1 holds. A session with no record, or a "not predicted"
     one, gets one when it can now be predicted; a prediction that fails now never replaces a record
@@ -212,15 +212,16 @@ def repredict_sessions(
             # anchor alone issues nothing (D1), however much it moves the load or the expected HR.
             again = _reissue_under_own_inputs(model, old)
             if again is None or again.get("status") != "predicted" or (
-                _rule_reading(again) == _rule_reading(old) and not _load_moved(old, again) and not _hr_gained(old, new)
+                _rule_reading(again) == _rule_reading(old)
+                and not _load_moved(old, again) and not _own_hr_gained(old, new)
             ):
                 continue
         fresh[sid] = new
         (cb, ib, lb), (ca, ia, la) = _class_intensity_and_load(old), _class_intensity_and_load(new)
         outcomes.append(RepredictOutcome(
             session_id=sid, date=on, sport=model.sport, class_before=cb, class_after=ca, intensity_before=ib,
-            intensity_after=ia, load_before=lb, load_after=la, hr_bouts_before=len(_hr_bouts(old)),
-            hr_bouts_after=len(_hr_bouts(new)),
+            intensity_after=ia, load_before=lb, load_after=la, hr_bouts_before=len(_own_hr_bouts(old)),
+            hr_bouts_after=len(_own_hr_bouts(new)),
         ))
     outcomes.sort(key=lambda o: (o.date, o.session_id))
     unchanged = len(live) - len(fresh) - (failed - invalid)

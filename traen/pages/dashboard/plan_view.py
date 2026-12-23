@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import structlog
 from sqlalchemy.exc import SQLAlchemyError
@@ -33,7 +33,7 @@ from traen.analytics.forecast.distance import (
 from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, send_off_rest_hours
 from traen.analytics.prediction.models import PredictionRecord
 from traen.analytics.prediction.scoring import RevisionStamp, record_in_force, session_revisions
-from traen.analytics.response.models import BoutExpectation, ExpectedRpe
+from traen.analytics.response.models import BoutExpectation, ExpectedHr, ExpectedRpe
 from traen.analytics.strength_execution import build_planned_strength_rows
 from traen.analytics.strength_progression import build_strength_progressions, exercise_identity
 from traen.analytics.week import get_week_execution_summary, status_on
@@ -562,17 +562,34 @@ _OWN_HR_NOTE = (
 )
 
 
-def expected_step_view(expectation: BoutExpectation | None) -> ExpectedStepView | None:
+def _own_hr_text(reps: Sequence[ExpectedHr | None]) -> tuple[str, str]:
+    """The athlete's own range of a step's repetitions: it climbs with each one's place in the session and stops where
+    nothing was tested (``response.own_hr``), so a set says the first's, the last's, and which one that is."""
+    given = [hr for hr in reps if hr is not None]
+    (first, said_first), (last, said_last) = (_bpm_span(hr.low_bpm, hr.drift_high_bpm) for hr in (given[0], given[-1]))
+    shown, said = f"HR {first} bpm", f"heart rate {said_first} beats per minute"
+    if len(given) == 1 < len(reps):
+        shown, said = f"{shown} in rep 1", f"{said} in repetition 1"
+    elif last != first or len(given) < len(reps):
+        shown, said = f"{shown}, {last} by rep {len(given)}", f"{said}, {said_last} by repetition {len(given)}"
+    apart = "," if len(reps) > 1 else ""
+    return f"{shown}{apart} if ridden indoors", f"{said}{apart} if ridden indoors"
+
+
+def expected_step_view(
+    expectation: BoutExpectation | None, reps: Sequence[ExpectedHr | None] = ()
+) -> ExpectedStepView | None:
     """The expected line's text (session stimulus W2b), shown and spoken; None when there
-    is nothing to show."""
+    is nothing to show. ``reps`` are the heart rates of a repeated step's bouts, in turn."""
     if expectation is None or expectation.empty:
         return None
     hr = said_hr = None
     own = expectation.hr is not None and expectation.hr.basis == "own_rides_indoors"
     if expectation.hr is not None:
         shown, said = _bpm_span(expectation.hr.low_bpm, expectation.hr.drift_high_bpm)
-        when, told = ("if ridden indoors", " if ridden indoors") if own else ("from min 3", ", judged from minute 3")
-        hr, said_hr = f"HR {shown} bpm {when}", f"heart rate {said} beats per minute{told}"
+        hr, said_hr = f"HR {shown} bpm from min 3", f"heart rate {said} beats per minute, judged from minute 3"
+        if own:
+            hr, said_hr = _own_hr_text(reps or [expectation.hr])
     output = _output_text(expectation)
     rpe = _rpe_text(expectation)
     spoken = [p for p in (said_hr, output[1] if output else None, rpe[1] if rpe else None) if p]
@@ -590,7 +607,8 @@ def _expectation_from_record(sport: str, steps: list[dict], record: PredictionRe
     prediction recorded on the revision the athlete will execute (session stimulus W2c; the
     doc's W2 item 4). Never recomputed under today's anchors or tables. The record keys
     each expectation on the flattened bout's order; a step is the first bout it flattens to
-    (a repeat's children are shown once, and each repetition was predicted alike).
+    (a repeat's children are shown once, and each repetition was predicted alike but for the
+    athlete's own heart-rate range, which is read for every one).
     ``steps`` are the very structure dicts the view renders."""
     orders = segment_orders(SportType(sport), steps)
     hr = {order: entry.hr for entry in record.expected_hr for order in entry.orders}
@@ -601,10 +619,12 @@ def _expectation_from_record(sport: str, steps: list[dict], record: PredictionRe
     output = {order: group.output for group in record.expected_output for order in group.orders}
 
     def expect(step: dict) -> ExpectedStepView | None:
-        order = orders.get(id(step))
-        if order is None:
+        reps = orders.get(id(step))
+        if not reps:
             return None
-        return expected_step_view(BoutExpectation(hr=hr.get(order), output=output.get(order), rpe=rpe.get(order)))
+        first = reps[0]
+        return expected_step_view(BoutExpectation(hr=hr.get(first), output=output.get(first), rpe=rpe.get(first)),
+                                  [hr.get(order) for order in reps])
 
     return expect
 

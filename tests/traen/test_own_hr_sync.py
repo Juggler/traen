@@ -16,11 +16,12 @@ import time_machine
 from sqlalchemy import select
 
 from tests.traen.activity_fixtures import add_activity
-from tests.traen.analytics.prescription.builders import cooldown, seg, session_dict, warmup
+from tests.traen.analytics.prescription.builders import cooldown, rep, rest, seg, session_dict, warmup
 from tests.traen.candidate_fixtures import seed_candidate
 from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_seed import write_session
 from traen.analytics.prediction.models import PredictionRecord
+from traen.analytics.prediction.snapshot import AnchorSnapshot
 from traen.analytics.response.own_hr import OwnHr, band_of
 from traen.analytics.zones_view import anchor_reader
 from traen.app.surface import use_tool_caller
@@ -203,6 +204,21 @@ def test_a_planned_zone_two_ride_records_the_athletes_own_range_and_shows_it(ath
     assert "estimate" in line.note and "last 90 days" in line.note and "1 effort in 5" in line.note
 
 
+def test_a_set_of_zone_two_efforts_shows_the_range_of_its_first_and_its_last(athlete):
+    _refresh(athlete)
+    record = _write(athlete, "wed", warmup(10, pct=55), rep(3, seg(min_=20, zone="Z2", of="ftp", name="Steady"),
+                                                            rest(min_=5)))
+    ranges = [e.hr for e in sorted(record.expected_hr, key=lambda e: e.orders)]
+    first, last = ranges[0], ranges[-1]
+    assert first.high_bpm < last.high_bpm
+    with use_athlete(athlete), open_session() as s:
+        (ride,) = load_week_file(s, WEEK).sessions
+    view = build_session_view(TODAY, ride, report=None, today=TODAY, prediction=record)
+    (line,) = [child.expected for step in view.structure.steps for child in step.children if child.name == "Steady"]
+    assert line.hr == (f"HR {first.low_bpm}–{first.high_bpm} bpm, {last.low_bpm}–{last.high_bpm} by rep 3, "
+                       "if ridden indoors")
+
+
 def test_a_bout_after_one_that_cannot_be_timed_gets_no_range(athlete):
     """Its place in the session is not known, and the range is read by it."""
     _refresh(athlete)
@@ -243,3 +259,21 @@ def test_a_repredict_brings_the_range_to_a_ride_planned_before_there_was_one(ath
     revision, record = _latest(athlete, "s_ownhr00001")
     assert revision == 2 and record.expected_hr[0].hr.basis == "own_rides_indoors"
     assert run(dry_run=False).sessions == []
+
+
+def test_a_threshold_that_makes_a_table_range_possible_re_issues_nothing():
+    """D1: a moved anchor alone issues nothing, a zone 3 bout that an LTHR now gives the tables' range included (the
+    code review's finding, 2026-12-23)."""
+    aid = provision_user("ownhr-nolthr@example.com")
+    with use_athlete(aid):
+        seed_candidate(AnchorSport.CYCLING, AnchorId.FTP, 250.0, "W", source_date=TODAY - dt.timedelta(days=14))
+    with time_machine.travel(CLOCK, tick=False), use_subject("ownhr-nolthr@example.com"), use_tool_caller("chat"):
+        write_session(json.dumps(session_dict("bike", "tempo", warmup(10, pct=55), seg(min_=30, zone="Z3", of="ftp"),
+                                              sid="s_ownhr00003", day="wed")), week=WEEK, base_revision="new",
+                      reason="the athlete asked for a ride")
+    assert _latest(aid, "s_ownhr00003")[1].expected_hr == []
+    known = AnchorSnapshot.from_values({"ftp": 250.0, "lthr_bike": 165.0}, read_on=TODAY, build="test")
+    with time_machine.travel(CLOCK, tick=False), use_athlete(aid):
+        found = repredict_sessions(get_engine(), reason="test: an LTHR", dry_run=True, read_anchors=lambda: known,
+                                   read_executed=lambda _s, _ids: set())
+    assert found.sessions == [] and found.unchanged == 1
