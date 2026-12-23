@@ -97,7 +97,8 @@
   input::placeholder, textarea::placeholder { color: var(--ink-2); }
   input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   input:disabled, textarea:disabled { background: var(--surface-2); color: var(--ink-2); border-style: dashed; }
-  textarea { min-height: 72px; padding: var(--space-2) var(--space-3); resize: vertical; line-height: 1.45; }
+  /* As tall as its words, where the browser can: a note of four lines was read through two. */
+  textarea { field-sizing: content; min-height: 72px; padding: var(--space-2) var(--space-3); resize: vertical; line-height: 1.45; }
   .answered { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; }
   .answered p { margin: 0; font: 500 var(--fs-ui)/1.4 var(--font-ui); color: var(--ink-1); }
   .answered b { font-weight: 700; color: var(--ink-0); }

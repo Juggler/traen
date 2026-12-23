@@ -135,5 +135,13 @@ def test_a_filled_swim_marks_every_estimate_on_the_session_screen(page_factory, 
     assert _border(stated) != "dotted"
     assert "estimated" not in stated.text_content()
 
+    # What was swum comes first; writing it again waits under it, a tap away.
+    again = page.locator('section[aria-label="Change what you swam"]')
+    assert again.bounding_box()["y"] >= card.bounding_box()["y"] + card.bounding_box()["height"]
+    box = again.locator("textarea[name=swim-report]")
+    expect(box).to_be_hidden()
+    again.get_by_role("button", name="Change what you swam").click()
+    expect(box).to_be_visible()
+
     # The table fits the phone: no number pushed off screen, no page that scrolls sideways.
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
