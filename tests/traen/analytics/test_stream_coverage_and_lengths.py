@@ -72,14 +72,13 @@ def test_the_rest_payload_carries_coverage_beside_the_arrays(db_session):
     _stream(db_session, run, _run_channels())
     srow = db_session.query(ActivityStream).filter_by(activity_result_id=run.id).one()
 
-    p = build_activity_detail_payload(run, key="k", stream_row=srow, peaks=[], report=None)
+    p = build_activity_detail_payload(run, key="k", stream_row=srow, peaks=[])
 
     assert p.streams.coverage.channels["power"] is ChannelState.NOT_CARRIED
     assert "power" not in p.streams.channels  # never a zero series
     assert p.streams.coverage.channels["grade"] is ChannelState.DERIVED
     assert len(p.streams.channels["grade"]) == len(p.streams.channels["hr"])
     assert p.streams.coverage.hr_source is HrSource.PAIRED_SENSOR
-    assert p.headline.grade_context.basis == "grade_channel"
 
 
 def test_a_row_without_a_stream_has_no_coverage_block(db_session):
@@ -118,7 +117,7 @@ def test_lengths_are_served_beside_the_laps_on_both_surfaces(db_session):
         "split_order": 3, "split_type": "length_idle", "duration_seconds": 25, "stream_offset_s": 50,
     }
 
-    p = build_activity_detail_payload(swim, key="s", stream_row=None, peaks=[], report=None)
+    p = build_activity_detail_payload(swim, key="s", stream_row=None, peaks=[])
     assert [lap.split_type for lap in p.laps] == ["work"]
     assert [ln.split_type for ln in p.lengths] == ["length", "length", "length_idle"]
     assert p.lengths[0].stroke_count == 18 and p.lengths[2].distance_m is None

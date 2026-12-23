@@ -1,27 +1,25 @@
-"""Boundary schema for the per-activity detail payload served at /api/activity/{key}.
+"""Boundary schema for one activity's recording: a done session's page carries it
+(``SessionView.recording``) and an activity's own page, at /api/activity/{key}, is it.
 
 Built from the Postgres activity mirror
 (traen.pages.dashboard.activity_detail). Every section is optional so a
 missing section is honestly absent (swim has no streams; a trainer ride without
 HR has no TE). Numbers are raw — unit/number formatting happens in the Svelte
-layer; only enum-coded domain strings (TE labels/messages) are pre-humanized.
+layer; only Garmin's training-effect label is pre-humanized.
 """
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from traen.enums import SportName
-from traen.schemas.conditions import ObservedConditions
-from traen.schemas.dashboard import DeltaView
-from traen.schemas.fuelling import FuellingComparison
 from traen.schemas.session_report import SessionReportView
 from traen.schemas.shoes import RecordedShoe
 from traen.schemas.streams import StreamCoverage
-from traen.schemas.strength import StrengthExecutionSummary, StrengthSetActual
-from traen.schemas.validity import GradeContext, HrDropout, HrProvenance, TechnicalReadContext
+from traen.schemas.strength import StrengthSetActual
+from traen.schemas.validity import HrDropout, HrProvenance, TechnicalReadContext
 
 #: An activity key as a dashboard route names it: a provider activity id (Garmin's digits, a
 #: self-report's ``man_…``). Every ``{key}`` route refuses another shape before it reads anything.
@@ -51,13 +49,15 @@ class ActivityIndexEntry(BaseModel):
     duration_min: int | None = None
     distance_km: float | None = None
     load_score: float | None = None
-    data_tier: str = "full"
     # Derived from `load_basis` (dashboard/activity_detail.estimated_load_flag)
     # so the badge the Svelte layer renders survived the column change unchanged.
     estimated_load: bool = False
     load_basis: str | None = None  # LoadBasis value; None = not derived yet
     interval_summary: str | None = None
     location_name: str | None = None
+    #: The planned session it completes: what the row opens, since the session's screen shows the
+    #: recording whole. None for an unplanned activity, whose own page it opens.
+    session_id: str | None = None
 
 
 class ActivityWeather(BaseModel):
@@ -74,13 +74,11 @@ class ActivityWeather(BaseModel):
 
 
 class ActivityZones(BaseModel):
-    """Time-in-zone maps ({label: minutes}). `garmin_*` are Garmin's own TIZ."""
+    """Time-in-zone maps ({label: minutes})."""
 
     model_config = ConfigDict(extra="forbid")
     hr: dict[str, float] | None = None
     power: dict[str, float] | None = None
-    garmin_hr: dict[str, float] | None = None
-    garmin_power: dict[str, float] | None = None
 
 
 class ActivityLap(BaseModel):
@@ -147,86 +145,42 @@ class PeakEntry(BaseModel):
     value: float  # W (power) or seconds for the distance (pace)
 
 
-class IntervalAnalysis(BaseModel):
-    """interval_summary + the stored interval_analysis passed through verbatim.
-
-    ``detected`` is a producer-defined, already-JSON structure (sets → bouts +
-    recoveries with physiology); the front-end renders it defensively.
-    """
+class PartTarget(BaseModel):
+    """What the plan asked of a part, its intensity in the unit of the stream channel it is judged on."""
 
     model_config = ConfigDict(extra="forbid")
-    summary: str | None = None
-    detected: Any = None
-
-
-class BoutRow(BaseModel):
-    """One aligned planned-vs-actual work bout (mirror of execution.BoutView)."""
-
-    model_config = ConfigDict(extra="forbid")
-    order: int
+    #: The repeat the step belongs to: parts that share it are one set.
     set_id: int | None = None
-    outcome: str
-    planned_name: str | None = None
-    planned_duration_s: float | None = None
-    planned_distance_m: float | None = None
-    planned_intensity: str | None = None
-    actual_duration_s: float | None = None
-    actual_distance_m: float | None = None
-    actual_avg_power_w: float | None = None
-    actual_avg_speed_ms: float | None = None
-    actual_avg_hr_bpm: float | None = None
-    duration_delta_pct: float | None = None
-    distance_delta_pct: float | None = None
-    target_delta_pct: float | None = None
-    within_tolerance: bool = False
+    name: str | None = None
+    duration_s: float | None = None
+    distance_m: float | None = None
+    #: ``power`` (W), ``speed`` (m/s) or ``hr`` (bpm); None for a step with no intensity target.
+    channel: str | None = None
+    #: A point target, or a band's bounds (``high`` None: open-topped).
+    value: float | None = None
+    low: float | None = None
+    high: float | None = None
 
 
-class SetRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    label: str | None = None
-    planned_count: int = 0
-    actual_count: int = 0
-    outcomes: list[str] = Field(default_factory=list)
-
-
-class ZoneRow(BaseModel):
-    """One zone's planned and done minutes, in one zone system (``execution.ZoneComparison``)."""
+class RecordedPart(BaseModel):
+    """One part of a recording, as the done session's chart and table draw it
+    (``traen.pages.dashboard.recording_parts``, from the session's segment map)."""
 
     model_config = ConfigDict(extra="forbid")
-    sport: str | None = None  # bike | run | swim
-    metric: str | None = None  # power | heart_rate | pace
-    zone: str
-    planned_min: float | None = None
-    actual_min: float | None = None
-
-
-class ScoreComponent(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    name: str
-    value: float
-    weight: float
-
-
-class ActivityExecution(BaseModel):
-    """Planned-vs-executed projection for a plan-matched activity."""
-
-    model_config = ConfigDict(extra="forbid")
-    session_id: str | None = None
-    status: str | None = None
-    score: float | None = None
-    #: Prescribed fuelling beside the recorded intake (gap 12) — the activity
-    #: page's copy of the execution report's comparison; also the second trigger
-    #: for the record card's fuelling block.
-    fuelling: FuellingComparison | None = None
-    components: list[ScoreComponent] = Field(default_factory=list)
-    adherence_score: float | None = None
-    adherence_verdict: str | None = None
-    #: The Session screen's rows (``plan_view.delta_views``), so both screens say them alike.
-    deltas: list[DeltaView] = Field(default_factory=list)
-    sets: list[SetRow] = Field(default_factory=list)
-    zones: list[ZoneRow] = Field(default_factory=list)
-    bouts: list[BoutRow] = Field(default_factory=list)
-    strength: StrengthExecutionSummary | None = None
+    id: str
+    #: An effort; the stretch before the first or after the last; or the whole recording as one effort.
+    kind: Literal["before", "effort", "after", "whole"]
+    #: Its place in the stream, seconds from its start; None for a planned effort that was not done.
+    start_s: int | None = None
+    end_s: int | None = None
+    duration_s: int | None = None
+    distance_m: float | None = None
+    avg_power: int | None = None
+    avg_hr: int | None = None
+    avg_speed_ms: float | None = None
+    #: The comparator's: on_target, under, over, missed, not_reached or extra; None where nothing is compared.
+    outcome: str | None = None
+    target: PartTarget | None = None
 
 
 class RunningDynamics(BaseModel):
@@ -261,60 +215,34 @@ class ActivityHeadline(BaseModel):
     hr_pace_decoupling: float | None = None
     aerobic_te: float | None = None
     anaerobic_te: float | None = None
-    te_label: str | None = None
     te_label_human: str | None = None
-    aerobic_te_message_human: str | None = None
-    anaerobic_te_message_human: str | None = None
     vo2max: float | None = None
     calories: int | None = None
-    bmr_calories: int | None = None
     water_estimated_ml: int | None = None
     avg_respiration: float | None = None
-    max_respiration: float | None = None
-    min_respiration: float | None = None
     elevation_gain_m: float | None = None
     elevation_loss_m: float | None = None
-    min_elevation_m: float | None = None
-    max_elevation_m: float | None = None
-    avg_elevation_m: float | None = None
     avg_cadence: float | None = None
-    max_cadence: float | None = None
-    steps: int | None = None
-    moderate_intensity_min: int | None = None
-    vigorous_intensity_min: int | None = None
     location_name: str | None = None
     #: Which sensor produced this activity's HR, and what that licenses (gap 8).
     #: The dashboard renders a value the athlete can act on — a strap-vs-watch
     #: difference is the cheapest explanation for a surprising HR reading and it
     #: was previously visible on no surface at all.
     hr_provenance: HrProvenance | None = None
-    #: What the gradient-blind decoupling number could not see. Only present when
-    #: there IS a decoupling value to qualify.
-    grade_context: GradeContext | None = None
     #: A stretch of HR that this activity's own second signal (power, or speed on
-    #: a run) contradicts. Absent both when there is no dropout AND when there was
-    #: no second signal to adjudicate with — absence is not a clean bill of health.
+    #: a run) contradicts: the screen says it under the trace. Absent both when there is no dropout AND
+    #: when there was no second signal to adjudicate with: absence is not a clean bill of health.
     hr_dropout: HrDropout | None = None
-
-
-class SessionLink(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    session_id: str | None = None
-    title: str | None = None
-    date: str | None = None
-    status: str | None = None
 
 
 class ActivityDetailPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key: str
-    activity_uuid: str | None = None
     sport: SportName
     #: The stored title (``ActivityResult.title``): the athlete's name for a self-report, Garmin's
-    #: activityName for a synced one. The page titles itself by the linked session's title, then
-    #: the intervals summary, then this.
+    #: activityName for a synced one. The page titles itself by the intervals summary, then this.
     title: str | None = None
-    data_tier: str = "full"
+    interval_summary: str | None = None
     # Derived from `load_basis` (dashboard/activity_detail.estimated_load_flag)
     # so the badge the Svelte layer renders survived the column change unchanged.
     estimated_load: bool = False
@@ -323,8 +251,12 @@ class ActivityDetailPayload(BaseModel):
     #: UTC offset — as the index entry carries them.
     date: str
     started_at: str
+    #: The clock time it started ("07:05"); None for a self-report given none, whose ``started_at`` is
+    #: only its day.
+    start: str | None = None
     duration_min: int
-    linkage: SessionLink | None = None
+    #: The planned session it completes, whose screen shows this recording; None when unplanned.
+    session_id: str | None = None
     headline: ActivityHeadline
     weather: ActivityWeather | None = None
     zones: ActivityZones = Field(default_factory=ActivityZones)
@@ -333,19 +265,9 @@ class ActivityDetailPayload(BaseModel):
     lengths: list[ActivityLength] = Field(default_factory=list)
     streams: ActivityStreams | None = None
     peaks: list[PeakEntry] = Field(default_factory=list)
-    intervals: IntervalAnalysis | None = None
-    execution: ActivityExecution | None = None
+    parts: list[RecordedPart] = Field(default_factory=list)
     dynamics: RunningDynamics | None = None
-    anomalies: list[str] = Field(default_factory=list)
     session_intent: dict[str, Any] | None = None
-    #: The resolved environment of the session (gap 13). TYPED, not
-    #: `dict[str, Any]`: an untyped field publishes a generated schema that
-    #: accepts arbitrary properties and advertises none of the state contract,
-    #: which is the repo's Pydantic invariant broken at a boundary — the same
-    #: defect gap 19's review found one boundary over (`list[dict]` on an MCP
-    #: tool). `None` only when the raw row could not be read.
-    conditions: ObservedConditions | None = None
-    generated_by: str | None = None
     strength_sets: list[StrengthSetActual] = Field(default_factory=list)
     # The post-session record (gap 9) and the internal load derived from it.
     # `internal_load` carries its own `statement`, which says the number is not

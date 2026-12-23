@@ -407,32 +407,21 @@ def test_the_today_read_is_anchored_on_the_athletes_day(monkeypatch):
     assert seen["generated_at"] == dt.datetime(2026, 9, 6, 12, 0, tzinfo=dt.timezone.utc)
 
 
-def test_an_activitys_week_on_the_detail_page_is_the_athletes_week(db_session, monkeypatch):
-    """The planned-vs-executed panel asked the plan for `started_at.date()`'s ISO
-    week. A 22:30-local Sunday session is the next UTC day and the next UTC WEEK,
-    so the panel looked up a week the session is not in and rendered nothing."""
+def test_an_activitys_week_on_its_page_is_the_athletes_week(db_session, monkeypatch):
+    """An activity's page asked the plan for `started_at.date()`'s ISO week. A 22:30-local Sunday
+    session is the next UTC day and the next UTC WEEK, so the page looked up a week the session is
+    not in and found none."""
+    from traen.analytics.session_analysis import subject
     from traen.enums import SportType
-    from traen.pages import build as pages_build
+    from traen.pages.build import build_activity_page
 
-    seen: dict[str, object] = {}
-
-    import traen.analytics.execution as execution_mod
-
-    build_selected = execution_mod.build_activity_execution_report
-
-    def _selected_report(session, activity, *, as_of):
-        seen["as_of"] = as_of
-        return build_selected(session, activity, as_of=as_of)
+    seen: list[str] = []
 
     def _canonical_match(session, *, iso_week):
-        seen["iso_week"] = iso_week
+        seen.append(iso_week)
         raise RuntimeError("no plan — the week is what this test is about")
 
-    # Execute the real selected-activity path through its canonical matching
-    # boundary: the page is handed athlete-today (`traen.pages.cache.serve_page`
-    # resolves it in the athlete's scope) and the reader resolves the week.
-    monkeypatch.setattr(execution_mod, "build_activity_execution_report", _selected_report)
-    monkeypatch.setattr(execution_mod, "get_week_execution_summary", _canonical_match)
+    monkeypatch.setattr(subject, "get_week_execution_summary", _canonical_match)
 
     with _at("2026-09-07T12:00:00"), use_athlete_zone(KIRITIMATI):
         # 2026-09-06 11:00Z is Monday 2026-09-07 01:00 local — W37, not W36.
@@ -441,7 +430,6 @@ def test_an_activitys_week_on_the_detail_page_is_the_athletes_week(db_session, m
         )
         db_session.flush()
         assert athlete_day(activity.started_at) == dt.date(2026, 9, 7)
-        assert pages_build._execution_report_for(db_session, activity, as_of=athlete_today()) is None
+        assert build_activity_page(db_session, key="tz-detail-1").date == "2026-09-07"
 
-    assert seen["iso_week"] == "2026-W37"
-    assert seen["as_of"] == dt.date(2026, 9, 8)
+    assert seen == ["2026-W37"]

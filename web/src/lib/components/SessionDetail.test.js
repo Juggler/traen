@@ -3,6 +3,7 @@ import { flushSync, mount, unmount } from "svelte";
 import SessionDetail from "./SessionDetail.svelte";
 import { interactions } from "../interactions.svelte.js";
 import { json } from "../testing.js";
+import { liveProps } from "../testing.svelte.js";
 import { EASY_RUN, MOBILITY } from "../fixtures/sessions.js";
 
 // The session screen's own writes, mounted: a comment and the completion tick that did not land say so
@@ -10,6 +11,19 @@ import { EASY_RUN, MOBILITY } from "../fixtures/sessions.js";
 const run = () => ({
   id: "s_easy100042", date: "2026-11-28", sport: "run", title: "Easy run", status: "today", duration_min: 40,
   structure: { kind: "endurance", steps: [] }, activity_key: null, execution: null,
+});
+
+// A done session's recording, on the page with it (traen/schemas/activity_detail.py), cut to what is drawn.
+const recording = (over = {}) => ({
+  key: "a_1", sport: "run", date: "2026-11-28", start: "07:05", duration_min: 41, session_id: "s_easy100042",
+  headline: { duration_s: 2460, distance_km: 8, avg_hr: 141, max_hr: 156, load_score: 44, location_name: "Lakeside" },
+  weather: { temp_c: 6, description: "Overcast" }, zones: { hr: { Z2: 40 } }, parts: [], peaks: [],
+  laps: [{ duration_s: 300, distance_m: 1000 }, { duration_s: 310, distance_m: 1000 }],
+  streams: { step_s: 5, channels: { hr: [130, 140, 150], speed: [3, 3.2, 3.3] } }, ...over,
+});
+const done = (over = {}) => ({
+  ...structuredClone(EASY_RUN), status: "completed", activity_key: "a_1", recording: recording(),
+  execution: { executed: true, provenance: "device", status: "completed", adherence_verdict: "yes", deltas: [], zones: [], sets: [] }, ...over,
 });
 
 let app;
@@ -78,23 +92,26 @@ describe("the record card's note", () => {
 });
 
 describe("finishing", () => {
-  it("keeps a hand mark's pressed toggle first, calm, with the activity it made after it", () => {
-    show();
-    // The props are read once; a completed run marked by hand stands in for the screen after the press.
-    unmount(app);
-    app = mount(SessionDetail, { target, props: { session: { ...run(), status: "completed", activity_key: "m_1",
-      execution: { provenance: "manual_logged", executed: false } }, embedded: true } });
+  it("keeps a hand mark's pressed toggle first, calm, and the same button once its activity is read back", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ report: null })));
+    const marked = { ...run(), status: "completed", activity_key: "m_1",
+                     execution: { executed: true, provenance: "manual_logged", no_device_data: true } };
+    const props = liveProps({ session: { ...run(), status: "completed" }, embedded: true });
+    app = mount(SessionDetail, { target, props });
     flushSync();
     const toggle = button("Completed");
-    const activity = button("View activity data");
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    // Nothing orange lands where the thumb pressed: the only primary is the pressed toggle, and the
-    // activity's data comes after it, secondary, at the foot of "How it went" as on every sport (the
-    // redesign of 2026-12-02).
-    expect(toggle.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(target.querySelector('[aria-labelledby$="-result"]').contains(activity)).toBe(true);
-    expect(activity.classList.contains("secondary")).toBe(true);
+    // Nothing orange lands where the thumb pressed: the only primary is the pressed toggle.
     expect([...target.querySelectorAll(".btn.primary")]).toEqual([toggle]);
+    // The page answers with the logged activity, which turns the screen to the done one around the button.
+    toggle.focus();
+    props.session = { ...marked, recording: recording({ key: "m_1", streams: null, laps: [] }) };
+    flushSync();
+    expect(target.querySelector(".cols").classList.contains("spread")).toBe(true);
+    expect(button("Completed")).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
+    const result = target.querySelector('[aria-labelledby$="-result"]');
+    expect(toggle.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("finishes a swim in one card: the report, its Send saying what it needs, and marking it done without the sets", () => {
@@ -276,7 +293,7 @@ describe("the columns", () => {
     expect([...cols.children].map((el) => el.className.split(" ")[0])).toEqual(["held", "sheet"]);
     expect(cols.querySelector(".held > article.hero")).not.toBeNull();
     expect(cols.querySelector(".held section")).toBeNull();
-    expect(cols.querySelectorAll(".sheet > section.card").length).toBeGreaterThan(1);
+    expect(cols.querySelectorAll(".sheet > .part > section.card").length).toBeGreaterThan(1);
   });
 
   it("are not drawn for a session the plan no longer holds", () => {
@@ -308,24 +325,70 @@ describe("why this session", () => {
 // folds to one line, its count beside its name; before, the list stands open with no fold.
 describe("the step list", () => {
   const heading = () => target.querySelector('[id$="-structure"]');
-  it("stands open before the session, and folds to its count once it is done", () => {
-    app = mount(SessionDetail, { target, props: { session: structuredClone(EASY_RUN), embedded: true } });
-    flushSync();
-    expect(heading().querySelector("button")).toBeNull();
-    expect(target.querySelector(".structure")).not.toBeNull();
-    unmount(app);
+  it("stands open before the session and after it", () => {
+    for (const session of [structuredClone(EASY_RUN), done()]) {
+      app = mount(SessionDetail, { target, props: { session, embedded: true } });
+      flushSync();
+      expect(heading().querySelector("button")).toBeNull();
+      expect(target.querySelector(".structure").textContent).toContain("Warm-up");
+      unmount(app);
+    }
+    app = null;
+  });
+});
 
-    const done = { ...structuredClone(EASY_RUN), status: "completed", activity_key: "a_1",
-                   execution: { executed: true, provenance: "device", status: "completed" } };
-    app = mount(SessionDetail, { target, props: { session: done, embedded: true } });
+// The done session is one screen (WORKLOG D305): the recording was a second one behind "View activity data".
+describe("a done session", () => {
+  const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
+  const sections = () => [...target.querySelectorAll(".sheet h2")].map(text);
+  const draw = (session) => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ report: null })));
+    app = mount(SessionDetail, { target, props: { session, embedded: true } });
     flushSync();
-    const fold = heading().querySelector("button");
-    const list = target.querySelector(`#${fold.getAttribute("aria-controls")}`);
-    expect([fold.textContent.trim().replace(/\s+/g, " "), fold.getAttribute("aria-expanded"), list.hidden])
-      .toEqual(["Session structure 3 steps", "false", true]);
-    fold.click();
-    flushSync();
-    expect([fold.getAttribute("aria-expanded"), list.hidden, list.textContent.includes("Warm-up")]).toEqual(["true", false, true]);
+  };
+
+  it("shows its recording at once: no button leads to another screen", () => {
+    draw(done());
+    expect(target.querySelector(".chart svg")).not.toBeNull();
+    expect(button("View activity data")).toBeUndefined();
+    expect(sections()).toEqual(["How it went", "Figures", "Laps 2", "After the session", "Purpose", "Session structure"]);
+  });
+
+  it("says on its card what was done, when, where, and the plan in one line", () => {
+    draw(done());
+    const card = target.querySelector(".hero");
+    expect(text(card.querySelector(".eyebrow"))).toBe("Sat 3 Oct, 07:05, Run");
+    expect(text(card.querySelector(".details"))).toBe("Lakeside, 6 °C, overcast");
+    expect([...card.querySelectorAll(".fig")].map(text)).toEqual(["41min Duration", "8km Distance", "5:08/km Avg pace", "141bpm Avg HR", "44 Load"]);
+    expect(text(card.querySelector(".planned"))).toMatch(/^Planned /);
+    // The planned profile stands with the plan, not on what was done.
+    expect(card.querySelector(".profile")).toBeNull();
+  });
+
+  it("asks for one note, the record's, and keeps the ones already written", () => {
+    const session = done();
+    interactions.comments = { [session.id]: [{ id: "c1", body: "Windy on the way out", created_at: "2026-10-03T10:00:00Z" }] };
+    draw(session);
+    expect(button("Add a note")).toBeUndefined();
+    expect([...target.querySelectorAll("textarea")]).toHaveLength(1);
+    expect(text(target.querySelector(".notes"))).toContain("Windy on the way out");
+  });
+
+  it("logged by hand says so, and has no chart to draw", () => {
+    draw(done({ activity_key: "m_1", recording: recording({ key: "m_1", streams: null, laps: [], zones: {} }),
+                execution: { executed: true, provenance: "manual_logged", no_device_data: true, deltas: [] } }));
+    expect(target.querySelector(".chart")).toBeNull();
+    expect(text(target.querySelector('[aria-labelledby$="-result"]'))).toContain("Logged manually");
+  });
+
+  it("a strength session keeps its log as the screen, the watch's recording after it", () => {
+    draw({ ...structuredClone(MOBILITY), status: "completed", activity_key: "a_1", recording: recording({ sport: "strength", laps: [] }),
+           execution: { executed: true, provenance: "device", status: "completed", deltas: [] } });
+    expect(target.querySelector(".cols").classList.contains("spread")).toBe(false);
+    const at = (name) => sections().findIndex((s) => s.startsWith(name));
+    expect(at("Exercises")).toBeGreaterThan(-1);
+    expect(at("Figures")).toBeGreaterThan(at("Exercises"));
+    expect(button("Add a note")).toBeDefined();
   });
 });
 

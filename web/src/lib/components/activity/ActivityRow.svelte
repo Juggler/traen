@@ -1,6 +1,6 @@
 <script>
   // One recorded activity as a list row, on Today's recent activities and the Activities list
-  // (#/activities): its sport, its title (its sport's name when it has none, as the activity's own page
+  // (#/activities), opening the session it completed or, with none, its own page: its sport, its title (its sport's name when it has none, as the activity's own page
   // titles it: "Other"), its day (with the year when it is not this one) and its time and distance,
   // one tap from the activity. Its numbers ride the date line, so a real title keeps the row's width
   // (Today's rows had them in a column of their own, which squeezed the title to two cut lines: the
@@ -11,6 +11,7 @@
   // measure, so the date line holds them on a 375 px phone.
   import SportGlyph from "../SportGlyph.svelte";
   import { openActivity } from "../../activityNav.svelte.js";
+  import { openSession } from "../../sessionNav.svelte.js";
   import { fmtDate, localToday } from "../../dates.js";
   import { fmtDuration } from "../../durations.js";
   import { capitalised } from "../../words.js";
@@ -28,7 +29,7 @@
     ].filter(Boolean).join(" · "));
 </script>
 
-<button class="row" class:detail onclick={() => openActivity(a.key)} title={a.title ?? a.sport}>
+<button class="row" class:detail onclick={() => (a.session_id ? openSession(a.session_id) : openActivity(a.key))} title={a.title ?? a.sport}>
   <SportGlyph sport={a.sport} size={detail ? 38 : 34} />
   <span class="main">
     <span class="ttl">{a.title || capitalised(a.sport)}</span>

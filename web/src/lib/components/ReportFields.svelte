@@ -1,4 +1,5 @@
 <script>
+  import { flushSync } from "svelte";
   import Scale from "./Scale.svelte";
   // What a record asks after a session, on every sport: effort (1–10), feel (1–5) and notes, each
   // bound to its parent's draft; `onedit` runs on every change, and is where the parent queues its
@@ -17,9 +18,13 @@
   // is the athlete's, and the row names what the watch said; tapped again it clears, and the
   // watch's is marked once more. Tapping the watch's answer changes nothing: copying it into the
   // record would log it twice.
+  //
+  // `settled`: both were already answered when the record was opened, so they read as one line with a way
+  // to change them, and fifteen buttons do not stand between the athlete and the rest of the session.
   let {
     effort = $bindable(), feel = $bindable(), notes = $bindable(), onedit, disabled = false,
     duration = $bindable(), ondurationinput = null, hint = null, watchEffort = null, watchFeel = null,
+    settled = false,
   } = $props();
   const EFFORT = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   const FEEL = [1, 2, 3, 4, 5];
@@ -30,10 +35,20 @@
   const effortShown = $derived(counts(effort, watchEffort));
   const feelShown = $derived(counts(feel, watchFeel));
   // Where the marked answer came from, said only when a watch answered.
+  const FROM = "from your watch";
   const source = (own, watch) =>
-    watch == null ? null : !given(own) ? "from your watch" : Number(own) !== watch ? `your watch said ${watch}` : null;
+    watch == null ? null : !given(own) ? FROM : Number(own) !== watch ? `your watch said ${watch}` : null;
   const effortSource = $derived(source(effort, watchEffort));
   const feelSource = $derived(source(feel, watchFeel));
+  let changing = $state(false);
+  let effortBox = $state(null);
+  /** The buttons come back with the answer marked, and take the focus the pressed word had. */
+  function change() {
+    changing = true;
+    flushSync();
+    effortBox?.querySelector('[aria-pressed="true"], [aria-checked="true"]')?.focus();
+  }
+  const line = $derived(settled && !changing && effortShown != null && feelShown != null);
   function pick(own, watch, n) {
     if (given(own) && Number(own) === n) return "";
     if (!given(own) && watch === n) return own;
@@ -47,15 +62,22 @@
   <label class="timed"><span>Duration</span><input type="number" min="1" max="600" inputmode="numeric" {disabled}
     bind:value={duration} oninput={ondurationinput} /><small>min</small></label>
 {/if}
-<div class="pick">
-  <span class="name">Effort <small>1 to 10{#if effortSource}, {effortSource}{/if}</small></span>
-  <Scale values={EFFORT} chosen={effortShown} label="Effort, 1 to 10" perRow={5} {disabled} onpick={pickEffort} />
-</div>
-<div class="pick">
-  <span class="name">Feel{#if feelSource}{" "}<small>{feelSource}</small>{/if}</span>
-  <Scale values={FEEL} chosen={feelShown} label="Feel, 1 poor to 5 great" perRow={5} words={FEEL_WORDS} {disabled}
-         nameOf={(n) => (FEEL_WORDS[n] ? `${n}, ${FEEL_WORDS[n].toLowerCase()}` : `${n}`)} onpick={pickFeel} />
-</div>
+{#if line}
+  <div class="answered">
+    <p>Effort <b class="tnum">{effortShown}</b> of 10, feel <b class="tnum">{feelShown}</b> of 5{#if effortSource === FROM && feelSource === FROM}, from your watch{/if}</p>
+    <button type="button" class="change" {disabled} onclick={change}>Change</button>
+  </div>
+{:else}
+  <div class="pick" bind:this={effortBox}>
+    <span class="name">Effort <small>1 to 10{#if effortSource}, {effortSource}{/if}</small></span>
+    <Scale values={EFFORT} chosen={effortShown} label="Effort, 1 to 10" perRow={5} {disabled} onpick={pickEffort} />
+  </div>
+  <div class="pick">
+    <span class="name">Feel{#if feelSource}{" "}<small>{feelSource}</small>{/if}</span>
+    <Scale values={FEEL} chosen={feelShown} label="Feel, 1 poor to 5 great" perRow={5} words={FEEL_WORDS} {disabled}
+           nameOf={(n) => (FEEL_WORDS[n] ? `${n}, ${FEEL_WORDS[n].toLowerCase()}` : `${n}`)} onpick={pickFeel} />
+  </div>
+{/if}
 {@render hint?.()}
 <label>
   <span>Notes</span>
@@ -76,6 +98,12 @@
   input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   input:disabled, textarea:disabled { background: var(--surface-2); color: var(--ink-2); border-style: dashed; }
   textarea { min-height: 72px; padding: var(--space-2) var(--space-3); resize: vertical; line-height: 1.45; }
+  .answered { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; }
+  .answered p { margin: 0; font: 500 var(--fs-ui)/1.4 var(--font-ui); color: var(--ink-1); }
+  .answered b { font-weight: 700; color: var(--ink-0); }
+  .change { flex: 0 0 auto; min-height: 44px; padding: 0; background: none; border: none; cursor: pointer;
+            font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0); text-decoration: underline; text-underline-offset: 3px; }
+  .change:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tag); }
   /* The duration's unit sits inside its field. */
   /* A two- or three-digit figure: the field is as wide as it needs, not the card's width. */
   .timed { position: relative; max-width: 160px; }

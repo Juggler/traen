@@ -329,7 +329,7 @@ def _statuses(page: PageName, document: dict) -> list[str]:
     (PageName.TODAY, "traen.pages.dashboard.plan_view", "build_week_execution_report"),
     (PageName.SESSION, "traen.pages.dashboard.plan_view", "build_matched_session_report"),
     (PageName.STATS, "traen.pages.dashboard.stats_plan", "build_week_execution_report"),
-    (PageName.ACTIVITY, "traen.analytics.execution", "build_activity_execution_report"),
+    (PageName.ACTIVITY, "traen.analytics.session_analysis.subject", "load_subject"),
     (PageName.WEEK, "traen.pages.dashboard.plan_view", "build_threshold_dict"),
     (PageName.PLAN, "traen.pages.dashboard.plan_page", "_Thresholds._load"),
     (PageName.STATS, "traen.pages.dashboard.profile", "_load_anchors"),
@@ -372,13 +372,13 @@ def test_a_page_whose_report_raises_is_served_logged_and_stored(cache_on, monkey
         assert _serve(athlete, request).cache == "hit"
 
 
-def test_an_activity_page_whose_report_hits_a_database_error_surfaces_that_error(cache_on, monkeypatch):
-    """A database error inside the report surfaces as itself, as on every page, and nothing is
+def test_an_activity_page_whose_segment_map_hits_a_database_error_surfaces_that_error(cache_on, monkeypatch):
+    """A database error inside the segment map's read surfaces as itself, as on every page, and nothing is
     stored. Swallowed, it left the transaction aborted and a run's shoe read failed in its place."""
     import psycopg
     from sqlalchemy.exc import DBAPIError
 
-    from traen.analytics import execution
+    from traen.analytics.session_analysis import subject
 
     athlete = provision_user("swallowed-db-activity@example.com")
     _seed_week(athlete, "Easy run")
@@ -387,7 +387,7 @@ def test_an_activity_page_whose_report_hits_a_database_error_surfaces_that_error
     def failing_read(session, *_args, **_kwargs):
         session.execute(text("SELECT 1 / 0"))
 
-    monkeypatch.setattr(execution, "build_activity_execution_report", failing_read)
+    monkeypatch.setattr(subject, "load_subject", failing_read)
     with pytest.raises(DBAPIError) as failure:
         _serve(athlete, PageRequest(page=PageName.ACTIVITY, activity_key="done-run"))
     assert isinstance(failure.value.orig, psycopg.errors.DivisionByZero)

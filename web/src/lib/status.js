@@ -113,7 +113,7 @@ export function dayStatus(sessions) {
 
 
 // A set's outcome → the colour token its dot is drawn in, on every set table: a rep's or a bout's
-// (SetTableCompare, SwimReportTable, BoutTable) and a strength set's (SetDots, which adds the live
+// (SetTableCompare, SwimReportTable, EffortTable) and a strength set's (SetDots, which adds the live
 // log's `adjusted`, `skipped` and `pending`).
 export function outcomeTone(outcome) {
   switch (outcome) {

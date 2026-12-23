@@ -17,12 +17,13 @@ through the re-render the write brings, and a reload still shows it pressed); or
 that needs an entry first, `DESCRIBED` (it is never disabled for it, DESIGN.md "Disabled buttons":
 Enter puts the focus in the field it needs, which shows what to write as its description).
 Today is the first (TASK-010). Session follows (TASK-011): a planned run (its completion
-toggle), a done run (its activity) and a planned swim (the swim report's Send, which says what it
-needs when pressed with the field empty: the gallery's swim is two days ahead, which offers no report, so
-the test reads it as today's, `_AS_TODAY`). Week (TASK-012) and Stats (TASK-013) are `READING` screens: their
-one action, "Ask coach about this week" and "about this chart", went with the in-app coach (the
-final-design cleanup, decision D5), so they meet the rest of the floor, with the content they show
-(`READY`) waited for in place of the action.
+toggle) and a planned swim (the swim report's Send, which says what it needs when pressed with the
+field empty: the gallery's swim is two days ahead, which offers no report, so the test reads it as
+today's, `_AS_TODAY`). A done run, Week (TASK-012) and Stats (TASK-013) are `READING` screens: a done
+session's recording is on it, with nothing left to open (D305), and the others' one action, "Ask coach
+about this week" and "about this chart", went with the in-app coach (the final-design cleanup, decision
+D5). They meet the rest of the floor, with the content they show (`READY`) waited for in place of the
+action.
 
 Week also has a measure of its own (UX-009): with a nine-session week seeded, all seven days are
 visible at 375 x 812 without scrolling, with room to spare, its rows and week steps are 44 px
@@ -50,7 +51,7 @@ from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import ARTIFACTS, SMOKE_EMAIL
-from tests.traen.e2e.page_checks import FOCUS_RING, TIMEOUT, UNNAMED, assert_floor, sign_in
+from tests.traen.e2e.page_checks import FOCUS_RING, TIMEOUT, assert_floor, sign_in
 
 #: Enough presses to cross any one screen's controls; more means the action is not reachable.
 MAX_TABS = 80
@@ -64,7 +65,8 @@ DESCRIBED = "described"
 READING = "reading"
 
 #: What a `READING` screen is waited for by, in place of its action: the content it shows.
-READY = {"week": "ol.days > li.day", "stats": "[data-reel-card][data-focal] .chart"}
+READY = {"session-done": "div.detail .chart", "week": "ol.days > li.day",
+         "stats": "[data-reel-card][data-focal] .chart"}
 
 #: (screen, route, the primary action's accessible name, the URL Enter on it leads to, or PRESSED or
 #: DESCRIBED; or, for a screen read rather than acted on, None and READING).
@@ -74,8 +76,7 @@ SCREENS = [
     pytest.param("today", "#/today", re.compile(r"^Easy aerobic run \d+ min"), rf"#/session/{seed.TODAY_RUN}$",
                  id="today"),
     pytest.param("session", f"#/session/{seed.TODAY_RUN}", "Mark completed", PRESSED, id="session"),
-    pytest.param("session-done", f"#/session/{seed.DONE_RUN}", "View activity data", rf"#/activity/{seed.RUN_KEY}$",
-                 id="session-done"),
+    pytest.param("session-done", f"#/session/{seed.DONE_RUN}", None, READING, id="session-done"),
     pytest.param("session-swim", f"#/session/{seed.PLANNED_SWIM}", "Send", DESCRIBED, id="session-swim"),
     pytest.param("week", "#/calendar", None, READING, id="week"),
     pytest.param("stats", "#/stats/load.weekly", None, READING, id="stats"),
@@ -184,8 +185,7 @@ def _enter_marks_it_completed(page, control, screen: str) -> None:
     API refused every completion with a 400, and this test passed whenever its poll caught the flip before
     the refusal undid it.) Both re-renders change the screen around the toggle: the flip puts the result above
     it, and the accepted write makes the screen refetch its snapshot, whose session now has an activity, so
-    the activity's data appears under it, a secondary action (UI review 2026-12-02: as a new primary above
-    it, it landed under the thumb). A keyboard or screen-reader athlete keeps their place through both
+    the athlete's record appears under it. A keyboard or screen-reader athlete keeps their place through both
     (UX-014, WCAG 2.4.3): the toggle keeps the focus and stays in sight. So the toggle starts just above the
     bottom navigation, where a move down takes it out of sight first, and the refetch is held while the
     toggle is read in its first place."""
@@ -204,11 +204,11 @@ def _enter_marks_it_completed(page, control, screen: str) -> None:
         for route in held:  # before the unroute, which would let them go itself
             route.continue_()
         page.unroute(_READS_ROUTE)
-    expect(page.get_by_role("button", name="View activity data", exact=True)).to_be_visible(timeout=TIMEOUT)
+    expect(page.get_by_role("heading", name="After the session", exact=True)).to_be_visible(timeout=TIMEOUT)
     moved = page.get_by_role("button", name="Completed", exact=True, pressed=True)
-    expect(moved, f"{screen}: the toggle lost the focus when the activity's data appeared").to_be_focused(
+    expect(moved, f"{screen}: the toggle lost the focus when the record appeared").to_be_focused(
         timeout=TIMEOUT)
-    _assert_in_sight(moved, screen, "with the activity's data in")
+    _assert_in_sight(moved, screen, "with the record in")
     page.reload()
     expect(page.get_by_role("button", name="Completed", exact=True, pressed=True)).to_be_visible(timeout=TIMEOUT)
 
@@ -234,7 +234,7 @@ def test_marking_a_run_completed_lands_nothing_new_under_the_thumb(page_factory,
     pressed, through the flip that puts the result above it and the refetch that brings its activity, in a
     browser that anchors its scroll and in one that does not (Safari; `overflow-anchor: none` stands in for it).
     What is under the thumb then is the toggle itself, pressed and calm, in the done tint, never the accent; the
-    activity's data is a secondary control under it."""
+    athlete's record comes under it."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
     page = page_factory(viewport={"width": 375, "height": 812}, has_touch=True)
     sign_in(page, dashboard_url, f"#/session/{seed.TODAY_RUN}")
@@ -250,8 +250,8 @@ def test_marking_a_run_completed_lands_nothing_new_under_the_thumb(page_factory,
     with page.expect_response(_completion_write, timeout=TIMEOUT) as written:
         page.touchscreen.tap(*thumb)
     assert written.value.ok, f"the server refused the completion: {written.value.status}"
-    activity = page.get_by_role("button", name="View activity data", exact=True)
-    expect(activity).to_be_visible(timeout=TIMEOUT)
+    record = page.get_by_role("heading", name="After the session", exact=True)
+    expect(record).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
 
     moved = control.bounding_box()["y"] - pressed_at["y"]
@@ -260,8 +260,7 @@ def test_marking_a_run_completed_lands_nothing_new_under_the_thumb(page_factory,
     assert under["button"], "no button under the thumb once the toggle was pressed"
     assert (under["button"]["name"], under["button"]["pressed"]) == ("Completed", "true"), under
     assert under["button"]["fill"] != under["accent"], f"an accent-filled button under the thumb: {under}"
-    assert activity.bounding_box()["y"] > pressed_at["y"] + pressed_at["height"], "the activity's data is not under it"
-    expect(activity).to_have_class(re.compile(r"\bsecondary\b"))
+    assert record.bounding_box()["y"] > pressed_at["y"] + pressed_at["height"], "the record is not under it"
 
 
 def test_a_long_caption_keeps_the_session_s_figure_beside_the_photo(page_factory, dashboard_url, shared_seed):
@@ -359,16 +358,6 @@ def test_a_redesigned_screen_meets_the_floor(page_factory, dashboard_url, shared
     assert not foreign, f"{screen} made requests to other hosts: {foreign}"
 
 
-#: The activity page scrolls inside its own `.wrap` as well as the shell, so its overflow is measured there too.
-_ACTIVITY_OVERFLOW = """() => {
-  const main = document.querySelector('main.content');
-  const wrap = document.querySelector('nav.tabs')?.closest('div.wrap');
-  return Math.max(document.documentElement.scrollWidth - window.innerWidth,
-                  main ? main.scrollWidth - main.clientWidth : 0,
-                  wrap ? wrap.scrollWidth - wrap.clientWidth : 0);
-}"""
-
-
 def test_the_plan_tab_waits_for_a_plan(page_factory, dashboard_url, shared_seed):
     """No goal, phase, week, gate or rule: no Plan tab; its link still answers, and says so."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
@@ -381,30 +370,37 @@ def test_the_plan_tab_waits_for_a_plan(page_factory, dashboard_url, shared_seed)
 
 
 def test_the_activity_page_meets_the_floor(page_factory, dashboard_url, shared_seed):
-    """The activity page (`#/activity/<key>`) at 375 x 812: no horizontal scroll in the document, the
-    shell or the page's own scroller, every visible control named, the navigation's targets 44 px,
-    and every request same-origin. (The assessment's smoke flow held this page to the floor until the
-    assessment left it, in the final-design cleanup.)"""
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
+    """The page of an activity no session planned (`#/activity/<key>`) at 375 x 812, whose record asks its
+    questions, since no watch answered them."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, unplanned=True)
     page = page_factory(viewport={"width": 375, "height": 812})
     requests: list[str] = []
     page.on("request", lambda req: requests.append(req.url))
-    sign_in(page, dashboard_url, f"#/activity/{seed.RUN_KEY}")
-    tabs = page.get_by_role("navigation", name="Activity sections")
-    expect(tabs).to_be_visible(timeout=TIMEOUT)
+    sign_in(page, dashboard_url, f"#/activity/{seed.UNPLANNED_RIDE_KEY}")
+    expect(page.locator("div.detail .chart")).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
-    # The shown tab's underline is whole: a scrolling bar clipped it to 1 px, which read as black.
-    assert tabs.evaluate(_UNDERLINE_CLIPPED) <= 0.5, "the shown tab's underline is cut by its bar"
-
-    overflow = page.evaluate(_ACTIVITY_OVERFLOW)
-    assert overflow <= 1, f"the activity page scrolls horizontally at 375 px by {overflow}px"
-    unnamed = page.evaluate(UNNAMED)
-    assert not unnamed, "controls on the activity page with no accessible name:\n" + "\n".join(unnamed)
+    assert_floor(page, "the activity page at 375 px")
     small = page.evaluate(_SMALL_TARGETS, None)
     assert not small, "targets on the activity page under 44 x 44 px:\n" + "\n".join(
         f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
-    # Effort and feel are picked from 44 px answers on the check-in's scale (Scale): one size, at most the
-    # scale's 64 px column, effort's ten on two rows of five in the same columns as feel's five.
+    answers = page.evaluate(_REPORT_ANSWERS)
+    assert len(answers) == 15 and not any(a["pressed"] for a in answers), answers
+    foreign = _foreign_hosts(requests, dashboard_url)
+    assert not foreign, f"the activity page made requests to other hosts: {foreign}"
+
+
+def test_a_session_s_answers_are_one_line_until_the_athlete_changes_them(page_factory, dashboard_url, shared_seed):
+    """The run was rated on the watch: its record says so on one line and asks nothing again. "Change" brings the
+    answers back on the check-in's scale (Scale), the watch's marked and focused."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
+    page = page_factory(viewport={"width": 375, "height": 812})
+    sign_in(page, dashboard_url, f"#/session/{seed.DONE_RUN}")
+    record = page.locator(".report")
+    expect(record.locator(".answered p")).to_have_text("Effort 3 of 10, feel 4 of 5, from your watch", timeout=TIMEOUT)
+    assert page.evaluate(_REPORT_ANSWERS) == []
+    record.get_by_role("button", name="Change", exact=True).click()
+    # 44 px answers of one size, at most the scale's 64 px column, effort's ten on two rows of five in the same
+    # columns as feel's five.
     answers = page.evaluate(_REPORT_ANSWERS)
     assert len(answers) == 15, answers
     assert all(a["w"] >= 44 - 0.5 and a["h"] >= 44 - 0.5 for a in answers), answers
@@ -416,13 +412,11 @@ def test_the_activity_page_meets_the_floor(page_factory, dashboard_url, shared_s
     # A chosen answer is bold as well as orange: the accent and the control edge are alike in greyscale.
     assert {a["weight"] for a in answers if a["pressed"]} == {"700"}, answers
     assert {a["weight"] for a in answers if not a["pressed"]} == {"600"}, answers
-    # The run was rated on the watch: its answers are marked, said to be the watch's, and not asked again.
     for group, value in (("Effort", "3"), ("Feel", "4")):
         expect(page.get_by_role("group", name=re.compile(f"^{group}")).get_by_role("button", pressed=True)
                ).to_have_text(value)
-    expect(page.locator(".report .name").first).to_have_text(re.compile(r"^Effort\s+1 to 10, from your watch$"))
-    foreign = _foreign_hosts(requests, dashboard_url)
-    assert not foreign, f"the activity page made requests to other hosts: {foreign}"
+    expect(page.get_by_role("group", name=re.compile("^Effort")).get_by_role("button", pressed=True)).to_be_focused()
+    expect(record.locator(".name").first).to_have_text(re.compile(r"^Effort\s+1 to 10, from your watch$"))
 
 
 #: The focused control's box against the bottom navigation's top edge; None for the navigation's own tabs, a

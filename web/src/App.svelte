@@ -147,8 +147,8 @@
   });
   $effect(() => {
     const want = routeHash(activityNav.openKey ? { kind: "activity", key: activityNav.openKey }
-      : activityMode === "index" ? { kind: "activities" }
       : sessionNav.openId ? { kind: "session", id: sessionNav.openId }
+      : activityMode === "index" ? { kind: "activities" }
       : mode === "profile" ? { kind: "profile", sub: profileSub }
       : mode === "stats" ? { kind: "stats", viewId: selected }
       : mode === "calendar" ? { kind: "calendar", week: weekNav.start }
@@ -165,6 +165,13 @@
       scrollMemory.stepped();
     } else window.location.hash = want;
   });
+  /** An activity that completed a planned session is that session's screen: its address, an old link's or a
+   *  shoe's, becomes the session's in the same history entry, so Back never lands on it again. */
+  function showPlanned(id) {
+    history.replaceState(history.state, "", routeHash({ kind: "session", id }));
+    activityNav.openKey = null;
+    sessionNav.openId = id;
+  }
   // After the hash effect above, so a navigation the app made has its own history entry by now.
   $effect(() => { void place; untrack(() => scrollMemory.arrive()); });
   // An in-app Back is the browser's Back when the screen was opened from one this tab showed, so the
@@ -174,7 +181,7 @@
   // Overlay routes have their own data even when mode names the page underneath.
   // Profile sub-pages with independent reads never need a snapshot.
   const screen = $derived(activityNav.openKey ? "activity"
-    : activityMode ? "activities" : sessionNav.openId ? "session"
+    : sessionNav.openId ? "session" : activityMode ? "activities"
     : mode === "profile" && !["overview", "zones"].includes(profileSub) ? profileSub : mode);
   // Keep an individual detail navigation distinct from another on the same screen.
   // These identifiers stay internal; measurements receive only the screen name.
@@ -396,6 +403,7 @@
   let midnightTries = MIDNIGHT_RETRIES;  // none until a rollover
   let nextTryAt = 0;
   let sessionDay = $state(null);  // the day the Session page on screen states
+  let sessionRecorded = $state(false);  // whether it shows a recording, which takes a wider column
   $effect(() => {
     const id = setInterval(() => {
       const t = localToday();
@@ -423,21 +431,22 @@
     todayRead?.plan ? mergePlanCompletions(todayRead.plan, completionsFor(todayStamp), todayRead.plan.today) : null,
   );
   const titles = Object.fromEntries(PAGES.map((p) => [p.id, p.label]));
-  // An opened screen's way back, named for the screen beneath it (TopBar): an activity opened from the
-  // list goes back to it, one opened from a session to the session, everything else to the page under it.
+  // An opened screen's way back, named for the screen beneath it (TopBar): an activity or a session opened
+  // from the list goes back to it, an activity opened over a session to the session, everything else to the
+  // page under it.
   const beneath = $derived(titles[mode] ?? "Today");
   const back = $derived(
     activityNav.openKey ? { label: activityMode === "index" ? "Activities" : sessionNav.openId ? "Session" : beneath,
                             onback: backOr(closeActivity) }
+    : sessionNav.openId ? { label: activityMode === "index" ? "Activities" : beneath, onback: backOr(closeSession) }
     : activityMode === "index" ? { label: beneath, onback: backOr(() => (activityMode = null)) }
-    : sessionNav.openId ? { label: beneath, onback: backOr(closeSession) }
     : (mode === "profile" && profileSub === "suggest") ? { label: "Profile", onback: () => (profileSub = "overview") }
     : null
   );
   const title = $derived(
     activityNav.openKey ? "Activity"
-    : activityMode === "index" ? "Activities"
     : sessionNav.openId ? "Session"
+    : activityMode === "index" ? "Activities"
     : (mode === "profile" && profileSub === "suggest") ? "Suggestion"
     : (mode === "profile" && profileSub === "zones") ? "Profile · Zones"
     : (titles[mode] ?? "Traen")
@@ -452,19 +461,19 @@
   <Login forbidden={auth.forbidden} />
 {:else}
 <AppShell active={mode} onselect={(m) => { mode = m; closeSession(); closeActivity(); activityMode = null; profileSub = "overview"; showWeek(null); }}
-          {title} {meta} {back} withPlan={planTab.shown || mode === "plan"} {screen}>
+          {title} {meta} {back} withPlan={planTab.shown || mode === "plan"} screen={screen === "session" && sessionRecorded ? "recording" : screen}>
   {#snippet body()}
     {#if activityNav.openKey}
       {#snippet activity(m)}
-        <m.default key={activityNav.openKey} {refreshVersion} onread={trackForeground} />
+        <m.default key={activityNav.openKey} {refreshVersion} onread={trackForeground} onplanned={showPlanned} />
       {/snippet}
       {@render lazyScreen(SCREENS.activity, activity)}
+    {:else if sessionNav.openId}
+      {#key sessionNav.openId}<SessionPage id={sessionNav.openId} {refreshVersion} onread={trackForeground}
+                                                bind:day={sessionDay} bind:recorded={sessionRecorded} />{/key}
     {:else if activityMode === "index"}
       {#snippet activities(m)}<m.default {refreshVersion} onread={trackForeground} />{/snippet}
       {@render lazyScreen(SCREENS.activities, activities)}
-    {:else if sessionNav.openId}
-      {#key sessionNav.openId}<SessionPage id={sessionNav.openId} {refreshVersion} onread={trackForeground}
-                                                bind:day={sessionDay} />{/key}
     {:else if mode === "today"}
       {#if todayError}
         <!-- The check-ins load on their own: a failed read does not stop the athlete

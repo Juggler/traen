@@ -21,6 +21,8 @@ No width scrolls the page sideways. The phone's own floor is `test_screen_floor.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -32,7 +34,9 @@ from tests.traen.e2e.page_checks import OVERFLOW, TIMEOUT, sign_in
 GAP_PX = 24
 #: A session today whose sheet outruns a desktop window (its swim report, its structure), so it scrolls.
 SWIM = f"#/session/{seed.BUSY_SWIM}"
-ACTIVITY = f"#/activity/{seed.RUN_KEY}"
+#: A session with its recording, and a recording no session planned.
+DONE = f"#/session/{seed.DONE_RUN}"
+ACTIVITY = f"#/activity/{seed.UNPLANNED_RIDE_KEY}"
 
 #: Each selector's box, in viewport pixels, and whether it is held (sticky); null for one not drawn.
 _BOXES = """(sels) => sels.map((s) => {
@@ -123,16 +127,58 @@ def test_the_calendar_s_side_sheet_keeps_the_session_in_one_column(page_factory,
     assert not card["sticky"], "the side sheet holds the session's card"
 
 
-@pytest.mark.parametrize("viewport", [pytest.param({"width": 1280, "height": 800}, id="1280"),
-                                      pytest.param({"width": 1600, "height": 1000}, id="1600")])
-def test_an_activity_s_card_is_held_beside_its_sheet(page_factory, dashboard_url, shared_seed, viewport):
+@pytest.mark.parametrize(("viewport", "plan_column"), [
+    pytest.param({"width": 1280, "height": 800}, False, id="1280"),
+    pytest.param({"width": 1440, "height": 900}, False, id="1440"),
+    pytest.param({"width": 1920, "height": 1000}, True, id="1920"),
+    pytest.param({"width": 3440, "height": 1440}, True, id="3440"),
+])
+def test_a_done_session_s_recording_stands_beside_its_card(page_factory, dashboard_url, shared_seed, viewport,
+                                                           plan_column):
+    """What happened takes the wide side, the athlete's record stands under the card, and the plan under that,
+    or in a column of its own on a very wide window: nothing waits behind a click or under a held card."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True)
-    page = _open(page_factory, dashboard_url, ACTIVITY, viewport, "nav.tabs")
-    card, sheet, wrap = page.evaluate(_BOXES, ["div.wrap .held", "div.wrap .cols > .sheet", "div.wrap"])
-    assert abs(wrap["width"] - min(1280, page.evaluate(_ROOM))) <= 1, f"the activity is not its column: {wrap}"
-    _side_by_side(card, sheet)
-    assert card["sticky"], "the activity's card is not held"
+    page = _open(page_factory, dashboard_url, DONE, viewport, "div.detail .main .chart")
+    card, happened, record, plan, detail = page.evaluate(
+        _BOXES, [".detail .held", ".detail .main", ".detail .own", ".detail .plan", "div.detail"])
+    assert abs(detail["width"] - min(1760, page.evaluate(_ROOM))) <= 1, f"the session is not its column: {detail}"
+    _side_by_side(card, happened)
+    assert abs(record["left"] - card["left"]) <= 0.5 and record["top"] >= card["bottom"], f"{card} {record}"
+    if plan_column:
+        assert abs(plan["left"] - happened["right"] - GAP_PX) <= 0.5, f"{happened} {plan}"
+        assert abs(plan["top"] - card["top"]) <= 0.5, f"{card} {plan}"
+    else:
+        assert abs(plan["left"] - card["left"]) <= 0.5 and plan["top"] >= record["bottom"], f"{record} {plan}"
+    assert not card["sticky"], "the card is held over the record under it"
+    assert page.evaluate(OVERFLOW) <= 1, "the session scrolls sideways"
+
+
+@pytest.mark.parametrize("viewport", [pytest.param({"width": 1280, "height": 800}, id="1280"),
+                                      pytest.param({"width": 1920, "height": 1000}, id="1920")])
+def test_an_unplanned_activity_is_laid_out_as_a_done_session(page_factory, dashboard_url, shared_seed, viewport):
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True, unplanned=True)
+    page = _open(page_factory, dashboard_url, ACTIVITY, viewport, "div.detail .main .chart")
+    card, happened, record, detail = page.evaluate(
+        _BOXES, [".detail .held", ".detail .main", ".detail .own", "div.detail"])
+    assert abs(detail["width"] - min(1280, page.evaluate(_ROOM))) <= 1, f"the activity is not its column: {detail}"
+    _side_by_side(card, happened)
+    assert abs(record["left"] - card["left"]) <= 0.5 and record["top"] >= card["bottom"], f"{card} {record}"
     assert page.evaluate(OVERFLOW) <= 1, "the activity scrolls sideways"
+
+
+def test_a_recording_of_a_planned_session_opens_the_session(page_factory, dashboard_url, shared_seed):
+    """One screen holds a done session: the activity's own address leads there, with Back where the athlete came
+    from and not to the address that leads away again, and the list's row opens it."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True)
+    page = _open(page_factory, dashboard_url, "#/activities", {"width": 390, "height": 844}, ".row.detail")
+    page.evaluate(f"location.hash = '#/activity/{seed.RUN_KEY}'")
+    expect(page).to_have_url(re.compile(rf"{DONE}$"), timeout=TIMEOUT)
+    expect(page.locator("div.detail .chart")).to_be_visible(timeout=TIMEOUT)
+    page.go_back()
+    expect(page).to_have_url(re.compile(r"#/activities$"), timeout=TIMEOUT)
+    page.locator(".row.detail").filter(has_text="Easy aerobic run").first.click()
+    expect(page).to_have_url(re.compile(rf"{DONE}$"), timeout=TIMEOUT)
+    expect(page.locator("div.detail .chart")).to_be_visible(timeout=TIMEOUT)
 
 
 #: The Plan's cards by the column they stand in, left to right: each card's heading and box.
@@ -181,7 +227,10 @@ def test_the_activity_list_reads_at_960(page_factory, dashboard_url, shared_seed
 @pytest.mark.parametrize(("route", "ready", "first", "second", "root"), [
     pytest.param(SWIM, "div.detail article.hero", "div.detail .held", "div.detail .cols > .sheet", "div.detail",
                  id="session"),
-    pytest.param(ACTIVITY, "nav.tabs", "div.wrap .held", "div.wrap .cols > .sheet", "div.wrap", id="activity"),
+    pytest.param(DONE, "div.detail .chart", "div.detail .held", "div.detail .cols > .sheet", "div.detail",
+                 id="session-done"),
+    pytest.param(ACTIVITY, "div.detail .chart", "div.detail .held", "div.detail .cols > .sheet", "div.detail",
+                 id="activity"),
     pytest.param("#/plan", "#plan-changes-h", ".page .col:first-child", ".page .col + .col", ".page", id="plan"),
     pytest.param("#/activities", ".row.detail", "div.wrap .week", "div.wrap .week + .week", "div.wrap", id="list"),
 ])
@@ -189,7 +238,7 @@ def test_the_activity_list_reads_at_960(page_factory, dashboard_url, shared_seed
                                       pytest.param({"width": 390, "height": 844}, id="390")])
 def test_below_a_desktop_each_screen_keeps_one_column(page_factory, dashboard_url, shared_seed, viewport, route,
                                                        ready, first, second, root):
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True)
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True, unplanned=True)
     page = _open(page_factory, dashboard_url, route, viewport, ready)
     a, b, page_box = page.evaluate(_BOXES, [first, second, root])
     assert page_box["width"] <= 640 + 0.5, f"{route} is wider than one column at {viewport['width']} px: {page_box}"

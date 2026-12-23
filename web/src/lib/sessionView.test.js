@@ -137,20 +137,20 @@ describe("the session's one primary action (UX-004, UX-008)", () => {
 
   it("completes a planned session", () => {
     expect(sessionActions(run)).toEqual({ primary: { kind: "toggle", label: "Mark completed" },
-                                         toggle: { done: false, locked: false }, activity: false, swim: false });
+                                         toggle: { done: false, locked: false }, swim: false });
     expect(sessionActions({ ...run, status: "missed" }).primary.label).toBe("Mark completed");
   });
 
-  it("keeps a hand mark's toggle as the primary, its activity beside it, and opens a device's activity", () => {
-    // Marked by hand: the pressed toggle stays where the thumb pressed it and the activity the mark made is
-    // a secondary action, never a new primary one landing under the thumb (UI review 2026-12-02).
+  it("keeps a hand mark's toggle as the primary, and has nothing left to press on a device's recording", () => {
+    // Marked by hand: the pressed toggle stays where the thumb pressed it, never a new primary one landing
+    // under the thumb (UI review 2026-12-02).
     const done = { ...run, status: "completed", activity_key: "7300000001", execution: { provenance: "manual_logged" } };
     expect(sessionActions(done)).toEqual({ primary: { kind: "toggle", label: "Completed" },
-                                          toggle: { done: true, locked: false }, activity: true, swim: false });
-    // Recorded by a device: its data is the one action, the toggle locked.
+                                          toggle: { done: true, locked: false }, swim: false });
+    // Recorded by a device: the recording is on the screen, the toggle locked.
     const watch = { ...done, execution: { provenance: "garmin_matched" } };
-    expect(sessionActions(watch)).toEqual({ primary: { kind: "activity", label: "View activity data" },
-                                           toggle: { done: true, locked: true }, activity: true, swim: false });
+    expect(sessionActions(watch)).toEqual({ primary: null,
+                                           toggle: { done: true, locked: true }, swim: false });
   });
 
   it("keeps the pressed toggle while a fresh mark's activity is still on its way", () => {
@@ -160,27 +160,27 @@ describe("the session's one primary action (UX-004, UX-008)", () => {
   it("logs a strength session's sets as prescribed until none are left", () => {
     const strength = { status: "today", structure: { kind: "strength", blocks: [] }, activity_key: null, execution: null };
     expect(sessionActions(strength, { planned: 8, logged: 0, pending: 8 })).toEqual({
-      primary: { kind: "log", label: "Log all sets" }, toggle: null, activity: false, swim: false });
+      primary: { kind: "log", label: "Log all sets" }, toggle: null, swim: false });
     const logging = { ...strength, status: "completed", activity_key: "m1", execution: { provenance: "manual_logged" } };
     expect(sessionActions(logging, { planned: 8, logged: 3, pending: 5 }).primary.label).toBe("Log remaining sets");
-    // Every set logged: the done state, calm, with the activity beside it.
+    // Every set logged: the done state, calm.
     expect(sessionActions(logging, { planned: 8, logged: 8, pending: 0 })).toMatchObject({
-      primary: { kind: "toggle", label: "Completed" }, activity: true });
+      primary: { kind: "toggle", label: "Completed" } });
     expect(sessionActions({ ...logging, execution: { provenance: "garmin_matched" } }, { planned: 8, logged: 3, pending: 5 })
-      .primary.label).toBe("View activity data"); // a device owns the log: read only
+      .primary).toBe(null); // a device owns the log: read only
   });
 
   it("sends a planned swim's report, as the old screen did, and keeps marking it done by hand", () => {
     const swim = { sport: "swim", status: "today", structure: { kind: "endurance", steps: SWIM }, activity_key: null,
                    execution: null };
     expect(sessionActions(swim)).toEqual({ primary: { kind: "swim", label: "Send" },
-                                          toggle: { done: false, locked: false }, activity: false, swim: true });
+                                          toggle: { done: false, locked: false }, swim: true });
     // Marked by hand: the pressed toggle, as on every sport, the composer still there to upgrade the mark;
     // recorded by a watch, the composer is gone with the toggle.
     const done = { ...swim, status: "completed", activity_key: "s9", execution: { provenance: "manual_logged" } };
-    expect(sessionActions(done)).toMatchObject({ primary: { kind: "toggle" }, activity: true, swim: true });
+    expect(sessionActions(done)).toMatchObject({ primary: { kind: "toggle" }, swim: true });
     expect(sessionActions({ ...done, execution: { provenance: "garmin_matched" } }))
-      .toMatchObject({ primary: { kind: "activity" }, swim: false });
+      .toMatchObject({ primary: null, swim: false });
   });
 });
 
@@ -190,7 +190,7 @@ describe("a session dated after today is not completed ahead of its day (BH-49)"
   const future = { status: "planned", structure: { kind: "endurance", steps: RIDE }, activity_key: null, execution: null };
 
   it("offers no completion toggle, and so no primary action, on a run or ride", () => {
-    expect(sessionActions(future)).toEqual({ primary: null, toggle: null, activity: false, swim: false });
+    expect(sessionActions(future)).toEqual({ primary: null, toggle: null, swim: false });
     expect(sessionActions({ ...future, status: "today" }).toggle).toEqual({ done: false, locked: false });
     expect(sessionActions({ ...future, status: "missed" }).toggle).toEqual({ done: false, locked: false });
   });
@@ -198,12 +198,12 @@ describe("a session dated after today is not completed ahead of its day (BH-49)"
   it("offers no set logging on a strength session", () => {
     const strength = { ...future, structure: { kind: "strength", blocks: [] } };
     expect(sessionActions(strength, { planned: 8, logged: 0, pending: 8 })).toEqual({
-      primary: null, toggle: null, activity: false, swim: false });
+      primary: null, toggle: null, swim: false });
   });
 
   it("offers no swim report on a swim, whose parse the server refuses ahead of its day", () => {
     const swim = { ...future, sport: "swim", structure: { kind: "endurance", steps: SWIM } };
-    expect(sessionActions(swim)).toEqual({ primary: null, toggle: null, activity: false, swim: false });
+    expect(sessionActions(swim)).toEqual({ primary: null, toggle: null, swim: false });
     expect(sessionActions({ ...swim, status: "today" })).toMatchObject({ primary: { kind: "swim" }, swim: true });
   });
 
@@ -277,7 +277,7 @@ describe("the session card's figures, true in every state (UX-003, UX-008)", () 
     expect(doneDistance(went(30.2), "30 km")).toBe("30.2 km");
     expect(doneDistance(went(2.05), "2,000 m")).toBe("2,050 m");
     expect(doneDistance({ metric: "distance", actual_label: null, actual: null }, "2,000 m")).toBe(null);
-    // The number, never its rounded label: a 2,350 m swim reads 2,350 m, as its activity page's 2.35 km.
+    // The number, never its rounded label: a 2,350 m swim reads 2,350 m, as its recording's card.
     expect(doneDistance(went(2.35, "2.4 km"), "2,400 m")).toBe("2,350 m");
   });
 
@@ -334,8 +334,8 @@ describe("how it went, in rows (ExecutionSummary)", () => {
     ]);
   });
 
-  it("keeps the activity page's labels where its rows carry no numbers", () => {
-    // The activity page's deltas (traen/pages/dashboard/activity_detail.py) are labels alone.
+  it("keeps the server's labels where a row carries no numbers", () => {
+    // The numbers are optional on the wire (DeltaView).
     const ex = { deltas: [{ metric: "duration", label: "Duration", planned_label: "84", actual_label: "90", delta_label: "+6" }] };
     expect(deltaRows(ex)).toEqual([{ metric: "duration", label: "Duration", planned: "84", done: "90", delta: "+6" }]);
   });

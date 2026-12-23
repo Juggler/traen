@@ -3,11 +3,15 @@
   // planned one a light tint of it and the done one solid, with the minutes in figures beside them
   // (m003 TASK-011; the minutes, not the colours, carry the comparison). The key shows the two
   // weights in ink, since every row has its own colour. A row is a zone of one zone system, and
-  // rows of two systems are labelled with theirs (zoneRows: a power and an HR "Z2").
+  // rows of two systems are labelled with theirs (zoneRows: a power and an HR "Z2"). Done time with
+  // nothing planned beside it (an unplanned ride, a plan with no zones) is its own bars and minutes, under
+  // the name of its system, with no key.
   import { zoneRows, zoneTone } from "../zones.js";
 
   let { zones = [] } = $props();
   const rows = $derived(zoneRows(zones));
+  const planned = $derived(rows.some((z) => z.planned_min != null));
+  const SYSTEM = { power: "power ", heart_rate: "heart rate ", pace: "pace " };
   const mixed = $derived(rows.some((z) => z.label !== z.zone));
   const max = $derived(Math.max(1, ...rows.flatMap((z) => [z.planned_min ?? 0, z.actual_min ?? 0])));
   const pct = (v) => `${(100 * (v ?? 0)) / max}%`;
@@ -21,21 +25,23 @@
 {#if rows.length}
   <figure class="zones">
     <figcaption class="head">
-      <span class="cap">Time in zone, minutes</span>
-      <span class="key" aria-hidden="true">
-        <span class="item"><span class="sw planned"></span>Planned</span>
-        <span class="item"><span class="sw done"></span>Done</span>
-      </span>
+      <span class="cap">Time in {planned ? "" : SYSTEM[rows[0].metric] ?? ""}zone{planned ? "" : "s"}, minutes</span>
+      {#if planned}
+        <span class="key" aria-hidden="true">
+          <span class="item"><span class="sw planned"></span>Planned</span>
+          <span class="item"><span class="sw done"></span>Done</span>
+        </span>
+      {/if}
     </figcaption>
     <ul class:mixed>
       {#each rows as z (z.key)}
-        <li class="zrow" style:--zc={zoneTone(z.zone)} aria-label="{z.label}: {mins(z.planned_min)} planned, {mins(z.actual_min)} done">
+        <li class="zrow" style:--zc={zoneTone(z.zone)} aria-label={planned ? `${z.label}: ${mins(z.planned_min)} planned, ${mins(z.actual_min)} done` : `${z.label}: ${mins(z.actual_min)} minutes`}>
           <span class="zlab tnum" aria-hidden="true">{z.label}</span>
           <span class="bars" aria-hidden="true">
-            <span class="bar planned" class:none={none(z.planned_min)} style="width:{pct(z.planned_min)}"></span>
+            {#if planned}<span class="bar planned" class:none={none(z.planned_min)} style="width:{pct(z.planned_min)}"></span>{/if}
             <span class="bar done" class:none={none(z.actual_min)} style="width:{pct(z.actual_min)}"></span>
           </span>
-          <span class="nums tnum" aria-hidden="true"><span class="p">{shown(z.planned_min)}</span><span class="to">→</span><span class="d">{shown(z.actual_min)}</span></span>
+          <span class="nums tnum" class:alone={!planned} aria-hidden="true">{#if planned}<span class="p">{shown(z.planned_min)}</span><span class="to">→</span>{/if}<span class="d">{shown(z.actual_min)}</span></span>
         </li>
       {/each}
     </ul>
@@ -60,8 +66,9 @@
   .bar.done { background: var(--zc); }
   .bar.none { visibility: hidden; }
   /* Planned, an arrow, done: each number in a column of its own width, so the rows line up. */
-  .nums { display: inline-grid; grid-template-columns: 3ch auto 3ch; column-gap: var(--space-1); align-items: baseline;
+  .nums { display: inline-grid; grid-template-columns: 3.4ch auto 3.4ch; column-gap: var(--space-1); align-items: baseline;
           font: 600 var(--fs-meta) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-0); white-space: nowrap; }
+  .nums.alone { display: inline-block; min-width: 3.4ch; text-align: right; }
   .p { text-align: right; font-weight: 500; color: var(--ink-2); }
   .d { text-align: right; }
   .to { font-weight: 500; color: var(--ink-2); }

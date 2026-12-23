@@ -180,7 +180,7 @@ def test_the_activity_page_and_session_detail_judge_a_session_on_its_own_day_too
     over = ["over"] * 5
     assert [b["outcome"] for b in _session(detail, fx.PLANNED_SESSION_ID)["bouts"]] == over
     assert [r["outcome"] for r in structure["segments"] if r["id"].startswith("rep:")] == over
-    assert [b["outcome"] for b in page["execution"]["bouts"]] == over
+    assert [p["outcome"] for p in page["parts"] if p["kind"] == "effort"] == over
     (summary,) = [v for w in today["plan"]["weeks"] for v in w["sessions"] if v["id"] == fx.PLANNED_SESSION_ID]
     view = session_response.json()
     assert summary["status"] == view["status"]
@@ -253,9 +253,9 @@ def test_the_week_rollup_keeps_each_zone_system_apart():
 
 def test_the_dashboard_names_the_system_of_every_zone_row(monkeypatch):
     """The Z2-of-FTP ride recorded without a power meter: its planned power Z2 and its done HR
-    minutes are rows of two systems. The activity page and the dashboard's session carry each
-    row's system (the SPA keys and labels its rows by it): two bare "Z2" rows read as one zone
-    twice, and the SPA's rows are keyed by zone."""
+    minutes are rows of two systems. The dashboard's session carries each row's system (the SPA
+    keys and labels its rows by it): two bare "Z2" rows read as one zone twice, and the SPA's rows
+    are keyed by zone."""
     from fastapi.testclient import TestClient
 
     from traen.app.server import build_app
@@ -273,10 +273,8 @@ def test_the_dashboard_names_the_system_of_every_zone_row(monkeypatch):
     ]
     monkeypatch.setenv("DEV_SUBJECT", SUBJECT)
     with time_machine.travel(THURSDAY, tick=False), TestClient(build_app()) as client:
-        page = client.get("/api/activity/g-unpowered").json()
         session_response = client.get("/api/plan/sessions/s_powerzone1")
         assert session_response.status_code == 200, session_response.text
-    assert page["execution"]["zones"] == rows
     view = session_response.json()
     assert view["execution"]["zones"] == rows
 

@@ -69,6 +69,13 @@ describe("the post-session record", () => {
       .filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent.trim());
     const names = () => [...target.querySelectorAll(".report .name")].map((n) => n.textContent.replace(/\s+/g, " ").trim());
 
+    // Answered already, so it is a line, not two rows of buttons; Change brings them back, the answer in focus.
+    expect(target.querySelector(".answered p").textContent).toBe("Effort 7 of 10, feel 4 of 5, from your watch");
+    expect(pressed("Effort")).toEqual([]);
+    target.querySelector(".answered button").click();
+    flushSync();
+    expect(document.activeElement).toBe(answer("Effort", 7));
+
     expect(pressed("Effort")).toEqual(["7"]);
     expect(pressed("Feel")).toEqual(["4"]);
     expect(names()).toEqual(["Effort 1 to 10, from your watch", "Feel from your watch"]);

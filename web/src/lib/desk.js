@@ -22,7 +22,8 @@ export function todayColumns(matches) {
  *  line up with the content's edges. `null` is the whole width (Stats, the Calendar's grid). `screen` is
  *  App's (an opened session or activity, the activity list, or the page itself); `grid` the Calendar's four
  *  weeks. Today and the Plan take the window's width up to 3600 px, where six columns stand about 590 px
- *  each; a session, an activity, the list and the Profile keep a reading width. */
+ *  each; a session, an activity, the list and the Profile keep a reading width, and a done session with its
+ *  recording ("recording") takes three columns' (DetailColumns). */
 export function deskColumn(screen, { desk = false, grid = false } = {}) {
   if (screen === "stats") return null;
   if (screen === "calendar" && grid) return null;
@@ -38,6 +39,7 @@ const DESK_COLUMNS = {
   today: "3600px",
   plan: "3600px",
   session: "1280px",
+  recording: "1760px",
   activity: "1280px",
   activities: "960px",
 };

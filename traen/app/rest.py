@@ -211,6 +211,7 @@ def activities(limit: int = 60, athlete_id: uuid.UUID = Depends(require_athlete)
     """The recent-activities index (payload-free rows), newest first."""
     from sqlalchemy import select
 
+    from traen.analytics.activity_view import completed_sessions
     from traen.db.models import ActivityResult, RawActivity
     from traen.pages.dashboard.activity_detail import build_activity_index_entry
 
@@ -223,14 +224,16 @@ def activities(limit: int = 60, athlete_id: uuid.UUID = Depends(require_athlete)
             .order_by(ActivityResult.started_at.desc(), ActivityResult.id.desc())
             .limit(limit)
         ).all()
-        entries = [build_activity_index_entry(a, key=pid).model_dump(mode="json") for a, pid in rows]
+        completed = completed_sessions(session, [a for a, _ in rows])
+        entries = [build_activity_index_entry(a, key=pid, session_id=completed.get(a.id)).model_dump(mode="json")
+                   for a, pid in rows]
     return {"activities": entries}
 
 
 @router.get("/activity/{key}")
 def activity_detail(key: str, athlete_id: uuid.UUID = Depends(require_athlete)):
-    """One activity's full detail payload (headline, zones, laps, streams,
-    planned-vs-executed) by provider activity id."""
+    """One activity's recording (headline, parts, zones, laps, streams) by provider activity id, with the
+    planned session it completes, whose screen shows the same recording against its plan."""
     if not is_activity_key(key):
         raise HTTPException(status_code=400, detail="invalid activity key")
     served = _serve(athlete_id, PageRequest(page=PageName.ACTIVITY, activity_key=key), "activity_build")

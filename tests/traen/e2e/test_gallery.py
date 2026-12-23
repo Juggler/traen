@@ -106,8 +106,7 @@ def full_screens() -> list[tuple[str, str]]:
         ("session-swim", f"#/session/{seed.PLANNED_SWIM}"),
         ("session-swim-done", f"#/session/{seed.DONE_SWIM}"),
         ("session-mobility", f"#/session/{seed.MOBILITY}"),
-        ("activity-run", f"#/activity/{seed.RUN_KEY}"),
-        ("activity-ride", f"#/activity/{seed.RIDE_KEY}"),
+        ("activity-ride", f"#/activity/{seed.UNPLANNED_RIDE_KEY}"),
         ("activities", "#/activities"),
         *[(name, f"#/stats/{view}") for name, view in STATS_VIEWS],
         ("profile", "#/profile"),
@@ -351,7 +350,7 @@ def _write_contact_sheet() -> None:
 
 def test_gallery_full_and_error_states(chromium, dashboard_url):
     """The board-matching athlete on every screen; then the screens a failed snapshot reaches."""
-    seed.seed_gallery_athlete(SMOKE_EMAIL, stats=True, suggestion=True)
+    seed.seed_gallery_athlete(SMOKE_EMAIL, stats=True, suggestion=True, unplanned=True)
     _capture(chromium, dashboard_url, "full", full_screens())
     _capture(chromium, dashboard_url, "error", ERROR_SCREENS, fail_snapshot=True)
     print(f"\nscreen gallery: {OUT / 'index.html'}")
@@ -362,7 +361,7 @@ BUSY_SCREENS = [
     ("today", "#/today"), ("week", "#/calendar"), ("plan", "#/plan"),
     ("session-run", f"#/session/{seed.TODAY_RUN}"), ("session-swim", f"#/session/{seed.BUSY_SWIM}"),
     ("session-ride", f"#/session/{seed.PLANNED_RIDE}"), ("session-strength-done", f"#/session/{seed.BUSY_STRENGTH}"),
-    ("activity-run", f"#/activity/{seed.RUN_KEY}"), ("activities", "#/activities"),
+    ("session-run-done", f"#/session/{seed.DONE_RUN}"), ("activities", "#/activities"),
     ("stats", "#/stats/load.weekly"), ("profile", "#/profile"),
 ]
 
@@ -659,22 +658,22 @@ def test_gallery_shoes(chromium, dashboard_url):
         set_session_shoe(s, seed.TODAY_RUN, shoes["Cushion pair"])  # the athlete's one tap
     _shoe_shots(chromium, dashboard_url, "session-confirmed", f"#/session/{seed.TODAY_RUN}", _into_view(shoe))
 
-    # The activity page: the done run's shoe from each origin, then a choice dated before the shoe's first day.
+    # The done run's shoe from each origin, then a choice dated before the shoe's first day.
     with use_athlete(athlete), open_session() as s:
         row = s.execute(select(PlanSession).where(PlanSession.id == seed.DONE_RUN)).scalar_one()
         s.add(SessionShoe(session_id=seed.DONE_RUN, shoe_id=shoes["Daily trainer"], chosen_by="job",
                           rule_row="easy", content_hash=session_content_hash(row)))
-    route = f"#/activity/{seed.RUN_KEY}"
-    _shoe_shots(chromium, dashboard_url, "activity-from-session-not-confirmed", route)
+    route = f"#/session/{seed.DONE_RUN}"
+    _shoe_shots(chromium, dashboard_url, "session-done-from-session-not-confirmed", route, _into_view(shoe))
     with use_athlete(athlete), open_session() as s:
         set_session_shoe(s, seed.DONE_RUN, shoes["Daily trainer"])
-    _shoe_shots(chromium, dashboard_url, "activity-from-session", route)
+    _shoe_shots(chromium, dashboard_url, "session-done-from-session", route, _into_view(shoe))
     with use_athlete(athlete), open_session() as s:
         set_activity_shoe(s, seed.RUN_KEY, shoes["Daily trainer"])
-    _shoe_shots(chromium, dashboard_url, "activity-your-choice", route)
+    _shoe_shots(chromium, dashboard_url, "session-done-your-choice", route, _into_view(shoe))
     with use_athlete(athlete), open_session() as s:
         set_activity_shoe(s, seed.RUN_KEY, shoes["Cushion pair"])
-    _shoe_shots(chromium, dashboard_url, "activity-before-the-shoes-first-day", route)
+    _shoe_shots(chromium, dashboard_url, "session-done-before-the-shoes-first-day", route, _into_view(shoe))
     _write_contact_sheet()
 
 
