@@ -2,12 +2,13 @@
 protocol).
 
     python scripts/hr_model_backtest.py read /outside/git/history.json       # production, read-only: counts only
+    python scripts/hr_model_backtest.py counts /outside/git/history.json     # the same counts from the file
     python scripts/hr_model_backtest.py develop /outside/git/history.json    # choose the settings, no database
     python scripts/hr_model_backtest.py score /outside/git/history.json      # the scored period, once
 
 ``read`` opens ``scripts.census_db``'s read-only connection (``TRAEN_CENSUS_DSN``, else the operator's secret), reads
 the athlete with the most recordings and writes each steady stretch with its day's thresholds to a file that must lie
-outside the repository: numbers and days, no title, note or place. The other two read that file alone. Every command
+outside the repository: numbers and days, no title, note or place. The others read that file alone. Every command
 prints counts and averages, never a threshold or a day's figure.
 """
 
@@ -33,8 +34,9 @@ from traen.analytics.response import backtest, personal  # noqa: E402
 from traen.analytics.response.expected import HEAT_MARK_C  # noqa: E402
 from traen.analytics.response.steady import steady_stretches  # noqa: E402
 
-#: The scored period opens here: nothing later is read by ``develop`` (set before any recording was read).
-SCORED_FROM = dt.date(2026, 6, 1)
+#: The scored period opens here, where the first thresholds do (the counts of 2026-12-23; no accuracy had been read):
+#: nothing later is read by ``develop``.
+SCORED_FROM = dt.date(2026, 7, 1)
 #: Nights the resting heart rate's median is read over, and the fewest it needs (``wellness_view``'s band).
 RESTING_NIGHTS, RESTING_FEWEST = 28, 14
 FIELDS = {"bike": ("lthr_bike", "ftp"), "run": ("lthr_run", "threshold_speed")}
@@ -182,7 +184,7 @@ def _thresholds(session, days: list[dt.date]) -> dict[str, dict]:
 
 
 def _load(path: Path) -> tuple[list[backtest.Row], list[dt.date], Counter]:
-    """The file as the backtest's rows; what no rule could be read on is counted."""
+    """The file as the backtest's rows; what is left out, or kept as history alone, is counted."""
     history = json.loads(path.read_text(encoding="utf-8"))
     resting = {dt.date.fromisoformat(day): value for day, value in history["resting"].items()}
     active = [dt.date.fromisoformat(day) for day in history["active_days"]]
@@ -192,21 +194,27 @@ def _load(path: Path) -> tuple[list[backtest.Row], list[dt.date], Counter]:
         held = history["thresholds"][s["day"]]
         lthr, output = (held.get(field) for field in FIELDS[s["sport"]])
         nights = [v for k in range(1, RESTING_NIGHTS + 1) if (v := resting.get(day - dt.timedelta(days=k)))]
-        why = ("heart-rate finding" if s["faulty"] else "no LTHR" if lthr is None
-               else "no threshold output" if output is None else "no resting heart rate" if len(nights) < RESTING_FEWEST
-               else f"{HEAT_MARK_C:.0f} C or hotter" if (s["temp"] or 0) >= HEAT_MARK_C
-               else "above threshold" if s["output"] > output["value"] else None)
+        why = ("heart-rate finding" if s["faulty"]
+               else f"{HEAT_MARK_C:.0f} C or hotter" if (s["temp"] or 0) >= HEAT_MARK_C else None)
         if why:
             dropped[f"{s['sport']}: {why}"] += 1
             continue
-        anchors = personal.Anchors(lthr=lthr["value"], output=output["value"], resting=statistics.median(nights))
+        rest = statistics.median(nights) if len(nights) >= RESTING_FEWEST else None
+        missing = ("no LTHR" if lthr is None else "no threshold output" if output is None
+                   else "no resting heart rate" if rest is None else None)
+        if missing:
+            dropped[f"{s['sport']}: history alone, {missing}"] += 1
+        anchors = None if missing else personal.Anchors(lthr=lthr["value"], output=output["value"], resting=rest)
         effort = personal.Effort(output=s["output"], session_minutes=s["session_minutes"],
                                  bout_minutes=s["bout_minutes"], indoor=s["indoor"])
         observed = personal.Observed(session=s["session"], day=day, effort=effort, hr=s["hr"])
-        row = backtest.Row(sport=s["sport"], observed=observed, seconds=s["seconds"], anchors=anchors,
-                           fresh=lthr["status"] == output["status"] == "fresh", groups=_groups(s, lthr, output, active))
-        rows.append(backtest.placed(row))
+        rows.append(backtest.Row(sport=s["sport"], observed=observed, seconds=s["seconds"], resting=rest,
+                                 anchors=anchors, fresh=_fresh(lthr, output), groups=_groups(s, lthr, output, active)))
     return rows, active, dropped
+
+
+def _fresh(lthr: dict | None, output: dict | None) -> bool:
+    return bool(lthr and output and lthr["status"] == output["status"] == "fresh")
 
 
 def _bin(value: float | None, edges: tuple[float, ...], unit: str) -> str:
@@ -216,14 +224,14 @@ def _bin(value: float | None, edges: tuple[float, ...], unit: str) -> str:
     return f"under {below:g}{unit}" if below is not None else f"{edges[-1]:g}{unit} or more"
 
 
-def _groups(s: dict, lthr: dict, output: dict, active: list[dt.date]) -> tuple[tuple[str, str], ...]:
+def _groups(s: dict, lthr: dict | None, output: dict | None, active: list[dt.date]) -> tuple[tuple[str, str], ...]:
     day = dt.date.fromisoformat(s["day"])
     recent = [d for d in active if day - dt.timedelta(days=60) <= d < day]
     last = [day, *sorted(recent, reverse=True)]
     gap = max(((a - b).days for a, b in zip(last, last[1:4], strict=False)), default=60)
-    ages = [a for a in (lthr["age"], output["age"]) if a is not None]
+    ages = [held["age"] for held in (lthr, output) if held and held["age"] is not None]
     return (
-        ("thresholds", "fresh" if lthr["status"] == output["status"] == "fresh" else "stale or provisional"),
+        ("thresholds", "fresh" if _fresh(lthr, output) else "stale or provisional"),
         ("oldest threshold", _bin(max(ages, default=None), (42, 120, 240), " days")),
         ("bout length", _bin(s["seconds"] / 60, (10, 20), " min")),
         ("session minute", _bin(s["session_minutes"], (15, 60), " min")),
@@ -246,7 +254,12 @@ def _counts(history: dict) -> None:
         cell["stretches"] += 1
         cell["indoor"] += s["indoor"]
         cell["both thresholds"] += lthr is not None and output is not None
-        cell["both fresh"] += bool(lthr and output and lthr["status"] == output["status"] == "fresh")
+        cell["both fresh"] += _fresh(lthr, output)
+        for name, threshold in (("LTHR", lthr), ("output", output)):
+            cell[f"{name} {threshold['status'] if threshold else 'none'}"] += 1
+        day = dt.date.fromisoformat(s["day"])
+        nights = sum((day - dt.timedelta(days=k)).isoformat() in history["resting"] for k in range(1, 29))
+        cell["resting heart rate"] += nights >= RESTING_FEWEST
         cell[f"sensor {s['sensor']}"] += 1
         cell["over 20 min"] += s["seconds"] > 1200
     sessions = Counter()
@@ -262,12 +275,13 @@ def _line(name: str, result: dict | None) -> None:
 
 def _develop(path: Path) -> None:
     rows, active, dropped = _load(path)
-    earlier = [r for r in rows if r.observed.day < SCORED_FROM]
-    print("dropped:", json.dumps(dropped, sort_keys=True))
-    print("development stretches:", json.dumps(Counter(r.sport for r in earlier)))
+    earlier = backtest.stood_in([r for r in rows if r.observed.day < SCORED_FROM])
+    print("left out or history alone, both periods:", json.dumps(dropped, sort_keys=True))
+    print("development stretches:", json.dumps(Counter(r.sport for r in earlier)), "with a stand-in threshold:",
+          json.dumps(Counter(r.sport for r in earlier if r.anchors)))
     first = min(r.observed.day for r in earlier)
     for t in backtest.choose(earlier, active, first, SCORED_FROM - dt.timedelta(days=1)):
-        print(t["score"], t["settings"], json.dumps(t["sports"]))
+        print(t["score"], t["settings"], json.dumps(t["sports"]), "less the start:", json.dumps(t["less_the_start"]))
 
 
 def _score(path: Path) -> None:
@@ -303,10 +317,12 @@ def _score(path: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("read", "develop", "score"))
+    parser.add_argument("command", choices=("read", "counts", "develop", "score"))
     parser.add_argument("history", type=Path)
     args = parser.parse_args()
-    {"read": _read, "develop": _develop, "score": _score}[args.command](args.history)
+    run = {"read": _read, "counts": lambda path: _counts(json.loads(path.read_text(encoding="utf-8"))),
+           "develop": _develop, "score": _score}
+    run[args.command](args.history)
 
 
 if __name__ == "__main__":

@@ -140,9 +140,10 @@ def test_the_range_holds_four_in_five(minutes):
 # ── the backtest's own arithmetic ────────────────────────────────────────────
 
 
-def _row(session: str, day: dt.date, hr: float, output: float = 165.0) -> backtest.Row:
-    observed = Observed(session=session, day=day, effort=_easy(output), hr=hr)
-    return backtest.placed(backtest.Row(sport="bike", observed=observed, seconds=1200, anchors=RIDER, fresh=True))
+def _row(day: dt.date, hr: float, output: float = 165.0, anchors: Anchors | None = RIDER) -> backtest.Row:
+    observed = Observed(session=f"{day}", day=day, effort=_easy(output), hr=hr)
+    return backtest.Row(sport="bike", observed=observed, seconds=1200, resting=RIDER.resting, anchors=anchors,
+                        fresh=True)
 
 
 def test_the_interval_score():
@@ -155,13 +156,45 @@ def test_the_interval_score():
 def test_a_model_that_knows_the_athlete_beats_the_table_and_one_that_is_told_noise_does_not():
     days = _days(70)
     rng = random.Random(9)
-    far = [_row(f"{d}", d, 155.0 + rng.gauss(0, 3)) for d in days]  # the table's Z2 ends at 139
+    far = [_row(d, 155.0 + rng.gauss(0, 3)) for d in days]  # the table's Z2 ends at 139
     scored, silent = backtest.forward(far, days, personal.Settings(), days[30], days[-1])
     result = backtest.verdict(scored, "bike")
     assert result["passes"] and silent == 0
-    centred = [_row(f"{d}", d, 126.0 + rng.uniform(-11, 11)) for d in days]  # spread over the table's own range
+    centred = [_row(d, 126.0 + rng.uniform(-11, 11)) for d in days]  # spread over the table's own range
     scored, _ = backtest.forward(centred, days, personal.Settings(), days[30], days[-1])
     assert not backtest.verdict(scored, "bike")["passes"]
+
+
+def test_a_stretch_from_before_the_thresholds_is_history_and_is_not_scored():
+    days = _days(20)
+    rows = [_row(d, 150.0, anchors=RIDER if d >= days[10] else None) for d in days]
+    scored, silent = backtest.forward(rows, days, personal.Settings(), days[0], days[-1])
+    assert [s.row.observed.day for s in scored] == days[10:] and silent == 0
+    assert scored[0].by_output.middle > RIDER.line(165.0) + 5  # the ten before the thresholds moved the first one
+
+
+def test_a_stretch_above_threshold_is_neither_history_nor_scored():
+    days = _days(12)
+    rows = [_row(d, 190.0, output=1.01 * RIDER.output) for d in days[:-1]] + [_row(days[-1], 150.0)]
+    assert backtest.forward(rows, days, personal.Settings(), days[0], days[-1]) == ([], 1)
+
+
+def test_the_stand_in_threshold_reads_earlier_sessions_alone():
+    days = _days(20)
+    rows = [_row(d, 100.0 + k, output=150.0 + k, anchors=None) for k, d in enumerate(days)]
+    stood = backtest.stood_in(rows)
+    assert stood[5].anchors is None and stood[6].anchors == Anchors(lthr=104.0, output=154.0, resting=RIDER.resting)
+    rows[7:] = [_row(d, 180.0, output=300.0, anchors=None) for d in days[7:]]
+    assert backtest.stood_in(rows)[6].anchors == stood[6].anchors
+
+
+def test_the_options_are_read_against_the_starting_point():
+    days = _days(40)
+    rng = random.Random(3)
+    table = backtest.choose([_row(d, 150.0 + rng.gauss(0, 3)) for d in days], days, days[0], days[-1])
+    start = next(t for t in table if t["settings"] == personal.Settings())
+    assert len(table) == len(backtest.GRID) and start["less_the_start"]["mean"] == 0
+    assert table[0]["score"] <= start["score"]
 
 
 def test_the_sessions_are_drawn_whole():
