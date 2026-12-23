@@ -647,6 +647,10 @@ class SetCompareView(BaseModel):
     planned_count: int = 0
     actual_count: int = 0
     outcomes: list[str] = Field(default_factory=list)  # on_target|under|over|missed|extra|not_reached, ordered
+    #: The recorded set each outcome's rep was done in (``ActualBout.actual_set_order``), one per outcome;
+    #: None for a rep that was not done, or whose set is not known. A swim's own set table puts an outcome
+    #: beside its set by it.
+    done_in: list[int | None] = Field(default_factory=list)
 
 
 class ZoneCompareView(BaseModel):
