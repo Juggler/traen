@@ -269,7 +269,12 @@ describe("a swim", () => {
     interactions.swimJobs = { [recorded.id]: { id: "j1", status: "draft", report, gate: { flags: [] } } };
     flushSync();
     expect(box().closest("[hidden]")).toBeNull(); // a reading that asks something is never folded away
-    interactions.swimJobs = {};
+    interactions.swimJobs = {}; // cancelled, it hands the words back to a box still on the screen
+    flushSync();
+    expect(box().closest("[hidden]")).toBeNull();
+    props.session = { ...recorded, swim_report: { ...report, text: "12x100" } };
+    flushSync();
+    expect(box().closest("[hidden]")).not.toBeNull(); // logged, what was swum leads again
   });
 });
 

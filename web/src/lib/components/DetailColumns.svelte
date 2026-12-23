@@ -14,11 +14,11 @@
   // `main` stays mounted when `spread` changes: it holds the session's action, which keeps its focus. A
   // section of it marked `later` reads after what the athlete adds, on a phone and a desktop alike.
   //
-  // With nothing in `main` but figures (a club swim, of which the watch kept the totals), `own` takes the
-  // wide side over them: the questions are what such a session has, not a wide card with one figure in it.
+  // `bare`: `main` has nothing to say (a club swim, of which the watch kept the totals), so `own` takes its
+  // place over the figures: the questions are what such a session has, not a wide card with one figure in it.
   import { holdInView } from "../holdInView.js";
 
-  let { spread = false, card, main, more = null, own = null, plan = null } = $props();
+  let { spread = false, bare = false, card, main, more = null, own = null, plan = null } = $props();
 </script>
 
 <div class="cols" class:spread class:three={!!plan}>
@@ -26,10 +26,11 @@
   <div class="sheet">
     <div class="part main">
       {@render main()}
+      {#if spread && bare && own}{@render own()}{/if}
       {#if spread && more}<div class="part more">{@render more()}</div>{/if}
     </div>
     {#if spread}
-      {#if own}<div class="part own">{@render own()}</div>{/if}
+      {#if own && !bare}<div class="part own">{@render own()}</div>{/if}
       {#if plan}<div class="part plan">{@render plan()}</div>{/if}
     {/if}
   </div>
@@ -41,8 +42,6 @@
   .main { display: contents; }
   .more, .main > :global(.later) { order: 1; }
   .plan { order: 2; }
-  /* The record heads the sheet where the recording had nothing to draw: no hairline over it. */
-  .main:not(:has(> :not(.more))) + .own { background-image: none; }
 
   @container (min-width: 880px) {
     .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-5); align-items: start; }
@@ -56,9 +55,6 @@
     .own { grid-column: 1; }
     .plan { grid-column: 1; }
     .more { order: 0; }
-    .more:first-child { background-image: none; }
-    .spread:not(:has(> .sheet > .main > :not(.more))) .own { grid-column: 2; grid-row: 1; }
-    .spread:not(:has(> .sheet > .main > :not(.more))) .main { grid-row: 2 / -1; }
   }
   @container (min-width: 1500px) {
     .spread { grid-template-rows: auto 1fr; }

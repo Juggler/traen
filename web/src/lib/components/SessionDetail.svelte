@@ -164,11 +164,15 @@
   const toggleLook = $derived(actions?.primary?.kind === "toggle" ? "primary" : "secondary");
   // The toggle's own row; a swim's finishing is its own card, toggle and all.
   const actionRow = $derived(!!actions && !actions.swim && !!actions.toggle && !actions.toggle.locked);
-  // A swim done with its sets logged: what was swum leads, and writing it again waits in a fold under it,
-  // open while a reading of it runs or asks. Read on a real swim: the empty box stood over the result.
+  // A swim done with its sets logged: what was swum leads, and writing it again waits in a fold under it.
+  // Read on a real swim: the empty box stood over the result. A reading under way opens the fold and leaves
+  // it open when it is cancelled or fails, over the words it hands back; the sets it logs shut it.
   const filed = $derived(spread && !!session.swim_report);
+  const logged = $derived(session?.swim_report?.text ?? null);
   let rewriting = $state(false);
-  const rewritingOpen = $derived(!filed || rewriting || !!interactions.swimJobs[session.id]);
+  const rewritingOpen = $derived(!filed || rewriting);
+  $effect(() => { void logged; rewriting = false; });
+  $effect(() => { if (interactions.swimJobs[session?.id]) rewriting = true; });
   const hasStructure = $derived(
     (kind === "endurance" && session.structure.steps?.length > 0) || (kind === "strength" && session.structure.blocks?.length > 0)
   );
@@ -441,7 +445,7 @@
          by its order alone: the toggle in it keeps its place in the page and the focus. -->
     <section class="card" class:later={filed} aria-label={filed ? "Change what you swam" : "Log what you swam"}>
       {#if filed}
-        <h2 class="h fh"><Fold title open={rewritingOpen} controls="{uid}-swum" ontoggle={() => (rewriting = !rewritingOpen)}>Change what you swam</Fold></h2>
+        <h2 class="h fh"><Fold title open={rewritingOpen} controls="{uid}-swum" ontoggle={() => (rewriting = !rewriting)}>Change what you swam</Fold></h2>
       {/if}
       <div class="swum" id="{uid}-swum" hidden={!rewritingOpen}>
         <SwimReportComposer {session} primary={actions.primary?.kind === "swim"} title={filed ? "Write the whole swim again" : undefined} />
@@ -511,7 +515,7 @@
       <Button variant="primary" full onclick={() => goTo({ kind: "calendar" })}>Open your week</Button>
     </section>
   {:else}
-    <DetailColumns {spread} {card} main={happened} {more} own={record} {plan} />
+    <DetailColumns {spread} bare={!told && !drawn} {card} main={happened} {more} own={record} {plan} />
   {/if}
 </div>
 

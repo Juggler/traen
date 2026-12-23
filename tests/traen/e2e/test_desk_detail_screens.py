@@ -184,12 +184,15 @@ def test_a_done_session_with_only_its_totals_gives_the_wide_side_to_the_record(p
     page = page_factory(viewport=viewport)
     page.route("**/api/plan/sessions/*", totals_only)
     sign_in(page, dashboard_url, DONE)
-    expect(page.locator("div.detail .own textarea")).to_be_visible(timeout=TIMEOUT)
+    expect(page.locator("div.detail .main textarea")).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
     expect(page.locator("div.detail .chart")).to_have_count(0)
-    card, record, figures = page.evaluate(_BOXES, [".detail .held", ".detail .own", ".detail .main"])
-    _side_by_side(card, record)
-    assert abs(figures["left"] - record["left"]) <= 0.5 and figures["top"] >= record["bottom"], f"{record} {figures}"
+    card, wide, record, figures, plan = page.evaluate(
+        _BOXES, [".detail .held", ".detail .main", ".detail .main > section", ".detail .more", ".detail .plan"])
+    _side_by_side(card, wide)
+    assert record["top"] == wide["top"] and figures["top"] >= record["bottom"], f"{record} {figures}"
+    # The questions' height opens no gap between the card and the plan under it, or beside it when very wide.
+    assert plan["top"] - card["bottom"] <= GAP_PX or abs(plan["top"] - card["top"]) <= 0.5, f"{card} {plan}"
 
 
 def test_a_recording_of_a_planned_session_opens_the_session(page_factory, dashboard_url, shared_seed):
