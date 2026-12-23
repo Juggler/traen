@@ -492,7 +492,8 @@
    "session_intent": {
     "confidence": "0.85",
     "intensity_band_summary": {
-     "endurance": "13.6",
+     "easy": "0.9",
+     "endurance": "13.4",
      "tempo": "1.2"
     },
     "intensity_ratio_basis": "avg_hr/lthr_bike",
@@ -505,8 +506,8 @@
     "structure": "unread",
     "upper_boundary_source": "lthr_bike",
     "work_intensity_basis": "avg_hr/lthr_bike",
-    "work_intensity_ratio": "0.692",
-    "work_portion_s": 3300
+    "work_intensity_ratio": "0.759",
+    "work_portion_s": 1854
    },
    "sport_type": "bike",
    "started_at": "2026-10-14T08:00:00",
@@ -1559,8 +1560,8 @@
     "structure": "micro_intervals",
     "upper_boundary_source": "threshold_speed",
     "work_intensity_basis": "avg_speed/threshold_speed",
-    "work_intensity_ratio": "0.807",
-    "work_portion_s": 260
+    "work_intensity_ratio": "0.755",
+    "work_portion_s": 1460
    },
    "sport_type": "run",
    "started_at": "2026-10-14T08:00:00",

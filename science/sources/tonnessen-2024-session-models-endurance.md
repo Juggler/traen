@@ -18,11 +18,12 @@ the summed duration of the work bouts only. Swimmers in crowded pools use "slot 
 recovery times. Triathlon swimming, work:rest: 10-5:1 (Z2), 5-2.5:1 (Z3), 3-2:1 (Z4), 1.3-0.7:1 (Z5);
 recoveries 0:20-1 min (Z2), 0:30-1 (Z3), 0:15-1:30 (Z4), 1-2 (Z5); AWD per session 45-60, 30-45, 20-30 and
 15-22 min. Pool swimming, work:rest: 50-20:1 (Z1), 20-7:1 (Z2), 7-4:1 (Z3), 4-2:1 (Z4), 2-1:1 (Z5).
-Running, work:rest: 5-3:1 (Z3). Road cycling: 10-4:1 (Z2-Z3).
+Running, work:rest: 5-3:1 (Z3). Road cycling: 10-4:1 (Z2-Z3). Most coaches apply passive recoveries between
+intervals, and let output rise 10-25 W or 0.5 km/h from the first interval to the last.
 
 ## Limits
 Elite, Norwegian, coach-reported prescriptions on an HR and lactate six-zone scale (not CSS fractions); no
 outcome data; amateur send-offs not described.
 
 ## Used by
-E-S256, E-S257, E-S258
+E-S256, E-S257, E-S258, E-S261

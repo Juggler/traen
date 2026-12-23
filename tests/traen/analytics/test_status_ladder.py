@@ -671,8 +671,10 @@ def test_rule_6b_on_a_ride_reads_any_stated_target(targets, status, summary_only
 @pytest.mark.parametrize(("rep", "rest", "status"), [
     pytest.param((15.0, 90), (1.0, 50), COMPLETED, id="a-minute-in-half-an-hour"),
     pytest.param((15.0, 90), (1.5, 50), MODIFIED, id="a-tenth-of-the-rep"),
-    pytest.param((0.25, 90), (0.25, 80), COMPLETED, id="15-15-at-90-80"),
-    pytest.param((0.25, 90), (0.25, 78), MODIFIED, id="13-percent-under-the-rep"),
+    pytest.param((4.0, 90), (4.0, 80), COMPLETED, id="4-4-at-90-80"),
+    pytest.param((4.0, 90), (4.0, 78), MODIFIED, id="13-percent-under-the-rep"),
+    pytest.param((0.25, 100), (0.25, 70), COMPLETED, id="15-15-at-100-70"),
+    pytest.param((0.5, 100), (0.5, 50), MODIFIED, id="30-30-at-100-50"),
 ])
 def test_rule_6b_needs_a_recovery_the_detector_would_show(rep, rest, status, summary_only):
     """Done exactly as planned, reps with a shorter or harder recovery read as one effort: that is

@@ -183,6 +183,21 @@ class TestStepsBecomeBouts:
         assert tr.interval_analysis["watch_steps"][0]["end_sec"] == 600
         assert tr.interval_summary == "Bike: 10 min WU, 3x6 min @265w, P. 3:00, 10 min CD"
 
+    @pytest.mark.parametrize(("shape", "metrics", "bouts"), [
+        (ff.run_with_watch_steps, RUN_METRICS, [ff.STRIDES_REP_S] * ff.STRIDES_REPS),
+        (ff.ride_with_watch_steps, RIDE_METRICS, [360, 360, 360]),
+    ])
+    def test_the_steps_are_read_with_a_heart_rate_alone(self, shape, metrics, bouts):
+        """No speed and no power: the watch closes each step's lap as a pressed one, and the laps typed
+        on heart rate are no better a reading of the session than the steps."""
+        recording = shape()
+        fit = parse_fit(recording.fit_bytes)
+        for record in fit.records:
+            record.speed = record.power = None
+        tr = GarminTransformer().transform(recording.listing, metrics, fit)
+        assert _bout_seconds(tr.interval_analysis) == bouts
+        assert len(tr.interval_analysis["watch_steps"]) == len(recording.steps)
+
 
 def _work_bout(start: int, seconds: int, band: str) -> WorkBout:
     return WorkBout(start_sec=start, end_sec=start + seconds, duration_seconds=seconds, avg_intensity=1.0,

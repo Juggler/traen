@@ -1,4 +1,4 @@
-"""Reps read off a recording's own shape, with no threshold.
+"""Reps read off a recording's own shape.
 
 A rep is a stretch that stands clearly above the easier riding or running on both sides of it. The
 reader works in two steps, and the second does not care where the stretches came from:
@@ -11,8 +11,11 @@ reader works in two steps, and the second does not care where the stretches came
    :data:`CONTRAST` away, and higher than what is left on both sides, with a real recovery between
    them. Pressed laps go straight to this step, each lap one level.
 
-Contrast and not a line in watts is what makes a rep: a 3 x 10 min sweet spot whose recoveries stay
-above LT1 is three reps, and an endurance ride that crosses LT1 at every traffic light is none.
+Contrast finds a rep and tells where it begins and ends; the tempo line, where the athlete has one,
+only says whether an effort was work at all (``least``). So a 3 x 10 min sweet spot whose recoveries
+stay above LT1 is three reps, and an endurance ride that crosses LT1 at every traffic light is none.
+
+The numbers here are traen's own, set on simulated and recorded sessions (E-S258 to E-S261).
 """
 
 from __future__ import annotations
@@ -37,9 +40,11 @@ _MOVING = {"power": 0.2, "speed": 0.6}
 #: ... which no running is slower than, however fast the reps that set what is typical (m/s).
 _WALK = 2.0
 
-#: The shortest recovery between two reps, as a share of the shorter one: 20 s splits 40 s efforts
-#: and not two halves of a 20 min one.
-MIN_RECOVERY_SHARE = 0.08
+#: The shortest recovery between two reps, as a share of the shorter one ...
+_RECOVERY_SHARE = 0.08
+#: ... and in seconds, so that a coast through a corner does not split a 4 min rep, unless a quarter of
+#: the shorter rep is less (45/15 s).
+_RECOVERY_S = 20
 
 #: A level at most this long that lies between its two neighbours is the change from one to the other,
 #: not a level: a pick-up, or a grade that is smoothed over 100 m (``stream_builder.derive_grade``).
@@ -71,6 +76,20 @@ def _join(levels: Sequence[Level]) -> Level:
     readings = sum(level.readings for level in levels)
     mean = sum(level.mean * level.readings for level in levels) / readings if readings else 0.0
     return Level(levels[0].start, levels[-1].end, mean, readings)
+
+
+def least_recovery(one: float, two: float) -> float:
+    """The seconds of recovery that part two reps of ``one`` and ``two`` seconds."""
+    shorter = min(one, two)
+    return max(_RECOVERY_SHARE * shorter, min(_RECOVERY_S, shorter / 4))
+
+
+def shows(rep_s: float, recovery_s: float, contrast: float) -> bool:
+    """Whether a rep of ``rep_s`` seconds with ``recovery_s`` of recovery, ``contrast`` below it as a
+    share of its output, comes out of an indoor recording as one of its reps: 15/15 s has to fall by
+    about 37 %, 30/30 s by 26 %, and reps of 2 min or more by :data:`CONTRAST`."""
+    cost = rep_s * recovery_s / (rep_s + recovery_s) * contrast ** 2
+    return recovery_s >= least_recovery(rep_s, rep_s) and contrast >= CONTRAST and cost >= _PENALTY_FLOOR
 
 
 def level_speed(speed: float, grade: float | None) -> float:
@@ -258,7 +277,7 @@ def _efforts(levels: Sequence[Level], floor: float, least: float | None) -> list
 def _hills(levels: Sequence[Level], floor: float, least: float | None) -> tuple[list[Level], list[Level]]:
     """``(levels, efforts)`` once neighbours closer than :data:`CONTRAST` are joined, closest
     first, and so are two efforts with too short a recovery between them
-    (:data:`MIN_RECOVERY_SHARE`), over it."""
+    (:func:`least_recovery`), over it."""
     hills = [level for level in levels if level.readings]
     while True:
         while len(hills) > 1:
@@ -273,9 +292,9 @@ def _hills(levels: Sequence[Level], floor: float, least: float | None) -> tuple[
             lower = min(one, two, key=lambda effort: effort.mean)
             between = hills[ranges[k][1] + 1:ranges[k + 1][0]]
             rest = sum(h.seconds for h in between if h.mean < lower.mean and apart(h, lower) >= CONTRAST)
-            gaps.append((rest / min(one.seconds, two.seconds), k))
+            gaps.append((rest / least_recovery(one.seconds, two.seconds), k))
         share, k = min(gaps, default=(1.0, 0))
-        if share >= MIN_RECOVERY_SHARE:
+        if share >= 1:
             return hills, efforts
         first, last = ranges[k][0], ranges[k + 1][1]
         hills[first:last + 1] = [_join(hills[first:last + 1])]

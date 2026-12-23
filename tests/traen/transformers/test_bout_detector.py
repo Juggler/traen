@@ -12,6 +12,7 @@ from traen.transformers.bout_detector import (
     bouts_from_typed_laps,
     detect_bouts,
 )
+from traen.transformers.domain_classifier import classify_session
 from traen.transformers.rep_finder import level_speed
 from traen.transformers.threshold_resolver import ResolvedThresholds
 
@@ -80,13 +81,38 @@ class TestReps:
         assert _bounds(result) == [(600 + i * period, 600 + i * period + rep[0]) for i in range(reps)]
         assert result.structure == structure
         assert {bout.dominant_band for bout in result.work_bouts} == {band}
-        assert (result.warmup_seconds, result.cooldown_seconds) == (600, rest[0] + 300)
+        # The work window runs from the first stretch at LT1 to the last, whatever the reps are.
+        assert (result.warmup_seconds, result.cooldown_seconds) == (600, 300 + (rest[0] if rest[1] < LT1 else 0))
 
     def test_reps_of_several_lengths_are_still_reps(self):
         stream = _blocks((300, 150), *(b for s in (420, 300, 600, 300) for b in ((s, 255), (180, 120))), (300, 130))
         result = _detect(stream)
         assert [bout.duration_seconds for bout in result.work_bouts] == [420, 300, 600, 300]
         assert result.structure == "long_intervals"
+
+    @pytest.mark.parametrize("reps", [
+        [(60, 325), (120, 300), (240, 280), (120, 300), (60, 325)],  # a pyramid
+        [(600, 260), (300, 280), (120, 312)],  # a ladder
+        [(300, 300), (1200, 262)],  # a 5 min and a 20 min test
+        [(1200, 250), *[(60, 330)] * 6],  # a long block before six short reps
+        [(240, 290), (110, 290), (105, 290), (240, 290)],  # a rep a corner cut in two
+    ])
+    def test_hard_efforts_are_reps_whatever_their_lengths(self, reps):
+        result = _detect(_blocks((900, 150), *(block for rep in reps for block in (rep, (150, 130))), (600, 130)))
+        assert [bout.duration_seconds for bout in result.work_bouts] == [seconds for seconds, _ in reps]
+        assert result.structure.endswith("_intervals")
+
+    def test_three_climbs_of_an_endurance_ride_leave_it_steady(self):
+        """Hard efforts that do not repeat, in a ride held at one level for nine tenths of its time."""
+        climbs = [(2700, 170), (180, 275), (2700, 170), (300, 262), (1800, 170), (100, 290), (1800, 170)]
+        result = _detect(_blocks(*climbs))
+        assert (len(result.work_bouts), result.structure) == (1, "continuous")
+
+    @pytest.mark.parametrize("seconds", [[26, 31, 29, 33, 30, 28, 31, 29], [30] * 8])
+    def test_thirty_second_reps_stay_a_set_when_an_edge_is_a_few_seconds_off(self, seconds):
+        stream = _blocks((900, 150), *(block for s in seconds for block in ((s, 250), (60 - s, 120))), (600, 130))
+        result = _detect(stream)
+        assert (len(result.work_bouts), result.structure) == (8, "short_intervals")
 
     def test_strides_beside_a_main_set_do_not_name_the_session(self):
         strides, main = [(20, 390), (60, 150)] * 4, [(600, 250), (180, 130)] * 2
@@ -169,10 +195,21 @@ class TestWithoutReps:
         result = _detect(_blocks((900, 150), *climbs))
         assert (len(result.work_bouts), result.structure) == (1, "stochastic")
 
-    def test_one_long_effort_is_the_bout(self):
-        result = _detect(_blocks((1500, 150), (1200, 255), (600, 130)))
-        assert _bounds(result) == [(1500, 2700)]
+    @pytest.mark.parametrize(("easy", "effort"), [
+        ((1500, 150), (1200, 255)),
+        ((1800, 200), (1100, 255)),  # a 20 min test whose edges came out short, after riding above LT1
+        ((1800, 200), (660, 290)),  # all else was steady: an 11 min time trial in an easy hour
+    ])
+    def test_one_long_effort_is_the_bout(self, easy, effort):
+        result = _detect(_blocks(easy, effort, (600, easy[1] - 10)))
+        assert _bounds(result) == [(easy[0], easy[0] + effort[0])]
         assert result.structure == "continuous"
+
+    def test_a_run_that_steps_up_through_three_paces_is_not_steady(self):
+        """Each pace is within 13 % of the middle one, and the last a fifth above the first: a pace
+        that rises through the run is no level to read decoupling on (E-S117)."""
+        result = _detect(_blocks((1800, 3.04), (1800, 3.40), (900, 3.70)), RUN)
+        assert result.structure == "stochastic"
 
     @pytest.mark.parametrize(("rep_s", "reps"), [(60, 6), (90, 8), (45, 10)])
     def test_hill_reps_run_slower_than_the_flat_are_reps_on_their_level_speed(self, rep_s, reps):
@@ -239,6 +276,16 @@ class TestPressedLaps:
         assert [bout.duration_seconds for bout in result.work_bouts] == [480, 500]
         assert [bout.lap_distance_m for bout in result.work_bouts] == [2000.0, 1000.0]
 
+    def test_laps_that_hold_their_rests_leave_the_stream_to_find_the_reps(self):
+        """Two sets of three reps with 35 s standing, lap pressed once a rep: each set's laps run
+        together, and the stream shows where the reps ended."""
+        group = [(235, 4.15), (35, 0.0)] * 3
+        stream = _blocks((750, 3.2), *group, (180, 2.6), *group, (800, 3.1))
+        laps = _laps(("work", 750), *[("work", 270)] * 3, ("recovery", 180), *[("work", 270)] * 3, ("work", 800))
+        result = _detect(stream, RUN, pressed=laps)
+        starts = [750 + i * 270 for i in range(3)] + [1740 + i * 270 for i in range(3)]
+        assert _bounds(result) == [(start, start + 235) for start in starts]
+
     def test_a_lap_pressed_for_another_reason_leaves_the_stream_to_find_the_reps(self):
         stream = _blocks((600, 150), *([(180, 290), (120, 120)] * 5), (300, 130))
         result = _detect(stream, pressed=_laps(("work", 1000), ("work", 1400)))
@@ -261,7 +308,15 @@ class TestTypedLaps:
     def test_a_swim_without_laps_invents_nothing(self):
         result = bouts_from_typed_laps(_blocks((600, 1.05), (120, 1.3), (600, 1.05)), SWIM, [])
         assert (result.work_bouts, result.structure) == ([], "continuous")
-        assert result.label_readings()[0].seconds == 0
+        assert result.label_reading().seconds == 0
+
+    @pytest.mark.parametrize(("swum", "structure"), [(80, "short_intervals"), (100, "continuous")])
+    def test_a_pool_lap_that_holds_its_rest_leaves_the_rest(self, swum, structure):
+        """Ten 100 m laps, each starting 100 s after the one before: 80 s of timer time leaves 20 s."""
+        laps = _laps(*[("work", 100)] * 10)
+        for lap in laps:
+            lap.duration_seconds = swum
+        assert bouts_from_typed_laps([1.2] * 1000, SWIM, laps).structure == structure
 
     def test_a_plan_with_two_work_parts_back_to_back_is_one_effort(self):
         laps = _laps(("work", 600), ("work", 600), ("recovery", 300))
@@ -290,6 +345,11 @@ class TestWatchSteps:
         assert _bounds(result) == [(600, 900), (1020, 1320)]
         assert [bout.duration_seconds for bout in result.work_bouts] == [290, 300]
         assert result.structure == "long_intervals"
+
+    def test_the_steps_stand_without_any_output(self):
+        """A strap and no power meter: the watch still says which stretch was which."""
+        result = _detect([150] * 1620, _thresholds(145, 170, "heart_rate"), steps=self.STEPS)
+        assert (_bounds(result), result.structure) == ([(600, 900), (1020, 1320)], "long_intervals")
 
     def test_a_long_run_cut_into_active_steps_is_no_interval_session(self):
         steps = [WatchStep("active", 0, 1800, 1800), WatchStep("active", 1800, 3600, 1800)]
@@ -345,18 +405,48 @@ class TestMasks:
 class TestLabelReading:
     """What the session label reads is apart from the reps: splitting or joining them moves nothing."""
 
-    def test_reps_found_in_the_stream_leave_the_label_the_whole_stream(self):
+    def test_reps_found_in_the_stream_leave_the_label_every_stretch_at_lt1(self):
         stream = _blocks((600, 150), *([(600, 232), (180, 200)] * 3), (300, 130))
-        (reading,) = _detect(stream).label_readings()
-        assert (reading.band_seconds["easy"], reading.band_seconds["tempo"]) == (0, 3 * 780)
-        assert reading.seconds == 3 * 780
+        reading = _detect(stream).label_reading()
+        assert (reading.seconds, reading.band_seconds["tempo"], reading.band_seconds["easy"]) == (2340, 2340, 0)
 
-    def test_pressed_laps_are_read_first_and_the_stream_after(self):
-        stream = _blocks((600, 150), (300, 255), (120, 200), (300, 255), (300, 130))
+    def test_pressed_reps_are_read_without_the_warm_up_around_them(self):
+        stream = _blocks((600, 200), (300, 255), (120, 200), (300, 255), (300, 130))
         laps = _laps(("work", 600), ("work", 300), ("work", 120), ("work", 300), ("work", 300))
-        stated, whole = _detect(stream, pressed=laps).label_readings()
-        assert (stated.seconds, whole.seconds) == (600, 720)
+        assert _detect(stream, pressed=laps).label_reading().seconds == 600
+        assert _detect(stream).label_reading().seconds == 1320
+
+    def test_strides_do_not_take_the_label_of_the_run_before_them(self):
+        """Ten 20 s strides as watch steps reach three minutes above threshold after 50 easy minutes."""
+        stream = _blocks((3000, 3.3), *([(20, 5.0), (60, 2.4)] * 10))
+        steps = [WatchStep("warmup", 0, 3000, 3000)]
+        for start in range(3000, 3800, 80):
+            steps += [WatchStep("active", start, start + 20, 20), WatchStep("recovery", start + 20, start + 80, 60)]
+        result = _detect(stream, RUN, steps=steps)
+        assert (len(result.work_bouts), result.structure) == (10, "micro_intervals")
+        assert classify_session(result, total_duration_s=3800).primary == "endurance"
 
     def test_an_easy_session_reads_every_second(self):
-        (reading,) = _detect([150] * 3600).label_readings()
+        reading = _detect([150] * 3600).label_reading()
         assert (reading.seconds, reading.band_seconds["easy"]) == (3600, 3600)
+
+    def test_an_endurance_ride_in_traffic_reads_endurance(self):
+        """65 % of FTP on the road crosses LT1 at every rise: the seconds under it count too."""
+        stream = _blocks(*([(10, 205), (20, 150)] * 60 + [(35, 205), (20, 150)]) * 5)
+        assert _detect(stream).label_reading().band_seconds["easy"] > 6000
+        assert classify_session(_detect(stream), total_duration_s=len(stream)).primary == "endurance"
+
+    def test_reps_parted_by_a_pause_are_efforts_of_their_own(self):
+        """Five 3 min reps, the watch paused at each rest: one 15 min effort would read threshold
+        (``domain_classifier.VO2MAX_MAX_EFFORT_MINUTES``)."""
+        stream = _blocks((600, 150), *([(180, 290), (120, 0)] * 5), (300, 130))
+        paused = [value == 0 for value in stream]
+        result = _detect(stream, paused=paused, observed=[not p for p in paused])
+        assert [effort.seconds for effort in result.label_reading().efforts] == [180] * 5
+        assert classify_session(result, total_duration_s=1800).primary == "vo2max"
+
+    def test_sprints_found_in_the_stream_are_sprints_to_the_label(self):
+        stream = _blocks((900, 150), *([(12, 360), (48, 100)] * 20), (600, 130))
+        result = _detect(stream)
+        assert result.structure == "sprint_repeats"
+        assert classify_session(result, total_duration_s=len(stream)).primary == "sprint"

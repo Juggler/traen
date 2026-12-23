@@ -152,7 +152,7 @@ from traen.schemas.plan_vocabulary import is_key_session
 from traen.schemas.strength import StrengthExecutionSummary
 from traen.timezone import athlete_day, athlete_today, athlete_zone
 from traen.transformers.plan_flattener import flatten_plan
-from traen.transformers.rep_finder import CONTRAST, MIN_RECOVERY_SHARE
+from traen.transformers.rep_finder import CONTRAST, shows
 
 logger = logging.getLogger(__name__)
 
@@ -572,20 +572,29 @@ def _detector_sees(sport: str, bout: PlannedBout, zone_sets: dict | None) -> boo
     return targeted or authored_rpe(bout.rpe_min, bout.rpe_max) is not None
 
 
-def _recovery_shows(rep: PlannedBout, between: list[PlannedBout], following: PlannedBout) -> bool:
-    """Whether the detector would part ``rep`` from ``following`` when both are done as planned: a
-    recovery step lies between them, no shorter than ``rep_finder.MIN_RECOVERY_SHARE`` of the shorter
-    rep where all are timed, and prescribed at least ``rep_finder.CONTRAST`` below it where both state
-    a percent of one anchor. 15/15 s at 90/80 % done exactly so is one effort to the detector."""
-    recoveries = [bout for bout in between if bout.intent == "recovery"]
-    timed = [bout.duration_seconds for bout in (rep, following)]
-    rests = [bout.duration_seconds for bout in recoveries]
-    if all(timed) and all(rests) and sum(rests) < MIN_RECOVERY_SHARE * min(timed):
-        return False
+#: How far a low-intensity recovery lies under the rep where the plan states no percent of one anchor
+#: for both: low is under 75 % of FTP, and a rep above it.
+_LOW_CONTRAST = 0.25
+
+
+def _recovery_shows(
+    rep: PlannedBout, between: list[PlannedBout], following: PlannedBout, zone_sets: dict | None
+) -> bool:
+    """Whether the detector would part ``rep`` from ``following`` when both are done as planned
+    (``rep_finder.shows``): a recovery step between them long enough and far enough below the rep.
+    15/15 s at 90/70 % done exactly so is one effort to the detector. A recovery held above low
+    intensity by a zone or an RPE shows nothing; a rep with a distance only is read as a long one."""
+    def contrast(bout: PlannedBout) -> float:
+        if bout.intensity_percent and rep.intensity_percent and bout.intensity_of == rep.intensity_of:
+            return 1 - bout.intensity_percent / rep.intensity_percent
+        stated = bout.intensity_of is not None or authored_rpe(bout.rpe_min, bout.rpe_max) is not None
+        return _LOW_CONTRAST if not stated or prescribes_low_intensity(bout, zone_sets) else 0.0
+
+    timed = [bout.duration_seconds for bout in (rep, following) if bout.duration_seconds]
     return any(
-        bout.intensity_percent is None or rep.intensity_percent is None or bout.intensity_of != rep.intensity_of
-        or bout.intensity_percent <= (1 - CONTRAST) * rep.intensity_percent
-        for bout in recoveries
+        shows(min(timed), bout.duration_seconds, contrast(bout)) if timed and bout.duration_seconds
+        else contrast(bout) >= CONTRAST
+        for bout in between if bout.intent == "recovery"
     )
 
 
@@ -609,7 +618,7 @@ def _reps_done_as_one_effort(
     work = [i for i, bout in enumerate(reps) if bout.intent == "work"]
     if len(work) < _MODIFIED_MIN_PLANNED_WORK or not all(_detector_sees(sport, reps[i], zone_sets) for i in work):
         return False
-    return all(_recovery_shows(reps[a], reps[a + 1:b], reps[b]) for a, b in zip(work, work[1:]))
+    return all(_recovery_shows(reps[a], reps[a + 1:b], reps[b], zone_sets) for a, b in zip(work, work[1:]))
 
 
 #: The recording's labels that read the work below tempo (``domain_classifier.SessionIntent.primary``).

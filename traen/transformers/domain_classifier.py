@@ -211,10 +211,8 @@ def classify_session(
 
     # Incidental fragments (< 10% of session) are not decisive work — UNLESS
     # they contain meaningful near/above-upper-anchor work (e.g. short VO2 reps), which
-    # are deliberate efforts no matter how brief in wall-clock terms. Strides at the end of
-    # an easy run are such fragments, so the label then reads the stream they were run in.
-    readings = bout_result.label_readings()
-    reading = next((r for r in readings if not _is_trivial(r, total_duration_s)), readings[-1])
+    # are deliberate efforts no matter how brief in wall-clock terms.
+    reading = bout_result.label_reading()
     band_minutes = {band: seconds / 60.0 for band, seconds in reading.band_seconds.items()}
 
     if _is_trivial(reading, total_duration_s):

@@ -130,13 +130,16 @@ def main() -> None:
         .where(ActivityResult.started_at >= dt.datetime.combine(args.since, dt.time(), dt.UTC))
         .order_by(ActivityResult.started_at.desc())
     )
-    best: tuple = (None, [])
+    held: list[tuple] = []
     for athlete in census_athletes(engine):
         with athlete_session(engine, athlete) as session:
             rows = session.execute(listing).all()
-        if len(rows) > len(best[1]):
-            best = (athlete, rows)
-    athlete, rows = best
+        held.append((len(rows), athlete, rows))
+    held.sort(key=lambda x: -x[0])
+    # The owner's recordings and nobody else's: his are nearly all there are, or this stops.
+    if len(held) > 1 and 10 * held[1][0] > held[0][0]:
+        raise SystemExit("a second athlete holds more than a tenth as many recordings: whose are the owner's?")
+    _, athlete, rows = held[0]
     print(f"{len(rows)} recordings", flush=True)
     todo = [r for r in rows if not (rows_dir / f"{r[0]}.pkl").exists()]
     failed, started, tries = 0, time.monotonic(), 0

@@ -18,6 +18,7 @@ from traen.transformers.rep_finder import (
     level_speed,
     moving_floor,
     rep_sets,
+    shows,
     stream_levels,
     typical_output,
 )
@@ -122,6 +123,28 @@ def test_a_steady_session_has_no_reps(blocks, kind, seed):
 def test_a_break_too_short_for_the_efforts_beside_it_is_no_recovery(blocks):
     """20 s splits 40 s efforts; a minute does not split two quarter hours (E-S258)."""
     assert len(_reps(blocks, _RUN)) == 1
+
+
+@pytest.mark.parametrize("coast", [(60, 8, 172), (120, 12, 108), (150, 15, 75)])
+def test_a_coast_through_a_corner_does_not_split_a_rep(coast):
+    """Five 4 min reps, one of them with a few seconds at 0 W: a recovery is 20 s or more, or a
+    quarter of a rep too short for that."""
+    before, still, after = coast
+    blocks = [(900, .6), *_set(2, (240, 1.12), (150, .5)), (before, 1.12), (still, 0), (after, 1.12), (150, .5),
+              *_set(2, (240, 1.12), (150, .5)), (600, .5)]
+    assert [round(rep.seconds, -1) for rep in _reps(blocks, _TRAINER)] == [240] * 5
+    assert len(_reps([(900, .6), *_set(10, (45, 1.15), (15, .5)), (600, .5)], _TRAINER)) == 10
+
+
+@pytest.mark.parametrize(("rep", "rest", "easier"), [
+    (15, 15, .30), (15, 15, .45), (30, 30, .20), (30, 30, .35), (60, 60, .12), (60, 60, .25), (240, 120, .15),
+    (900, 60, .40), (900, 90, .40),
+])
+def test_shows_says_what_the_finder_finds(rep, rest, easier):
+    """``execution`` holds a missing set against an athlete only where the finder would have shown it."""
+    count = max(3, 1800 // (rep + rest))
+    blocks = [(600, .55), *_set(count, (rep, 1.0), (rest, 1.0 - easier)), (600, .5)]
+    assert shows(rep, rest, easier) == (len(_reps(blocks, _TRAINER)) == count)
 
 
 def test_a_change_of_pace_is_no_level_of_its_own():
