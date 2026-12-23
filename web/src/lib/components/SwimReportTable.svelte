@@ -30,21 +30,20 @@
   const sets = $derived(report?.sets ?? []);
 
   // Each rep's outcome stands beside the set it was swum in (`done_in`: the Nth work or technique set of
-  // the report, `swim_report.build_interval_analysis`). A planned rep that was not swum stands with the
-  // rest of its set, and a planned set of which nothing was swum on a line of its own. Never by the sets'
+  // the report, `swim_report.build_interval_analysis`), a planned rep that was not swum with the rest of
+  // its set. A planned set with no swum set to stand beside has a line of its own. Never by the sets'
   // place in the two lists: with one planned set left out, every mark after it stood beside the wrong set.
   const compared = $derived.by(() => {
     const work = sets.filter((s) => ["work", "technique"].includes(s.intent)).map((s) => s.order);
     const beside = {};
-    const left = [];
-    for (const { label, outcomes = [], done_in = [] } of compare) {
-      const reps = outcomes.map((outcome, i) => ({ outcome, order: work[done_in[i] - 1] }));
-      const home = reps.findLast((r) => r.order && r.outcome !== "extra")?.order;
-      for (const { outcome, order = home } of reps) if (order) (beside[order] ??= []).push(outcome);
-      const missed = home ? [] : reps.filter((r) => !r.order).map((r) => r.outcome);
-      if (missed.length) left.push({ label, outcomes: missed });
+    const alone = [];
+    for (const { label, planned_count, outcomes = [], done_in = [] } of compare) {
+      const orders = outcomes.map((_, i) => work[done_in[i] - 1]);
+      const home = orders.findLast((order) => order);
+      if (home) outcomes.forEach((outcome, i) => (beside[orders[i] ?? home] ??= []).push(outcome));
+      else alone.push({ label: label ?? (planned_count ? "A planned set" : "Beyond the plan"), outcomes, swum: outcomes.some((o) => !["missed", "not_reached"].includes(o)) });
     }
-    return { beside, left };
+    return { beside, alone };
   });
 
   const flagsByOrder = $derived.by(() => {
@@ -174,10 +173,10 @@
         </div>
       {/each}
     {/each}
-    {#each compared.left as p, i (i)}
+    {#each compared.alone as p, i (i)}
       <div class="row">
-        <span class="ix">Not swum</span>
-        <span class="planned">{p.label ?? "A planned set"}</span>
+        <span class="ix">{p.swum ? "Swum" : "Not swum"}</span>
+        <span class="planned">{p.label}</span>
         {@render outcomes(p.outcomes)}
       </div>
     {/each}

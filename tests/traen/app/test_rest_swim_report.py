@@ -190,18 +190,23 @@ def test_each_rep_s_outcome_names_the_set_it_was_swum_in(client, swim_athlete, f
     builds = copy.deepcopy(steps[1])
     builds.update(name="Builds", repeat={"count": 4, "label": "4 x 50"})
     builds["children"][0].update(name="50 build", prescription={"mode": "distance", "distance_meters": 50.0})
-    steps.insert(1, builds)
+    # Two reps of their own, outside any repeat: the first is swum, the second left out.
+    fast, short = copy.deepcopy(steps[1]["children"][0]), copy.deepcopy(steps[1]["children"][0])
+    fast.update(name="400 fast", prescription={"mode": "distance", "distance_meters": 400.0})
+    short.update(name="200 fast", prescription={"mode": "distance", "distance_meters": 200.0})
+    steps[1:] = [builds, *steps[1:], fast, short]
     _seed_week(swim_athlete, yaml.safe_dump(week))
     swum = _canned_report()
-    fast = SwimSet(order=3, label="400 fast", intent="work", reps=1, rep_distance_m=400, rep_seconds=340)
-    fake_parse(swum.model_copy(update={"sets": [*swum.sets[:2], fast, swum.sets[2].model_copy(update={"order": 4})]}))
+    alone = SwimSet(order=3, label="400 fast", intent="work", reps=1, rep_distance_m=400, rep_seconds=340)
+    fake_parse(swum.model_copy(update={"sets": [*swum.sets[:2], alone, swum.sets[2].model_copy(update={"order": 4})]}))
     press(client)
 
     sets = client.get(f"/api/plan/sessions/{SESSION}").json()["execution"]["sets"]
     assert [(s["label"], s["outcomes"], s["done_in"]) for s in sets] == [
         ("4 × 50 build", ["missed"] * 4, [None] * 4),
         ("8 × 100 swim", ["on_target"] * 8, [1] * 8),
-        (None, ["extra"], [2]),
+        ("400 fast", ["on_target"], [2]),
+        ("200 fast", ["missed"], [None]),
     ]
 
 

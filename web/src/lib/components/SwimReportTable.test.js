@@ -178,6 +178,7 @@ describe("the swim read-back", () => {
       { label: "6 × 100 steady", outcomes: [...of(5, "on_target"), "missed"], done_in: [...of(5, 1), null] },
       { label: "1 × 400 hard", outcomes: ["over"], done_in: [2] },
       { label: "4 × 50 fast", outcomes: of(4, "on_target"), done_in: of(4, 3) },
+      { label: "7 × 200 stage", outcomes: [...of(5, "on_target"), ...of(2, "not_reached")], done_in: of(7, null) }, // by laps
       { label: null, outcomes: of(2, "extra"), done_in: of(2, 3) },
     ];
     app = mount(SwimReportTable, { target, props: { report, compare } });
@@ -190,8 +191,9 @@ describe("the swim read-back", () => {
       ["Work", "400 m", "1 over"],
       ["Work", "6 × 50 m", "4 on target, 2 extra"],
       ["Not swum", null, "4 missed"],
+      ["Swum", null, "5 on target, 2 not reached"],
     ]);
-    expect(target.querySelector(".row:last-child").textContent).toContain("4 × 25 build");
+    expect([...target.querySelectorAll(".planned")].map((el) => el.textContent)).toEqual(["4 × 25 build", "7 × 200 stage"]);
   });
 
   it("writes a piece of kit with every underscore as a space", () => {
