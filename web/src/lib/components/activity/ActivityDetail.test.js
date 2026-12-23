@@ -107,4 +107,36 @@ describe("the activity page", () => {
     expect(target.querySelector(".hero")).toBeNull();
     expect(fetch.mock.calls.some(([url]) => url.endsWith("/report"))).toBe(false);
   });
+
+  // The held copy led to its session before the read had answered: an activity the plan has let go of
+  // since could never be opened again.
+  it("goes by the session the server names now, not the held copy's", async () => {
+    activityStore.byKey = { 1001: { ...payload, session_id: "s_gone" } };
+    answer();
+    const onplanned = vi.fn();
+    await open({ onplanned });
+    expect(onplanned).not.toHaveBeenCalled();
+  });
+
+  it("says so when the read of an activity held with a session fails", async () => {
+    activityStore.byKey = { 1001: { ...payload, session_id: "s_1" } };
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ detail: "boom" }, 500))));
+    const onplanned = vi.fn();
+    app = mount(ActivityDetail, { target, props: { key: "1001", onplanned } });
+    await vi.waitFor(() => expect(target.querySelector('[role="alert"]')).not.toBeNull());
+    expect(onplanned).not.toHaveBeenCalled();
+  });
+
+  // A watch can summarise a run's dynamics and stream none of them; the fold keyed on the stream alone.
+  it("offers a run's dynamics where only their averages were recorded, and none where there are none", async () => {
+    const folds = () => [...target.querySelectorAll("h2")].map(text);
+    answer({ dynamics: { avg_gct_ms: 240, avg_stride_length_cm: null, read_context: null } });
+    await open();
+    expect(folds()).toContain("Running dynamics");
+    await unmount(app);
+    activityStore.byKey = {};
+    answer({ dynamics: { avg_gct_ms: null, read_context: { sensor: "wrist" } } });
+    await open();
+    expect(folds()).not.toContain("Running dynamics");
+  });
 });

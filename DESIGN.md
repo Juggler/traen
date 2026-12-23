@@ -103,6 +103,8 @@ pool. Calm, dense where density helps, never decorated.
   named as in the table under it, and its target drawn at its place, so the plan is read on what happened.
   Straight lines between readings, averaged to the picture's width and never past a pause. It says its
   unit and its scale, and a figure only under the crosshair: the averages and the maxima are the watch's.
+  The table says what the plan asked once over a set, and on each row where its efforts were asked
+  different things.
 - **Controls.** 44 px targets; pill buttons; chips only to choose (filters, ranges), never to state.
   A choice of up to 11 values is a row of buttons, as the check-in, not a select.
 - **Selected, one look for each kind.** A chosen answer (a number on the one scale, a swim option, a

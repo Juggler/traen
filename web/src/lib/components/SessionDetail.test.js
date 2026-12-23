@@ -15,7 +15,7 @@ const run = () => ({
 
 // A done session's recording, on the page with it (traen/schemas/activity_detail.py), cut to what is drawn.
 const recording = (over = {}) => ({
-  key: "a_1", sport: "run", date: "2026-11-28", start: "07:05", duration_min: 41, session_id: "s_easy100042",
+  key: "a_1", sport: "run", date: "2026-10-03", start: "07:05", duration_min: 41, session_id: "s_easy100042",
   headline: { duration_s: 2460, distance_km: 8, avg_hr: 141, max_hr: 156, load_score: 44, location_name: "Lakeside" },
   weather: { temp_c: 6, description: "Overcast" }, zones: { hr: { Z2: 40 } }, parts: [], peaks: [],
   laps: [{ duration_s: 300, distance_m: 1000 }, { duration_s: 310, distance_m: 1000 }],
@@ -372,6 +372,30 @@ describe("a done session", () => {
     expect(button("Add a note")).toBeUndefined();
     expect([...target.querySelectorAll("textarea")]).toHaveLength(1);
     expect(text(target.querySelector(".notes"))).toContain("Windy on the way out");
+  });
+
+  // The box left the screen as the watch's activity arrived, and took an unsent note with it.
+  it("keeps the box of a note not sent yet when the watch's recording arrives, until it is", async () => {
+    const answer = {};
+    vi.stubGlobal("fetch", vi.fn((url, init) => (init?.method === "POST"
+      ? new Promise((resolve) => { answer.resolve = resolve; }) : Promise.resolve(json({ report: null })))));
+    const props = liveProps({ session: done({ status: "today", activity_key: null, recording: null, execution: null }), embedded: true });
+    app = mount(SessionDetail, { target, props });
+    flushSync();
+    write("Felt fine");
+    props.session = done();
+    flushSync();
+    expect(box().value).toBe("Felt fine");
+    button("Add").click();
+    flushSync();
+    answer.resolve(json({ detail: "boom" }, 500));
+    await vi.waitFor(() => expect(errorLine()).toBe("Couldn’t save your note. Try again."));
+    expect(box().value).toBe("Felt fine");
+    button("Add").click();
+    flushSync();
+    answer.resolve(json({ id: "c1", body: "Felt fine", created_at: "2026-10-03T10:00:00Z" }));
+    await vi.waitFor(() => expect(button("Add a note")).toBeUndefined());
+    expect(text(target.querySelector(".notes"))).toContain("Felt fine");
   });
 
   it("logged by hand says so, and has no chart to draw", () => {

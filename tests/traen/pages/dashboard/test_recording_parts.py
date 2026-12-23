@@ -110,10 +110,12 @@ def test_a_warm_up_shows_its_steps_target_only_where_the_step_covers_it(monkeypa
     assert (warmup.target is not None) is shown
 
 
-def test_a_session_planned_as_one_effort_is_one_part_whatever_was_detected_inside_it(monkeypatch):
-    (whole,) = _drawn(monkeypatch, _segment("steady", "steady", 0, 3600, _target(1, held=True)),
-                      _segment("work:1", "work", 900, 1200))
-    assert (whole.kind, whole.target.low, whole.target.high) == ("whole", 190, 210)
+@pytest.mark.parametrize(("held", "band"), [(True, (190, 210)), (False, (None, None))])
+def test_a_session_planned_as_one_effort_is_one_part_whatever_was_detected_inside_it(monkeypatch, held, band):
+    """Held to a band or to a feel: an easy hour planned by feel read as the two hills in it."""
+    (whole,) = _drawn(monkeypatch, _segment("steady", "steady", 0, 3600, _target(1, held=held)),
+                      _segment("work:1", "work", 900, 1200), _segment("work:2", "work", 1800, 2100))
+    assert (whole.kind, (whole.target.low, whole.target.high)) == ("whole", band)
 
 
 def test_a_recording_with_nothing_to_divide_has_no_parts(monkeypatch):

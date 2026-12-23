@@ -1,6 +1,7 @@
 // A recording as the screens show it, on a done session (SessionDetail) and on an unplanned activity
 // (ActivityDetail): the card's figures, the rows of its efforts or laps, and which of its channels the
 // chart draws. Every number is the payload's (`ActivityDetailPayload`); this chooses, words and formats.
+import { fmtDate } from "./dates.js";
 import { durationParts, fmtDuration, hms, stepDuration } from "./durations.js";
 import { outcomeSummary, planDistance } from "./sessionView.js";
 import { bare, fmtNum, kmh, pace, paceUnit, tempC, whole } from "./units.js";
@@ -48,11 +49,17 @@ export function doneWhere(rec) {
     w?.temp_c != null ? [tempC(w.temp_c), w.description?.toLowerCase()].filter(Boolean).join(", ") : null].filter(Boolean);
 }
 
+/** When it was done, on the card's date line: "Sat 3 Oct, 07:05". The recording's own day, never the
+ *  plan's: a session can be done on another. */
+export const doneWhen = (rec) => [fmtDate(rec.date), rec.start].filter(Boolean).join(", ");
+
 /** What the plan asked of the whole session, for the line under the done figures: "Planned 1:37 h, 8 km,
- *  load 92"; null when it set none of them. */
+ *  load 92", its day first when it was done on another ("Planned Sat 3 Oct, 1:37 h"); null when it set
+ *  none of them. */
 export function plannedLine(session) {
   const of = (metric) => (session?.execution?.deltas ?? []).find((d) => d.metric === metric && d.planned != null);
   const parts = [
+    session?.recording && session.recording.date !== session.date ? fmtDate(session.date) : null,
     fmtDuration(of("duration")?.planned ?? session?.duration_min),
     of("distance")?.planned_label ?? planDistance(session),
     of("load") ? `load ${of("load").planned_label}` : null,
@@ -97,24 +104,25 @@ export function targetText(target, sport) {
 const amountText = (t, sport) =>
   (t?.distance_m ? distanceText(t.distance_m, sport) : t?.duration_s ? stepDuration(t.duration_s) : null);
 
+/** What the plan asked of one effort: "20 min at 225 W", or the half of it the step gave. */
+const askText = (t, sport) => [amountText(t, sport), targetText(t, sport)].filter(Boolean).join(" at ") || null;
+
 /** One set's heading, what the plan asked of it: "2 × 20 min at 225 W". Null without a plan, or where its
- *  efforts were not alike. */
+ *  efforts were not alike (a ladder, over-unders): each row says its own then (`asked`). */
 function setHead(efforts, sport) {
   const said = efforts.filter((p) => p.outcome !== "extra").map((p) => p.target);
-  if (!said.length || said.some((t) => !t)) return null;
-  const alike = new Set(said.map((t) => `${amountText(t, sport)}|${targetText(t, sport)}`)).size === 1;
-  const amount = amountText(said[0], sport);
-  if (!alike || !amount) return null;
-  const target = targetText(said[0], sport);
-  return `${said.length > 1 ? `${said.length} × ` : ""}${amount}${target ? ` at ${target}` : ""}`;
+  const ask = askText(said[0], sport);
+  if (!amountText(said[0], sport) || said.some((t) => askText(t, sport) !== ask)) return null;
+  return `${said.length > 1 ? `${said.length} × ` : ""}${ask}`;
 }
 
 const OUTCOME = { under: "Under", over: "Over", extra: "Extra", missed: "Not done", not_reached: "Not reached" };
 
 /**
- * The recording's efforts as a table: `{ output, sets }`, each set its `head` (what the plan asked, once)
- * and its `rows`, what came before the first and after the last among them. `labels` names each effort by
- * its number in its set, for the chart to mark it by. Null for a recording with no efforts.
+ * The recording's efforts as a table: `{ output, sets }`, each set its `head` (what the plan asked, once;
+ * on its rows as `asked` where they differ) and its `rows`, what came before the first and after the last
+ * among them. `labels` names each effort by its number in its set, for the chart to mark it by. Null for a
+ * recording with no efforts.
  */
 export function effortTable(parts, sport) {
   if (!parts?.some((p) => p.kind === "effort")) return null;
@@ -138,7 +146,11 @@ export function effortTable(parts, sport) {
     labels[p.id] = String(last.efforts.length);
     last.rows.push(row(p, labels[p.id]));
   }
-  for (const s of sets) if (s.efforts) s.head = setHead(s.efforts, sport);
+  for (const s of sets) {
+    if (!s.efforts) continue;
+    s.head = setHead(s.efforts, sport);
+    if (!s.head) s.efforts.forEach((p, i) => { s.rows[i].asked = askText(p.target, sport); });
+  }
   return { output: output.unit, sets, labels };
 }
 

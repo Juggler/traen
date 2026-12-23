@@ -16,12 +16,11 @@
   import Skeleton from "../Skeleton.svelte";
   import { activityStore, loadActivity } from "../../activity.svelte.js";
   import { loadSessionReport, sessionReports } from "../../interactions.svelte.js";
-  import { fmtDate } from "../../dates.js";
   import { capitalised, SPORT_LABEL } from "../../words.js";
   import { contentRendered } from "../../navigationTiming.js";
   import { pageRead } from "../../pageRead.svelte.js";
   import { photoFor } from "../../photos.js";
-  import { doneFigures, doneWhere } from "../../recordingView.js";
+  import { doneFigures, doneWhen, doneWhere } from "../../recordingView.js";
 
   let { key, refreshVersion = 0, onread = () => {}, onplanned = () => {} } = $props();
   const uid = $props.id();
@@ -41,9 +40,11 @@
       const mine = ++reads;
       reading = true;
       try {
-        const ok = Boolean(await loadActivity(k, current));
-        if (current()) failure = ok ? null : { key: k, error: activityStore.error };
-        return ok;
+        const landed = await loadActivity(k, current);
+        if (current()) failure = landed ? null : { key: k, error: activityStore.error };
+        // Only on what the server says now: the held copy may name a session the activity has left since.
+        if (landed?.session_id) onplanned(landed.session_id);
+        return Boolean(landed);
       } finally {
         if (mine === reads) reading = false;
       }
@@ -51,9 +52,8 @@
   });
 
   const read = $derived(activityStore.byKey[key] ?? null);
-  // Drawn only without a session: the session's screen is on its way otherwise.
+  // Drawn only without a session: the read leads to the session's screen otherwise.
   const recording = $derived(read && !read.session_id ? read : null);
-  $effect(() => { const id = read?.session_id; if (id) untrack(() => onplanned(id)); });
   // Untracked for the same reason as on the session detail: the loader's
   // synchronous prefix reads and then writes `sessionReports.errors`, which
   // under this effect's tracking is a self-invalidating loop. A refresh moves the epoch: re-read.
@@ -64,8 +64,7 @@
 
   // The day is the athlete's, as the payload dates it: slicing `started_at` read the UTC date, the day
   // before for a session after local midnight (BH-61).
-  const eyebrow = $derived(recording ? [[fmtDate(recording.date), recording.start].filter(Boolean).join(", "),
-                                        SPORT_LABEL[recording.sport] ?? capitalised(recording.sport)] : []);
+  const eyebrow = $derived(recording ? [doneWhen(recording), SPORT_LABEL[recording.sport] ?? capitalised(recording.sport)] : []);
   const title = $derived(recording ? recording.interval_summary || recording.title || recording.headline?.location_name
                                      || capitalised(recording.sport) : "");
   const photo = $derived(recording ? photoFor({ key, sport: recording.sport, shape: "tall", month: Number(recording.date.slice(5, 7)) }) : null);
@@ -110,7 +109,7 @@
 {/snippet}
 
 <div class="detail">
-  {#if err && !read}
+  {#if err && !recording}
     <LoadError what="this activity" error={err} onretry={page.retry} retrying={reading} />
   {:else if !recording}
     <Skeleton />

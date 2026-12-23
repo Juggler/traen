@@ -1,8 +1,8 @@
 <script>
   // A recording's efforts, or its laps, a row each (recordingView's `effortTable`, `lapTable`): time,
-  // distance, output and heart rate, under what the plan asked of the set, said once in its heading. What
-  // came before the first effort and after the last are quiet rows among them, so the table reads down as
-  // the session did. An effort off its target says which way in a word; one on it carries a tick.
+  // distance, output and heart rate, under what the plan asked of the set, said once in its heading (on
+  // each row where its efforts were asked different things). What came before the first effort and after
+  // the last are quiet rows among them, so the table reads down as the session did. An effort off its target says which way in a word; one on it carries a tick.
   // The columns fit a phone without a sideways scroll: the unit stands in the head, the distance only
   // where it says something the time does not (a run's, a swim's).
   import { outcomeTone } from "../../status.js";
@@ -31,7 +31,7 @@
       {#if set.head}<tr class="head"><th scope="rowgroup" colspan={wide}>{set.head}</th></tr>{/if}
       {#each set.rows as r (r.id)}
         <tr class:quiet={r.quiet}>
-          <th scope="row">{r.label}</th>
+          <th scope="row">{r.label}{#if r.asked}{" "}<span class="asked">{r.asked}</span>{/if}</th>
           {#if r.done}
             <td>{r.time ?? "–"}</td>
             {#if far}<td>{r.distance ?? "–"}</td>{/if}
@@ -60,6 +60,8 @@
   thead th { padding-top: 0; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   tbody tr { border-top: 1px solid var(--divider); }
   tbody th { font-weight: 600; color: var(--ink-2); }
+  /* What one effort of an unlike set was asked: beside its number, or under it where the figures need the width. */
+  .asked { display: inline-block; vertical-align: middle; margin-left: var(--space-1); font: 500 var(--fs-meta)/1.3 var(--font-ui); white-space: normal; }
   td { color: var(--ink-1); }
   .out { font-weight: 700; color: var(--ink-0); }
   .head th { padding-top: var(--space-3); font: 600 var(--fs-ui)/1.3 var(--font-ui); color: var(--ink-0); white-space: normal; }

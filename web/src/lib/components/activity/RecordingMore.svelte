@@ -28,7 +28,9 @@
     const drawn = comparesZones(compared) ? compared.map((z) => z.metric) : [doneZones(rec)[0]?.[0]?.metric];
     return doneZones(rec).filter((rows) => !drawn.includes(rows[0].metric));
   });
-  const dynamic = $derived(["gct", "vertical_oscillation", "stride_length"].some((k) => Array.isArray(rec.streams?.channels?.[k])));
+  // The trends, or the averages alone: a watch can summarise a run's dynamics and stream none of them.
+  const dynamic = $derived(Object.values(rec.dynamics ?? {}).some(Number.isFinite)
+    || ["gct", "vertical_oscillation", "stride_length"].some((k) => Array.isArray(rec.streams?.channels?.[k])));
   const folds = $derived([
     rec.laps?.length > 1 ? { id: "laps", name: "Laps", count: rec.laps.length } : null,
     rec.peaks?.length ? { id: "peaks", name: "Best efforts" } : null,

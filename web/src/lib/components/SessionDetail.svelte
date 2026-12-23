@@ -40,7 +40,7 @@
   import { photoFor } from "../photos.js";
   import { fmtDate, localToday } from "../dates.js";
   import { completionLocked, isExecuted, strengthCapture } from "../status.js";
-  import { doneFigures, doneWhere, plannedLine, showsRecording } from "../recordingView.js";
+  import { doneFigures, doneWhen, doneWhere, plannedLine, showsRecording } from "../recordingView.js";
   import { asLine, athleteNotes, noteParagraphs, SPORT_LABEL } from "../words.js";
   import { amountOf, keyFigures, mainSet, planDistance, sessionActions, splitAmount, strengthCounts, targetParts } from "../sessionView.js";
 
@@ -77,6 +77,9 @@
       sending = false;
     }
   }
+  // The box stands on a session with no record of its own, and past that while a note in it is not sent:
+  // the watch's recording can arrive while the athlete writes, or as a send fails.
+  const noting = $derived(!recorded || sending || !!draft.trim());
   // A comment or a tick that did not land says so beside its control (interactions.writeErrors).
   const commentError = $derived(session ? interactions.writeErrors[`comment:${session.id}`] : null);
   const tickError = $derived(session ? interactions.writeErrors[`done:${session.id}`] : null);
@@ -122,7 +125,7 @@
   const code = $derived(session?.title?.match(/^([A-Z]{0,3}\d{1,3})\s*(?:AM|PM)?\s*[—–-]/u)?.[1] ?? null);
   // The card's date line and small print are parts: a line breaks between them, never inside one
   // ("Key session", "Difficulty 4/10"), and leaves no separator at its end (Parts).
-  const eyebrow = $derived(session ? [[fmtDate(session.date), recording?.start].filter(Boolean).join(", "), SPORT_LABEL[session.sport] ?? "Session", session.part,
+  const eyebrow = $derived(session ? [recording ? doneWhen(recording) : fmtDate(session.date), SPORT_LABEL[session.sport] ?? "Session", session.part,
                                       session.key ? "Key session" : null, code].filter(Boolean) : []);
   const pool = $derived(session?.pool_length ? `${String(session.pool_length).replace(/(\d)\s*m$/, "$1 m")} pool` : null);
   const asked = $derived(session ? [session.difficulty ? `Difficulty ${session.difficulty}/10` : null,
@@ -327,7 +330,7 @@
        underlined word (DESIGN.md, principle 4), on a session with no record of its own yet: the record
        has a Notes field, and both reach the athlete's Claude in one list. Unnamed: a name holding
        "notes" would compete with that field for the label. -->
-  {#if comments.length || !recorded || session.changes?.length}
+  {#if comments.length || noting || session.changes?.length}
     <section class="card foot">
       {#if comments.length}
         <ol class="notes">
@@ -339,7 +342,7 @@
           {/each}
         </ol>
       {/if}
-      {#if !recorded}
+      {#if noting}
         <div class="noterow">
           <button type="button" class="addnote" aria-expanded={noteOpen} aria-controls="{uid}-note" onclick={openNote}>Add a note</button>
         </div>

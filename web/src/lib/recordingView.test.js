@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doneFigures, doneWhere, doneZones, effortTable, lapTable, plannedLine, resultParts, showsRecording, targetText } from "./recordingView.js";
+import { doneFigures, doneWhen, doneWhere, doneZones, effortTable, lapTable, plannedLine, resultParts, showsRecording, targetText } from "./recordingView.js";
 import { figureGroups } from "./recordingFigures.js";
 
 // A recording's words and rows, from invented payloads (traen/schemas/activity_detail.py).
@@ -36,6 +36,16 @@ describe("the card's figures", () => {
       { metric: "duration", planned: 45, planned_label: "45 min" }, { metric: "distance", planned: 8, planned_label: "8 km" },
       { metric: "load", planned: null, planned_label: null }] } })).toBe("Planned 45 min, 8 km");
   });
+
+  // The card joined the plan's day to the recording's clock: a session done a day late read as done on
+  // its planned day, at a time nothing was recorded.
+  it("dates a session by its recording, and names the planned day where that was another", () => {
+    const recording = { date: "2026-10-04", start: "07:05" };
+    expect(doneWhen(recording)).toBe("Sun 4 Oct, 07:05");
+    expect(doneWhen({ date: "2026-10-04", start: null })).toBe("Sun 4 Oct");
+    expect(plannedLine({ date: "2026-10-03", duration_min: 45, recording })).toBe("Planned Sat 3 Oct, 45 min");
+    expect(plannedLine({ date: "2026-10-04", duration_min: 45, recording })).toBe("Planned 45 min");
+  });
 });
 
 describe("the efforts", () => {
@@ -48,14 +58,23 @@ describe("the efforts", () => {
     expect(table.labels).toEqual({ a: "1", b: "2" });
   });
 
-  it("a rep not done keeps its place, one too many stays in its set, and unlike targets get no heading", () => {
+  it("a rep not done keeps its place, one too many stays in its set, and what comes undone has no figures", () => {
     const missed = effort("missing:1", { start_s: null, end_s: null, duration_s: null, distance_m: null, avg_hr: null, avg_speed_ms: null, outcome: "missed" });
     const extra = effort("x", { outcome: "extra", target: null });
     const [set] = effortTable([effort("a"), missed, extra], "run").sets;
     expect(set.head).toBe("2 × 1 km at 4:10 /km");
     expect(set.rows.map((r) => [r.word, r.done])).toEqual([[null, true], ["Not done", false], ["Extra", true]]);
-    const longer = effort("b", { target: { ...effort("b").target, distance_m: 2000 } });
-    expect(effortTable([effort("a"), longer], "run").sets[0].head).toBe(null);
+    expect(set.rows.some((r) => r.asked)).toBe(false);
+  });
+
+  // The set's targets were dropped with its heading, so a ladder never said what it had asked.
+  it("a set whose efforts were asked different things says each one's on its row", () => {
+    const asked = (id, over) => effort(id, { target: { ...effort(id).target, ...over } });
+    const rows = (...efforts) => effortTable(efforts, "run").sets.map((s) => [s.head, s.rows.map((r) => r.asked)]);
+    expect(rows(effort("a"), asked("b", { distance_m: 2000, value: 3.8 }), effort("x", { outcome: "extra", target: null })))
+      .toEqual([[null, ["1 km at 4:10 /km", "2 km at 4:23 /km", null]]]);
+    // A step the plan gave no length to says its target, one held by feel its length.
+    expect(rows(asked("a", { distance_m: null }), asked("b", { channel: null, value: null }))).toEqual([[null, ["4:10 /km", "1 km"]]]);
   });
 
   it("two sets of the plan are two sets here", () => {

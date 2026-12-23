@@ -35,8 +35,9 @@ def recorded_parts(subject: SessionSubject) -> list[RecordedPart]:
     if structure.alignment.basis == "laps":
         return []  # a lapped swim: its efforts are its laps, which the recording lists as they are
     whole = next((s for s in structure.segments if s.kind == "steady"), None)
-    if whole is not None and whole.target is not None and whole.target.resolved is not None:
-        # One continuous effort was planned: the detector's bouts inside it are not the session's.
+    if whole is not None and whole.target is not None:
+        # One continuous effort was planned, by a band or by feel: the bouts detected inside it are not
+        # the session's.
         return [_part(subject, whole, "whole")]
     efforts = [s for s in structure.segments if s.kind in _EFFORTS]
     if not efforts and not structure.missing:
