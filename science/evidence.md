@@ -1147,14 +1147,14 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Friel 2008](sources/friel-2008-aerobic-decoupling.md)
 - **Strength:** method definition (practitioner)
 - **Checked:** 2026-11-23, by sport-science-reviewer, H3 pre review (page read through a summariser)
-- **Used in:** `traen/transformers/garmin.py::_aerobic_decoupling` (decoupling only on `continuous`); `traen/transformers/bout_detector.py::_two_bouts_are_reps`, `traen/transformers/bout_detector.py::_one_aerobic_effort` (three or more bouts below tempo on power or speed are one effort, D239); the 5 % band no longer labels a session or raises a flag (D239, E-S224); **Status:** current
+- **Used in:** `traen/transformers/garmin.py::_aerobic_decoupling` (decoupling only on `continuous`, which `traen/transformers/bout_detector.py` gives one long effort, or a session `_steady` finds with 90 % of its moving time within 13 % of its median level, easier ends left out; one that steps up through its paces is `continuous` too, and `DECOUPLING_MAX_CHANGE` decides whether it gets a figure); the 5 % band no longer labels a session or raises a flag (D239, E-S224); **Status:** current
 
 ### E-S118: The 10 % rest fraction is traen's measurement on runs, not a published cut-off
-- **Claim:** on 50 labelled runs every multi-bout interval session had at least 12.3 % recovery over work; on synthetic run probes (threshold speed 4.0 m/s), steady runs with one to three stops of 40 s to 3 min had at most 5 %, measured 2026-09-02 and not re-measured since. The plateau of every value from 3 % to 12 % scoring the same (40/50) measured the label composite's gate (retired W4d); the live reader `_two_bouts_are_reps` rests on the separation alone. No bike session and no stop over 3 min was measured, and no published source sets a rest-to-work ratio that separates reps from stops. Hence two bouts are reps on it only at tempo or above and only across a ridden or run recovery.
+- **Claim:** on 50 labelled runs every multi-bout interval session had at least 12.3 % recovery over work; on synthetic run probes (threshold speed 4.0 m/s), steady runs with one to three stops of 40 s to 3 min had at most 5 %, measured 2026-09-02 and not re-measured since. The plateau of every value from 3 % to 12 % scoring the same (40/50) measured the label composite's gate (retired W4d); the live reader `_ridden_between` rests on the separation alone. No bike session and no stop over 3 min was measured, and no published source sets a rest-to-work ratio that separates reps from stops. Hence two bouts are reps on it only across a ridden or run recovery.
 - **Source:** none (internal measurement, recorded beside `traen/transformers/bout_detector.py::STRUCTURED_MIN_REST_FRACTION`; it moved there from `intent_knn.py`'s docstring when the k-NN labeller left, W4d, 2026-11-29)
 - **Strength:** none (heuristic, measured)
 - **Checked:** 2026-11-23, by sport-science-reviewer, H3 pre review
-- **Used in:** `traen/transformers/bout_detector.py::STRUCTURED_MIN_REST_FRACTION` (read by `_two_bouts_are_reps`; the label gate `intent_knn._bands_own_the_label` read it too until the k-NN labeller left, W4d, 2026-11-29); **Status:** current
+- **Used in:** the measurement behind `traen/transformers/rep_finder.py` (`least_recovery`, 8 %, between the 5 % and the 12.3 % measured here); the 10 % line itself and its `STRUCTURED_MIN_REST_FRACTION` left with the old detector (D306); **Status:** the cut-off superseded by E-S258, the measurement current
 
 ### E-S119: Friel's HR zone 2 is the aerobic zone; the lap rule's HR work line sits at its floor, its pace and power lines at Z3
 - **Claim:** Friel's run HR zones: Z1 < 85 %, Z2 85-89 %, Z3 90-94 %, Z4 95-99 %, Z5a 100-102 % of LTHR; bike: Z1 < 81 %, Z2 81-89 %, Z3 90-93 %. traen's lap rule calls a lap work when its zone's upper bound is above 0.85 of LTHR (HR Z2 and up), but above 0.89 of threshold speed (pace Z3) and 0.76 of FTP (power Z3). No source sets "HR Z2 = work". The session parts (a title's pressed laps) draw the HR line at 0.90 of LTHR (every HR set traen holds is one of LTHR fractions); the stored lap labels keep the lap rule (its review is apart). The zone names are from memory of Friel's books, unread.
@@ -1402,7 +1402,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none (inference)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T1 (pre) and post review
 - **Used in:** `traen/analytics/execution.py` (`_classify_completed`, rule 6b; `_reps_done_as_one_effort`,
-  `_detector_sees`);
+  `_detector_sees`, `_recovery_shows`: the planned recovery is one the detector would show, D306);
   **Status:** current; narrowed by E-S182 (rule 0 precedes it: only a session outside 80-120 % of the estimate's minutes and of its load reaches this rule)
 
 ### E-S144: HRR60 is the HR fall within 60 s after exercise; CV about 25 %
@@ -1629,8 +1629,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   by the reviewer from the fit); 2026-12-11, for D239 post review (the tempo line named, the +2.4 % and +3 % values
   computed from the same fit)
 - **Used in:** `traen/analytics/execution.py` (`_reps_done_as_one_effort`, `_detector_sees`),
-  `traen/transformers/bout_detector.py` (`AEROBIC_MERGE_MAX_CLIMB_SHARE`: a run merges only on its grade channel,
-  read in its bouts and its gaps apart, D239); **Status:** current
+  `traen/transformers/rep_finder.py` (`level_speed`: a run's reps are found on the level speed of equal cost, D306;
+  the pace shown stays the pace run); **Status:** current
 
 ### E-S167: A run speed ratio is an IF; Friel's table reads an easy run about two to three points high
 - **Claim:** rTSS reads NGP over threshold pace, and running's energy cost per metre is speed-independent on the
@@ -2536,7 +2536,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre); the citation and abstract checked against
   PubMed (PMID 30223593) while D239 was built
 - **Used in:** D239 A's read-back (figures whose work window crosses a stop of 5 min or more);
-  `traen/transformers/bout_detector.py` (`_one_aerobic_effort`'s recorded gap); **Status:** current
+  `traen/transformers/bout_detector.py` (`_steady`: a stop splits no steady session); **Status:** current
 
 ### E-S227: The decoupling cool-down tail rule has no source
 - **Claim:** a trailing 60 s mean below 85 % of the work's median output, a 20 min cap and the HR condition (the
@@ -3017,6 +3017,64 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** why `traen/analytics/audit/distribution.py` does not count a send-off with no pace anchor as clean
   zone minutes; **Status:** current
 
+### E-S258: A prescribed run or ride recovery is at least about a tenth of the rep, and often a stop
+- **Claim:** coaches of world-class endurance athletes prescribe threshold-zone work:rest at 5-3:1 (running, Z3) and
+  10-4:1 (road cycling, Z2-Z3), shorter recoveries the easier the work, and most apply passive ones; the same tables
+  reach 20:1 in speed skating and 50:1 in swimming, so this is about running and riding only. No source sets the
+  share under which a break is no recovery. traen's 8 % of the shorter rep sits under the least prescribed (10 %) and
+  the least measured on labelled runs (12.3 %, E-S118), and over a steady run's stops (at most 5 %): a heuristic.
+- **Source:** [Tønnessen 2024](sources/tonnessen-2024-session-models-endurance.md); E-S118
+- **Strength:** practitioner (elite coaches); none for the cut-off
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the bout detector (pre)
+- **Used in:** `traen/transformers/rep_finder.py` (`least_recovery`), `traen/analytics/execution.py`
+  (`_recovery_shows`), WORKLOG D306; **Status:** current
+
+### E-S259: Interval studies set the easier part 11 to 50 % under the work; none gives a line
+- **Claim:** an interval session is work at or above the maximal lactate steady state with light exercise or rest
+  between (Billat 2001, review). Studied alternations: 15/15 s at 90/80, 100/70 and 110/60 % of vVO2max (the easier
+  part 11, 30 and 45 % below), 30/30 s at 100/50 %. traen reads a rep as what stands above its own recoveries, its
+  own choice: Billat's definition also sets an intensity, of which traen keeps only the tempo line. Its 13 % is a
+  heuristic inside that range for reps of about 2 min or more; shorter ones need more to be told from noise (37 % at
+  15/15 s, 26 % at 30/30, 18 % at 60/60), so 15/15 at 90/80 and at 100/70 read as one block.
+- **Source:** [Billat 2001](sources/billat-2001-short-intervals-critical-velocity.md),
+  [Billat 2000](sources/billat-2000-intermittent-runs-vo2max.md),
+  [Billat 2001, review](sources/billat-2001-interval-training-review.md)
+- **Strength:** studies (small n; abstracts); none for the line
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the bout detector (pre); PMIDs, titles and numbers checked
+  against PubMed by the build session the same day
+- **Used in:** `traen/transformers/rep_finder.py` (`CONTRAST`), WORKLOG D306; **Status:** current
+
+### E-S260: One work interval can hold uneven output
+- **Claim:** 5 × 5 min whose first 1.5 min were at 100 % and the rest at 85 % of maximal aerobic speed are five work
+  intervals, 15 % apart inside each. A burst inside a rep (a fast start, a kick) is part of the rep, not a rep.
+- **Source:** [Rønnestad 2020](sources/ronnestad-2020-fast-start-intervals.md)
+- **Strength:** study (11 skiers; abstract)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the bout detector (pre); PMID, title and numbers checked
+  against PubMed by the build session the same day
+- **Used in:** `traen/transformers/rep_finder.py` (`_efforts`), WORKLOG D306; **Status:** current
+
+### E-S261: Where a set of reps ends, what counts as moving and how long one effort is are traen's own numbers
+- **Claim:** no source sets when one set of reps ends and the next begins (traen: a rep half as long again, 13 % harder
+  or easier, or a rest three times the set's), under which output an athlete is not riding or running (a fifth of the
+  typical power, 60 % of the typical speed and at most 2.0 m/s), how short a recovery can be in seconds (20, or a
+  quarter of the rep), how long a lone effort is before it is what the session was about (18 min, a 20 min test
+  less its edges), what makes three alike efforts a set and not one effort that stops cut (three in four within 15 %
+  of the typical length, a third of it as rest, or next to no stop between), when two efforts are a pair without a
+  threshold (26 % over what surrounds them, under three times the shorter rep between them and half of it moving; two
+  of 3 min or more above the tempo line however far apart), what rest makes a set of efforts with no easy running
+  between (half a rep, at most 10 min), or what is steady (90 % of the moving time within 13 % of the median level, up
+  to 20 min easier at each end left out). Nor how far output may move with heart rate from half to half before
+  decoupling reads the change and not the drift (5 %, with 3 bpm; what a change is worth: E-S282). Partial support for
+  the 13 %: coaches let output rise 10-25 W or 0.5 km/h from the first rep to the last, which is under it.
+- **Source:** [Tønnessen 2024](sources/tonnessen-2024-session-models-endurance.md) for the rise; none for the rest
+- **Strength:** none (heuristics, set on simulated sessions, 50 labelled runs and one athlete's 1,620 recorded runs and
+  rides, read against the steps and laps that state the reps: tuned and checked on the same sessions, none held out,
+  and the share found counts stated reps, not false ones)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the bout detector (post)
+- **Used in:** `traen/transformers/rep_finder.py` (`find_reps`, `rep_sets`, `moving_floor`, `least_recovery`),
+  `traen/transformers/bout_detector.py` (`_LONG_EFFORT`, `_comes_back`, `_steady`), `traen/transformers/garmin.py`
+  (`DECOUPLING_MAX_CHANGE`), WORKLOG D306; **Status:** current
+
 ### E-S262: Heart rate is linear in power up to about the second threshold, on a line that is the athlete's own
 - **Claim:** linear in all 53 male cyclists tested, with the %Wmax-%HRmax relation to be determined individually. In
   26 elite cyclists %HRR = 1.003 × %VO2R + 0.76. In 24 professionals linear to a deflection that coincided with the
@@ -3160,3 +3218,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-23, by the build (D308), at both sources, after sport-science-reviewer's post review
 - **Used in:** `traen/transformers/peak_calculator.py`, `traen/transformers/garmin.py` (`_peak_efforts`); **Status:**
   current
+
+### E-S282: Output per beat changes with the output itself, with no drift
+- **Claim:** heart rate rises in a straight line with oxygen uptake from well above zero: 63, 76, 89 and 92 % of its
+  maximum at 40, 60, 80 and 85 % of VO2max. So 1 % more output raises output per beat by about 0.4-0.5 % running and
+  0.5-0.6 % riding (arithmetic, from 60 to 80 % of VO2max running and 50 to 75 % of maximal power riding; speed taken
+  as proportional to oxygen uptake, unloaded pedalling as 14 % of VO2max). Halves whose output differs by 5 % with
+  heart rate following can therefore read 2 to 3 points of decoupling where nothing drifted, against the 5 % the figure
+  is read by (E-S117).
+- **Source:** [Swain 1994](sources/swain-1994-hrmax-vo2max.md), [Arts & Kuipers
+  1994](sources/arts-1994-power-vo2-hr-cyclists.md); E-S262
+- **Strength:** studies (incremental tests; abstracts); arithmetic for the shares, which are the group's, not one
+  athlete's
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the bout detector (D306, post review)
+- **Used in:** `traen/transformers/garmin.py` (`DECOUPLING_MAX_CHANGE`); **Status:** current

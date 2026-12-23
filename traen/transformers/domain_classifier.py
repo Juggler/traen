@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from traen.transformers.bout_detector import BoutDetectorResult, band_cuts, classify_band
+from traen.transformers.bout_detector import BoutDetectorResult, IntensityReading, band_cuts, classify_band
 from traen.transformers.threshold_resolver import ResolvedThresholds
 
 BAND_WEIGHTS: dict[str, float] = {
@@ -209,27 +209,13 @@ def classify_session(
         "upper_boundary_source": bout_result.upper_boundary_source,
     }
 
-    band_minutes = _aggregate_band_minutes(bout_result)
-
     # Incidental fragments (< 10% of session) are not decisive work — UNLESS
     # they contain meaningful near/above-upper-anchor work (e.g. short VO2 reps), which
     # are deliberate efforts no matter how brief in wall-clock terms.
-    total_bout_s = sum(b.duration_seconds for b in bout_result.work_bouts)
-    above_upper_bout_s = sum(
-        sum(
-            seconds
-            for band, seconds in bout.band_time.items()
-            if band in ("near_threshold", "above_threshold", "sprint")
-        )
-        for bout in bout_result.work_bouts
-    )
-    bouts_trivial = not bout_result.work_bouts or (
-        total_duration_s
-        and total_bout_s < total_duration_s * _TRIVIAL_BOUT_FRACTION
-        and above_upper_bout_s < _MIN_PRIMARY_MINUTES * 60
-    )
+    reading = bout_result.label_reading()
+    band_minutes = {band: seconds / 60.0 for band, seconds in reading.band_seconds.items()}
 
-    if bouts_trivial:
+    if _is_trivial(reading, total_duration_s):
         # Not enough deliberate work to classify by band — fall back to
         # volume-based label (recovery vs endurance) when we have duration.
         # Only return unclassified when we genuinely have nothing.
@@ -262,7 +248,7 @@ def classify_session(
 
     # The label reads the band minutes with VO2MAX_MAX_EFFORT_MINUTES applied; the
     # stored summary (``band_minutes``) stays the measured record.
-    label_minutes = _label_band_minutes(bout_result, band_minutes)
+    label_minutes = _label_band_minutes(reading, band_minutes)
 
     # Filter bands below minimum thresholds for primary consideration.
     qualified_minutes = {band: minutes for band, minutes in label_minutes.items() if minutes >= _MIN_PRIMARY_MINUTES}
@@ -370,23 +356,20 @@ def _is_recovery(
     return duration_ok and load_ok and above_lower_ok
 
 
-def _aggregate_band_minutes(bout_result: BoutDetectorResult) -> dict[str, float]:
-    totals: dict[str, float] = {
-        "easy": 0.0,
-        "endurance": 0.0,
-        "tempo": 0.0,
-        "near_threshold": 0.0,
-        "above_threshold": 0.0,
-        "sprint": 0.0,
-    }
-    for bout in bout_result.work_bouts:
-        for band, seconds in bout.band_time.items():
-            if band in totals:
-                totals[band] += seconds / 60.0
-    return totals
+def _is_trivial(reading: IntensityReading, total_duration_s: int | None) -> bool:
+    """The reading holds no decisive work: none at all, or under :data:`_TRIVIAL_BOUT_FRACTION` of
+    the session with under :data:`_MIN_PRIMARY_MINUTES` in the threshold band or above."""
+    if not reading.seconds:
+        return True
+    hard_s = sum(reading.band_seconds.get(band, 0) for band in ("near_threshold", "above_threshold", "sprint"))
+    return bool(
+        total_duration_s
+        and reading.seconds < total_duration_s * _TRIVIAL_BOUT_FRACTION
+        and hard_s < _MIN_PRIMARY_MINUTES * 60
+    )
 
 
-def _label_band_minutes(bout_result: BoutDetectorResult, band_minutes: dict[str, float]) -> dict[str, float]:
+def _label_band_minutes(reading: IntensityReading, band_minutes: dict[str, float]) -> dict[str, float]:
     """The band minutes the label decision reads: ``band_minutes`` with the above-threshold
     minutes of every effort longer than :data:`VO2MAX_MAX_EFFORT_MINUTES` counted as
     near-threshold, so above-threshold time reaches a vo2max label only from efforts of
@@ -395,8 +378,7 @@ def _label_band_minutes(bout_result: BoutDetectorResult, band_minutes: dict[str,
     cut_s = VO2MAX_MAX_EFFORT_MINUTES * 60
     moved = sum(
         effort.above_threshold_seconds
-        for bout in bout_result.work_bouts
-        for effort in bout.efforts
+        for effort in reading.efforts
         if effort.seconds > cut_s
     ) / 60.0
     if moved <= 0:

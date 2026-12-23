@@ -31,10 +31,9 @@ from tests.traen.dated_audit import audited_week, dated_audit
 from tests.traen.plan_rows import parse_week_text
 from traen.analytics.prescription import analyse_session
 from traen.analytics.prescription.derive import derive_week, derived_intensity
-from traen.enums import SportType
 from traen.schemas.plan_vocabulary import is_key_session
 from traen.transformers.base import SplitResult
-from traen.transformers.bout_detector import detect_bouts
+from traen.transformers.bout_detector import Output, detect_bouts
 from traen.transformers.domain_classifier import classify_session
 from traen.transformers.threshold_resolver import resolve_thresholds
 
@@ -201,7 +200,7 @@ def _executed_class(steps_with_laps: list[tuple[int, float, str]], sport: str, a
             stream_offset_s=len(stream),
         ))
         stream.extend([fraction * anchor] * seconds)
-    result = detect_bouts(stream, thresholds, splits, SportType(sport))
+    result = detect_bouts(stream, thresholds, output=Output(stream, thresholds.metric), pressed=splits)
     return classify_session(result, total_duration_s=len(stream), load_score=tss).primary
 
 

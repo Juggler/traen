@@ -61,7 +61,7 @@ STEP_SPLIT_TYPES: dict[int, str] = {
 #: trigger; only a value outside the profile reads ``unknown``. The map once held names FIT
 #: never writes (``auto_distance``, ``auto_time``, ``auto_pause``), so every auto-lap and the
 #: closing lap read ``unknown``; the one reader that decides on a trigger asks only for
-#: ``manual`` (``bout_detector.detect_bouts``), so naming the others changes no bout.
+#: ``manual`` (``session_parts``), so naming the others changes no bout.
 LAP_TRIGGERS = frozenset({
     "manual", "time", "distance", "position_start", "position_lap", "position_waypoint",
     "position_marked", "session_end", "fitness_equipment",

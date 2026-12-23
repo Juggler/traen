@@ -13,4 +13,4 @@ Power, VO2 and HR linear in every athlete; %Wmax-%HRmax r = 0.97; the relation m
 Incremental test, men only; no intercept in the abstract.
 
 ## Used by
-E-S262
+E-S262, E-S282

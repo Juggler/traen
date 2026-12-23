@@ -480,14 +480,14 @@ class TestAerobicDecoupling:
         assert figure == 5.0
 
     def test_a_constant_ef_trace_stores_0_00(self):
-        """HR climbs 130 -> 160 bpm and the power follows it watt for beat: the EF never moves, so
+        """HR climbs 140 -> 150 bpm and the power follows it watt for beat: the EF never moves, so
         neither does the figure."""
         start = datetime(2026, 3, 19, 6, 0, 0, tzinfo=timezone.utc)
         records = [
             FitRecord(timestamp=start + timedelta(seconds=t), hr=hr, power=hr, speed=8.3, cadence=None,
                       position=None, altitude=None)
             for t in range(3000)
-            for hr in [130 + 30 * t // 3000]
+            for hr in [140 + 10 * t // 3000]
         ]
         figure = _aerobic_decoupling(records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=60))
         assert figure == 0.0
@@ -566,9 +566,40 @@ class TestAerobicDecoupling:
         computed = self._compute(transformer, "lap_swimming", fit_data, {"css": 1.3, "resting_hr": 48}, 140)
         assert computed["hr_pace_decoupling"] is None
 
-    def test_no_anchor_means_no_detector_run_and_no_decoupling(self, transformer):
-        """Without an anchor the bout detector never runs, so neither the
-        steadiness verdict nor the warm-up boundary exists to compute on."""
+    @pytest.mark.parametrize(("second_half", "stored"), [
+        ((156, 3.90), False),  # sped up, and heart rate with it
+        ((144, 3.30), False),  # eased off, and heart rate with it
+        ((150, 3.30), True),  # the pace faded at a held heart rate: that is the drift
+        ((148, 3.31), True),  # and at one that eased by two beats
+        ((153, 3.75), True),  # 4 % faster is a pace held
+    ])
+    def test_a_pace_changed_on_purpose_stores_no_decoupling(self, second_half, stored):
+        """Heart rate rises less than in proportion to output, so a run that speeds up reads a negative
+        drift it never had."""
+        hr, speed = second_half
+        records = _fit("running", [(2100, 150, 3.6, None), (1500, hr, speed, None)]).records
+        figure = _aerobic_decoupling(records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=600))
+        assert (figure is not None) == stored
+
+    @pytest.mark.parametrize(("closing_hr", "faded"), [(150, True), (132, False)])
+    def test_a_late_fade_is_no_cool_down(self, transformer, closing_hr, faded):
+        """90 min at one pace, then 18 min a seventh slower. At a held heart rate that is the drift the
+        figure is for; where heart rate fell with it, it is a cool-down and goes."""
+        fit_data = _fit("running", [(5400, 150, 3.2, None), (1080, closing_hr, 2.75, None)])
+        computed = self._compute(transformer, "running", fit_data, self._RUN, 149)
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert (computed["hr_pace_decoupling"] > 3) if faded else (computed["hr_pace_decoupling"] == 0.0)
+
+    def test_a_ride_before_the_first_ftp_has_its_reps_and_no_label(self, transformer):
+        reps = [(300, 150, 8.3, 240), (180, 130, 8.3, 130)] * 4
+        fit_data = _fit("cycling", [(900, 120, 8.3, 150), *reps, (600, 120, 8.3, 130)])
+        computed = self._compute(transformer, "cycling", fit_data, {"resting_hr": 48}, 140)
+        assert (computed["session_intent"]["primary"], computed["session_intent"]["structure"]) == (
+            "unclassified", "long_intervals")
+        bouts = [bout for group in computed["interval_analysis"]["sets"] for bout in group["bouts"]]
+        assert [(bout["start_sec"], bout["avg_power"]) for bout in bouts] == [(900 + 480 * i, 240) for i in range(4)]
+
+    def test_a_session_without_a_threshold_stores_no_decoupling(self, transformer):
         fit_data = _fit("running", [(1200, 150, 3.6, None), (1200, 153, 3.6, None)])
         computed = self._compute(transformer, "running", fit_data, {"resting_hr": 48}, 151)
         assert computed["hr_pace_decoupling"] is None
@@ -699,10 +730,10 @@ def _figure_without_the_tail_rule(records: list[FitRecord]) -> float | None:
         garmin.DECOUPLING_TAIL_FRACTION = kept
 
 
-class TestAerobicMergeEndToEnd:
-    """D239 through the transformer: a run's grade channel comes from its stream payload (the
-    stored ``grade``, derived from altitude over distance), and a merged session carries a figure.
-    Threshold speed 4.0 m/s (lower boundary 3.12), LTHR 172."""
+class TestStraddlingAndHillRunsEndToEnd:
+    """An easy run whose pace straddles the lower boundary, and hill reps, through the transformer: the
+    reps are read on level speed, from the grade derived from altitude over distance. Threshold
+    speed 4.0 m/s (lower boundary 3.12), LTHR 172."""
 
     _RUN = {"threshold_speed": 4.0, "lthr_run": 172, "resting_hr": 48}
 
@@ -712,7 +743,7 @@ class TestAerobicMergeEndToEnd:
                              total_distance_m=sum(r.speed or 0 for r in records))
         fit_data = FitData(records=records, laps=[], session=session)
         return transformer.compute(transformer.normalize(_raw("running", fit_data, 143)),
-                                   TestAerobicMergeEndToEnd._RUN, fit_data)
+                                   TestStraddlingAndHillRunsEndToEnd._RUN, fit_data)
 
     @staticmethod
     def _straddling(*, altitude) -> list[FitRecord]:
@@ -721,20 +752,16 @@ class TestAerobicMergeEndToEnd:
                         speed=lambda t: 3.2 if t % 240 < 200 else 3.0, altitude=altitude)
 
     def test_a_straddling_easy_run_reads_continuous_and_carries_a_figure(self, transformer):
-        computed = self._compute(transformer, self._straddling(altitude=50.0))
-        assert computed["stream_payload"].channels["grade"]
-        assert computed["session_intent"]["structure"] == "continuous"
-        assert computed["hr_pace_decoupling"] is not None
-        assert computed["session_intent"]["decoupling_basis"] == "speed_hr"
-        # Without an altitude channel there is no grade: today's structure, no figure.
-        bare = self._compute(transformer, self._straddling(altitude=None))
-        assert bare["session_intent"]["structure"] != "continuous"
-        assert bare["hr_pace_decoupling"] is None
+        for altitude in (50.0, None):  # with or without a grade to read
+            computed = self._compute(transformer, self._straddling(altitude=altitude))
+            assert computed["session_intent"]["structure"] == "continuous"
+            assert computed["hr_pace_decoupling"] is not None
+            assert computed["session_intent"]["decoupling_basis"] == "speed_hr"
 
     def test_a_hill_rep_run_does_not_read_continuous(self, transformer):
         """8 x 90 s up a +6 % hill at 0.75 of threshold speed, HR 0.95 of LTHR, jog down at 3.25 m/s;
-        a 15 min warm-up and 10 min cool-down on the flat at 3.2. On raw speed every bout reads
-        endurance; the grade channel refuses the merge."""
+        a 15 min warm-up and 10 min cool-down on the flat at 3.2. On raw speed the reps are the
+        slowest stretches; on level speed they are the eight reps."""
         shape = [(900, 3.2, 0.0, 140)]
         for _ in range(8):
             shape += [(90, 3.0, 6.0, 163), (120, 3.25, -6.0, 140)]
@@ -750,8 +777,9 @@ class TestAerobicMergeEndToEnd:
         records = _records(len(speed), lambda t: hr[t], None, speed=lambda t: speed[t],
                            altitude=lambda t: altitude[t])
         computed = self._compute(transformer, records)
-        assert computed["stream_payload"].channels["grade"]
-        assert computed["session_intent"]["structure"] != "continuous"
+        assert computed["session_intent"]["structure"] == "short_intervals"
+        assert [bout["duration_sec"] for group in computed["interval_analysis"]["sets"] for bout in group["bouts"]
+                ] == [pytest.approx(90, abs=10)] * 8
         assert computed["hr_pace_decoupling"] is None
 
 

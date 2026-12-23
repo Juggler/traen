@@ -10,7 +10,7 @@ observed after the session says what the session did.
 **The render.** The flattened bouts (``plan_flattener``) become a relative-unit stream,
 one sample per second at the bout's fraction of its anchor (1.0 = the anchor), with one
 typed lap per bout (``warmup`` / ``work`` / ``cooldown``, the rest ``recovery``). The
-executed side's bout detector reads it on its manual-lap path and bands it through
+bout detector reads those laps (``bouts_from_typed_laps``, as it reads a swim's) and bands them through
 ``bout_detector.band_cuts`` over the one intensity table (:mod:`traen.intensity_domains`,
 W4a): the served zone system for the stream's anchor, the athlete's zone set where one is
 declared. The session classifier (``domain_classifier.classify_session``) then applies its
@@ -117,7 +117,7 @@ from traen.rpe import authored_rpe, shown_rpe
 from traen.schemas.interval_adherence import PlannedBout
 from traen.schemas.plan_vocabulary import ComputedClass, workout_type_intent
 from traen.transformers.base import SplitResult
-from traen.transformers.bout_detector import BoutDetectorResult, detect_bouts
+from traen.transformers.bout_detector import BoutDetectorResult, bouts_from_typed_laps
 from traen.transformers.domain_classifier import (
     BAND_WEIGHTS,
     band_to_product_label,
@@ -318,8 +318,7 @@ def _render(bouts: list[_Bout], sport: str, profile: dict, zone_sets: dict) -> t
             )
         )
         stream.extend([value] * seconds)
-    result = detect_bouts(stream, thresholds, splits, SportType(sport), zones=zones)
-    return result, len(stream)
+    return bouts_from_typed_laps(stream, thresholds, splits, zones), len(stream)
 
 
 def _short_work_reading(result: BoutDetectorResult) -> ShortWork | None:

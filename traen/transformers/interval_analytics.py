@@ -7,13 +7,14 @@ extracted from FitRecords.
 
 from __future__ import annotations
 
-import math
 import statistics
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from traen.enums import SportType
+from traen.transformers.rep_finder import CONTRAST, Level, apart, rep_sets, same_length
 
 if TYPE_CHECKING:
     from traen.transformers.bout_detector import BoutDetectorResult, WatchStep, WorkBout
@@ -83,20 +84,15 @@ class BoutAnalysis:
     max_power: int | None = None
     avg_cadence: int | None = None
     cv_output: float | None = None
-    split_index_pct: float | None = None
     # HR
     pre_hr: int | None = None
     end_hr: int | None = None
     delta_hr: int | None = None
     max_hr: int | None = None
     avg_hr: int | None = None
-    # Efficiency
-    efficiency_index: float | None = None
+    # Drift inside the bout
     cardiac_cost_drift_pct: float | None = None
-    # Cadence dynamics
     cadence_drift_pct: float | None = None
-    step_length_proxy: float | None = None
-    torque_proxy: float | None = None
 
 
 @dataclass
@@ -108,7 +104,6 @@ class RecoveryAnalysis:
     hr_peak: int | None = None
     hrr30: int | None = None
     hrr60: int | None = None
-    hr_nadir: int | None = None
     recovered_fraction: float | None = None
     avg_speed: float | None = None
     avg_power: int | None = None
@@ -120,13 +115,7 @@ class RecoveryAnalysis:
 class SetAggregates:
     rep_count: int
     dominant_band: str
-    repeatability_cv: float | None = None
     fade_pct: float | None = None
-    interval_pace_stdev: float | None = None
-    pre_hr_creep_slope: float | None = None
-    pre_hr_creep_total: int | None = None
-    efficiency_decline_pct: float | None = None
-    hrr_slope: float | None = None
     time_above_90_hrmax_sec: int | None = None
 
 
@@ -184,10 +173,10 @@ def _extract_streams(records: list[FitRecord]) -> Streams:
 
     A pause-filled sample (``is_pause``) is a synthetic rest record the gap-fill
     wrote as HR 0 / power 0 / speed 0 so the stream stays positionally honest;
-    it is not a reading. Every window here (`_window_mean`, `_rolling_min`)
+    it is not a reading. Every window here (`_window_mean`)
     skips None and demands a valid fraction, so a pause becomes MISSING: an
     auto-pause during a recovery no longer reads as HR 0, which inflated HRR30 /
-    HRR60 to "peak minus nothing" and dragged the nadir to zero (audit 2.15).
+    HRR60 to "peak minus nothing" (audit 2.15).
     Altitude is carried through — a stationary athlete's altitude is a fact.
     """
     return Streams(
@@ -415,25 +404,6 @@ def _assess_bout_quality(
 # ---------------------------------------------------------------------------
 
 
-def _rolling_min(data: list[int | None], window: int = 5) -> int | None:
-    """Min of rolling mean with given window size.
-
-    Slide a window across data, compute mean of non-None values in each position
-    (require at least _MIN_VALID_FRACTION of values to be non-None).
-    Return the minimum of all valid window means, rounded to int.
-    Returns None if no valid window exists.
-    """
-    valid_means: list[float] = []
-    for i in range(len(data) - window + 1):
-        window_slice = data[i : i + window]
-        non_none = [v for v in window_slice if v is not None]
-        if len(non_none) / window >= _MIN_VALID_FRACTION:
-            valid_means.append(sum(non_none) / len(non_none))
-    if not valid_means:
-        return None
-    return round(min(valid_means))
-
-
 def _compute_recovery_metrics(
     streams: "Streams",
     start: int,
@@ -463,9 +433,6 @@ def _compute_recovery_metrics(
         if hr_at_60 is not None:
             hrr60 = hr_peak - round(hr_at_60)
 
-    # hr_nadir: _rolling_min of HR during recovery
-    hr_nadir = _rolling_min(streams.hr[start:end], window=5)
-
     # recovered_fraction
     recovered_fraction: float | None = None
     if resting_hr is not None and resting_hr > 30 and hr_peak is not None and hr_peak > resting_hr:
@@ -489,7 +456,6 @@ def _compute_recovery_metrics(
         hr_peak=hr_peak,
         hrr30=hrr30,
         hrr60=hrr60,
-        hr_nadir=hr_nadir,
         recovered_fraction=recovered_fraction,
         avg_speed=avg_speed,
         avg_power=avg_power,
@@ -522,24 +488,6 @@ def _cv(values: list[float]) -> float | None:
         return None
     sd = statistics.stdev(values)
     return round(100 * sd / mean, 1)
-
-
-def _linear_slope(ys: list[float]) -> float | None:
-    """Simple linear regression slope for y vs [1, 2, ..., n].
-
-    Returns None if < 2 values. Rounds to 2 decimal places.
-    """
-    n = len(ys)
-    if n < 2:
-        return None
-    xs = list(range(1, n + 1))
-    x_mean = sum(xs) / n
-    y_mean = sum(ys) / n
-    num = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys))
-    den = sum((x - x_mean) ** 2 for x in xs)
-    if den == 0:
-        return None
-    return round(num / den, 2)
 
 
 def _hr_window_size(duration_sec: int) -> int:
@@ -615,18 +563,6 @@ def _compute_bout_metrics(
         non_none = [v for v in smoothed if v is not None]
         cv_output = _cv(non_none)
 
-    # --- split_index_pct ---
-    split_index_pct: float | None = None
-    if duration >= 60 and quality.output_valid:
-        mid = duration // 2
-        first_half = [v for v in output_slice[:mid] if v is not None]
-        second_half = [v for v in output_slice[mid:] if v is not None]
-        if first_half and second_half:
-            mean_first = sum(first_half) / len(first_half)
-            mean_second = sum(second_half) / len(second_half)
-            if mean_first != 0:
-                split_index_pct = round(100 * (mean_second - mean_first) / mean_first, 1)
-
     # --- HR metrics ---
     avg_hr: int | None = None
     max_hr: int | None = None
@@ -653,23 +589,6 @@ def _compute_bout_metrics(
         if pre_hr is not None and end_hr is not None:
             delta_hr = end_hr - pre_hr
 
-    # --- efficiency_index ---
-    efficiency_index: float | None = None
-    if duration >= 120 and quality.hr_valid and quality.output_confidence != "none":
-        if duration >= 180:
-            ei_start = start + 60
-        else:
-            ei_start = end - 60
-
-        hr_mean_ei = _window_mean(streams.hr, ei_start, end)
-        # Output indices are relative to bout start
-        rel_start = ei_start - start
-        out_vals = [v for v in output_slice[rel_start:duration] if v is not None]
-        out_mean_ei = sum(out_vals) / len(out_vals) if out_vals else None
-
-        if hr_mean_ei and out_mean_ei:
-            efficiency_index = round(out_mean_ei / hr_mean_ei, 4)
-
     # --- cardiac_cost_drift_pct ---
     cardiac_cost_drift_pct: float | None = None
     if duration >= 240 and quality.hr_valid and quality.output_confidence != "none":
@@ -695,30 +614,6 @@ def _compute_bout_metrics(
         if cad_first and cad_last and cad_first != 0:
             cadence_drift_pct = round(100 * (cad_last - cad_first) / cad_first, 1)
 
-    # --- step_length_proxy ---
-    step_length_proxy: float | None = None
-    if (
-        sport_type == SportType.RUN
-        and duration >= 60
-        and quality.output_confidence == "high"
-        and avg_speed is not None
-        and avg_cadence is not None
-        and avg_cadence != 0
-    ):
-        step_length_proxy = round(60 * avg_speed / avg_cadence, 3)
-
-    # --- torque_proxy ---
-    torque_proxy: float | None = None
-    if (
-        sport_type == SportType.BIKE
-        and duration >= 60
-        and avg_power is not None
-        and avg_cadence is not None
-        and avg_cadence != 0
-        and "coasting" not in quality.artifacts
-    ):
-        torque_proxy = round(avg_power / (2 * math.pi * avg_cadence / 60), 1)
-
     return BoutAnalysis(
         order=order,
         start_sec=start,
@@ -731,17 +626,13 @@ def _compute_bout_metrics(
         max_power=max_power,
         avg_cadence=avg_cadence,
         cv_output=cv_output,
-        split_index_pct=split_index_pct,
         pre_hr=pre_hr,
         end_hr=end_hr,
         delta_hr=delta_hr,
         max_hr=max_hr,
         avg_hr=avg_hr,
-        efficiency_index=efficiency_index,
         cardiac_cost_drift_pct=cardiac_cost_drift_pct,
         cadence_drift_pct=cadence_drift_pct,
-        step_length_proxy=step_length_proxy,
-        torque_proxy=torque_proxy,
     )
 
 
@@ -750,32 +641,11 @@ def _compute_bout_metrics(
 # ---------------------------------------------------------------------------
 
 
-def _apply_splits(bouts: list[WorkBout], split_points: set[int]) -> list[list[WorkBout]]:
-    """Split bouts into groups at the given gap indices.
-
-    split_points are indices into the gaps between bouts (0 = gap between bout 0 and 1).
-    """
-    if not split_points:
-        return [list(bouts)]
-    groups: list[list[WorkBout]] = []
-    current: list[WorkBout] = []
-    for i, bout in enumerate(bouts):
-        current.append(bout)
-        # Gap index i means the gap after bout[i] (between bout i and bout i+1)
-        if i in split_points and i < len(bouts) - 1:
-            groups.append(current)
-            current = []
-    if current:
-        groups.append(current)
-    return groups
-
-
 def _watch_sets(bouts: list[WorkBout], steps: list[WatchStep]) -> list[list[WorkBout]]:
     """The sets the watch ran (WP15): consecutive active steps with nothing but recovery or rest
     steps between them are one set, and a warm-up, cool-down or other step between two active
-    steps ends it. ``bouts`` are the active steps' bouts (``bout_detector.bouts_from_watch_steps``),
-    found by their start; the heuristics of :func:`_group_into_sets` (band shifts, length
-    changes) do not split what the watch ran as one repeat."""
+    steps ends it. ``bouts`` are the active steps' bouts (``bout_detector.detect_bouts``),
+    found by their start; :func:`_comparable_sets` does not split what the watch ran as one repeat."""
     by_start = {bout.start_sec: bout for bout in bouts}
     groups: list[list[WorkBout]] = []
     current: list[WorkBout] = []
@@ -792,99 +662,27 @@ def _watch_sets(bouts: list[WorkBout], steps: list[WatchStep]) -> list[list[Work
     return groups
 
 
-def _merge_singletons(sets: list[list[WorkBout]]) -> list[list[WorkBout]]:
-    """Merge any 1-bout sets into the nearest neighbor.
-
-    Forward pass: merge singletons into the previous set.
-    Then if the first set is still a singleton, merge it into the second set.
-    """
-    if len(sets) <= 1:
-        return sets
-
-    # Forward pass: if a set has 1 bout, absorb it into the previous set
-    result: list[list[WorkBout]] = [sets[0]]
-    for s in sets[1:]:
-        if len(s) == 1:
-            result[-1] = result[-1] + s
+def _comparable_sets(bouts: list[WorkBout], output: list[float | None]) -> list[list[WorkBout]]:
+    """Consecutive bouts in sets of comparable reps (``rep_finder.rep_sets``: alike in length and
+    output, no long rest between them). A lone bout as long as its neighbours joins them although
+    its output differs: one faded or all-out rep belongs to its set, and the set goes on after it."""
+    levels = []
+    for bout in bouts:
+        values = [v for v in output[bout.start_sec:bout.end_sec] if v is not None]
+        mean = statistics.fmean(values) if values else bout.avg_intensity
+        levels.append(Level(bout.start_sec, bout.end_sec, mean, len(values)))
+    sets: list[list[Level]] = []
+    after_lone = False
+    for group in rep_sets(levels):
+        lone = bool(sets) and 1 in (len(group), len(sets[-1]))
+        goes_on = after_lone and apart(sets[-1][0], group[0]) < CONTRAST
+        after_lone = (lone or goes_on) and same_length(sets[-1][-1], group[0])
+        if after_lone:
+            sets[-1] = sets[-1] + group
         else:
-            result.append(s)
-
-    # If the first set is still a singleton and there's a next set, push it forward
-    if len(result) >= 2 and len(result[0]) == 1:
-        result[1] = result[0] + result[1]
-        result = result[1:]
-
-    return result
-
-
-def _group_into_sets(bouts: list[WorkBout]) -> list[list[WorkBout]]:
-    """Group consecutive work bouts into comparable sets.
-
-    Split rules (applied sequentially):
-    1. Long recovery gap: if recovery between bout N and N+1 >= 3x median recovery
-       duration of all gaps, split there.
-    2. Band shift: if bout N+1 has a different dominant_band than the majority
-       of the current set so far, split there.
-    3. Large duration change: within each set from rules 1-2, if a bout's duration
-       differs from the set's median duration by > 50%, split there.
-
-    A split that would create a 1-bout set is not applied (merged into neighbor).
-    If <= 2 bouts total, return them as one set.
-    """
-    if len(bouts) <= 2:
-        return [list(bouts)]
-
-    split_points: set[int] = set()
-
-    # Compute recovery gaps: gap[i] = start of bout[i+1] - end of bout[i]
-    gaps = [bouts[i + 1].start_sec - bouts[i].end_sec for i in range(len(bouts) - 1)]
-
-    # Rule 1: Long recovery gap >= 3 * median gap
-    if gaps:
-        median_gap = statistics.median(gaps)
-        threshold = 3 * median_gap
-        for i, gap in enumerate(gaps):
-            if gap >= threshold:
-                split_points.add(i)
-
-    # Rule 2: intensity-band shift — track the majority band of the current group.
-    current_group_bands: list[str] = [bouts[0].dominant_band]
-    for i in range(1, len(bouts)):
-        # Skip if already splitting here (from rule 1)
-        if i - 1 in split_points:
-            current_group_bands = [bouts[i].dominant_band]
-            continue
-        majority_band = most_common_band(current_group_bands)
-        if bouts[i].dominant_band != majority_band:
-            split_points.add(i - 1)
-            current_group_bands = [bouts[i].dominant_band]
-        else:
-            current_group_bands.append(bouts[i].dominant_band)
-
-    # Apply rules 1 & 2 splits to get preliminary groups
-    preliminary = _apply_splits(bouts, split_points)
-
-    # Rule 3: Large duration change within each group (>50% from running sub-group median)
-    # Walk through each group; when a new bout's duration differs from the current
-    # sub-group's median by > 50%, emit the current sub-group and start a new one.
-    final_groups: list[list[WorkBout]] = []
-    for group in preliminary:
-        if len(group) <= 2:
-            final_groups.append(group)
-            continue
-        sub: list[WorkBout] = [group[0]]
-        for j in range(1, len(group)):
-            sub_med = statistics.median(b.duration_seconds for b in sub)
-            new_dur = group[j].duration_seconds
-            if sub_med > 0 and abs(new_dur - sub_med) / sub_med > 0.5:
-                final_groups.append(sub)
-                sub = [group[j]]
-            else:
-                sub.append(group[j])
-        if sub:
-            final_groups.append(sub)
-
-    return _merge_singletons(final_groups)
+            sets.append(group)
+    by_start = {bout.start_sec: bout for bout in bouts}
+    return [[by_start[level.start] for level in group] for group in sets]
 
 
 # ---------------------------------------------------------------------------
@@ -903,80 +701,14 @@ def most_common_band(bands: list[str]) -> str:
     return Counter(bands).most_common(1)[0][0]
 
 
-def _compute_set_aggregates(
-    bouts: list[BoutAnalysis],
-    recoveries: list[RecoveryAnalysis],
-    dominant_band: str,
-) -> SetAggregates:
-    """Compute aggregate metrics across all bouts and recoveries in a set."""
-    rep_count = len(bouts)
-
-    # Collect per-bout outputs based on output_source
-    outputs: list[float] = []
-    for bout in bouts:
-        src = bout.quality.output_source
-        if src == "power" and bout.avg_power is not None:
-            outputs.append(float(bout.avg_power))
-        elif src == "speed" and bout.avg_speed is not None:
-            outputs.append(bout.avg_speed)
-
-    # repeatability_cv: requires >= 3 outputs
-    repeatability_cv: float | None = _cv(outputs) if len(outputs) >= 3 else None
-
-    # fade_pct: requires >= 2 outputs
-    fade_pct: float | None = None
-    if len(outputs) >= 2 and outputs[0] != 0:
-        fade_pct = round(100 * (outputs[-1] - outputs[0]) / outputs[0], 1)
-
-    # interval_pace_stdev: requires >= 3 outputs
-    interval_pace_stdev: float | None = None
-    if len(outputs) >= 3:
-        interval_pace_stdev = round(statistics.stdev(outputs), 2)
-
-    # Collect pre_hr values from bouts
-    pre_hrs = [b.pre_hr for b in bouts if b.pre_hr is not None]
-
-    # pre_hr_creep_total: requires >= 2 bouts with pre_hr
-    pre_hr_creep_total: int | None = None
-    if len(pre_hrs) >= 2:
-        pre_hr_creep_total = pre_hrs[-1] - pre_hrs[0]
-
-    # pre_hr_creep_slope: requires >= 3 bouts with pre_hr
-    pre_hr_creep_slope: float | None = None
-    if len(pre_hrs) >= 3:
-        pre_hr_creep_slope = _linear_slope([float(h) for h in pre_hrs])
-
-    # Collect efficiency_index values from bouts
-    eis = [b.efficiency_index for b in bouts if b.efficiency_index is not None]
-
-    # efficiency_decline_pct: requires >= 2 bouts with efficiency_index
-    efficiency_decline_pct: float | None = None
-    if len(eis) >= 2 and eis[0] != 0:
-        efficiency_decline_pct = round(100 * (eis[-1] - eis[0]) / eis[0], 1)
-
-    # Collect hrr30 values from recoveries
-    hrr30s = [r.hrr30 for r in recoveries if r.hrr30 is not None]
-
-    # hrr_slope: requires >= 3 recoveries with hrr30
-    hrr_slope: float | None = None
-    if len(hrr30s) >= 3:
-        hrr_slope = _linear_slope([float(h) for h in hrr30s])
-
-    # time_above_90_hrmax_sec: requires stream data, filled by caller
-    time_above_90_hrmax_sec: int | None = None
-
-    return SetAggregates(
-        rep_count=rep_count,
-        dominant_band=dominant_band,
-        repeatability_cv=repeatability_cv,
-        fade_pct=fade_pct,
-        interval_pace_stdev=interval_pace_stdev,
-        pre_hr_creep_slope=pre_hr_creep_slope,
-        pre_hr_creep_total=pre_hr_creep_total,
-        efficiency_decline_pct=efficiency_decline_pct,
-        hrr_slope=hrr_slope,
-        time_above_90_hrmax_sec=time_above_90_hrmax_sec,
-    )
+def _compute_set_aggregates(bouts: list[BoutAnalysis], dominant_band: str) -> SetAggregates:
+    """A set's figures over its bouts; ``time_above_90_hrmax_sec`` is the caller's, who holds the stream."""
+    outputs = [
+        float(value) for bout in bouts
+        if (value := {"power": bout.avg_power, "speed": bout.avg_speed}.get(bout.quality.output_source)) is not None
+    ]
+    fade_pct = round(100 * (outputs[-1] - outputs[0]) / outputs[0], 1) if len(outputs) >= 2 and outputs[0] else None
+    return SetAggregates(rep_count=len(bouts), dominant_band=dominant_band, fade_pct=fade_pct)
 
 
 # ---------------------------------------------------------------------------
@@ -1001,162 +733,74 @@ def compute_interval_analytics(
     statement of the session's structure, so none of the gates below applies to them: every
     active step is a bout whatever its length (four 20 s strides stay four bouts), the sets are
     the watch's (:func:`_watch_sets`), and the analysis exists whatever the structure, its
-    ``watch_steps`` holding every step. Otherwise it returns None if:
-    - Sport is not RUN or BIKE
-    - Session structure is continuous or stochastic
-    - Fewer than 2 work bouts >= 30s
+    ``watch_steps`` holding every step. Otherwise it returns None for a session without reps
+    (``continuous``, ``stochastic``, ``unread``), and always for a sport other than a run or a ride.
     """
     if sport_type not in (SportType.RUN, SportType.BIKE):
         return None
 
     steps = bout_result.watch_steps
-    if steps:
-        work_bouts = list(bout_result.work_bouts)
-    else:
-        if bout_result.structure in ("continuous", "stochastic"):
-            return None
-
-        # Filter micro-bouts (< 30s) — they're surges/noise, not intervals
-        _MIN_BOUT_DURATION = 30
-        work_bouts = [b for b in bout_result.work_bouts if b.duration_seconds >= _MIN_BOUT_DURATION]
-        if len(work_bouts) < 2:
-            return None
+    work_bouts = list(bout_result.work_bouts)
+    if not steps and (len(work_bouts) < 2 or bout_result.structure in ("continuous", "stochastic", "unread")):
+        return None
 
     streams = _extract_streams(records)
     ftp = athlete_metrics.get("ftp")
     resting_hr = athlete_metrics.get("resting_hr")
     hrmax = athlete_metrics.get(_HR_MAX_KEY[sport_type])
 
-    # Validate resting_hr
     if resting_hr is not None and resting_hr <= 30:
         resting_hr = None
 
-    # Determine output source
-    if sport_type == SportType.BIKE:
-        has_power = any(p is not None for p in streams.power)
-        if has_power:
-            output_source = "power"
-            output_stream = [float(p) if p is not None else None for p in streams.power]
-        else:
-            has_speed = any(s is not None for s in streams.speed)
-            output_source = "speed" if has_speed else "none"
-            output_stream = streams.speed if has_speed else [None] * len(records)
-    else:  # RUN
-        has_speed = any(s is not None for s in streams.speed)
-        output_source = "speed" if has_speed else "none"
-        output_stream = streams.speed if has_speed else [None] * len(records)
+    # A ride's output is its power, and its speed only where it recorded none; a run's is its speed.
+    if sport_type == SportType.BIKE and any(power is not None for power in streams.power):
+        output_source, output_stream = "power", [None if power is None else float(power) for power in streams.power]
+    elif any(speed is not None for speed in streams.speed):
+        output_source, output_stream = "speed", streams.speed
+    else:
+        output_source, output_stream = "none", [None] * len(records)
 
-    # Group bouts into sets: as the watch ran them when it stated its steps, else by the heuristics.
-    bout_groups = _watch_sets(work_bouts, steps) if steps else _group_into_sets(work_bouts)
-
-    interval_sets: list[IntervalSet] = []
-    for set_idx, group in enumerate(bout_groups):
-        set_bouts: list[BoutAnalysis] = []
-        set_recoveries: list[RecoveryAnalysis] = []
-
-        for bout_idx, wb in enumerate(group):
-            # Grade for this bout
-            avg_grade, grade_var = _compute_grade(
-                streams.altitude,
-                streams.speed,
-                wb.start_sec,
-                wb.end_sec,
-            )
-
-            # Quality
-            quality = _assess_bout_quality(
-                hr_stream=streams.hr,
-                output_stream=output_stream,
-                output_source=output_source,
-                sport_type=sport_type,
-                avg_grade_pct=avg_grade,
-                grade_variable=grade_var,
-                ftp=ftp,
-                start=wb.start_sec,
-                end=wb.end_sec,
-            )
-
-            # Bout metrics
-            bout = _compute_bout_metrics(
-                streams=streams,
-                start=wb.start_sec,
-                end=wb.end_sec,
-                order=bout_idx + 1,
-                sport_type=sport_type,
-                quality=quality,
-                lap_distance_m=wb.lap_distance_m,
-                duration_s=wb.duration_seconds,
-            )
-            set_bouts.append(bout)
-
-            # Recovery between this bout and the next
-            if bout_idx < len(group) - 1:
-                next_wb = group[bout_idx + 1]
-                rec = _compute_recovery_metrics(
-                    streams=streams,
-                    start=wb.end_sec,
-                    end=next_wb.start_sec,
-                    order=bout_idx + 1,
-                    preceding_work_duration=wb.duration_seconds,
-                    resting_hr=resting_hr,
-                )
-                set_recoveries.append(rec)
-
-        # Determine the dominant operational intensity band for the set.
-        dominant_band = most_common_band([wb.dominant_band for wb in group])
-
-        # Compute aggregates
-        aggregates = _compute_set_aggregates(
-            set_bouts,
-            set_recoveries,
-            dominant_band,
+    def measure(start: int, end: int, order: int, distance_m: float | None, duration_s: int | None) -> BoutAnalysis:
+        avg_grade, grade_variable = _compute_grade(streams.altitude, streams.speed, start, end)
+        quality = _assess_bout_quality(
+            hr_stream=streams.hr, output_stream=output_stream, output_source=output_source, sport_type=sport_type,
+            avg_grade_pct=avg_grade, grade_variable=grade_variable, ftp=ftp, start=start, end=end,
+        )
+        return _compute_bout_metrics(
+            streams=streams, start=start, end=end, order=order, sport_type=sport_type, quality=quality,
+            lap_distance_m=distance_m, duration_s=duration_s,
         )
 
-        # Time above 90% HRmax from streams (needs actual stream data)
-        if hrmax and hrmax > 0:
-            threshold_hr = int(hrmax * 0.90)
-            total_above = 0
-            for wb in group:
-                hr_slice = streams.hr[wb.start_sec : wb.end_sec]
-                total_above += sum(1 for h in hr_slice if h is not None and h >= threshold_hr)
-            if total_above > 0:
-                aggregates.time_above_90_hrmax_sec = total_above
+    # Sets as the watch ran them when it stated its steps, else the comparable reps together.
+    bout_groups = _watch_sets(work_bouts, steps) if steps else _comparable_sets(work_bouts, output_stream)
 
-        interval_sets.append(
-            IntervalSet(
-                set_order=set_idx + 1,
-                bouts=set_bouts,
-                recoveries=set_recoveries,
-                aggregates=aggregates,
+    interval_sets: list[IntervalSet] = []
+    for set_order, group in enumerate(bout_groups, start=1):
+        bouts = [
+            measure(wb.start_sec, wb.end_sec, order, wb.lap_distance_m, wb.duration_seconds)
+            for order, wb in enumerate(group, start=1)
+        ]
+        recoveries = [
+            _compute_recovery_metrics(
+                streams=streams, start=wb.end_sec, end=following.start_sec, order=order,
+                preceding_work_duration=wb.duration_seconds, resting_hr=resting_hr,
             )
+            for order, (wb, following) in enumerate(pairwise(group), start=1)
+        ]
+        aggregates = _compute_set_aggregates(bouts, most_common_band([wb.dominant_band for wb in group]))
+        if hrmax:
+            line = int(hrmax * 0.90)
+            above = sum(hr is not None and hr >= line for wb in group for hr in streams.hr[wb.start_sec : wb.end_sec])
+            aggregates.time_above_90_hrmax_sec = above or None
+        interval_sets.append(
+            IntervalSet(set_order=set_order, bouts=bouts, recoveries=recoveries, aggregates=aggregates)
         )
 
     watch_steps = None
     if steps:
         watch_steps = []
         for order, step in enumerate(steps, start=1):
-            avg_grade, grade_var = _compute_grade(streams.altitude, streams.speed, step.start_sec, step.end_sec)
-            quality = _assess_bout_quality(
-                hr_stream=streams.hr,
-                output_stream=output_stream,
-                output_source=output_source,
-                sport_type=sport_type,
-                avg_grade_pct=avg_grade,
-                grade_variable=grade_var,
-                ftp=ftp,
-                start=step.start_sec,
-                end=step.end_sec,
-            )
-            summary = _compute_bout_metrics(
-                streams=streams,
-                start=step.start_sec,
-                end=step.end_sec,
-                order=order,
-                sport_type=sport_type,
-                quality=quality,
-                lap_distance_m=step.distance_m,
-                duration_s=step.duration_seconds if step.duration_seconds > 0 else None,
-            )
+            summary = measure(step.start_sec, step.end_sec, order, step.distance_m, step.duration_seconds or None)
             watch_steps.append(
                 WatchStepAnalysis(
                     order=order,

@@ -20,8 +20,8 @@ from traen.transformers.base import LENGTH_SPLIT_TYPE
 _EFFORTS = {"rep", "work", "unmatched"}
 
 #: How much of a stretch before or after the efforts the plan's step there must cover, and be covered
-#: by, to be its target. The map gives the whole stretch before the first effort the first warm-up
-#: step's target, so an hour's ride before the intervals would read as held to its first four minutes.
+#: by, to be its target. The map gives the whole stretch before the first effort the plan's one warm-up
+#: step, so an hour's ride before the intervals would read as held to its four minutes.
 _COVERS = 0.75
 
 

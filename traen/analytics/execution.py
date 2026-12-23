@@ -59,8 +59,8 @@ for, in a measure the plan and the record share (:func:`_classify_completed`):
    is no rep) done with no work bout detected reads ``modified`` too; with no interval analysis
    stored, only a full run or ride recording the bout detector read as one ``continuous``
    effort on FTP or threshold speed, against reps each with a stated target above low
-   intensity, on a run a threshold-pace target (raw speed cannot see a hill rep, E-S163), and
-   a recovery between each rep and the next (E-S143).
+   intensity, on a run a threshold-pace target, and between each rep and the next a recovery
+   that would have shown (:func:`_recovery_shows`; E-S143).
 
 ``partial`` wins over ``modified``.
 """
@@ -155,6 +155,7 @@ from traen.schemas.plan_vocabulary import is_key_session
 from traen.schemas.strength import StrengthExecutionSummary
 from traen.timezone import athlete_day, athlete_today, athlete_zone
 from traen.transformers.plan_flattener import flatten_plan
+from traen.transformers.rep_finder import CONTRAST, shows
 
 logger = logging.getLogger(__name__)
 
@@ -582,8 +583,8 @@ def _whole_distance_m(plan: list[PlannedBout]) -> float | None:
 
 def _detector_sees(sport: str, bout: PlannedBout, zone_sets: dict | None) -> bool:
     """Whether a rep states a target above low intensity that the stored detector's metric can
-    see: on a run a threshold-pace target (zone, percent or offset), since raw speed cannot see a
-    hill rep (E-S163); on a ride any stated target, intensity or RPE, since power reads effort on
+    see: on a run a threshold-pace target (zone, percent or offset), since a rep run by feel can be
+    little faster than the running around it; on a ride any stated target, intensity or RPE, since power reads effort on
     any gradient. An RPE-only, HR-targeted or untargeted run rep, and an untargeted ride rep, is
     none (:func:`~traen.analytics.adherence.prescribes_low_intensity` reads what is low)."""
     if prescribes_low_intensity(bout, zone_sets):
@@ -596,6 +597,32 @@ def _detector_sees(sport: str, bout: PlannedBout, zone_sets: dict | None) -> boo
     return targeted or authored_rpe(bout.rpe_min, bout.rpe_max) is not None
 
 
+#: How far a low-intensity recovery lies under the rep where the plan states no percent of one anchor
+#: for both: low is under 75 % of FTP, and a rep above it.
+_LOW_CONTRAST = 0.25
+
+
+def _recovery_shows(
+    rep: PlannedBout, between: list[PlannedBout], following: PlannedBout, zone_sets: dict | None
+) -> bool:
+    """Whether the detector would part ``rep`` from ``following`` when both are done as planned
+    (``rep_finder.shows``): a recovery step between them long enough and far enough below the rep.
+    15/15 s at 90/70 % done exactly so is one effort to the detector. A recovery held above low
+    intensity by a zone or an RPE shows nothing; a rep with a distance only is read as a long one."""
+    def contrast(bout: PlannedBout) -> float:
+        if bout.intensity_percent and rep.intensity_percent and bout.intensity_of == rep.intensity_of:
+            return 1 - bout.intensity_percent / rep.intensity_percent
+        stated = bout.intensity_of is not None or authored_rpe(bout.rpe_min, bout.rpe_max) is not None
+        return _LOW_CONTRAST if not stated or prescribes_low_intensity(bout, zone_sets) else 0.0
+
+    timed = [bout.duration_seconds for bout in (rep, following) if bout.duration_seconds]
+    return any(
+        shows(min(timed), bout.duration_seconds, contrast(bout)) if timed and bout.duration_seconds
+        else contrast(bout) >= CONTRAST
+        for bout in between if bout.intent == "recovery"
+    )
+
+
 def _reps_done_as_one_effort(
     sport: str, data_tier: str | None, session_intent: dict[str, Any] | None, reps: list[PlannedBout],
     zone_sets: dict | None,
@@ -606,7 +633,8 @@ def _reps_done_as_one_effort(
     never an HR anchor, which lags the reps), against a plan (``reps``, the comparator's,
     :func:`~traen.analytics.adherence.comparator_plan`) of :data:`_MODIFIED_MIN_PLANNED_WORK` or
     more reps, each with a stated target above low intensity that the detector's metric can see
-    (:func:`_detector_sees`), and a recovery between each rep and the next (E-S143, E-S163)."""
+    (:func:`_detector_sees`), and between each rep and the next a recovery that would show
+    (:func:`_recovery_shows`; E-S143, E-S163)."""
     intent = session_intent or {}
     if sport not in (SportType.RUN.value, SportType.BIKE.value) or data_tier != "full":
         return False
@@ -615,7 +643,7 @@ def _reps_done_as_one_effort(
     work = [i for i, bout in enumerate(reps) if bout.intent == "work"]
     if len(work) < _MODIFIED_MIN_PLANNED_WORK or not all(_detector_sees(sport, reps[i], zone_sets) for i in work):
         return False
-    return all(any(bout.intent == "recovery" for bout in reps[a + 1:b]) for a, b in zip(work, work[1:]))
+    return all(_recovery_shows(reps[a], reps[a + 1:b], reps[b], zone_sets) for a, b in zip(work, work[1:]))
 
 
 #: The recording's labels that read the work below tempo (``domain_classifier.SessionIntent.primary``).

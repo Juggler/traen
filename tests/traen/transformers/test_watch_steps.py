@@ -31,7 +31,7 @@ from traen.transformers.fit_parser import (
     watch_steps,
 )
 from traen.transformers.garmin import GarminTransformer
-from traen.transformers.interval_analytics import _group_into_sets, _watch_sets
+from traen.transformers.interval_analytics import _comparable_sets, _watch_sets
 
 RUN_METRICS = {"threshold_speed": 3.7, "lthr_run": 172, "resting_hr": 50}
 RIDE_METRICS = {"ftp": 280, "lthr_bike": 165, "resting_hr": 50}
@@ -183,6 +183,21 @@ class TestStepsBecomeBouts:
         assert tr.interval_analysis["watch_steps"][0]["end_sec"] == 600
         assert tr.interval_summary == "Bike: 10 min WU, 3x6 min @265w, P. 3:00, 10 min CD"
 
+    @pytest.mark.parametrize(("shape", "metrics", "bouts"), [
+        (ff.run_with_watch_steps, RUN_METRICS, [ff.STRIDES_REP_S] * ff.STRIDES_REPS),
+        (ff.ride_with_watch_steps, RIDE_METRICS, [360, 360, 360]),
+    ])
+    def test_the_steps_are_read_with_a_heart_rate_alone(self, shape, metrics, bouts):
+        """No speed and no power: the watch closes each step's lap as a pressed one, and the laps typed
+        on heart rate are no better a reading of the session than the steps."""
+        recording = shape()
+        fit = parse_fit(recording.fit_bytes)
+        for record in fit.records:
+            record.speed = record.power = None
+        tr = GarminTransformer().transform(recording.listing, metrics, fit)
+        assert _bout_seconds(tr.interval_analysis) == bouts
+        assert len(tr.interval_analysis["watch_steps"]) == len(recording.steps)
+
 
 def _work_bout(start: int, seconds: int, band: str) -> WorkBout:
     return WorkBout(start_sec=start, end_sec=start + seconds, duration_seconds=seconds, avg_intensity=1.0,
@@ -192,16 +207,15 @@ def _work_bout(start: int, seconds: int, band: str) -> WorkBout:
 class TestTheWatchsSets:
     """A set of the analysis is a run the watch made: its heuristics do not split a repeat."""
 
-    def test_a_repeat_is_one_set_whatever_the_bands_of_its_reps(self):
-        steps = [WatchStep("warmup", 0, 600, 600)]
-        for rep in range(4):
-            start = 600 + rep * 80
-            steps += [WatchStep("active", start, start + 20, 20), WatchStep("recovery", start + 20, start + 80, 60)]
-        steps[-1] = WatchStep("cooldown", 860, 1160, 300)  # the watch skips the last jog
-        actives = [s for s in steps if s.kind == "active"]
-        bouts = [_work_bout(s.start_sec, 20, band) for s, band in
-                 zip(actives, ("near_threshold", "near_threshold", "above_threshold", "above_threshold"), strict=True)]
-        assert len(_group_into_sets(bouts)) == 2  # the band shift splits a detector's bouts
+    def test_a_repeat_is_one_set_whatever_the_length_of_its_reps(self):
+        steps, start = [WatchStep("warmup", 0, 600, 600)], 600
+        for seconds in (60, 60, 120, 120):
+            steps += [WatchStep("active", start, start + seconds, seconds),
+                      WatchStep("recovery", start + seconds, start + seconds + 60, 60)]
+            start += seconds + 60
+        steps[-1] = WatchStep("cooldown", start - 60, start + 240, 300)  # the watch skips the last jog
+        bouts = [_work_bout(s.start_sec, s.duration_seconds, "above_threshold") for s in steps if s.kind == "active"]
+        assert len(_comparable_sets(bouts, [1.0] * start)) == 2  # the change of length splits a detector's bouts
         assert _watch_sets(bouts, steps) == [bouts]
 
     def test_a_step_that_is_no_recovery_between_two_efforts_ends_a_set(self):
@@ -255,11 +269,10 @@ class TestNoStepData:
         assert free == none
 
     def test_a_recording_without_split_messages_keeps_the_detectors_bouts(self):
-        """Today's rules: the bouts are the laps the detector typed work, and the 20 s strides,
-        laps under 30 s, are not among them."""
+        """The detector's bouts, and its 20 s strides are the watch's."""
         tr = _transform(ff.run_with_watch_steps(steps=False), RUN_METRICS)
-        assert "watch_steps" not in (tr.interval_analysis or {})
-        assert ff.STRIDES_REP_S not in _bout_seconds(tr.interval_analysis)
+        assert "watch_steps" not in tr.interval_analysis
+        assert _bout_seconds(tr.interval_analysis) == [ff.STRIDES_REP_S] * 4
 
 
 class TestTheComparisonReadsTheSteps:

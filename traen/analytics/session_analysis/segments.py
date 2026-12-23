@@ -148,15 +148,11 @@ def _recovery_after(all_planned: list[PlannedBout], work: PlannedBout) -> Planne
     return None
 
 
-def _first_with_intent(subject: SessionSubject, intent: str, *, last: bool = False) -> PlannedBout | None:
-    """The plan's first (``last``: last) step the comparator read as ``intent``, as authored: an
-    easy lead-in to strides is the warm-up's step (``adherence.rep_plan``) and keeps its own
-    intent in the target."""
-    matches = [b for b in subject.comparator_plan if b.intent == intent]
-    if not matches:
-        return None
-    chosen = matches[-1] if last else matches[0]
-    return next((b for b in subject.all_planned if b.order == chosen.order), chosen)
+def _steps_with_intent(subject: SessionSubject, intent: str) -> list[PlannedBout]:
+    """The plan's steps the comparator read as ``intent``, as authored: an easy lead-in to strides
+    is the warm-up's step (``adherence.rep_plan``) and keeps its own intent in the target."""
+    authored = {b.order: b for b in subject.all_planned}
+    return [authored.get(b.order, b) for b in subject.comparator_plan if b.intent == intent]
 
 
 # ── the executed side ───────────────────────────────────────────────────────
@@ -276,27 +272,29 @@ def _bounds_segments(
     segments: list[Segment], total_s: int, subject: SessionSubject, lap_bounds: list[tuple[int, int, int]]
 ) -> list[Segment]:
     """``warmup`` before the first and ``cooldown`` after the last executed segment, the cool-down
-    unless the alignment already placed it (a graded ladder's cool-down lap, :func:`_graded_cooldown`)."""
+    unless the alignment already placed it (a graded ladder's cool-down lap, :func:`_graded_cooldown`).
+    Each spans every step the plan has there, so it carries a target only when the plan has one: 10 min
+    easy and 10 min steady before the first rep are no 20 min against a target of 10 easy ones."""
     if not segments:
         return []
+
+    def target(intent: str) -> PrescribedTarget | None:
+        steps = _steps_with_intent(subject, intent)
+        return _target(subject, steps[0], rep_index=None) if len(steps) == 1 else None
+
     placed = {s.id for s in segments}
     ordered = sorted(segments, key=lambda s: (s.start_s, s.end_s))
     out: list[Segment] = []
     first_start = ordered[0].start_s
     last_end = max(s.end_s for s in ordered)
     if first_start > 0:
-        warm = _first_with_intent(subject, "warmup")
         out.append(_segment(
-            "warmup", "warmup", None, 0, first_start, "bout_bounds", lap_bounds=lap_bounds,
-            target=_target(subject, warm, rep_index=None)
-            if warm is not None else None,
+            "warmup", "warmup", None, 0, first_start, "bout_bounds", lap_bounds=lap_bounds, target=target("warmup"),
         ))
     if last_end < total_s and "cooldown" not in placed:
-        cool = _first_with_intent(subject, "cooldown", last=True)
         out.append(_segment(
             "cooldown", "cooldown", None, last_end, total_s, "bout_bounds", lap_bounds=lap_bounds,
-            target=_target(subject, cool, rep_index=None)
-            if cool is not None else None,
+            target=target("cooldown"),
         ))
     return out
 
@@ -436,9 +434,9 @@ def _graded_cooldown(
     ``lap_bounds``). Bounded after the last segment instead, the cool-down fell on the short lap a
     stop press leaves behind it, or on nothing, and the cool-down's own lap had no segment. None
     when the plan has no cool-down step, or no stage was done."""
-    cool = _first_with_intent(subject, "cooldown", last=True)
+    cool = _steps_with_intent(subject, "cooldown")
     reps = [s for s in segments if s.kind == "rep"]
-    if cool is None or not reps:
+    if not cool or not reps:
         return []
     last_stage_end = max(s.end_s for s in reps)
     after = [bounds for place, bounds in enumerate(lap_bounds, start=1)
@@ -448,7 +446,7 @@ def _graded_cooldown(
     lap_order, start_s, end_s = after[-1]
     return [_segment(
         "cooldown", "cooldown", None, start_s, end_s, "lap", lap_bounds=lap_bounds, lap=lap_order,
-        target=_target(subject, cool, rep_index=None),
+        target=_target(subject, cool[-1], rep_index=None),
     )]
 
 

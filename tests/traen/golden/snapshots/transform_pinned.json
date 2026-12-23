@@ -91,31 +91,24 @@
      {
       "aggregates": {
        "dominant_band": "above_threshold",
-       "efficiency_decline_pct": "-6.7",
-       "fade_pct": "-11.9",
-       "hrr_slope": null,
-       "interval_pace_stdev": "18.53",
-       "pre_hr_creep_slope": "1.7",
-       "pre_hr_creep_total": 1,
-       "rep_count": 4,
-       "repeatability_cv": "8.5",
+       "fade_pct": "0.0",
+       "rep_count": 5,
        "time_above_90_hrmax_sec": null
       },
       "bouts": [
        {
         "avg_cadence": 88,
-        "avg_hr": 119,
-        "avg_power": 227,
+        "avg_hr": 134,
+        "avg_power": 300,
         "avg_speed": "8.4",
         "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": "30.8",
-        "cv_output": "37.5",
-        "delta_hr": 29,
-        "distance_m": "4620.0",
-        "duration_sec": 550,
-        "efficiency_index": "1.9251",
-        "end_hr": 128,
-        "end_sec": 1100,
+        "cardiac_cost_drift_pct": "13.5",
+        "cv_output": "0.3",
+        "delta_hr": 45,
+        "distance_m": "2016.0",
+        "duration_sec": 240,
+        "end_hr": 144,
+        "end_sec": 840,
         "max_hr": 147,
         "max_power": 305,
         "order": 1,
@@ -129,29 +122,25 @@
          "output_source": "power",
          "output_valid": true
         },
-        "split_index_pct": "-33.2",
-        "start_sec": 550,
-        "step_length_proxy": null,
-        "torque_proxy": "24.6"
+        "start_sec": 600
        },
        {
         "avg_cadence": 88,
-        "avg_hr": 125,
-        "avg_power": 241,
+        "avg_hr": 132,
+        "avg_power": 300,
         "avg_speed": "8.4",
         "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": "-17.4",
-        "cv_output": "34.8",
-        "delta_hr": 13,
-        "distance_m": "4620.0",
-        "duration_sec": 550,
-        "efficiency_index": "1.8845",
-        "end_hr": 143,
-        "end_sec": 1650,
+        "cardiac_cost_drift_pct": "15.9",
+        "cv_output": "0.3",
+        "delta_hr": 52,
+        "distance_m": "2016.0",
+        "duration_sec": 240,
+        "end_hr": 144,
+        "end_sec": 1260,
         "max_hr": 147,
         "max_power": 305,
         "order": 2,
-        "pre_hr": 130,
+        "pre_hr": 92,
         "quality": {
          "artifacts": [],
          "avg_grade_pct": null,
@@ -161,29 +150,25 @@
          "output_source": "power",
          "output_valid": true
         },
-        "split_index_pct": "14.6",
-        "start_sec": 1100,
-        "step_length_proxy": null,
-        "torque_proxy": "26.2"
+        "start_sec": 1020
        },
        {
         "avg_cadence": 88,
-        "avg_hr": 121,
-        "avg_power": 208,
+        "avg_hr": 132,
+        "avg_power": 300,
         "avg_speed": "8.4",
         "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": "-9.2",
-        "cv_output": "42.8",
-        "delta_hr": -42,
-        "distance_m": "4620.0",
-        "duration_sec": 550,
-        "efficiency_index": "1.7464",
-        "end_hr": 102,
-        "end_sec": 2200,
+        "cardiac_cost_drift_pct": "15.9",
+        "cv_output": "0.3",
+        "delta_hr": 52,
+        "distance_m": "2016.0",
+        "duration_sec": 240,
+        "end_hr": 144,
+        "end_sec": 1680,
         "max_hr": 147,
         "max_power": 305,
         "order": 3,
-        "pre_hr": 144,
+        "pre_hr": 92,
         "quality": {
          "artifacts": [],
          "avg_grade_pct": null,
@@ -193,29 +178,25 @@
          "output_source": "power",
          "output_valid": true
         },
-        "split_index_pct": "28.7",
-        "start_sec": 1650,
-        "step_length_proxy": null,
-        "torque_proxy": "22.6"
+        "start_sec": 1440
        },
        {
         "avg_cadence": 88,
-        "avg_hr": 115,
-        "avg_power": 200,
+        "avg_hr": 132,
+        "avg_power": 300,
         "avg_speed": "8.4",
         "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": "48.4",
-        "cv_output": "43.6",
-        "delta_hr": -7,
-        "distance_m": "4620.0",
-        "duration_sec": 550,
-        "efficiency_index": "1.7963",
-        "end_hr": 93,
-        "end_sec": 2750,
+        "cardiac_cost_drift_pct": "15.9",
+        "cv_output": "0.3",
+        "delta_hr": 52,
+        "distance_m": "2016.0",
+        "duration_sec": 240,
+        "end_hr": 144,
+        "end_sec": 2100,
         "max_hr": 147,
         "max_power": 305,
         "order": 4,
-        "pre_hr": 100,
+        "pre_hr": 92,
         "quality": {
          "artifacts": [],
          "avg_grade_pct": null,
@@ -225,57 +206,93 @@
          "output_source": "power",
          "output_valid": true
         },
-        "split_index_pct": "-38.2",
-        "start_sec": 2200,
-        "step_length_proxy": null,
-        "torque_proxy": "21.7"
+        "start_sec": 1860
+       },
+       {
+        "avg_cadence": 88,
+        "avg_hr": 133,
+        "avg_power": 300,
+        "avg_speed": "8.4",
+        "cadence_drift_pct": "0.0",
+        "cardiac_cost_drift_pct": "15.9",
+        "cv_output": "0.3",
+        "delta_hr": 52,
+        "distance_m": "2016.0",
+        "duration_sec": 240,
+        "end_hr": 144,
+        "end_sec": 2520,
+        "max_hr": 147,
+        "max_power": 305,
+        "order": 5,
+        "pre_hr": 92,
+        "quality": {
+         "artifacts": [],
+         "avg_grade_pct": null,
+         "grade_variable": false,
+         "hr_valid": true,
+         "output_confidence": "high",
+         "output_source": "power",
+         "output_valid": true
+        },
+        "start_sec": 2280
        }
       ],
       "recoveries": [
        {
-        "avg_power": null,
-        "avg_speed": null,
-        "duration_sec": 0,
-        "end_sec": 1100,
-        "hr_nadir": null,
-        "hr_peak": 131,
-        "hrr30": null,
-        "hrr60": null,
+        "avg_power": 120,
+        "avg_speed": "8.4",
+        "duration_sec": 180,
+        "end_sec": 1020,
+        "hr_peak": 145,
+        "hrr30": 23,
+        "hrr60": 37,
         "order": 1,
         "recovered_fraction": null,
-        "recovery_sec": 0,
-        "start_sec": 1100,
-        "work_sec": 550
+        "recovery_sec": 180,
+        "start_sec": 840,
+        "work_sec": 240
        },
        {
-        "avg_power": null,
-        "avg_speed": null,
-        "duration_sec": 0,
-        "end_sec": 1650,
-        "hr_nadir": null,
-        "hr_peak": 143,
-        "hrr30": null,
-        "hrr60": null,
+        "avg_power": 120,
+        "avg_speed": "8.4",
+        "duration_sec": 180,
+        "end_sec": 1440,
+        "hr_peak": 145,
+        "hrr30": 23,
+        "hrr60": 37,
         "order": 2,
         "recovered_fraction": null,
-        "recovery_sec": 0,
-        "start_sec": 1650,
-        "work_sec": 550
+        "recovery_sec": 180,
+        "start_sec": 1260,
+        "work_sec": 240
        },
        {
-        "avg_power": null,
-        "avg_speed": null,
-        "duration_sec": 0,
-        "end_sec": 2200,
-        "hr_nadir": null,
-        "hr_peak": 98,
-        "hrr30": null,
-        "hrr60": null,
+        "avg_power": 120,
+        "avg_speed": "8.4",
+        "duration_sec": 180,
+        "end_sec": 1860,
+        "hr_peak": 145,
+        "hrr30": 23,
+        "hrr60": 37,
         "order": 3,
         "recovered_fraction": null,
-        "recovery_sec": 0,
-        "start_sec": 2200,
-        "work_sec": 550
+        "recovery_sec": 180,
+        "start_sec": 1680,
+        "work_sec": 240
+       },
+       {
+        "avg_power": 120,
+        "avg_speed": "8.4",
+        "duration_sec": 180,
+        "end_sec": 2280,
+        "hr_peak": 145,
+        "hrr30": 23,
+        "hrr60": 37,
+        "order": 4,
+        "recovered_fraction": null,
+        "recovery_sec": 180,
+        "start_sec": 2100,
+        "work_sec": 240
        }
       ],
       "set_order": 1
@@ -296,23 +313,22 @@
     "Z5": "20.0"
    },
    "session_intent": {
-    "confidence": "0.81",
+    "confidence": "1.0",
     "intensity_band_summary": {
-     "above_threshold": "20.0",
-     "easy": "16.7"
+     "above_threshold": "20.0"
     },
     "intensity_ratio_basis": "np/ftp",
     "label_source": "bands",
     "lower_boundary_basis": "fixed_fraction_proxy",
     "lower_boundary_source": "ftp_fraction_0.75",
     "primary": "vo2max",
-    "secondary": "endurance",
+    "secondary": null,
     "strain": null,
     "structure": "long_intervals",
     "upper_boundary_source": "ftp",
     "work_intensity_basis": "avg_power/ftp",
-    "work_intensity_ratio": "0.844",
-    "work_portion_s": 2200
+    "work_intensity_ratio": "0.894",
+    "work_portion_s": 1920
    },
    "sport_type": "bike",
    "started_at": "2026-10-14T08:00:00",
@@ -469,249 +485,6 @@
    "hr_load_model": "trimp_lthr",
    "hr_source": "wrist_optical",
    "intensity_ratio": "0.692",
-   "interval_analysis": {
-    "sets": [
-     {
-      "aggregates": {
-       "dominant_band": "endurance",
-       "efficiency_decline_pct": "3.3",
-       "fade_pct": "0.4",
-       "hrr_slope": "0.0",
-       "interval_pace_stdev": "0.02",
-       "pre_hr_creep_slope": "-1.0",
-       "pre_hr_creep_total": -5,
-       "rep_count": 5,
-       "repeatability_cv": "0.2",
-       "time_above_90_hrmax_sec": null
-      },
-      "bouts": [
-       {
-        "avg_cadence": 88,
-        "avg_hr": 141,
-        "avg_power": null,
-        "avg_speed": "9.82",
-        "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": null,
-        "cv_output": "5.4",
-        "delta_hr": 7,
-        "distance_m": "1747.6",
-        "duration_sec": 178,
-        "efficiency_index": "0.0668",
-        "end_hr": 139,
-        "end_sec": 858,
-        "max_hr": 147,
-        "max_power": null,
-        "order": 1,
-        "pre_hr": 132,
-        "quality": {
-         "artifacts": [],
-         "avg_grade_pct": null,
-         "grade_variable": false,
-         "hr_valid": true,
-         "output_confidence": "low",
-         "output_source": "speed",
-         "output_valid": true
-        },
-        "split_index_pct": "-3.6",
-        "start_sec": 680,
-        "step_length_proxy": null,
-        "torque_proxy": null
-       },
-       {
-        "avg_cadence": 88,
-        "avg_hr": 139,
-        "avg_power": null,
-        "avg_speed": "9.83",
-        "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": null,
-        "cv_output": "5.2",
-        "delta_hr": 12,
-        "distance_m": "1867.6",
-        "duration_sec": 190,
-        "efficiency_index": "0.0689",
-        "end_hr": 139,
-        "end_sec": 1278,
-        "max_hr": 147,
-        "max_power": null,
-        "order": 2,
-        "pre_hr": 127,
-        "quality": {
-         "artifacts": [],
-         "avg_grade_pct": null,
-         "grade_variable": false,
-         "hr_valid": true,
-         "output_confidence": "low",
-         "output_source": "speed",
-         "output_valid": true
-        },
-        "split_index_pct": "-3.4",
-        "start_sec": 1088,
-        "step_length_proxy": null,
-        "torque_proxy": null
-       },
-       {
-        "avg_cadence": 88,
-        "avg_hr": 139,
-        "avg_power": null,
-        "avg_speed": "9.83",
-        "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": null,
-        "cv_output": "5.2",
-        "delta_hr": 12,
-        "distance_m": "1867.6",
-        "duration_sec": 190,
-        "efficiency_index": "0.0689",
-        "end_hr": 139,
-        "end_sec": 1698,
-        "max_hr": 147,
-        "max_power": null,
-        "order": 3,
-        "pre_hr": 127,
-        "quality": {
-         "artifacts": [],
-         "avg_grade_pct": null,
-         "grade_variable": false,
-         "hr_valid": true,
-         "output_confidence": "low",
-         "output_source": "speed",
-         "output_valid": true
-        },
-        "split_index_pct": "-3.4",
-        "start_sec": 1508,
-        "step_length_proxy": null,
-        "torque_proxy": null
-       },
-       {
-        "avg_cadence": 88,
-        "avg_hr": 139,
-        "avg_power": null,
-        "avg_speed": "9.83",
-        "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": null,
-        "cv_output": "5.2",
-        "delta_hr": 12,
-        "distance_m": "1867.6",
-        "duration_sec": 190,
-        "efficiency_index": "0.0689",
-        "end_hr": 139,
-        "end_sec": 2118,
-        "max_hr": 147,
-        "max_power": null,
-        "order": 4,
-        "pre_hr": 127,
-        "quality": {
-         "artifacts": [],
-         "avg_grade_pct": null,
-         "grade_variable": false,
-         "hr_valid": true,
-         "output_confidence": "low",
-         "output_source": "speed",
-         "output_valid": true
-        },
-        "split_index_pct": "-3.4",
-        "start_sec": 1928,
-        "step_length_proxy": null,
-        "torque_proxy": null
-       },
-       {
-        "avg_cadence": 88,
-        "avg_hr": 140,
-        "avg_power": null,
-        "avg_speed": "9.86",
-        "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": null,
-        "cv_output": "4.7",
-        "delta_hr": 14,
-        "distance_m": "1834.8",
-        "duration_sec": 186,
-        "efficiency_index": "0.069",
-        "end_hr": 141,
-        "end_sec": 2534,
-        "max_hr": 147,
-        "max_power": null,
-        "order": 5,
-        "pre_hr": 127,
-        "quality": {
-         "artifacts": [],
-         "avg_grade_pct": null,
-         "grade_variable": false,
-         "hr_valid": true,
-         "output_confidence": "low",
-         "output_source": "speed",
-         "output_valid": true
-        },
-        "split_index_pct": "-2.7",
-        "start_sec": 2348,
-        "step_length_proxy": null,
-        "torque_proxy": null
-       }
-      ],
-      "recoveries": [
-       {
-        "avg_power": null,
-        "avg_speed": "8.73",
-        "duration_sec": 230,
-        "end_sec": 1088,
-        "hr_nadir": 91,
-        "hr_peak": 131,
-        "hrr30": 18,
-        "hrr60": 28,
-        "order": 1,
-        "recovered_fraction": null,
-        "recovery_sec": 230,
-        "start_sec": 858,
-        "work_sec": 178
-       },
-       {
-        "avg_power": null,
-        "avg_speed": "8.73",
-        "duration_sec": 230,
-        "end_sec": 1508,
-        "hr_nadir": 91,
-        "hr_peak": 131,
-        "hrr30": 18,
-        "hrr60": 28,
-        "order": 2,
-        "recovered_fraction": null,
-        "recovery_sec": 230,
-        "start_sec": 1278,
-        "work_sec": 190
-       },
-       {
-        "avg_power": null,
-        "avg_speed": "8.73",
-        "duration_sec": 230,
-        "end_sec": 1928,
-        "hr_nadir": 91,
-        "hr_peak": 131,
-        "hrr30": 18,
-        "hrr60": 28,
-        "order": 3,
-        "recovered_fraction": null,
-        "recovery_sec": 230,
-        "start_sec": 1698,
-        "work_sec": 190
-       },
-       {
-        "avg_power": null,
-        "avg_speed": "8.73",
-        "duration_sec": 230,
-        "end_sec": 2348,
-        "hr_nadir": 91,
-        "hr_peak": 131,
-        "hrr30": 18,
-        "hrr60": 28,
-        "order": 4,
-        "recovered_fraction": null,
-        "recovery_sec": 230,
-        "start_sec": 2118,
-        "work_sec": 190
-       }
-      ],
-      "set_order": 1
-     }
-    ]
-   },
    "interval_summary": "Bike: 55 min endurance",
    "load_basis": "hr",
    "load_score": "15.8",
@@ -730,7 +503,7 @@
     "primary": "endurance",
     "secondary": null,
     "strain": null,
-    "structure": "long_intervals",
+    "structure": "unread",
     "upper_boundary_source": "lthr_bike",
     "work_intensity_basis": "avg_hr/lthr_bike",
     "work_intensity_ratio": "0.759",
@@ -949,202 +722,6 @@
     "unit": "watts"
    },
    "intensity_ratio": "0.942",
-   "interval_analysis": {
-    "sets": [
-     {
-      "aggregates": {
-       "dominant_band": "near_threshold",
-       "efficiency_decline_pct": "16.9",
-       "fade_pct": "0.0",
-       "hrr_slope": null,
-       "interval_pace_stdev": "0.0",
-       "pre_hr_creep_slope": "-11.5",
-       "pre_hr_creep_total": -23,
-       "rep_count": 4,
-       "repeatability_cv": "0.0",
-       "time_above_90_hrmax_sec": null
-      },
-      "bouts": [
-       {
-        "avg_cadence": 88,
-        "avg_hr": 147,
-        "avg_power": 245,
-        "avg_speed": "8.4",
-        "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": "5.0",
-        "cv_output": "0.3",
-        "delta_hr": null,
-        "distance_m": "5670.0",
-        "duration_sec": 675,
-        "efficiency_index": "1.6373",
-        "end_hr": 151,
-        "end_sec": 675,
-        "max_hr": 158,
-        "max_power": 250,
-        "order": 1,
-        "pre_hr": null,
-        "quality": {
-         "artifacts": [],
-         "avg_grade_pct": null,
-         "grade_variable": false,
-         "hr_valid": true,
-         "output_confidence": "high",
-         "output_source": "power",
-         "output_valid": true
-        },
-        "split_index_pct": "0.0",
-        "start_sec": 0,
-        "step_length_proxy": null,
-        "torque_proxy": "26.6"
-       },
-       {
-        "avg_cadence": 88,
-        "avg_hr": 132,
-        "avg_power": 245,
-        "avg_speed": "8.4",
-        "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": "-5.3",
-        "cv_output": "0.3",
-        "delta_hr": -23,
-        "distance_m": "5670.0",
-        "duration_sec": 675,
-        "efficiency_index": "1.8892",
-        "end_hr": 128,
-        "end_sec": 1350,
-        "max_hr": 158,
-        "max_power": 250,
-        "order": 2,
-        "pre_hr": 151,
-        "quality": {
-         "artifacts": [],
-         "avg_grade_pct": null,
-         "grade_variable": false,
-         "hr_valid": true,
-         "output_confidence": "high",
-         "output_source": "power",
-         "output_valid": true
-        },
-        "split_index_pct": "-0.0",
-        "start_sec": 675,
-        "step_length_proxy": null,
-        "torque_proxy": "26.6"
-       },
-       {
-        "avg_cadence": 88,
-        "avg_hr": 128,
-        "avg_power": 245,
-        "avg_speed": "8.4",
-        "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": "-0.0",
-        "cv_output": "0.3",
-        "delta_hr": 0,
-        "distance_m": "5670.0",
-        "duration_sec": 675,
-        "efficiency_index": "1.9141",
-        "end_hr": 128,
-        "end_sec": 2025,
-        "max_hr": 131,
-        "max_power": 250,
-        "order": 3,
-        "pre_hr": 128,
-        "quality": {
-         "artifacts": [],
-         "avg_grade_pct": null,
-         "grade_variable": false,
-         "hr_valid": true,
-         "output_confidence": "high",
-         "output_source": "power",
-         "output_valid": true
-        },
-        "split_index_pct": "0.0",
-        "start_sec": 1350,
-        "step_length_proxy": null,
-        "torque_proxy": "26.6"
-       },
-       {
-        "avg_cadence": 88,
-        "avg_hr": 128,
-        "avg_power": 245,
-        "avg_speed": "8.4",
-        "cadence_drift_pct": "0.0",
-        "cardiac_cost_drift_pct": "0.0",
-        "cv_output": "0.3",
-        "delta_hr": 0,
-        "distance_m": "5670.0",
-        "duration_sec": 675,
-        "efficiency_index": "1.914",
-        "end_hr": 128,
-        "end_sec": 2700,
-        "max_hr": 131,
-        "max_power": 250,
-        "order": 4,
-        "pre_hr": 128,
-        "quality": {
-         "artifacts": [],
-         "avg_grade_pct": null,
-         "grade_variable": false,
-         "hr_valid": true,
-         "output_confidence": "high",
-         "output_source": "power",
-         "output_valid": true
-        },
-        "split_index_pct": "-0.0",
-        "start_sec": 2025,
-        "step_length_proxy": null,
-        "torque_proxy": "26.6"
-       }
-      ],
-      "recoveries": [
-       {
-        "avg_power": null,
-        "avg_speed": null,
-        "duration_sec": 0,
-        "end_sec": 675,
-        "hr_nadir": null,
-        "hr_peak": 152,
-        "hrr30": null,
-        "hrr60": null,
-        "order": 1,
-        "recovered_fraction": null,
-        "recovery_sec": 0,
-        "start_sec": 675,
-        "work_sec": 675
-       },
-       {
-        "avg_power": null,
-        "avg_speed": null,
-        "duration_sec": 0,
-        "end_sec": 1350,
-        "hr_nadir": null,
-        "hr_peak": 128,
-        "hrr30": null,
-        "hrr60": null,
-        "order": 2,
-        "recovered_fraction": null,
-        "recovery_sec": 0,
-        "start_sec": 1350,
-        "work_sec": 675
-       },
-       {
-        "avg_power": null,
-        "avg_speed": null,
-        "duration_sec": 0,
-        "end_sec": 2025,
-        "hr_nadir": null,
-        "hr_peak": 127,
-        "hrr30": null,
-        "hrr60": null,
-        "order": 3,
-        "recovered_fraction": null,
-        "recovery_sec": 0,
-        "start_sec": 2025,
-        "work_sec": 675
-       }
-      ],
-      "set_order": 1
-     }
-    ]
-   },
    "interval_summary": "Bike: 4x11 min @245w",
    "load_basis": "power",
    "load_score": "66.6",
@@ -1168,7 +745,7 @@
     "primary": "threshold",
     "secondary": null,
     "strain": null,
-    "structure": "long_intervals",
+    "structure": "continuous",
     "upper_boundary_source": "ftp",
     "work_intensity_basis": "avg_power/ftp",
     "work_intensity_ratio": "0.942",
@@ -1448,7 +1025,7 @@
     "primary": "tempo",
     "secondary": "endurance",
     "strain": null,
-    "structure": "continuous",
+    "structure": "unread",
     "upper_boundary_source": "lthr_bike",
     "work_intensity_basis": "avg_hr/lthr_bike",
     "work_intensity_ratio": "0.895",
@@ -1697,14 +1274,8 @@
      {
       "aggregates": {
        "dominant_band": "above_threshold",
-       "efficiency_decline_pct": null,
        "fade_pct": "0.0",
-       "hrr_slope": "0.0",
-       "interval_pace_stdev": "0.0",
-       "pre_hr_creep_slope": null,
-       "pre_hr_creep_total": null,
        "rep_count": 4,
-       "repeatability_cv": "0.0",
        "time_above_90_hrmax_sec": null
       },
       "bouts": [
@@ -1719,7 +1290,6 @@
         "delta_hr": null,
         "distance_m": "92.0",
         "duration_sec": 20,
-        "efficiency_index": null,
         "end_hr": null,
         "end_sec": 1220,
         "max_hr": 156,
@@ -1735,10 +1305,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": null,
-        "start_sec": 1200,
-        "step_length_proxy": null,
-        "torque_proxy": null
+        "start_sec": 1200
        },
        {
         "avg_cadence": 184,
@@ -1751,7 +1318,6 @@
         "delta_hr": null,
         "distance_m": "92.0",
         "duration_sec": 20,
-        "efficiency_index": null,
         "end_hr": null,
         "end_sec": 1300,
         "max_hr": 156,
@@ -1767,10 +1333,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": null,
-        "start_sec": 1280,
-        "step_length_proxy": null,
-        "torque_proxy": null
+        "start_sec": 1280
        },
        {
         "avg_cadence": 184,
@@ -1783,7 +1346,6 @@
         "delta_hr": null,
         "distance_m": "92.0",
         "duration_sec": 20,
-        "efficiency_index": null,
         "end_hr": null,
         "end_sec": 1380,
         "max_hr": 156,
@@ -1799,10 +1361,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": null,
-        "start_sec": 1360,
-        "step_length_proxy": null,
-        "torque_proxy": null
+        "start_sec": 1360
        },
        {
         "avg_cadence": 184,
@@ -1815,7 +1374,6 @@
         "delta_hr": null,
         "distance_m": "92.0",
         "duration_sec": 20,
-        "efficiency_index": null,
         "end_hr": null,
         "end_sec": 1460,
         "max_hr": 156,
@@ -1831,10 +1389,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": null,
-        "start_sec": 1440,
-        "step_length_proxy": null,
-        "torque_proxy": null
+        "start_sec": 1440
        }
       ],
       "recoveries": [
@@ -1843,7 +1398,6 @@
         "avg_speed": "2.5",
         "duration_sec": 60,
         "end_sec": 1280,
-        "hr_nadir": 150,
         "hr_peak": 156,
         "hrr30": 6,
         "hrr60": null,
@@ -1858,7 +1412,6 @@
         "avg_speed": "2.5",
         "duration_sec": 60,
         "end_sec": 1360,
-        "hr_nadir": 150,
         "hr_peak": 156,
         "hrr30": 6,
         "hrr60": null,
@@ -1873,7 +1426,6 @@
         "avg_speed": "2.5",
         "duration_sec": 60,
         "end_sec": 1440,
-        "hr_nadir": 150,
         "hr_peak": 156,
         "hrr30": 6,
         "hrr60": null,
@@ -2587,14 +2139,8 @@
      {
       "aggregates": {
        "dominant_band": "near_threshold",
-       "efficiency_decline_pct": null,
        "fade_pct": "0.0",
-       "hrr_slope": "0.0",
-       "interval_pace_stdev": "0.0",
-       "pre_hr_creep_slope": "0.16",
-       "pre_hr_creep_total": 3,
        "rep_count": 10,
-       "repeatability_cv": "0.0",
        "time_above_90_hrmax_sec": null
       },
       "bouts": [
@@ -2609,7 +2155,6 @@
         "delta_hr": 34,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 700,
         "max_hr": 172,
@@ -2625,10 +2170,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 600,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 600
        },
        {
         "avg_cadence": 184,
@@ -2641,7 +2183,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 890,
         "max_hr": 172,
@@ -2657,10 +2198,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 790,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 790
        },
        {
         "avg_cadence": 184,
@@ -2673,7 +2211,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 1080,
         "max_hr": 172,
@@ -2689,10 +2226,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 980,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 980
        },
        {
         "avg_cadence": 184,
@@ -2705,7 +2239,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 1270,
         "max_hr": 172,
@@ -2721,10 +2254,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1170,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 1170
        },
        {
         "avg_cadence": 184,
@@ -2737,7 +2267,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 1460,
         "max_hr": 172,
@@ -2753,10 +2282,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1360,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 1360
        },
        {
         "avg_cadence": 184,
@@ -2769,7 +2295,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 1650,
         "max_hr": 172,
@@ -2785,10 +2310,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1550,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 1550
        },
        {
         "avg_cadence": 184,
@@ -2801,7 +2323,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 1840,
         "max_hr": 172,
@@ -2817,10 +2338,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1740,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 1740
        },
        {
         "avg_cadence": 184,
@@ -2833,7 +2351,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 2030,
         "max_hr": 172,
@@ -2849,10 +2366,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1930,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 1930
        },
        {
         "avg_cadence": 184,
@@ -2865,7 +2379,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 2220,
         "max_hr": 172,
@@ -2881,10 +2394,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 2120,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 2120
        },
        {
         "avg_cadence": 184,
@@ -2897,7 +2407,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 2410,
         "max_hr": 172,
@@ -2913,10 +2422,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 2310,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 2310
        }
       ],
       "recoveries": [
@@ -2925,7 +2431,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 790,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2940,7 +2445,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 980,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2955,7 +2459,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 1170,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2970,7 +2473,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 1360,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2985,7 +2487,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 1550,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -3000,7 +2501,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 1740,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -3015,7 +2515,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 1930,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -3030,7 +2529,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 2120,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -3045,7 +2543,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 2310,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,

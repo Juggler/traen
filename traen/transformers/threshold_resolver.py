@@ -50,7 +50,7 @@ def resolve_thresholds(
     then classified on its HR through ``lthr_bike``, and a run with no speed channel on its
     HR through ``lthr_run``, never on a stream of zeros (BH-18). None, the default, means
     every channel: the caller has no stream to read. A swim's anchor is CSS whatever
-    ``channels`` says, because its structure comes from its laps (``detect_bouts``).
+    ``channels`` says, because its structure comes from its laps (``bouts_from_typed_laps``).
 
     Returns None if no usable threshold data is available.
     """

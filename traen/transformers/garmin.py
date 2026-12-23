@@ -25,7 +25,13 @@ from traen.transformers.base import (
     SplitResult,
     TransformerResult,
 )
-from traen.transformers.bout_detector import BoutDetectorResult, WatchStep, bouts_from_watch_steps, detect_bouts
+from traen.transformers.bout_detector import (
+    BoutDetectorResult,
+    Output,
+    WatchStep,
+    bouts_from_typed_laps,
+    detect_bouts,
+)
 from traen.transformers.domain_classifier import (
     DECOUPLING_BASIS_POWER_HR,
     DECOUPLING_BASIS_SPEED_HR,
@@ -49,10 +55,12 @@ from traen.transformers.peak_calculator import (
     compute_peak_paces,
     compute_peak_powers,
 )
-from traen.transformers.session_parts import PART_SPORTS, label_laps, session_parts
+from traen.transformers.rep_finder import level_speed
+from traen.transformers.session_parts import PART_SPORTS, label_laps, parts_from_pressed_laps, session_parts
 from traen.transformers.stream_builder import build_stream_payload
 from traen.transformers.swim_report import recorded_swum_seconds, summary_pace_reading
 from traen.transformers.threshold_resolver import (
+    IntensityMetric,
     ResolvedThresholds,
     hr_thresholds,
     resolve_thresholds,
@@ -734,16 +742,12 @@ def _whole_session_intensity_ratio(
 #   swim, strength, other — None: swim HR is unreliable in water and there is
 #         no continuous output to hold HR against.
 # None when the detector read structure (intervals make the figure a function
-# of the workout, not of drift; two reps count since D163, E-S117; a 2 x 20 at tempo
-# with a recovery under 10 % of the work still reads `continuous` and its figure
-# crosses that recovery, a biased one: `bout_detector._two_bouts_are_reps`; three or
-# more bouts below tempo on power or speed are one effort since D239, and so carry a
-# figure, `bout_detector._one_aerobic_effort`, which names its gaps), when
+# of the workout, not of drift, E-S117), or a session neither steady nor regular
+# (`bout_detector`'s `stochastic`), or had no output to read (`unread`), when
 # either half holds fewer valid pairs than `DECOUPLING_MIN_PAIRS_PER_HALF` (`domain_classifier`,
-# where the floor is argued), and — because the detector supplies both the steadiness verdict and
-# the work-portion boundaries — whenever the detector did not run: the figure
-# NEEDS a threshold on file for the sport (FTP or bike LTHR; threshold speed
-# or run LTHR), and an anchorless athlete gets None on every session.
+# where the floor is argued), and on every session without a threshold on file for the sport (FTP
+# or bike LTHR; threshold speed or run LTHR): the detector finds its reps, but nothing says whether
+# the steady effort was easy, and a drift is read against that.
 #
 # The work portion is the detector's, its warm-up and cool-down boundaries, because the
 # drift is read over the steady effort alone (Friel's halves are "the first half of a steady
@@ -773,6 +777,13 @@ DECOUPLING_TAIL_HR_LOOKBACK_S = 600
 #: How far, in bpm, the tail's mean HR must sit below that of the lookback for the tail to go (a
 #: heuristic, E-S227: a late fade whose HR eases by a beat or two stays).
 DECOUPLING_TAIL_HR_DROP_BPM = 3.0
+
+#: The most the output may change from half to half when heart rate moved with it (a heuristic): the
+#: athlete sped up or eased off, and heart rate rises less than in proportion to output, so output per
+#: beat changes with no drift at all, by about half as much (E-S282). A twentieth keeps that to 2 or 3
+#: points of the 5 the figure is read against (E-S117). A pace that fades while heart rate holds is
+#: drift, and stays.
+DECOUPLING_MAX_CHANGE = 0.05
 
 DECOUPLING_BASIS_FOR_SPORT: dict[SportType, str] = {
     SportType.RUN: DECOUPLING_BASIS_SPEED_HR,
@@ -813,8 +824,10 @@ def _aerobic_decoupling(
     The detector's boundaries index its stream, which is built over ALL records
     (pause-fill included), so the slice is taken before the pause samples are
     dropped. The warm-up left out is the detected one's timer seconds or
-    :data:`DECOUPLING_MIN_WARMUP_S`, whichever is longer; a trailing cool-down the
-    detector left in goes too (:func:`_decoupling_tail`, a heuristic, E-S227). The
+    :data:`DECOUPLING_MIN_WARMUP_S`, whichever is longer. The detector's cool-down is left out
+    when heart rate eased in it (:func:`_hr_eased`): a pace that fades at a held heart rate is the
+    drift. A trailing cool-down the detector left in goes too (:func:`_decoupling_tail`, a
+    heuristic, E-S227). The
     halves are temporal halves of what remains.
     """
     if bout_result.structure != "continuous":
@@ -828,8 +841,11 @@ def _aerobic_decoupling(
 
     start, end = bout_result.work_window(len(records))
     warmup_s = sum(1 for r in records[:start] if not r.is_pause)
-    moving = [r for r in records[:end] if not r.is_pause]
-    work = moving[max(warmup_s, DECOUPLING_MIN_WARMUP_S):]
+    moving = [r for r in records if not r.is_pause]
+    cooldown_s = sum(1 for r in records[end:] if not r.is_pause)
+    if not _hr_eased(moving, len(moving) - cooldown_s):
+        cooldown_s = 0
+    work = moving[max(warmup_s, DECOUPLING_MIN_WARMUP_S): len(moving) - cooldown_s]
     work = work[: len(work) - _decoupling_tail(work, output)]
     mid = len(work) // 2
     halves: list[tuple[float, float]] = []
@@ -842,6 +858,11 @@ def _aerobic_decoupling(
         )
     (hr_1, out_1), (hr_2, out_2) = halves
     if out_1 <= 0 or out_2 <= 0:
+        return None
+    changed, hr_changed = out_2 / out_1 - 1, hr_2 - hr_1
+    if changed * hr_changed > 0 and abs(changed) > DECOUPLING_MAX_CHANGE and (
+        abs(hr_changed) >= DECOUPLING_TAIL_HR_DROP_BPM
+    ):
         return None
     ef_1, ef_2 = out_1 / hr_1, out_2 / hr_2  # m/s or watts per beat
     # + 0.0: a drift that rounds to nothing stores 0.0, never a -0.0 a reader would print with a sign.
@@ -888,13 +909,16 @@ def _decoupling_tail(work: "list[FitRecord]", output) -> int:
         tail += 1
     if tail == 0:
         return 0
-    start = len(work) - tail
-    tail_hr = [r.hr for r in work[start:] if r.hr]
-    before_hr = [r.hr for r in work[max(0, start - DECOUPLING_TAIL_HR_LOOKBACK_S): start] if r.hr]
-    if not tail_hr or not before_hr:
-        return 0
-    drop = sum(before_hr) / len(before_hr) - sum(tail_hr) / len(tail_hr)
-    return tail if drop >= DECOUPLING_TAIL_HR_DROP_BPM else 0
+    return tail if _hr_eased(work, len(work) - tail) else 0
+
+
+def _hr_eased(work: "list[FitRecord]", start: int) -> bool:
+    """Whether heart rate fell with the output from second ``start`` on: a cool-down, and no late fade."""
+    tail = [r.hr for r in work[start:] if r.hr]
+    before = [r.hr for r in work[max(0, start - DECOUPLING_TAIL_HR_LOOKBACK_S): start] if r.hr]
+    if not tail or not before:
+        return False
+    return sum(before) / len(before) - sum(tail) / len(tail) >= DECOUPLING_TAIL_HR_DROP_BPM
 
 
 def _summary_speed_ms(normalized: dict) -> float | None:
@@ -914,7 +938,7 @@ def _build_splits_from_laps(laps: list, sport_type: SportType, stream_t0=None) -
 
     When the first record's wall-clock timestamp (stream_t0) is known, each split is
     tagged with stream_offset_s -- its start index in the gap-filled per-second stream,
-    derived from the lap start timestamp. This keeps the manual-splits bout detector
+    derived from the lap start timestamp. This keeps the bouts read off the laps
     aligned on paused rides, where lap timer durations drift from wall-clock stream
     positions (and would otherwise invert work/recovery in interval_analysis).
     """
@@ -1359,9 +1383,6 @@ class _IntentStream(BaseModel):
     #: The pause-fill.
     paused: SkipValidation[list[bool]]
     is_hr_fallback: SkipValidation[bool]
-    #: A run's grade in percent per record (:func:`_grade_per_record`), None without a grade channel
-    #: and on every other sport: the bout detector's aerobic merge reads it on a run (D239).
-    grade: SkipValidation[list[float | None] | None] = None
 
 
 class _PeakColumns(BaseModel):
@@ -1413,14 +1434,15 @@ def _blank_result() -> dict:
     }
 
 
-def _unanchored_intent() -> dict:
+def _unanchored_intent(structure: str = "continuous") -> dict:
     """The ``session_intent`` of a session with no anchor to read its intensity against: a run or
     ride without the sport's threshold, a swim without a CSS, any other sport. A label never rests
-    on duration alone (E-S107), so it is ``unclassified``, on either path."""
+    on duration alone (E-S107), so it is ``unclassified``, on either path; the ``structure`` of a run
+    or ride is read off its output, which needs no anchor."""
     return {
         "primary": "unclassified",
         "secondary": None,
-        "structure": "continuous",
+        "structure": structure,
         "confidence": 0.1,
         "strain": None,
         "intensity_band_summary": {},
@@ -1507,13 +1529,18 @@ def _from_stream(
     steps = _watch_step_windows(fit_data, sport_type)
     # Downsampled stream — captured now because the FIT is only
     # reliably in hand at transform time (cloud strips it afterwards). Built
-    # before the detector, which reads a run's grade channel off it (D239).
+    # before the detector, whose reps read a run's speed on its grade channel.
     built = build_stream_payload(fit_data.records)
     stream_payload, stream_start = built if built is not None else (None, None)
+    grade = _grade_per_record(stream_payload, len(fit_data.records)) if sport_type == SportType.RUN else None
+    output = _session_output(fit_data, sport_type, grade)
+    bout_result = hr_pace_decoupling = None
+    session_intent = _unanchored_intent()
+    if thresholds or output:
+        intent = _intent_stream(fit_data, (thresholds or output).metric)
+        bout_result = _session_bouts(intent, thresholds, output, splits, steps, zone_sets, sport_type)
+        session_intent = _unanchored_intent(bout_result.structure)
     if thresholds:
-        grade = _grade_per_record(stream_payload, len(fit_data.records)) if sport_type == SportType.RUN else None
-        intent = _intent_stream(fit_data, thresholds, grade)
-        bout_result, analysis_bouts = _session_bouts(intent, thresholds, splits, sport_type, steps, zone_sets)
         # Aerobic decoupling — only now, because it needs the detector's
         # two answers: was this ONE continuous effort, and where does its
         # work portion start and end (audit 2.10; see the constant).
@@ -1528,13 +1555,10 @@ def _from_stream(
             load=load,
             hr_pace_decoupling=hr_pace_decoupling,
         )
-    else:
-        bout_result = analysis_bouts = hr_pace_decoupling = None
-        session_intent = _unanchored_intent()
     session_intent = _with_ratio_basis(session_intent, load)
 
     interval_analysis = _interval_analysis(
-        thresholds, analysis_bouts, fit_data.records, athlete_metrics, sport_type
+        bout_result, fit_data.records, athlete_metrics, sport_type
     )
     interval_summary = _stream_title(
         sport_type, normalized, fit_data, splits, steps, zone_sets, session_intent
@@ -1797,38 +1821,34 @@ def _recorded_lap_hr(splits: list[SplitResult], records: list[FitRecord]) -> Non
         split.max_hr = max(beats)
 
 
-def _intent_stream(
-    fit_data: FitData, thresholds: ResolvedThresholds, grade: list[float | None] | None = None
-) -> _IntentStream:
-    """The detector's stream on the thresholds' metric, one value per record, with its reading and pause
-    masks and ``grade`` beside them (:class:`_IntentStream`)."""
+def _intent_stream(fit_data: FitData, metric: IntensityMetric) -> _IntentStream:
+    """The detector's stream on ``metric``, the thresholds' or, without any, the output's: one value per
+    record, with its reading and pause masks beside it (:class:`_IntentStream`)."""
     # Build positionally-aligned intent stream so bout detector
     # indices match record positions; a position with no reading holds 0,
     # which no reader takes for a sample. `observed` marks the real
     # readings, `paused` the pause-fill: the work-portion mean, every
-    # bout's bands, mean and peak read the readings alone, and the
-    # detector passes over a dropout or a missing second while a pause
-    # still counts toward a recovery (BH-46, in part; `detect_bouts`
-    # says what each mask does).
-    if thresholds.metric == "power":
+    # bout's bands, mean and peak read the readings alone (BH-46;
+    # `detect_bouts` says what each mask does).
+    if metric == "power":
         raw_values = [r.power for r in fit_data.records]
-    elif thresholds.metric == "speed":
+    elif metric == "speed":
         raw_values = [r.speed for r in fit_data.records]
     else:
         raw_values = [_observed_hr(r) for r in fit_data.records]
     intent_stream = [value if value is not None else 0 for value in raw_values]
     observed = [value is not None and not r.is_pause for value, r in zip(raw_values, fit_data.records)]
     paused = [r.is_pause for r in fit_data.records]
-    is_hr_fallback = thresholds.metric == "heart_rate"
+    is_hr_fallback = metric == "heart_rate"
     return _IntentStream(
-        values=intent_stream, observed=observed, paused=paused, is_hr_fallback=is_hr_fallback, grade=grade
+        values=intent_stream, observed=observed, paused=paused, is_hr_fallback=is_hr_fallback
     )
 
 
 def _grade_per_record(payload: StreamPayload | None, n: int) -> list[float | None] | None:
     """The stored ``grade`` channel spread over the ``n`` records it was binned from, one value per
     record (record ``i`` lies in bin ``i // step_s``, ``build_stream_payload``), None without one: the
-    same series the stream payload serves, so the merge reads the grade a reader of the activity
+    same series the stream payload serves, so the rep finder reads the grade a reader of the activity
     sees (``stream_builder.derive_grade`` says why it is a slope and not summed altitude)."""
     grade = payload.channels.get("grade") if payload is not None else None
     if not grade:
@@ -1837,37 +1857,52 @@ def _grade_per_record(payload: StreamPayload | None, n: int) -> list[float | Non
     return [grade[i // step] if i // step < len(grade) else None for i in range(n)]
 
 
+def _session_output(
+    fit_data: FitData, sport_type: SportType, grade: list[float | None] | None
+) -> Output | None:
+    """What the session's reps are read on: a ride's recorded power, a run's recorded speed as level
+    speed (``rep_finder.level_speed``), a pause as 0. None for any other sport and without the
+    channel: a ride's road speed says nothing about effort outdoors, and heart rate lags it."""
+    records = fit_data.records
+    if sport_type == SportType.BIKE and any(r.power for r in records):
+        return Output([0.0 if r.is_pause else r.power for r in records], "power")
+    if sport_type == SportType.RUN and any(r.speed for r in records):
+        slope = grade or [None] * len(records)
+        return Output([
+            0.0 if r.is_pause else None if r.speed is None else level_speed(r.speed, g)
+            for r, g in zip(records, slope)
+        ], "speed")
+    return None
+
+
 def _session_bouts(
     intent: _IntentStream,
-    thresholds: ResolvedThresholds,
+    thresholds: ResolvedThresholds | None,
+    output: Output | None,
     splits: list[SplitResult],
-    sport_type: SportType,
     steps: list[WatchStep],
     zone_sets: list | None,
-) -> tuple[BoutDetectorResult, BoutDetectorResult]:
-    """``(the detector's bouts, the interval analysis's)``: the latter the watch's own steps where it has them."""
-    band_zones = _band_zones(zone_sets, thresholds.sport, thresholds.metric)
-    bout_result = detect_bouts(
-        intent.values,
-        thresholds,
-        splits=splits,
-        sport_type=sport_type,
-        zones=band_zones,
-        paused=intent.paused,
-        observed=intent.observed,
-        grade=intent.grade,
-    )
-    # The interval analysis's bouts: the watch's own steps when the recording carries
-    # them (WP15), else the detector's. The label, the decoupling and the work portion
-    # below keep the detector's (`bout_detector`'s docstring says why).
-    analysis_bouts = (
-        bouts_from_watch_steps(
-            intent.values, thresholds, steps, zones=band_zones, paused=intent.paused, observed=intent.observed
+    sport_type: SportType,
+) -> BoutDetectorResult:
+    """The session's bouts and the label's reading (``bout_detector``). A swim's bouts are its typed
+    laps. So are a run's or ride's when it recorded no output and the watch stated no steps: laps
+    pressed and typed on heart rate can show reps, and never that the session was steady."""
+    zones = _band_zones(zone_sets, thresholds.sport, thresholds.metric) if thresholds else None
+    pressed = parts_from_pressed_laps(splits) if sport_type in PART_SPORTS else None
+    typed = None
+    if sport_type == SportType.SWIM or (output is None and pressed and not steps):
+        typed = bouts_from_typed_laps(
+            intent.values, thresholds, splits, zones, paused=intent.paused, observed=intent.observed
         )
-        if steps
-        else bout_result
+    if sport_type == SportType.SWIM:
+        return typed
+    result = detect_bouts(
+        intent.values, thresholds, output=output, pressed=pressed or (), steps=steps, zones=zones,
+        paused=intent.paused, observed=intent.observed,
     )
-    return bout_result, analysis_bouts
+    if typed is not None and typed.structure != "continuous":
+        result.work_bouts, result.structure = typed.work_bouts, typed.structure
+    return result
 
 
 def _session_label(
@@ -1916,18 +1951,17 @@ def _session_label(
 
 
 def _interval_analysis(
-    thresholds: ResolvedThresholds | None,
-    analysis_bouts: BoutDetectorResult | None,
+    bout_result: BoutDetectorResult | None,
     records: list[FitRecord],
     athlete_metrics: dict,
     sport_type: SportType,
 ) -> dict | None:
     """The interval analytics of a session with the watch's steps or two work bouts, else None."""
     # Interval analytics enrichment
-    if thresholds and (analysis_bouts.watch_steps or len(analysis_bouts.work_bouts) >= 2):
+    if bout_result and (bout_result.watch_steps or len(bout_result.work_bouts) >= 2):
         analysis = compute_interval_analytics(
             records=records,
-            bout_result=analysis_bouts,
+            bout_result=bout_result,
             athlete_metrics=athlete_metrics,
             sport_type=sport_type,
         )
