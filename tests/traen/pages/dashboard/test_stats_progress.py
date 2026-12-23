@@ -208,19 +208,18 @@ def test_the_bike_card_draws_what_they_could_hold_now_with_its_range(efforts):
     assert list(now) == ["3min", "5min", "12min", "20min", "60min"]  # shorter, the range says too little yet
     assert now["20min"].value == 290 and now["20min"].low < 290 < now["20min"].high
     assert card.takeaway == (
-        f"All-time 310 W, May 2026. All out for 20 min now: about 290 W, {now['20min'].low:.0f} to "
-        f"{now['20min'].high:.0f} four times in five. An estimate on trial; your last all-out effort was 20 min on "
-        "Fri 25 Sep.")
+        f"All-time 310 W, May 2026. Estimate on trial: 20 min all out now about 290 W (80% range "
+        f"{now['20min'].low:.0f} to {now['20min'].high:.0f}). Last all-out effort: 20 min, Fri 25 Sep.")
     run = option(snap, "perf.best_efforts", "run")
     assert run.plot.estimate == [] and "trial" not in run.takeaway
 
 
 def test_the_bike_card_says_how_the_trial_goes(monkeypatch):
-    monkeypatch.setattr(progress, "TRIAL_FROM", dt.date(2026, 9, 1))
+    monkeypatch.setattr(progress, "TRIAL_FROM", dt.date(2026, 9, 10))
     for day, watts in ((dt.date(2026, 8, 20), 280.0), (dt.date(2026, 9, 10), 284.0), (dt.date(2026, 9, 25), 400.0)):
         _tested(day, watts)
     assert option(snapshot(), "perf.best_efforts", "bike").takeaway.endswith(
-        "All-out efforts since Tue 1 Sep inside its range: 1 of 2; nearer than the effort before: 0.")
+        "In range on 1 of 2 all-out efforts since Thu 10 Sep.")
 
 
 def test_the_estimate_ends_where_its_range_grows_too_wide(monkeypatch):

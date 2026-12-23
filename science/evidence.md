@@ -3259,12 +3259,12 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/ability_curve.py` (`SHARES`, `WALK_LONG`, `WALK_SHORT`); **Status:** current
 
 ### E-S285: The latest all-out effort, their average and the last month's training, in equal parts, predict the next one better than the latest alone
-- **Claim:** on 18,890 inferred all-out efforts of 10 to 60 min by 1,628 cyclists the mean miss was 7.31 % against
-  8.27 % for the effort before, and 9.0 against 10.4 % after 90 days without one. It was nearer in 53 %: the gain is in
+- **Claim:** on 18,894 inferred all-out efforts of 10 to 60 min by 1,628 cyclists the mean miss was 7.34 % against
+  8.27 % for the effort before, and 9.0 against 10.5 % after 90 days without one. It was nearer in 52 %: the gain is in
   the large misses, and some of it is noise averaged away. 81 % fell in its 80 % range, half of which is about 12 %. It
-  reads 2 % high. Leaving out the average or the training cost 0.25 points. At 1 to 5 min, where the best of the last
-  month moves the estimate too, the gain is 0.8 to 1.5 points, with 80 to 88 % in the range; at 8 min 75 % (217). How
-  much they had been riding, beside that, was worth 0.02 points. Runs showed no clear gain. That training alone differs
+  reads 2.5 % high. Leaving out the average or the training cost 0.2 to 0.3 points. At 1 to 5 min, where the best lately
+  moves the estimate too, the gain is 0.7 to 1.5 points, with 79 to 88 % in the range; at 8 min 75 % (217). How much
+  they had been riding, beside that, was worth 0.02 points. Runs showed no clear gain. That training alone differs
   from a trial, so a rider's margin is needed, holds in professionals.
 - **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [Pallarés
   2022](sources/pallares-2022-field-mmp-vs-time-trials.md)
@@ -3300,6 +3300,6 @@ The checked claims traen's rules rest on. The rules for this file and the source
   5 min as at 20, and the 20 min is the test.
 - **Source:** [Klitzke Borszcz 2020](sources/klitzke-borszcz-2020-ftp-reliability.md)
 - **Strength:** one study (abstract) for the protocol; that a long duration within 3 % of the highest wins is traen's
-  judgement
+  judgement. Untested: a rider whose five minutes stand further out than that is still read as going for the five
 - **Checked:** 2026-12-23, by sport-science-reviewer (D309, second post review)
 - **Used in:** `traen/analytics/ability_curve.py` (`NEAR`); **Status:** current

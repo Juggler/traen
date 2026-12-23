@@ -206,8 +206,8 @@ _RUN_METRES = {"400m": 400.0, "800m": 800.0, "1km": 1000.0, "1mile": 1609.0, "3k
 #: The effort a sport's number speaks for.
 _LEAD_ANCHOR = {"bike": "20min", "run": "5km"}
 _CHIPS = (("bike", "Bike"), ("run", "Run"))
-#: The day the power estimate was frozen: only a later all-out effort is a fair test of it.
-TRIAL_FROM = dt.date(2026, 12, 24)
+#: The day after the power estimate was frozen: only an all-out effort from then on is a fair test of it.
+TRIAL_FROM = dt.date(2026, 12, 25)
 #: A range whose top is more than this many times its foot says too little to draw: under about three minutes,
 #: until the athlete has an all-out effort of their own there.
 WIDEST_RANGE = 1.5
@@ -238,30 +238,33 @@ def _points(sport: str, rows: list[dict], keys: dict[str, str]) -> list[EffortPo
 
 
 def _estimate(session: Session, today: dt.date) -> tuple[list[EstimatePoint], str]:
-    """What the athlete could hold on the bike now, at the durations known well enough, and its sentence with its
-    record since the trial began."""
+    """What the athlete could hold on the bike now, at the durations known well enough, and its sentence: with its
+    record since the trial began, or until there is one the effort it rests on."""
     curve = power_curve(session)
     now = {e.seconds: e for e in curve.on(curve_day(today), _BIKE_SECONDS.values())}
     if not now:
         return [], ""
-    lead, (last, seconds) = now[_BIKE_SECONDS[_LEAD_ANCHOR["bike"]]], curve.last_effort(curve_day(today))
-    text = (f" All out for {anchor_words(_LEAD_ANCHOR['bike'])} now: about {lead.watts:.0f} W, {lead.low:.0f} to "
-            f"{lead.high:.0f} four times in five. An estimate on trial; your last all-out effort was "
-            f"{seconds / 60:g} min on {day_span(last, last, today=today)}.")
-    judged = [j for j in curve.judged if TRIAL_FROM < j.day <= today]
+    anchor = _LEAD_ANCHOR["bike"]
+    lead = now[_BIKE_SECONDS[anchor]]
+    text = (f" Estimate on trial: {anchor_words(anchor)} all out now about {lead.watts:.0f} W (80% range "
+            f"{lead.low:.0f} to {lead.high:.0f}).")
+    judged = [j for j in curve.judged if TRIAL_FROM <= j.day <= today]
     if judged:
-        text += (f" All-out efforts since {day_label(TRIAL_FROM)} inside its range: {sum(j.inside for j in judged)} of "
-                 f"{len(judged)}; nearer than the effort before: {sum(j.closer for j in judged)}.")
+        text += (f" In range on {sum(j.inside for j in judged)} of {len(judged)} all-out efforts since "
+                 f"{day_label(TRIAL_FROM)}.")
+    else:
+        last, seconds = curve.last_effort(curve_day(today))
+        text += f" Last all-out effort: {seconds / 60:g} min, {day_span(last, last, today=today)}."
     # The line is drawn unbroken, so it ends where the range first grows too wide on either side of the lead.
     order = list(_BIKE_SECONDS.items())
-    middle = [anchor for anchor, _s in order].index(_LEAD_ANCHOR["bike"])
+    middle = [anchor for anchor, _s in order].index(anchor)
     known = [e.high <= WIDEST_RANGE * e.low for _a, s in order for e in [now[s]]]
     first = next((i + 1 for i in range(middle, -1, -1) if not known[i]), 0)
     end = next((i for i in range(middle, len(order)) if not known[i]), len(order))
     return [
-        EstimatePoint(anchor=anchor, x=seconds, value=round(now[seconds].watts), low=round(now[seconds].low),
+        EstimatePoint(anchor=name, x=seconds, value=round(now[seconds].watts), low=round(now[seconds].low),
                       high=round(now[seconds].high))
-        for anchor, seconds in order[first:end]
+        for name, seconds in order[first:end]
     ], text
 
 
