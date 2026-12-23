@@ -812,8 +812,10 @@ def _aerobic_decoupling(
     The detector's boundaries index its stream, which is built over ALL records
     (pause-fill included), so the slice is taken before the pause samples are
     dropped. The warm-up left out is the detected one's timer seconds or
-    :data:`DECOUPLING_MIN_WARMUP_S`, whichever is longer; a trailing cool-down the
-    detector left in goes too (:func:`_decoupling_tail`, a heuristic, E-S227). The
+    :data:`DECOUPLING_MIN_WARMUP_S`, whichever is longer. The detector's cool-down is left out
+    when heart rate eased in it (:func:`_hr_eased`): a pace that fades at a held heart rate is the
+    drift. A trailing cool-down the detector left in goes too (:func:`_decoupling_tail`, a
+    heuristic, E-S227). The
     halves are temporal halves of what remains.
     """
     if bout_result.structure != "continuous":
@@ -827,8 +829,11 @@ def _aerobic_decoupling(
 
     start, end = bout_result.work_window(len(records))
     warmup_s = sum(1 for r in records[:start] if not r.is_pause)
-    moving = [r for r in records[:end] if not r.is_pause]
-    work = moving[max(warmup_s, DECOUPLING_MIN_WARMUP_S):]
+    moving = [r for r in records if not r.is_pause]
+    cooldown_s = sum(1 for r in records[end:] if not r.is_pause)
+    if not _hr_eased(moving, len(moving) - cooldown_s):
+        cooldown_s = 0
+    work = moving[max(warmup_s, DECOUPLING_MIN_WARMUP_S): len(moving) - cooldown_s]
     work = work[: len(work) - _decoupling_tail(work, output)]
     mid = len(work) // 2
     halves: list[tuple[float, float]] = []
@@ -892,13 +897,16 @@ def _decoupling_tail(work: "list[FitRecord]", output) -> int:
         tail += 1
     if tail == 0:
         return 0
-    start = len(work) - tail
-    tail_hr = [r.hr for r in work[start:] if r.hr]
-    before_hr = [r.hr for r in work[max(0, start - DECOUPLING_TAIL_HR_LOOKBACK_S): start] if r.hr]
-    if not tail_hr or not before_hr:
-        return 0
-    drop = sum(before_hr) / len(before_hr) - sum(tail_hr) / len(tail_hr)
-    return tail if drop >= DECOUPLING_TAIL_HR_DROP_BPM else 0
+    return tail if _hr_eased(work, len(work) - tail) else 0
+
+
+def _hr_eased(work: "list[FitRecord]", start: int) -> bool:
+    """Whether heart rate fell with the output from second ``start`` on: a cool-down, and no late fade."""
+    tail = [r.hr for r in work[start:] if r.hr]
+    before = [r.hr for r in work[max(0, start - DECOUPLING_TAIL_HR_LOOKBACK_S): start] if r.hr]
+    if not tail or not before:
+        return False
+    return sum(before) / len(before) - sum(tail) / len(tail) >= DECOUPLING_TAIL_HR_DROP_BPM
 
 
 def _summary_speed_ms(normalized: dict) -> float | None:

@@ -570,6 +570,7 @@ class TestAerobicDecoupling:
         ((156, 3.90), False),  # sped up, and heart rate with it
         ((144, 3.30), False),  # eased off, and heart rate with it
         ((150, 3.30), True),  # the pace faded at a held heart rate: that is the drift
+        ((148, 3.31), True),  # and at one that eased by two beats
         ((153, 3.75), True),  # 4 % faster is a pace held
     ])
     def test_a_pace_changed_on_purpose_stores_no_decoupling(self, second_half, stored):
@@ -579,6 +580,15 @@ class TestAerobicDecoupling:
         records = _fit("running", [(2100, 150, 3.6, None), (1500, hr, speed, None)]).records
         figure = _aerobic_decoupling(records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=600))
         assert (figure is not None) == stored
+
+    @pytest.mark.parametrize(("closing_hr", "faded"), [(150, True), (132, False)])
+    def test_a_late_fade_is_no_cool_down(self, transformer, closing_hr, faded):
+        """90 min at one pace, then 18 min a seventh slower. At a held heart rate that is the drift the
+        figure is for; where heart rate fell with it, it is a cool-down and goes."""
+        fit_data = _fit("running", [(5400, 150, 3.2, None), (1080, closing_hr, 2.75, None)])
+        computed = self._compute(transformer, "running", fit_data, self._RUN, 149)
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert (computed["hr_pace_decoupling"] > 3) if faded else (computed["hr_pace_decoupling"] == 0.0)
 
     def test_a_ride_before_the_first_ftp_has_its_reps_and_no_label(self, transformer):
         reps = [(300, 150, 8.3, 240), (180, 130, 8.3, 130)] * 4

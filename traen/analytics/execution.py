@@ -59,8 +59,8 @@ for, in a measure the plan and the record share (:func:`_classify_completed`):
    is no rep) done with no work bout detected reads ``modified`` too; with no interval analysis
    stored, only a full run or ride recording the bout detector read as one ``continuous``
    effort on FTP or threshold speed, against reps each with a stated target above low
-   intensity, on a run a threshold-pace target (raw speed cannot see a hill rep, E-S163), and
-   a recovery between each rep and the next (E-S143).
+   intensity, on a run a threshold-pace target, and between each rep and the next a recovery
+   that would have shown (:func:`_recovery_shows`; E-S143).
 
 ``partial`` wins over ``modified``.
 """
@@ -558,8 +558,8 @@ def _whole_distance_m(plan: list[PlannedBout]) -> float | None:
 
 def _detector_sees(sport: str, bout: PlannedBout, zone_sets: dict | None) -> bool:
     """Whether a rep states a target above low intensity that the stored detector's metric can
-    see: on a run a threshold-pace target (zone, percent or offset), since raw speed cannot see a
-    hill rep (E-S163); on a ride any stated target, intensity or RPE, since power reads effort on
+    see: on a run a threshold-pace target (zone, percent or offset), since a rep run by feel can be
+    little faster than the running around it; on a ride any stated target, intensity or RPE, since power reads effort on
     any gradient. An RPE-only, HR-targeted or untargeted run rep, and an untargeted ride rep, is
     none (:func:`~traen.analytics.adherence.prescribes_low_intensity` reads what is low)."""
     if prescribes_low_intensity(bout, zone_sets):

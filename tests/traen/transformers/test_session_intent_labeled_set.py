@@ -64,9 +64,7 @@ FIXTURE_PATH = FIXTURE_DIR / "fixture.json"
 # Re-measured 2026-12-16 on the invented packets (module docstring): 44/50, the same six
 # misses, every run's verdict as on the recorded splits.
 #
-# The composite's ownership-gate variants measured before W4a are recorded at
-# bout_detector.STRUCTURED_MIN_REST_FRACTION; re-measure here whenever the bout
-# detector or the band table change.
+# Re-measure here whenever the bout detector or the band table change.
 MIN_BANDS_AGREEMENT = 0.86
 
 # Activities the classifier MUST get right (load-bearing, hand-picked):

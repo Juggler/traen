@@ -178,6 +178,30 @@ class TestTwoReps:
         result = _detect(_blocks((900, 150), (300, 215), (300, 140), (1200, 240), (300, 140), (1200, 240), (300, 130)))
         assert [bout.duration_seconds for bout in result.work_bouts] == [300, 1200, 1200]
 
+    @pytest.mark.parametrize("efforts", [
+        [(480, 265), (2400, 160), (480, 265)],  # 2 x 8 min, 40 min apart
+        [(180, 330), (1800, 150), (720, 275)],  # a 3 and a 12 min test, half an hour apart
+        [(300, 320), (1200, 150), (1200, 262)],  # a 5 and a 20 min test, 20 min apart
+    ])
+    def test_two_hard_efforts_are_reps_however_far_apart(self, efforts):
+        result = _detect(_blocks((1500, 150), *efforts, (900, 140)))
+        assert [bout.duration_seconds for bout in result.work_bouts] == [efforts[0][0], efforts[2][0]]
+
+    def test_the_longer_of_two_alike_is_not_what_the_session_was_about(self):
+        """Two tempo climbs 40 min apart are no set, and neither of them is one steady effort."""
+        result = _detect(_blocks((1500, 150), (480, 220), (2400, 160), (500, 220), (900, 140)))
+        assert (len(result.work_bouts), result.structure) == (1, "stochastic")
+
+    def test_a_standing_stop_in_a_tempo_effort_leaves_it_one_after_a_long_warm_up(self):
+        result = _detect(_blocks((2400, 150), (480, 247), (60, 0), (480, 247), (1800, 140)))
+        assert (_bounds(result), result.structure) == ([(2400, 3420)], "continuous")
+
+    @pytest.mark.parametrize("thresholds", [RIDE, None])
+    def test_two_cafe_stops_leave_an_endurance_ride_one_effort(self, thresholds):
+        stream = _blocks((2400, 172), (1500, 0), (2400, 175), (1500, 0), (2400, 170))
+        result = detect_bouts(stream, thresholds, output=Output(stream, "power"))
+        assert (len(result.work_bouts), result.structure) == (1, "continuous")
+
     def test_a_lopsided_pair_is_no_set(self):
         result = _detect(_blocks((600, 140), (2400, 230), (300, 130), (300, 230), (300, 130)))
         assert len(result.work_bouts) == 1
@@ -262,6 +286,8 @@ class TestWithoutAThreshold:
         [(3600, 170)],
         [(1200, 170), (240, 230), (1500, 165), (500, 215), (1300, 170)],  # two climbs, not alike
         [(1200, 170), (300, 230), (1500, 165), (300, 230), (1200, 170)],  # two alike, 25 min apart
+        # A hilly ride with one alike pair among its climbs.
+        [(900, 150), (720, 240), (400, 90), (200, 270), (500, 120), (240, 260), (400, 100), (840, 215), (900, 120)],
     ])
     def test_a_ride_without_a_set_has_no_reps(self, blocks):
         assert len(self._found(*blocks).work_bouts) == 1

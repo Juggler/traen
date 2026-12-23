@@ -13,7 +13,8 @@ never on heart rate, which lags the work by about a minute (E-S63). A threshold 
 which efforts were work; without one (the years before the first test, a day whose only threshold is a
 heart rate) only reps that come back count (:func:`_repeated`). A session without reps is
 ``continuous`` and holds one bout, when it was held at one level or was mostly one effort;
-``stochastic`` when it was neither steady nor regular (a hilly or stop-and-go ride); ``unread`` when
+``stochastic`` when it was neither steady nor regular (a hilly ride; surges of a few seconds are noise on
+one level, and a road ride's are); ``unread`` when
 there was no output to read. A swim's bouts are its laps: a pool watch counts lengths and rest
 reliably, and its per-second speed is the least trustworthy stream there is.
 
@@ -51,13 +52,18 @@ _SPRINT_MAX_DURATION = 15
 _SPRINT_INTENSITY_FACTOR = 1.20
 #: Stated reps are what the label reads when they fill this share of the session's timer time.
 _STATED_SHARE = 0.10
+#: On a heart-rate threshold, reps shorter than this are not what the label reads: heart rate takes about
+#: a minute to follow the work (E-S63), so inside a 30 s rep it is the recovery's.
+_HEART_RATE_LAG = 60
 #: A session without reps is one steady effort when this share of its work window's moving seconds
-#: was held at levels no further than ``rep_finder.CONTRAST`` apart: D239's bar, at most a tenth
-#: elsewhere.
+#: was held within ``rep_finder.CONTRAST`` of its typical level: D239's bar, at most a tenth elsewhere.
 _STEADY_SHARE = 0.90
 #: An effort this long is what a session was about whatever was ridden around it: a 20 min test, less
 #: what its edges can be off by (E-S261).
 _LONG_EFFORT = 1080
+#: Two hard efforts of three minutes or more are reps however far apart they were: the shorter effort of a
+#: two-part test is about that long. Two shorter ones an hour apart are a hill and a traffic light.
+_TEST_EFFORT = 180
 
 
 #: The bands an effort is made of: the threshold band and everything above it.
@@ -301,16 +307,29 @@ def detect_bouts(
         stated = [_lap_bout(stream, r, pressed, cuts, masks) for r in lap_reps]
     bouts = stated
     if not bouts:
-        repeated = _repeated(reps, levels, floor)
-        if least is None:
-            line = min((rep.mean for rep in repeated), default=math.inf)
-            chosen = [rep for rep in reps if rep.mean >= line or any(rep_finder.alike(rep, x) for x in repeated)]
-        elif _mostly(repeated, reps) or _hard_efforts(reps, levels, floor, cuts) and not _steady(levels, 0, n, floor):
+        hard = _threshold_line(cuts) if least is not None else math.inf
+        repeated = _repeated(reps, levels, floor, hard)
+        worked = reps
+        if least is None and repeated:
+            # The set is the line that says what else was work: the easy running before it is no rep, and
+            # climbs about as hard as a pair say that the pair was two climbs.
+            line = min(rep.mean for rep in repeated)
+            like = _like(reps, repeated)
+            worked = [rep for rep in reps if rep.mean >= (1 - rep_finder.CONTRAST) * line or rep in like]
+            reps = [rep for rep in reps if rep.mean >= line or rep in like]
+            repeated = like if len(repeated) > 2 else repeated
+        chosen = []
+        if _mostly(repeated, worked):
             chosen = reps
-        else:
-            chosen = []
+        elif _hard_efforts(reps, levels, floor, hard) and not _steady(levels, 0, n, floor):
+            chosen = reps
         bouts = [_create_bout(stream, r.start, r.end, cuts, masks) for r in chosen]
-    if stated and sum(bout.duration_seconds for bout in bouts) >= _STATED_SHARE * sum(map(masks.is_timer, range(n))):
+    lagging = thresholds is not None and thresholds.metric == "heart_rate" and bool(stated) and (
+        statistics.median(bout.duration_seconds for bout in stated) < _HEART_RATE_LAG
+    )
+    if stated and not lagging and (
+        sum(bout.duration_seconds for bout in bouts) >= _STATED_SHARE * sum(map(masks.is_timer, range(n)))
+    ):
         result.reading = _bouts_reading(bouts)
     else:
         result.reading = _work_reading(stream, start, end, cuts, masks)
@@ -342,8 +361,8 @@ def bouts_from_typed_laps(
     observed: list[bool] | None = None,
 ) -> BoutDetectorResult:
     """One bout per lap typed ``work``: a swim's laps, a rendered plan's steps, and the pressed laps
-    of a session with no output to read (their types come from the heart-rate zones). The label reads
-    those bouts, and the stream of a run or ride whose laps name no work.
+    of a session with no output to read (their types come from the heart-rate zones). A swim's and a
+    plan's label reads those bouts; a recorded run or ride keeps the stream's reading.
 
     A lap is placed by its stream offset when every lap has one (a paused session's stream is wall
     clock while the laps are timer time), else by the laps before it. Its bout keeps the lap's own
@@ -410,11 +429,8 @@ def _lap_reps(
             levels.append(Level(start, end, statistics.fmean(values) if values else 0.0, len(values) or end - start))
     reps = rep_finder.find_reps(levels, unit, output.metric, least)
     if least is None:
-        repeated = _repeated(reps, levels, rep_finder.moving_floor(unit, output.metric))
-        reps = [
-            rep for rep in reps
-            if any(rep_finder.alike(rep, x) for x in repeated) or sum(rep_finder.alike(rep, x) for x in reps) >= 3
-        ]
+        repeated = _repeated(reps, levels, rep_finder.moving_floor(unit, output.metric), math.inf)
+        reps = [rep for rep in reps if rep in _like(reps, repeated) or len(_like(reps, [rep])) >= 3]
     inside = sum(rep.start <= (x.start + x.end) // 2 < rep.end for x in found for rep in reps)
     return reps if len(reps) >= 2 and inside < 2 * len(reps) else []
 
@@ -453,62 +469,95 @@ def _step_bouts(stream, steps: Sequence[WatchStep], cuts: BandCuts, masks: _Mask
     return bouts
 
 
-def _comes_back(group: Sequence[Level], levels: Sequence[Level], floor: float) -> bool:
-    """A group of alike reps is a set, and no one effort that stops cut, when enough of the time between
-    them was ridden or run.
-
-    Two are one when that is half of it (two halves of a tempo run either side of a standing stop are one
-    effort, D163) and less than three times the shorter rep: two climbs an hour apart are no set. Three
-    and more are one whatever lies between, when they hold their length (three in four within 15 % of the
-    typical one) or rest for a third of it; else when next to nothing of it was a stop. An easy run cut
-    by traffic lights and descents is none of these."""
-    if len(group) < 2:
-        return False
+def _between(group: Sequence[Level], levels: Sequence[Level], floor: float) -> tuple[int, int]:
+    """The seconds between a group's efforts, and those of them ridden or run."""
     between = [
         x for x in levels if group[0].end <= x.start and x.end <= group[-1].start
         and not any(rep.start <= x.start < rep.end for rep in group)
     ]
-    seconds, moving = sum(x.seconds for x in between), sum(x.seconds for x in between if x.mean >= floor)
-    if len(group) == 2:
-        first, second = group
-        return (
-            0 < seconds < 3 * min(first.seconds, second.seconds) and 2 * moving >= seconds
-            and all(x.mean < min(first.mean, second.mean) for x in between)
-        )
+    return sum(x.seconds for x in between), sum(x.seconds for x in between if x.mean >= floor)
+
+
+def _ridden_between(first: Level, second: Level, levels: Sequence[Level], floor: float, hard: float) -> bool:
+    """Two efforts are two reps when half the time between them was ridden or run, all of it easier than
+    they were (two halves of a tempo run either side of a standing stop are one effort, D163). The time
+    between is less than three times the shorter rep, two climbs an hour apart being no set, unless both
+    were at ``hard``, the threshold band, or above for :data:`_TEST_EFFORT`."""
+    seconds, moving = _between([first, second], levels, floor)
+    lower, shorter = min(first.mean, second.mean), min(first.seconds, second.seconds)
+    return (
+        0 < seconds <= 2 * moving
+        and (seconds < 3 * shorter or lower >= hard and shorter >= _TEST_EFFORT)
+        and all(x.mean < lower for x in levels if first.end <= x.start and x.end <= second.start)
+    )
+
+
+def _comes_back(group: Sequence[Level], levels: Sequence[Level], floor: float, hard: float) -> bool:
+    """A group of alike reps is a set, and no one effort that stops cut, when enough of the time between
+    them was ridden or run.
+
+    Two are one by :func:`_ridden_between`. Three and more are one whatever lies between, when they hold
+    their length (three in four within 15 % of the typical one) or rest for a third of it; else when next
+    to nothing of it was a stop. An easy run cut by traffic lights and descents is none of these."""
+    if len(group) < 3:
+        return len(group) == 2 and _ridden_between(*group, levels, floor, hard)
+    seconds, moving = _between(group, levels, floor)
     typical = statistics.median(rep.seconds for rep in group)
     held = sum(abs(rep.seconds - typical) <= 0.15 * typical for rep in group)
     rest = statistics.median(b.start - a.end for a, b in zip(group, group[1:]))
     return 4 * held >= 3 * len(group) or 3 * rest >= typical or moving >= 0.9 * seconds
 
 
-def _repeated(reps: Sequence[Level], levels: Sequence[Level], floor: float) -> list[Level]:
+def _repeated(reps: Sequence[Level], levels: Sequence[Level], floor: float, hard: float) -> list[Level]:
     """The reps that are in a set (:func:`_comes_back`)."""
-    return [rep for group in rep_finder.rep_sets(reps) if _comes_back(group, levels, floor) for rep in group]
+    return [rep for group in rep_finder.rep_sets(reps) if _comes_back(group, levels, floor, hard) for rep in group]
+
+
+def _like(reps: Sequence[Level], those: Sequence[Level]) -> list[Level]:
+    """The reps alike any of ``those``, themselves included."""
+    return [rep for rep in reps if any(rep_finder.alike(rep, other) for other in those)]
 
 
 def _mostly(repeated: Sequence[Level], reps: Sequence[Level]) -> bool:
     """Two in three of the reps read off the stream come back, or half their time does (a long block
-    before six short reps is no reason to lose the six). A hilly ride's climbs do not."""
-    return bool(repeated) and (
-        3 * len(repeated) >= 2 * len(reps) or 2 * sum(r.seconds for r in repeated) >= sum(r.seconds for r in reps)
-    )
+    before six short reps is no reason to lose the six); a lone pair holds three quarters of their time.
+    A hilly ride's climbs do not."""
+    held, all_of_it = sum(rep.seconds for rep in repeated), sum(rep.seconds for rep in reps)
+    if len(repeated) == 2:
+        return 4 * held >= 3 * all_of_it
+    return bool(repeated) and (3 * len(repeated) >= 2 * len(reps) or 2 * held >= all_of_it)
 
 
-def _hard_efforts(reps: Sequence[Level], levels: Sequence[Level], floor: float, cuts: BandCuts) -> bool:
+def _threshold_line(cuts: BandCuts) -> float:
+    """The output the threshold band starts at."""
+    return max((top for top, band in cuts.cuts if band == "tempo" and top is not None), default=1.0) * cuts.upper
+
+
+def _hard_efforts(reps: Sequence[Level], levels: Sequence[Level], floor: float, hard: float) -> bool:
     """Efforts that do not repeat are reps all the same when every one was in the threshold band or
     above: a ladder, a pyramid, a 5 min and a 20 min test."""
-    line = max((top for top, band in cuts.cuts if band == "tempo" and top is not None), default=1.0) * cuts.upper
-    return all(rep.mean >= line for rep in reps) and (
-        len(reps) >= 3 or _comes_back(reps, levels, floor)
+    return all(rep.mean >= hard for rep in reps) and (
+        len(reps) >= 3 or len(reps) == 2 and _ridden_between(*reps, levels, floor, hard)
     )
 
 
 def _main_effort(reps: Sequence[Level], levels: Sequence[Level], start: int, end: int, floor: float) -> Level | None:
     """The one effort a session without a set was about: the longest, when it holds most of the work
     done and is :data:`_LONG_EFFORT` long, or half the work window, or all else was steady. A test in
-    an easy hour is one; the longest of a hilly ride's climbs is none."""
-    longest = max(reps, key=lambda rep: rep.seconds, default=None)
-    if longest is None or 2 * longest.seconds < sum(rep.seconds for rep in reps):
+    an easy hour is one; the longest of a hilly ride's climbs is none, and nor is one of two alike. Two
+    alike with a stop between them are one (:func:`_comes_back`)."""
+    efforts: list[Level] = []
+    for rep in reps:
+        if efforts and rep_finder.alike(efforts[-1], rep):
+            seconds, moving = _between([efforts[-1], rep], levels, floor)
+            if seconds > 2 * moving:
+                efforts[-1] = rep_finder.join([efforts[-1], rep])
+                continue
+        efforts.append(rep)
+    longest = max(efforts, key=lambda rep: rep.seconds, default=None)
+    if longest is None or 2 * longest.seconds < sum(rep.seconds for rep in efforts):
+        return None
+    if any(rep is not longest and rep_finder.alike(rep, longest) for rep in efforts):
         return None
     around = [x for x in levels if x.end <= longest.start or x.start >= longest.end]
     if longest.seconds >= _LONG_EFFORT or 2 * longest.seconds >= end - start or _steady(around, start, end, floor):
@@ -628,10 +677,7 @@ class _Masks:
         return self.observed is not None and not self.observed[i] and self.is_timer(i)
 
 
-_NO_MASKS = _Masks()
-
-
-def _crossing_runs(stream, lower, upper, masks: _Masks = _NO_MASKS) -> list[tuple[int, int, int, int]]:
+def _crossing_runs(stream, lower, upper, masks: _Masks) -> list[tuple[int, int, int, int]]:
     """Maximal runs of consecutive samples at/above the lower boundary, passing over the
     seconds without a reading (:meth:`_Masks.is_unknown`).
 
@@ -712,7 +758,7 @@ def classify_band(value, cuts: BandCuts) -> str:
     return cuts.cuts[-1][1]
 
 
-def _create_bout(stream, start, end, cuts: BandCuts, masks: _Masks = _NO_MASKS):
+def _create_bout(stream, start, end, cuts: BandCuts, masks: _Masks):
     """The bout over ``stream[start:end]``: its ``duration_seconds`` the timer seconds in
     that span, its bands, mean and peak its readings alone — a pause-filled second or one
     without a reading is no sample of the effort (see :func:`detect_bouts`)."""

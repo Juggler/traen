@@ -253,6 +253,14 @@ def test_level_speed_is_the_same_cost_on_the_flat():
     assert level_speed(3.0, -30.0) == level_speed(3.0, -10.0)
 
 
+def test_every_level_has_seconds_of_its_own():
+    """Half a minute of wild readings: an edge moved to its best second never passes the edge before it."""
+    wild = [8, 4.8, 7.5, 7.2, 6.2, 7.4, 10.7, 2.3, 8.6, 9.2, 4.9, 6.3, 9.8, 4.5, 6.4, 5.8, 10.2, 6.2, 10.1, 6.7]
+    levels = stream_levels(wild + [1.25, 1.3] * 13, 1.0)
+    assert all(level.seconds > 0 for level in levels)
+    assert [level.end for level in levels[:-1]] == [level.start for level in levels[1:]]
+
+
 def test_nothing_recorded_has_no_levels_and_no_reps():
     assert typical_output([None, 0.0, None], "power") == 0.0
     assert stream_levels([None] * 60, 1.0) == []

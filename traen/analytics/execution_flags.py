@@ -591,8 +591,7 @@ def flags_from_rows(
                     )
             if reps := one_effort.get(str(a.id)):
                 # Reps prescribed above low intensity, recorded as one continuous effort below tempo
-                # (D239's merge, then rule 6b): no interval analysis, so no delta above, where the same
-                # session's bouts gave a negative one before the merge. The value is the reps the
+                # (rule 6b): no interval analysis, so no delta above. The value is the reps the
                 # recording shows (none: one effort), the target the reps the plan prescribed.
                 undershoot_rows.append(
                     EvidenceRow(date=date, metric="reps_detected", value=0.0, target=float(reps),

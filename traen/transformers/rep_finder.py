@@ -46,6 +46,10 @@ _RECOVERY_SHARE = 0.08
 #: the shorter rep is less (45/15 s).
 _RECOVERY_S = 20
 
+#: The longest standing rest in a set with nothing easy ridden or run beside it: ten minutes. A stop
+#: longer than that is a cafe's, not a set's.
+_LONGEST_REST = 600
+
 #: A level at most this long that lies between its two neighbours is the change from one to the other,
 #: not a level: a pick-up, or a grade that is smoothed over 100 m (``stream_builder.derive_grade``).
 _CHANGE_S = 40
@@ -72,7 +76,7 @@ class Level:
         return self.end - self.start
 
 
-def _join(levels: Sequence[Level]) -> Level:
+def join(levels: Sequence[Level]) -> Level:
     readings = sum(level.readings for level in levels)
     mean = sum(level.mean * level.readings for level in levels) / readings if readings else 0.0
     return Level(levels[0].start, levels[-1].end, mean, readings)
@@ -143,7 +147,7 @@ def stream_levels(values: Sequence[float | None], unit: float) -> list[Level]:
             break
         variance = measured
         cuts = _cut(bins, max(_PENALTY_FLOOR, weight * variance))
-    levels = [_join(bins[a:b]) for a, b in zip(cuts, [*cuts[1:], len(bins)])]
+    levels = [join(bins[a:b]) for a, b in zip(cuts, [*cuts[1:], len(bins)])]
     return [Level(x.start, x.end, x.mean * unit, x.readings) for x in _sharpen(values, unit, levels)]
 
 
@@ -158,7 +162,7 @@ def _long_run_variance(bins: list[Level], cuts: list[int]) -> float:
     (Bartlett weights over :data:`_NOISE_LAGS` bins)."""
     sums = [0.0] * (_NOISE_LAGS + 1)
     for a, b in zip(cuts, [*cuts[1:], len(bins)]):
-        mean = _join(bins[a:b]).mean
+        mean = join(bins[a:b]).mean
         rest = [x.mean - mean for x in bins[a:b]]
         for lag in range(_NOISE_LAGS + 1):
             sums[lag] += sum(x * y for x, y in zip(rest, rest[lag:]))
@@ -210,7 +214,7 @@ def _sharpen(values: Sequence[float | None], unit: float, levels: list[Level]) -
     ] + levels[1:][-1:]
     edges = [levels[0].start]
     for left, right in zip(held, held[1:]):
-        low = max(left.start + 1, left.end - 2 * _BIN_S)
+        low = max(edges[-1] + 1, left.start + 1, left.end - 2 * _BIN_S)
         high = min(right.end - 1, right.start + 2 * _BIN_S)
         edge, error, best = right.start, 0.0, math.inf
         for second in range(low, high):
@@ -254,7 +258,7 @@ def _efforts(levels: Sequence[Level], floor: float, least: float | None) -> list
         ranked = sorted((replace(x, mean=max(x.mean, floor)) for x in levels[low:high + 1]), key=lambda x: x.mean)
         best, line = -1.0, levels[peak].mean
         for cut in range(1, len(ranked)):
-            under, over = _join(ranked[:cut]), _join(ranked[cut:])
+            under, over = join(ranked[:cut]), join(ranked[cut:])
             split = under.readings * over.readings / (under.readings + over.readings) * (over.mean - under.mean) ** 2
             if split > best:
                 best, line = split, ranked[cut].mean
@@ -285,9 +289,9 @@ def _hills(levels: Sequence[Level], floor: float, least: float | None) -> tuple[
             k = min(range(len(hills) - 1), key=lambda i: apart(hills[i], hills[i + 1]))
             if apart(hills[k], hills[k + 1]) >= CONTRAST:
                 break
-            hills[k:k + 2] = [_join(hills[k:k + 2])]
+            hills[k:k + 2] = [join(hills[k:k + 2])]
         ranges = _efforts(hills, floor, least)
-        efforts = [_join(hills[a:b + 1]) for a, b in ranges]
+        efforts = [join(hills[a:b + 1]) for a, b in ranges]
         gaps = []
         for k, (one, two) in enumerate(zip(efforts, efforts[1:])):
             lower = min(one, two, key=lambda effort: effort.mean)
@@ -301,7 +305,7 @@ def _hills(levels: Sequence[Level], floor: float, least: float | None) -> tuple[
         one, two = efforts[k], efforts[k + 1]
         if apart(one, two) >= CONTRAST:
             first, last = (first, begin - 1) if one.mean < two.mean else (end + 1, last)
-        hills[first:last + 1] = [_join(hills[first:last + 1])]
+        hills[first:last + 1] = [join(hills[first:last + 1])]
 
 
 def same_length(a: Level, b: Level) -> bool:
@@ -331,10 +335,11 @@ def rep_sets(reps: Sequence[Level]) -> list[list[Level]]:
 
 
 def _rested(group: Sequence[Level]) -> bool:
-    """The athlete stood for half a rep or more between the reps of a set: a set of 400s, and no easy
-    run that stops at the traffic lights."""
+    """The athlete stood for half a rep or more between the reps of a set, and for :data:`_LONGEST_REST`
+    at most: a set of 400s, and neither an easy run that stops at the traffic lights nor a ride with two
+    cafe stops."""
     rest = statistics.median(b.start - a.end for a, b in zip(group, group[1:]))
-    return 2 * rest >= statistics.median(rep.seconds for rep in group)
+    return statistics.median(rep.seconds for rep in group) <= 2 * rest <= 2 * _LONGEST_REST
 
 
 def find_reps(levels: Sequence[Level], unit: float, metric: str, least: float | None = None) -> list[Level]:
@@ -356,11 +361,11 @@ def find_reps(levels: Sequence[Level], unit: float, metric: str, least: float | 
     moving = sorted((h for h in hills if h.mean >= floor), key=lambda h: h.mean)
     if not moving:
         return []
-    enough = min(300.0, 0.1 * sum(h.readings for h in moving))
+    enough = min(300.0, 0.1 * sum(h.seconds for h in moving))
     held = 0
     easy = moving[-1]
     for hill in moving:
-        held += hill.readings
+        held += hill.seconds
         if held >= enough:
             easy = hill
             break
@@ -376,7 +381,10 @@ def find_reps(levels: Sequence[Level], unit: float, metric: str, least: float | 
             if len(group) != 2 or all(apart(rep, easy) >= 2 * CONTRAST for rep in group)
         ]
     if not found:
-        found = [group for group in rep_sets(efforts) if len(group) >= 3 and _rested(group)]
+        found = [
+            group for group in rep_sets(efforts)
+            if len(group) >= 3 and _rested(group) and (least is None or _middle(group) >= least)
+        ]
     return [rep for group in found for rep in group]
 
 
