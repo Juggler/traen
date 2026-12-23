@@ -15,7 +15,7 @@ Jobs, `jobs.tf`; the runbooks below. The migration that brought traen here (mile
 | `network.tf` | The VPC `traen` and its two Private Networks, `traen-app` (the container) and `traen-db` (the database's private endpoint) |
 | `database.tf` | Managed PostgreSQL 17, its two endpoints (public and private), its ACL, generated passwords, the database-URL secrets |
 | `app.tf` | The always-warm app container (one instance) on the `traen-app` network, and its custom domain `traen.org` |
-| `jobs.tf` | **The slot table**: one Job per `cron/run.sh` slot (`mirror-sync` every 8 hours, `evening-push` at 20:00), plus `migrate`, the deploy's migration gate and the vehicle for the one-off commands its secrets cover |
+| `jobs.tf` | **The slot table**: one Job per `cron/run.sh` slot (`mirror-sync` every hour, `evening-push` at 20:00), plus `migrate`, the deploy's migration gate and the vehicle for the one-off commands its secrets cover |
 | `cockpit.tf` | Preconfigured alerts emailed to the owner, a failed Job run among them; a Job that stops starting fails nothing, so `.github/workflows/jobs-watch.yml` watches its runs from outside |
 | `outputs.tf` | The ids the deploy pipeline and operators need (`job_definition_ids`, the endpoints) |
 | `moved.tf` | State moves and forgets: the infra tidy's (2026-11-27, applied 2026-11-28) and Meta's two secrets (D279); it goes in a later change whose plan is read |
