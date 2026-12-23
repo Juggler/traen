@@ -122,10 +122,11 @@ class SessionReport(AthleteScopedMixin, UUIDPrimaryKeyMixin, TimestampMixin, Bas
     # as a rating of the whole session (``session_rpe``) and no load or threshold moves on them.
     #: How hard the hardest part was: ``traen.enums.EffortLabel`` says what each word claims.
     effort_label: Mapped[str | None] = mapped_column(Text, nullable=True)
-    #: Whether they started it rested. A failed rep says nothing of fitness on tired legs.
+    #: Whether they were rested when that part began. A failed rep says nothing of fitness on tired legs.
     fresh: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     #: How many more minutes they could have held it, 0 for none: the estimated time limit
-    #: (E-S280), whose steps double, so the form offers 1, 2, 5, 10, 20, 30 and 60 minutes.
+    #: (E-S280), judged in ratios, so the form offers 0, 1, 2, 5, 10, 20, 30 and 60. Never above 0
+    #: beside ``all_out`` (``put_session_report`` keeps the two apart).
     minutes_in_reserve: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     # ── the fuelling block: rendered only behind the duration trigger ────────

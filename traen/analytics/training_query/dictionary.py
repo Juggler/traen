@@ -19,7 +19,6 @@ from typing import NamedTuple, get_args
 from traen.analytics.swim_pace import SWIM_PACE_BASIS
 from traen.enums import EffortLabel, SportType
 from traen.transformers.base import DATA_TIERS
-from traen.transformers.peak_calculator import PEAK_PAUSE_S
 
 DEVICE = "device"
 GARMIN = "Garmin estimate"
@@ -171,12 +170,12 @@ TABLES: tuple[Table, ...] = (
                "self-report), watch (asked by the watch).", ATHLETE, "athlete, athlete_log, watch"),
             _c("feel", "INTEGER", None, "How the athlete felt, 1 (very weak) to 5 (very strong).", ATHLETE),
             _c("effort_label", "TEXT", None, "How hard the session's hardest part was, in the athlete's words: "
-               "all_out had nothing left, hard was not all out; NULL when they have not said.", ATHLETE,
+               "all_out had nothing left, race and hard had; NULL when they have not said.", ATHLETE,
                ", ".join(get_args(EffortLabel))),
-            _c("fresh", "INTEGER", None, "1 when they started it rested, 0 when not; NULL when they have not "
-               "said.", ATHLETE, _BINARY),
-            _c("reserve_min", "INTEGER", "min", "How many more minutes they say they could have held that part.",
-               ATHLETE),
+            _c("fresh", "INTEGER", None, "1 when they were rested as it began, 0 when not; NULL when they have "
+               "not said.", ATHLETE, _BINARY),
+            _c("reserve_min", "INTEGER", "min", "How many more minutes they say they could have held it; 0: "
+               "nothing left.", ATHLETE),
             _c("planned_session_id", "TEXT", None, "The planned session this one completed "
                "(planned_sessions.session_id); NULL when unplanned.", TRAEN),
             _c("has_notes", "INTEGER", None, "1 when the athlete wrote notes on it (activity_detail has them).",
@@ -353,8 +352,7 @@ TABLES: tuple[Table, ...] = (
     Table(
         "peak_efforts", "table",
         "One row per best effort inside one activity: a ride's best average power over 5 s, 30 s, 1, 3, 5, "
-        "12, 20 and 60 min; a run's fastest time over 400 m, 800 m, 1 km, 1 mile, 3, 5 and 10 km. No effort "
-        f"spans a pause longer than {PEAK_PAUSE_S} s, so reps with a stopped rest are not one effort. Efforts of "
+        "12, 20 and 60 min; a run's fastest time over 400 m, 800 m, 1 km, 1 mile, 3, 5 and 10 km. Efforts of "
         "a recording with a sensor artefact or flagged by the athlete, of a run whose speed spiked, and "
         "faster than the world record are left out.",
         "activity_key, kind, duration_s, distance_m",

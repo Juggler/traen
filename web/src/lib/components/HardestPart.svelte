@@ -2,8 +2,8 @@
   // The session's hardest part, for a run or a ride (D308): how hard it was, whether the athlete started
   // it fresh and how much longer they could have held it. A recording shows what was held, never whether
   // more was there, so only these say what a best effort in it is worth. Collapsed until asked for: most
-  // sessions are easy and need no answer. The two questions under the first come once it is answered,
-  // and the last not after "All out": nothing was left.
+  // sessions are easy and need no answer. The two questions under the first come once there is an answer
+  // (their Claude may have recorded one of them alone), and the last not after "All out": nothing was left.
   //
   // The minutes roughly double from one answer to the next, as the estimated time limit scale's do
   // (E-S280): a longer reserve is judged more coarsely. `settled`: answered when the record was opened,
@@ -16,7 +16,7 @@
     $props();
   let open = $state(false);
   let box = $state(null);
-  const line = $derived(settled && !open ? hardestPartLine({ effort_label: label, fresh, minutes_in_reserve: reserve }) : "");
+  const said = $derived(hardestPartLine({ effort_label: label, fresh, minutes_in_reserve: reserve }));
 
   /** The buttons take the focus the pressed word had: the marked answer, else the first. */
   function show() {
@@ -34,9 +34,9 @@
   function pickReserve(minutes) { reserve = reserve === minutes ? "" : minutes; onedit?.(); }
 </script>
 
-{#if line}
+{#if settled && said && !open}
   <div class="answered">
-    <p>{line}</p>
+    <p>{said}</p>
     <button type="button" class="change" {disabled} onclick={show}>Change</button>
   </div>
 {:else if !open}
@@ -47,10 +47,10 @@
     <Scale values={Object.keys(EFFORT_LABELS)} chosen={label} textOf={(word) => EFFORT_LABELS[word]}
            label="How hard the hardest part was" wide {disabled} onpick={pickLabel} />
   </div>
-  {#if label}
+  {#if said}
     <div class="pick">
-      <span class="name">Were you fresh?</span>
-      <Scale values={[true, false]} chosen={fresh} textOf={(yes) => (yes ? "Yes" : "No")} label="Were you fresh?" wide
+      <span class="name">Did you start it fresh?</span>
+      <Scale values={[true, false]} chosen={fresh} textOf={(yes) => (yes ? "Yes" : "No")} label="Did you start it fresh?" wide
              {disabled} onpick={pickFresh} />
     </div>
     {#if label !== "all_out"}

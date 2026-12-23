@@ -54,9 +54,9 @@ class SessionReportPatch(BaseModel):
     # ── the session's hardest part (D308): what a best effort in it is worth ──
     effort_label: EffortLabel | None = Field(
         default=None,
-        description="How hard the hardest part was: all_out (nothing left), race, hard (not all out) or normal.",
+        description="How hard the hardest part was: all_out (nothing left), race or hard (not all out), or normal.",
     )
-    fresh: bool | None = Field(default=None, description="Whether they started it rested.")
+    fresh: bool | None = Field(default=None, description="Whether they were rested when that part began.")
     minutes_in_reserve: int | None = Field(
         default=None, ge=0, le=600,
         description="How many more minutes they could have held the hardest part; 0 is none.",

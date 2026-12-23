@@ -28,9 +28,12 @@ logger = structlog.get_logger(__name__)
 #: A post-session record's content — what a merge carries. ``source`` (who entered a
 #: record) is never part of it: the surviving record keeps its own (G2).
 _RECORD_FIELDS = (
-    "session_rpe", "feel", "notes", "effort_label", "fresh", "minutes_in_reserve", "carbs_g", "fluid_ml",
-    "sodium_mg", "gi_severity", "gi_note", "fuelling_note",
+    "session_rpe", "feel", "notes", "carbs_g", "fluid_ml", "sodium_mg", "gi_severity", "gi_note",
+    "fuelling_note",
 )
+#: Its answers about the session's hardest part (D308): one account of one effort, so a merge
+#: carries them together, the label's record first.
+_HARDEST_PART = ("effort_label", "fresh", "minutes_in_reserve")
 
 
 def repoint_session_reports(db: Session, activity: ActivityResult, superseded_raws: list[RawActivity]) -> bool:
@@ -114,8 +117,10 @@ def _merge_records(target, sources: list) -> None:
     A record says only when it was last written (``updated_at``), so each field takes
     the value of the most recently written record that HOLDS one: an empty field is
     not read as a clear — on a record nobody filled in, it is merely unfilled — and a
-    value is never lost to an empty field. A tie goes to ``target``, the record already
-    on the device raw. The merged record carries the latest writer and its stamp.
+    value is never lost to an empty field. The answers about the hardest part move as one
+    (``_HARDEST_PART``): one record's label beside another's reserve is an effort nobody
+    described. A tie goes to ``target``, the record already on the device raw. The merged
+    record carries the latest writer and its stamp.
     """
     from sqlalchemy.orm.attributes import flag_modified
 
@@ -128,6 +133,11 @@ def _merge_records(target, sources: list) -> None:
         holders = [r for r in records if getattr(r, name) is not None]
         if holders:
             setattr(target, name, getattr(max(holders, key=written), name))
+    said = [r for r in records if any(getattr(r, name) is not None for name in _HARDEST_PART)]
+    if said:
+        source = max(said, key=lambda r: (r.effort_label is not None, *written(r)))
+        for name, answer in {name: getattr(source, name) for name in _HARDEST_PART}.items():
+            setattr(target, name, answer)
     latest = max(records, key=written)
     target.updated_by = latest.updated_by or target.updated_by
     target.updated_at = latest.updated_at

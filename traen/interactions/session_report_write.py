@@ -48,6 +48,17 @@ def _blank_patch_clears_the_manual_raw(raw: RawActivity, patch: SessionReportPat
     return any(held[name] is not None for name in patch.model_fields_set if name in held)
 
 
+def _all_out_leaves_nothing(report: SessionReport, assignments: dict) -> dict:
+    """``assignments``, with a stored reserve cleared when this write says ``all_out``: the later word
+    wins. One that names a reserve above 0 on an all-out part says two things at once, and is refused."""
+    left = {"effort_label": report.effort_label, "minutes_in_reserve": report.minutes_in_reserve} | assignments
+    if left["effort_label"] != "all_out" or not left["minutes_in_reserve"]:
+        return assignments
+    if assignments.get("minutes_in_reserve"):
+        raise SessionReportError("all_out means nothing was left: give another effort_label, or no minutes_in_reserve")
+    return assignments | {"minutes_in_reserve": None}
+
+
 def put_session_report(
     db: Session,
     activity_key: str,
@@ -152,7 +163,7 @@ def put_session_report(
     elif patch.is_empty():
         return build_view(db, raw, report)
 
-    assignments = patch.assignments()
+    assignments = _all_out_leaves_nothing(report, patch.assignments())
     changed = created or bool(carried) or any(getattr(report, name) != value for name, value in assignments.items())
     if changed:
         # Only a write that changes something names its writer: a stamp alone would move

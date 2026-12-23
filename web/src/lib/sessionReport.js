@@ -56,17 +56,18 @@ export const EFFORT_LABELS = { normal: "Normal", hard: "Hard", race: "Race", all
 /** The minutes offered for how much longer it could have been held; the last means that or more. */
 export const RESERVE_MINUTES = [0, 1, 2, 5, 10, 20, 30, 60];
 
-/** The hardest part as one line, "Hardest part: hard, fresh, 5 more minutes in you"; "" when it was not answered. */
+/** The hardest part as one line, "Hardest part: hard, fresh, 5 more minutes in you"; "" when nothing of it was
+ *  answered. Their Claude may have recorded any one answer alone. */
 export function hardestPartLine({ effort_label: label, fresh, minutes_in_reserve: minutes }) {
-  if (!label) return "";
-  const said = [EFFORT_LABELS[label].toLowerCase()];
+  const said = [];
+  if (label) said.push(EFFORT_LABELS[label].toLowerCase());
   if (fresh === true || fresh === false) said.push(fresh ? "fresh" : "not fresh");
   if (minutes !== "" && minutes != null && label !== "all_out") {
     const more = minutes === 1 ? "minute" : "minutes";
     said.push(minutes === 0 ? "nothing left" : minutes === RESERVE_MINUTES.at(-1) ? `${minutes} ${more} or more in you`
               : `${minutes} more ${more} in you`);
   }
-  return `Hardest part: ${said.join(", ")}`;
+  return said.length ? `Hardest part: ${said.join(", ")}` : "";
 }
 
 export const emptyReportDraft = () => ({
@@ -132,14 +133,16 @@ const str = (v) => (v === "" || v === null || v === undefined ? null : String(v)
  * Fuelling keys are OMITTED when the card does not offer fuelling — omitted, not
  * null. The patch is tri-state on the server, so sending nulls for a half the
  * athlete was never shown would clear whatever a longer earlier version of the
- * same session recorded. The hardest part's three are left out the same way. */
-export function reportPayload(draft, { fuellingOffered = false, hardestOffered = false } = {}) {
+ * same session recorded. The hardest part's three go out only once the athlete has answered one here
+ * (`hardestEdited`): most open the card for a rating or a note, and an answer their Claude recorded meanwhile
+ * must survive that save. */
+export function reportPayload(draft, { fuellingOffered = false, hardestEdited = false } = {}) {
   const body = {
     session_rpe: num(draft.session_rpe),
     feel: num(draft.feel),
     notes: str(draft.notes),
   };
-  if (hardestOffered) {
+  if (hardestEdited) {
     body.effort_label = str(draft.effort_label);
     body.fresh = draft.fresh === "" ? null : draft.fresh;
     body.minutes_in_reserve = num(draft.minutes_in_reserve);

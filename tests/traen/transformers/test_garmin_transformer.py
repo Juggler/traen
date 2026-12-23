@@ -26,7 +26,6 @@ from traen.transformers.garmin import (
     _decoupling_tail,
     _record_power,
 )
-from traen.transformers.peak_calculator import PEAK_PAUSE_S
 
 
 @pytest.fixture
@@ -1771,35 +1770,35 @@ def _paused_reps(make, *, reps: int, rep_s: int, pause_s: int, **channel):
     return fit_data
 
 
-def test_reps_with_a_paused_rest_are_not_one_long_best(transformer, sample_garmin_run, athlete_metrics):
-    """Reps with the watch stopped on every rest once read as one long best (D308)."""
+def test_reps_with_a_paused_rest_are_timed_with_their_rests(transformer, sample_garmin_run, athlete_metrics):
+    """Reps with the watch stopped on every rest once read as one long best, 5 km in 1250 s (D308)."""
     fit_data = _paused_reps(make_run_fit_data, reps=6, rep_s=260, pause_s=90, distance_m=6240.0, speeds=[4.0])
 
     result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
 
     assert _peak(result, effort_type="pace", distance_meters=1000.0)["value"] == 250
-    assert {e["distance_meters"] for e in result.peak_efforts if e["effort_type"] == "pace"} == {400.0, 800.0, 1000.0}
+    assert _peak(result, effort_type="pace", distance_meters=5000.0)["value"] == 1250 + 4 * 90
 
 
-def test_a_stop_of_a_few_seconds_costs_its_time_and_keeps_the_best(transformer, sample_garmin_run, athlete_metrics):
-    """A double press, or the file's rounding, stays in the window as time with no distance."""
-    fit_data = _paused_reps(make_run_fit_data, reps=2, rep_s=750, pause_s=PEAK_PAUSE_S, distance_m=6000.0, speeds=[4.0])
+def test_a_stop_costs_a_run_its_time_and_never_its_best(transformer, sample_garmin_run, athlete_metrics):
+    """A 10 km with one stop at a light is still a 10 km, the stop in its time."""
+    fit_data = _paused_reps(make_run_fit_data, reps=2, rep_s=1300, pause_s=40, distance_m=10400.0, speeds=[4.0])
 
     result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
 
-    assert _peak(result, effort_type="pace", distance_meters=5000.0)["value"] == 1250 + PEAK_PAUSE_S
+    assert _peak(result, effort_type="pace", distance_meters=10000.0)["value"] == 2500 + 40
 
 
-def test_no_power_window_crosses_a_pause(transformer, sample_garmin_bike, athlete_metrics):
-    """Two 10-minute efforts with a paused rest hold no 20-minute best, and the second one's offset
-    counts the timer, not the rest."""
+def test_a_power_window_reads_a_pause_as_no_power(transformer, sample_garmin_bike, athlete_metrics):
+    """Two 10-minute efforts with a paused rest are no 20-minute effort at their power, and the second
+    one's offset counts the timer, not the rest."""
     fit_data = _paused_reps(make_bike_fit_data, reps=2, rep_s=600, pause_s=300, avg_power=280, power_variance=0)
     for record in fit_data.records[900:]:
         record.power = 300
 
     result = transformer.transform(sample_garmin_bike, athlete_metrics, fit_data)
 
-    assert result.peak_power_20min is None
+    assert result.peak_power_20min == round((300 * 280 + 600 * 300) / 1200)
     five = _peak(result, effort_type="power", duration_seconds=300)
     assert (five["value"], five["start_offset_s"]) == (300.0, 600)
 
@@ -2173,7 +2172,7 @@ def test_smart_recording_peaks_fall_back_to_the_larger_garmin_summary_value(
 
 
 def test_a_paused_recording_never_takes_garmins_own_peak(transformer, sample_garmin_bike, athlete_metrics):
-    """Garmin's maxAvgPower_N may cross the pause the stream's windows stop at (D308)."""
+    """Garmin's maxAvgPower_N may leave out the pause the stream's windows count (D308)."""
     fit_data = _smart_recorded(
         _paused_reps(make_bike_fit_data, reps=2, rep_s=900, pause_s=60, avg_power=200, power_variance=0)
     )
@@ -2181,7 +2180,7 @@ def test_a_paused_recording_never_takes_garmins_own_peak(transformer, sample_gar
     result = transformer.transform({**sample_garmin_bike, "maxAvgPower_1200": 260.0}, athlete_metrics, fit_data)
 
     assert result.peak_power_5min == 200
-    assert result.peak_power_20min is None
+    assert result.peak_power_20min == round(200 * 1140 / 1200)
 
 
 def test_one_hz_recording_keeps_the_stream_peaks_over_a_higher_summary_value(

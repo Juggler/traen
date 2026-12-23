@@ -22,6 +22,7 @@
     emptyReportDraft,
     fuellingOffered as fuellingOfferedFor,
     fuellingPlanLabel,
+    hardestPartLine,
     hardestPartOffered,
     hydrateReportDraft,
     reportIsEditable,
@@ -84,23 +85,28 @@
     untrack(() => {
       if (hydrateReportDraft(draft, record)) fuellingOpen = true;
       settled = (record?.session_rpe ?? answers?.session_rpe) != null && (record?.feel ?? answers?.feel) != null;
-      hardestSettled = record?.effort_label != null;
+      hardestSettled = hardestPartLine(draft) !== "";
       hydrated = true;
     });
   });
 
+  // What the next save sends beside the ratings, read at the edit and never at the save: a save drained
+  // after the athlete left reads props that belong to the next page, or to no session at all.
+  let sends = { fuellingOffered: false, hardestEdited: false };
+
   const queue = createReportSaveQueue({
     key: ownKey,
-    read: () => reportPayload(draft, { fuellingOffered, hardestOffered: hardestPartOffered(sport) }),
+    read: () => reportPayload(draft, sends),
     put: saveSessionReport,
     onState: (state) => { saveState = state; },
   });
 
   // Never queue a save before the stored record has landed: the draft is still
   // blank, and every field would go out as an explicit null.
-  function edited() {
+  function edited(hardest = false) {
     if (!hydrated) return;
     touched = true;
+    sends = { fuellingOffered, hardestEdited: sends.hardestEdited || hardest };
     queue.queue();
   }
 
@@ -126,12 +132,12 @@
     {/if}
   </div>
 
-  <ReportFields bind:effort={draft.session_rpe} bind:feel={draft.feel} bind:notes={draft.notes} onedit={edited}
+  <ReportFields bind:effort={draft.session_rpe} bind:feel={draft.feel} bind:notes={draft.notes} onedit={() => edited()}
                 watchEffort={watch?.session_rpe ?? null} watchFeel={watch?.feel ?? null} {settled} disabled={!editable} />
 
   {#if hardestPartOffered(sport)}
     <HardestPart bind:label={draft.effort_label} bind:fresh={draft.fresh} bind:reserve={draft.minutes_in_reserve}
-                 onedit={edited} settled={hardestSettled} disabled={!editable} />
+                 onedit={() => edited(true)} settled={hardestSettled} disabled={!editable} />
   {/if}
 
   {#if fuellingOffered}
@@ -147,17 +153,17 @@
         {/if}
         <div class="grid three">
           <label><span>Carbs</span><input type="number" min="0" inputmode="numeric" disabled={!editable}
-            bind:value={draft.carbs_g} oninput={edited} /><small>g</small></label>
+            bind:value={draft.carbs_g} oninput={() => edited()} /><small>g</small></label>
           <label><span>Fluid</span><input type="number" min="0" inputmode="numeric" disabled={!editable}
-            bind:value={draft.fluid_ml} oninput={edited} /><small>ml</small></label>
+            bind:value={draft.fluid_ml} oninput={() => edited()} /><small>ml</small></label>
           <label><span>Sodium</span><input type="number" min="0" inputmode="numeric" disabled={!editable}
-            bind:value={draft.sodium_mg} oninput={edited} /><small>mg</small></label>
+            bind:value={draft.sodium_mg} oninput={() => edited()} /><small>mg</small></label>
         </div>
         <div class="grid">
           <label><span>Stomach trouble</span><input type="number" min="0" max="10" inputmode="numeric" disabled={!editable}
-            placeholder="0–10" bind:value={draft.gi_severity} oninput={edited} /></label>
+            placeholder="0–10" bind:value={draft.gi_severity} oninput={() => edited()} /></label>
           <label class="wide"><span>What happened</span><input type="text" disabled={!editable}
-            bind:value={draft.gi_note} oninput={edited} /></label>
+            bind:value={draft.gi_note} oninput={() => edited()} /></label>
         </div>
         <!-- No target, no verdict. The consensus planning band lives on the
              server and is reported as context; nothing here scores an intake. -->

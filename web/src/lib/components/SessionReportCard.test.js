@@ -73,9 +73,9 @@ describe("the post-session record", () => {
     flushSync();
     expect(row(HARDEST).map((b) => b.textContent.trim())).toEqual(["Normal", "Hard", "Race", "All out"]);
     expect(document.activeElement).toBe(row(HARDEST)[0]);
-    expect(row("Were you fresh?")).toEqual([]);
+    expect(row("Did you start it fresh?")).toEqual([]);
     tap(HARDEST, "Hard");
-    tap("Were you fresh?", "No");
+    tap("Did you start it fresh?", "No");
     tap(MORE, "60+");
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled(), { timeout: 3000 });
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toMatchObject({ effort_label: "hard", fresh: false, minutes_in_reserve: 60 });
@@ -84,7 +84,7 @@ describe("the post-session record", () => {
     fetch.mockClear();
     tap(HARDEST, "All out");
     expect(row(MORE)).toEqual([]);
-    expect(pressedIn("Were you fresh?")).toEqual(["No"]);
+    expect(pressedIn("Did you start it fresh?")).toEqual(["No"]);
     tap(HARDEST, "All out");
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled(), { timeout: 3000 });
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toMatchObject({ effort_label: null, fresh: null, minutes_in_reserve: null });
@@ -103,6 +103,38 @@ describe("the post-session record", () => {
     app = mount(SessionReportCard, { target, props: { activityKey: "a_rec", sport: "swim", durationMinutes: 40 } });
     flushSync();
     expect(target.textContent).not.toMatch(/hardest part/i);
+  });
+
+  it("shows an answer their Claude recorded alone, and a note typed beside it leaves it be", async () => {
+    sessionReports.byKey = { a_rec: { minutes_in_reserve: 10 } };
+    app = mount(SessionReportCard, { target, props: { activityKey: "a_rec", sport: "run", durationMinutes: 40 } });
+    flushSync();
+    expect(target.textContent).toContain("Hardest part: 10 more minutes in you");
+    type(target.querySelector(".report textarea"), "Windy");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled(), { timeout: 3000 });
+    const body = JSON.parse(fetch.mock.calls.at(-1)[1].body);
+    expect(body.notes).toBe("Windy");
+    expect(body).not.toHaveProperty("minutes_in_reserve");
+  });
+
+  it("saves the last answer whole when the athlete leaves for a page with nothing loaded", async () => {
+    // The next page's props: the queue drains after this card is gone, and must read none of them.
+    let left = false;
+    const props = {
+      activityKey: "a_rec",
+      get sport() { if (left) throw new Error("the next page has no session"); return "run"; },
+      get durationMinutes() { if (left) throw new Error("the next page has no session"); return 90; },
+    };
+    app = mount(SessionReportCard, { target, props });
+    flushSync();
+    [...target.querySelectorAll("button")].find((b) => b.textContent === "Say how hard the hardest part was").click();
+    flushSync();
+    tap(HARDEST, "Race");
+    left = true;
+    await unmount(app);
+    app = null;
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled(), { timeout: 3000 });
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toMatchObject({ effort_label: "race", carbs_g: null });
   });
 
   it("shows what the watch answered instead of asking it again", async () => {

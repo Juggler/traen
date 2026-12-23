@@ -240,9 +240,10 @@ def record_session_report(
     ],
 ) -> dict:
     """Record only what the athlete said of an activity; their RPE outranks the watch's
-    and the plan's estimate, but a swim's load ignores RPE. effort_label, fresh (rested at
-    the start) and minutes_in_reserve (how much longer they could have held it) are about
-    its hardest part; all_out: nothing was left. Fuelling: session totals, not per hour."""
+    and the plan's estimate, but a swim's load ignores RPE. effort_label, fresh (rested when
+    it began) and minutes_in_reserve (how much longer they could have held it) are about
+    its hardest part; all_out: nothing was left, in a race too. Fuelling: session totals,
+    not per hour."""
     from traen.interactions.session_report_write import put_session_report
 
     # The tool's contract hands the patch over validated, with the fields the caller named;

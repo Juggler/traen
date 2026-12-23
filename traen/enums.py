@@ -19,8 +19,11 @@ SportName = Literal["run", "bike", "swim", "strength", "other"]
 SportWord = Literal["bike", "run", "swim"]
 
 #: How hard the hardest part of a session was, as the athlete says (``session_reports.effort_label``, D308).
-#: What each word claims about a best effort in it: ``all_out``, nothing was left, so it is what they could
-#: do that day; ``race`` and ``hard``, they could do at least that; ``normal``, it says nothing of a maximum.
+#: Each speaks for that part alone, at its own length and in the state they were in, never for every best
+#: effort of the recording. ``all_out``: nothing was left, so it is what they could do there. ``race`` (one
+#: not raced to empty) and ``hard``: they could do at least that. ``normal``: at least that too, and too far
+#: under a maximum to say anything of one. A reserve of 0 minutes says ``all_out`` in any of them. The words
+#: are the owner's, a heuristic: no source tested them.
 EffortLabel = Literal["all_out", "race", "hard", "normal"]
 
 

@@ -38,12 +38,12 @@ describe("the JSON body", () => {
     expect(reportPayload(draft)).not.toHaveProperty("carbs_g");
   });
 
-  test("sends the hardest part only for a run or a ride, a no and a zero as answers", () => {
+  test("sends the hardest part only once it is answered here, a no and a zero as answers", () => {
     const draft = drafted({ effort_label: "hard", fresh: false, minutes_in_reserve: 0 });
-    expect(reportPayload(draft, { hardestOffered: true })).toEqual({
+    expect(reportPayload(draft, { hardestEdited: true })).toEqual({
       session_rpe: null, feel: null, notes: null, effort_label: "hard", fresh: false, minutes_in_reserve: 0,
     });
-    expect(reportPayload(drafted({}), { hardestOffered: true })).toMatchObject({ effort_label: null, fresh: null });
+    expect(reportPayload(drafted({}), { hardestEdited: true })).toMatchObject({ effort_label: null, fresh: null });
     expect(reportPayload(draft)).not.toHaveProperty("effort_label");
     expect(["run", "bike", "swim", "strength", "other"].filter(hardestPartOffered)).toEqual(["run", "bike"]);
   });
@@ -154,6 +154,7 @@ describe("the load state", () => {
     expect(hardestPartLine(draft)).toBe("Hardest part: race, not fresh, nothing left");
     expect(hardestPartLine({ effort_label: "hard", fresh: "", minutes_in_reserve: 5 })).toBe("Hardest part: hard, 5 more minutes in you");
     expect(hardestPartLine({ effort_label: "all_out", fresh: true, minutes_in_reserve: 3 })).toBe("Hardest part: all out, fresh");
+    expect(hardestPartLine({ minutes_in_reserve: 10 })).toBe("Hardest part: 10 more minutes in you");
     expect(hardestPartLine(emptyReportDraft())).toBe("");
   });
 

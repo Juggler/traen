@@ -79,9 +79,9 @@ def test_the_description_says_what_a_reported_rpe_outranks():
     text = description_for(tools.record_session_report)
     assert " ".join(text.split()) == (
         "Record only what the athlete said of an activity; their RPE outranks the watch's and the plan's "
-        "estimate, but a swim's load ignores RPE. effort_label, fresh (rested at the start) and "
+        "estimate, but a swim's load ignores RPE. effort_label, fresh (rested when it began) and "
         "minutes_in_reserve (how much longer they could have held it) are about its hardest part; all_out: "
-        "nothing was left. Fuelling: session totals, not per hour."
+        "nothing was left, in a race too. Fuelling: session totals, not per hour."
     )
 
 
@@ -108,6 +108,16 @@ def test_the_hardest_part_is_told_and_read_back(athlete):
             f"SELECT effort_label, fresh, reserve_min FROM activities WHERE activity_key = '{KEY}'"
         )
     assert rows["rows"] == [["hard", 0, 0]]
+
+
+def test_an_all_out_part_leaves_no_minutes(athlete):
+    """D308: "all out" after "ten more minutes" clears the ten; both at once is refused, nothing written."""
+    _report({"effort_label": "hard", "minutes_in_reserve": 10})
+    assert _report({"effort_label": "all_out"}).get("minutes_in_reserve") is None
+    with pytest.raises(SessionReportError, match="nothing was left"):
+        _report({"minutes_in_reserve": 5})
+    assert _report({"effort_label": "race", "minutes_in_reserve": 5}).items() >= {
+        "effort_label": "race", "minutes_in_reserve": 5}.items()
 
 
 def test_an_empty_object_writes_nothing(athlete):

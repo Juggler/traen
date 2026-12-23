@@ -44,7 +44,6 @@ from traen.transformers.interval_analytics import compute_interval_analytics
 from traen.transformers.interval_detector import classify_splits
 from traen.transformers.peak_calculator import (
     PACE_DISTANCES,
-    PEAK_PAUSE_S,
     POWER_WINDOWS,
     PeakWindow,
     compute_peak_paces,
@@ -652,33 +651,19 @@ def _peak_series(power: list[int | None]) -> list[tuple[int, list[int]]]:
     return stretches
 
 
-def _between_pauses(records: list[FitRecord]) -> list[tuple[int, list[FitRecord]]]:
-    """``records`` cut at every pause longer than ``PEAK_PAUSE_S``: each stretch as ``(timer seconds
-    before it, its records)``, a shorter pause's seconds still among them. The peak windows scan each
-    stretch alone."""
-    stretches: list[tuple[int, list[FitRecord]]] = []
-    stretch: list[FitRecord] = []
-    timer_s = 0
-    for paused, run in groupby(records, key=lambda r: r.is_pause):
-        seconds = list(run)
-        if not paused or len(seconds) <= PEAK_PAUSE_S:
-            stretch.extend(seconds)
-        elif stretch:
-            stretches.append((timer_s, stretch))
-            timer_s += _timer_seconds(stretch)
-            stretch = []
-    if stretch:
-        stretches.append((timer_s, stretch))
-    return stretches
+#: The longest pause in a recording beside which Garmin's own peak power may stand in
+#: (``_peak_power_columns``). How Garmin times its windows over a pause is unstated; across one this
+#: short (a double press, the file's rounding) it moves a five-minute mean by under 2 %. An engineering bound.
+SUMMARY_PEAK_PAUSE_S = 5
 
 
-def _timer_seconds(records: list[FitRecord]) -> int:
-    return sum(1 for r in records if not r.is_pause)
+def _longest_pause_s(records: list[FitRecord]) -> int:
+    return max((sum(1 for _ in run) for paused, run in groupby(records, key=lambda r: r.is_pause) if paused), default=0)
 
 
 def _peak_powers(power: list[int | None]) -> dict[str, PeakWindow | None]:
     """The best rolling power per window (``compute_peak_powers``) over ``power``, one
-    value per second of a stretch between pauses, None where the meter gave no reading.
+    value per second of the clock, 0 W through a pause, None where the meter gave no reading.
 
     A window is positional and never joins two efforts across a gap: removing missing
     values would turn non-contiguous samples into fake continuous peaks. A gap up to
@@ -1987,46 +1972,38 @@ def _peak_efforts(
     sport_type: SportType, records: list[FitRecord]
 ) -> tuple[dict[str, PeakWindow | None], list[dict]]:
     """``(the best power windows, every peak effort)``: a run's paces, then the power windows, each
-    with its offset, none of them across a pause (``_between_pauses``)."""
-    # Each entry carries the window's start offset in timer seconds — where the
-    # effort sat inside the activity, which is unrecoverable once the stream is
-    # gone and is what makes two peaks comparable.
+    with its offset. A pause counts as time, with 0 W and no distance (``peak_calculator``)."""
     powers: dict[str, PeakWindow | None] = dict.fromkeys(POWER_WINDOWS)
-    paces: dict[str, PeakWindow | None] = dict.fromkeys(PACE_DISTANCES)
-    has_power = any(r.power is not None for r in records if not r.is_pause)
-    for timer_s, stretch in _between_pauses(records):
-        if has_power:
-            for key, peak in _peak_powers([r.power for r in stretch]).items():
-                if peak is not None and (powers[key] is None or peak.value > powers[key].value):
-                    powers[key] = _in_timer_seconds(peak, timer_s, stretch)
-        if sport_type == SportType.RUN:
-            # Distance is the sum of the speed channel, one record per second.
-            cum_dist = accumulate(r.speed or 0.0 for r in stretch)
-            for key, peak in compute_peak_paces([{"distance_accum": d} for d in cum_dist]).items():
-                if peak is not None and (paces[key] is None or peak.value < paces[key].value):
-                    paces[key] = _in_timer_seconds(peak, timer_s, stretch)
+    if any(r.power is not None for r in records if not r.is_pause):
+        powers = _peak_powers([0 if r.is_pause else r.power for r in records])
+    paces: dict[str, PeakWindow | None] = {}
+    if sport_type == SportType.RUN:
+        # Distance is the sum of the speed channel, one record per second.
+        cum_dist = accumulate(0.0 if r.is_pause else r.speed or 0.0 for r in records)
+        paces = compute_peak_paces([{"distance_accum": d} for d in cum_dist])
+    # The timer seconds before each record. Where the effort sat inside the activity is
+    # unrecoverable once the stream is gone, and is what makes two peaks comparable.
+    timer_s = list(accumulate((not r.is_pause for r in records), initial=0))
     efforts = [
-        _peak_effort("pace", peak, distance_meters=PACE_DISTANCES[key]) for key, peak in paces.items() if peak
+        _peak_effort("pace", peak, timer_s[peak.start_index], distance_meters=PACE_DISTANCES[key])
+        for key, peak in paces.items() if peak
     ] + [
-        _peak_effort("power", peak, duration_seconds=POWER_WINDOWS[key]) for key, peak in powers.items() if peak
+        _peak_effort("power", peak, timer_s[peak.start_index], duration_seconds=POWER_WINDOWS[key])
+        for key, peak in powers.items() if peak
     ]
     return powers, efforts
 
 
-def _in_timer_seconds(peak: PeakWindow, timer_s: int, stretch: list[FitRecord]) -> PeakWindow:
-    """A stretch's window with its start as timer seconds into the activity."""
-    return peak._replace(start_index=timer_s + _timer_seconds(stretch[: peak.start_index]))
-
-
 def _peak_effort(
-    effort_type: str, peak: PeakWindow, *, distance_meters: float | None = None, duration_seconds: int | None = None
+    effort_type: str, peak: PeakWindow, start_offset_s: int, *,
+    distance_meters: float | None = None, duration_seconds: int | None = None,
 ) -> dict:
     return {
         "effort_type": effort_type,
         "distance_meters": distance_meters,
         "duration_seconds": duration_seconds,
         "value": float(peak.value),
-        "start_offset_s": peak.start_index,
+        "start_offset_s": start_offset_s,
     }
 
 
@@ -2046,9 +2023,10 @@ def _peak_power_columns(
     # the larger of the stream peak and Garmin's `maxAvgPower_N`.
     # `peak_efforts` stay stream-derived — they carry the start offset
     # only the stream knows, and a summary value has none. Not on a paused
-    # recording: Garmin's own window may cross the pause (D308).
+    # recording: Garmin's own window may leave the pause out (D308).
     interpolated_share = fit_data.interpolated_seconds / len(active_records) if active_records else 0.0
-    if interpolated_share >= MATERIAL_INTERPOLATION_FRACTION and len(_between_pauses(fit_data.records)) == 1:
+    unpaused = _longest_pause_s(fit_data.records) <= SUMMARY_PEAK_PAUSE_S
+    if unpaused and interpolated_share >= MATERIAL_INTERPOLATION_FRACTION:
         for key in ("peak_power_5s", "peak_power_1min", "peak_power_5min", "peak_power_20min"):
             summary_peak = normalized.get(key)
             if summary_peak is not None and (columns[key] is None or summary_peak > columns[key]):

@@ -3016,19 +3016,35 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** why `traen/analytics/audit/distribution.py` does not count a send-off with no pace anchor as clean
   zone minutes; **Status:** current
 
-### E-S280: An athlete's own estimate of how much longer they could have held an effort steps by doublings, and is good to about a factor of three
+### E-S280: An athlete's estimate of how much longer they could hold an effort steps by doublings; one SD is about a factor of three in cyclists, and in runners it did not predict the time held
 - **Claim:** the estimated time limit (ETL) scale asks how long the current intensity could still be held; its rating
-  is 21 − 2·log2(minutes), so one step of the scale is a doubling or a halving of time per two points (15 min is 13,
-  30 min is 11). In 25 competitive cyclists the time predicted from it for an effort at 90 % of maximal aerobic power
-  was unbiased from randomised loads (0.3 ± 3.0 points; 10:14 predicted against 11:19 ± 3:40 held) and nearly so
-  from an incremental test (−1.3 ± 2.9): a standard deviation of 3 points is a factor of 2.8 in time. Better cyclists
-  judged it better. In 14 trained runners it was repeatable (r = 0.74 to 0.99) but its prediction did not correlate
-  with the time held, and in 20 runners the ratings of the first 4 minutes did not predict exhaustion.
+  is 21 − 2·log2(minutes), so two points are a doubling or a halving of the time (15 min is 13, 30 min is 11). In 25
+  competitive cyclists the time predicted for an effort at 90 % of maximal aerobic power was unbiased from randomised
+  loads (0.3 ± 3.0 points; 10:14 predicted, 11:19 ± 3:40 held) and about a third too long from an incremental test
+  (−1.3 ± 2.9; 14:56). One SD of 3 points is a factor of 2.8 in time, so 95 % of single answers lie within about a
+  factor of 8 (arithmetic). Better cyclists seemed to judge it better. In 14 trained runners the rating was repeatable
+  (r = 0.74 to 0.99) but did not correlate with the time held, and in 20 runners the ratings of the first 4 minutes did
+  not predict exhaustion. The nearest analogue asked in repetitions: lifters under-predicted what was left by 0.95
+  repetitions (95 % CI 0.17 to 1.73; 12 studies, n = 414), better near failure.
 - **Source:** [Garcin 1999](sources/garcin-1999-estimated-time-limit-scale.md),
   [Garcin 2011](sources/garcin-2011-etl-cyclists.md), [Coquart 2007](sources/coquart-2007-etl-runners.md),
-  [Garcin 2004](sources/garcin-2004-etl-exhausting-runs.md), [Coquart 2012](sources/coquart-2012-etl-review.md)
-- **Strength:** studies (small n, men; abstracts); method definition for the scale. All asked DURING an exercise about
-  the time still to come; traen asks after the session about its hardest part, which no source tested
-- **Checked:** 2026-12-23, by the build (D308), abstracts on PubMed
+  [Garcin 2004](sources/garcin-2004-etl-exhausting-runs.md), [Coquart 2012](sources/coquart-2012-etl-review.md),
+  [Halperin 2022](sources/halperin-2022-repetitions-in-reserve.md)
+- **Strength:** studies (small n, men where stated; abstracts); method definition for the scale; exploratory
+  meta-analysis for repetitions. All asked before or DURING an effort; traen asks after the session about its hardest
+  part, which no source tested
+- **Checked:** 2026-12-23, by the build (D308), abstracts on PubMed; the same day, sport-science-reviewer, D308 post
 - **Used in:** `traen/db/session_report_models.py` (`minutes_in_reserve`), the steps the form offers
   (`web/src/lib/sessionReport.js`, `RESERVE_MINUTES`); no figure rests on an answer yet; **Status:** current
+
+### E-S281: A best effort is timed on the clock: a stop inside it counts as time with no power and no distance
+- **Claim:** Strava times segments and best efforts by elapsed time, resting being part of the time they took;
+  GoldenCheetah's mean-maximal computation fills a gap in the recording with zeros (up to 3,600 samples, an hour at
+  1 Hz) before it scans the windows. A stop counted this way can only slow a pace best or lower a power best
+  (arithmetic), and the result does not depend on whether the watch was stopped for the rest or left running.
+- **Source:** [Strava 2026](sources/strava-2026-elapsed-time-best-efforts.md),
+  [GoldenCheetah 2026](sources/goldencheetah-2026-mean-max-gaps.md)
+- **Strength:** practitioner (two tools' conventions); arithmetic for the direction of the error
+- **Checked:** 2026-12-23, by the build (D308), at both sources, after sport-science-reviewer's post review
+- **Used in:** `traen/transformers/peak_calculator.py`, `traen/transformers/garmin.py` (`_peak_efforts`); **Status:**
+  current

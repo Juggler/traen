@@ -8,13 +8,15 @@ and gap 5's durability). It is unrecoverable after the fact — splits locate
 laps, not an arbitrary rolling window — so it is captured here, while the
 stream is in hand, or not at all.
 
-Each scan reads one unbroken stretch, one sample per second, and never sees a
-pause: ``garmin._between_pauses`` cuts the recording there, so no window joins
-two efforts with a rest between them. ``start_index`` counts samples of that
-stretch; what is stored (``start_offset_s``) is **timer seconds** into the
-activity, deliberately *not* the clock of ``ActivitySplit.stream_offset_s``,
-which is wall-clock in the gap-filled stream. For preceding work the timer is
-the better one: a 40-minute café stop is not work performed.
+Each scan reads the clock, one sample per second, a pause included as seconds of
+0 W and no distance (``garmin._peak_efforts``; E-S281). Dropped, as they were until
+D308, the pauses joined the efforts either side: reps with the watch stopped on
+every rest read as one long best. Counted, a stop can only make an effort read
+slower. ``start_index`` counts those samples; what is stored (``start_offset_s``) is
+**timer seconds** into the activity, deliberately *not* the clock of
+``ActivitySplit.stream_offset_s``, which is wall-clock in the gap-filled stream. For
+preceding work the timer is the better one: a 40-minute café stop is not work
+performed.
 
 Ties go to the EARLIEST window, in both scans — a property of the existing
 strict comparisons, kept deliberately. Where the same value was produced twice,
@@ -44,13 +46,6 @@ PACE_DISTANCES = {
     "5km": 5000.0,
     "10km": 10000.0,
 }
-
-#: The longest pause that stays inside a peak window, as time with 0 W and no distance. A longer one
-#: cuts the recording there and no window crosses it: the athlete rested on it, so the efforts either
-#: side are two (reps with the watch stopped between them were once stored as one long best). A stop
-#: this short is a double press or the rounding of the file's elapsed time against its timer, and
-#: counted as time it can only make an effort read slower. An engineering bound (D308).
-PEAK_PAUSE_S = 5
 
 
 class PeakWindow(NamedTuple):
