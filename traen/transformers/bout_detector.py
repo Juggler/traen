@@ -10,8 +10,8 @@
 
 2 and 3 read the same rule, contrast with recovery (``rep_finder.find_reps``), on power or speed and
 never on heart rate, which lags the work by about a minute (E-S63). A session without two reps is
-``continuous`` and holds one bout, when it was held at one level or has one effort; ``stochastic``
-when it was neither steady nor regular (a hilly or stop-and-go ride); ``unread`` when there was no
+``continuous`` and holds one bout, when it was held at one level or was mostly one effort;
+``stochastic`` when it was neither steady nor regular (a hilly or stop-and-go ride); ``unread`` when there was no
 output to read. A swim's bouts are its laps: a pool watch counts lengths and rest reliably, and its
 per-second speed is the least trustworthy stream there is.
 
@@ -38,6 +38,9 @@ _MAX_WARMUP_SECONDS = 1200  # Cap warmup/cooldown stripping at 20 minutes
 _MIN_RECOVERY_GAP = 30
 _MIN_BOUT_DURATION = 5
 _SUSTAINED_ABOVE_LOWER = 30  # seconds above the operational lower boundary
+#: A rep read off the stream is at least this long, or run or ridden at the threshold or above: a
+#: stride or a sprint is short and hard, a 20 s surge at tempo is traffic.
+_SHORT_REP = 30
 _SPRINT_MAX_DURATION = 15
 _SPRINT_INTENSITY_FACTOR = 1.20
 #: A session without reps is one steady effort when this share of its work window's moving seconds
@@ -251,16 +254,20 @@ def detect_bouts(
     masks = _Masks(paused=paused, observed=observed)
     cuts = band_cuts(thresholds, zones)
     unit = rep_finder.typical_output(output.values, output.metric) if output is not None else 0.0
+    floor = rep_finder.moving_floor(unit, output.metric) if output is not None else 0.0
     levels: list[Level] = []
     lap_reps: list[Level] = []
     reps: list[Level] = []
     if output is not None and unit > 0:
         least = _tempo_line(cuts) if thresholds.metric == output.metric else None
-        lap_reps = rep_finder.find_reps(_lap_levels(pressed, output, n), unit, output.metric, least)
+        lap_reps = rep_finder.find_reps(_lap_levels(pressed, output, masks, n), unit, output.metric, least)
         levels = rep_finder.stream_levels(output.values, unit)
         reps = lap_reps
         if len(reps) < 2:
-            reps = rep_finder.find_reps(levels, unit, output.metric, least)
+            reps = [
+                rep for rep in rep_finder.find_reps(levels, unit, output.metric, least)
+                if rep.seconds >= _SHORT_REP or (least is not None and rep.mean >= cuts.upper)
+            ]
 
     result = BoutDetectorResult(
         work_bouts=[], structure="continuous", watch_steps=list(steps),
@@ -275,7 +282,7 @@ def detect_bouts(
         bouts, stated = [_lap_bout(stream, r, pressed, cuts, masks) for r in lap_reps], True
     else:
         bouts, stated = [], False
-        if len(reps) >= 2 and _regular(reps):
+        if len(reps) >= 2 and _regular(reps, levels, floor):
             bouts = [_create_bout(stream, r.start, r.end, cuts, masks) for r in reps]
     whole = _stream_reading(stream, cuts, masks)
     result.readings = (_bouts_reading(bouts), whole) if stated else (whole,)
@@ -286,8 +293,8 @@ def detect_bouts(
         start, end = _work_window(stream, cuts, masks)
         if not levels:
             result.structure = "unread"
-        elif not _steady(levels, start, end, rep_finder.moving_floor(unit, output.metric)):
-            if len(reps) == 1:
+        elif not _steady(levels, start, end, floor):
+            if len(reps) == 1 and 2 * reps[0].seconds >= end - start:
                 start, end = reps[0].start, reps[0].end
             else:
                 result.structure = "stochastic"
@@ -313,8 +320,8 @@ def bouts_from_typed_laps(
     A lap is placed by its stream offset when every lap has one (a paused session's stream is wall
     clock while the laps are timer time), else by the laps before it. Its bout keeps the lap's own
     duration and distance: dividing a lap's distance by its wall-clock window read a paused rep long
-    and slow (BH-19). Without a work lap there is no bout, and the label reads the stream; a swim's
-    never does."""
+    and slow (BH-19). The label reads the work laps, and the stream when they hold no real work; a
+    swim's never reads the stream."""
     masks = _Masks(paused=paused, observed=observed)
     cuts = band_cuts(thresholds, zones)
     n = len(stream)
@@ -338,6 +345,9 @@ def bouts_from_typed_laps(
             bout.lap_distance_m = lap.distance_meters
             if bout.duration_seconds >= _MIN_BOUT_DURATION:
                 bouts.append(bout)
+    readings = [_bouts_reading(bouts)] if bouts else []
+    if thresholds.sport != "swim":
+        readings.append(_stream_reading(stream, cuts, masks))
     return BoutDetectorResult(
         work_bouts=bouts,
         structure=_named(bouts, cuts.upper) if _recovers(bouts) else "continuous",
@@ -346,7 +356,7 @@ def bouts_from_typed_laps(
         lower_boundary_basis=thresholds.lower_basis,
         lower_boundary_source=thresholds.lower_source,
         upper_boundary_source=thresholds.upper_source,
-        readings=() if bouts or thresholds.sport == "swim" else (_stream_reading(stream, cuts, masks),),
+        readings=tuple(readings),
     )
 
 
@@ -356,15 +366,18 @@ def _tempo_line(cuts: BandCuts) -> float:
     return max(below) * cuts.upper if below else cuts.lower
 
 
-def _lap_levels(laps: Sequence[SplitResult], output: Output, n: int) -> list[Level]:
-    """Each pressed part as a level: the mean of the output recorded inside it."""
+def _lap_levels(laps: Sequence[SplitResult], output: Output, masks: _Masks, n: int) -> list[Level]:
+    """Each pressed part as a level: the mean of the output recorded on its timer (a pause inside a
+    rep takes nothing from it), 0 for a part the athlete stood through."""
     if not laps or any(lap.stream_offset_s is None for lap in laps):
         return []
     starts = [min(max(lap.stream_offset_s, 0), n) for lap in laps]
     levels = []
     for start, end in zip(starts, [*starts[1:], n]):
-        values = [v for v in output.values[start:end] if v is not None]
-        levels.append(Level(start, end, statistics.fmean(values) if values else 0.0, len(values)))
+        timer = [i for i in range(start, end) if masks.is_timer(i)]
+        values = [output.values[i] for i in timer if output.values[i] is not None]
+        if values or not timer:
+            levels.append(Level(start, end, statistics.fmean(values) if values else 0.0, len(values) or end - start))
     return levels
 
 
@@ -402,12 +415,16 @@ def _step_bouts(stream, steps: Sequence[WatchStep], cuts: BandCuts, masks: _Mask
     return bouts
 
 
-def _regular(reps: Sequence[Level]) -> bool:
-    """Reps read off the stream alone are an interval session when they repeat: exactly two alike,
-    or half their time in sets of three or more alike. A hilly ride's climbs do not."""
+def _regular(reps: Sequence[Level], levels: Sequence[Level], floor: float) -> bool:
+    """Reps read off the stream alone are an interval session when they repeat: half their time in
+    sets of three or more alike, or exactly two alike with the athlete moving between them (two
+    halves of a tempo run either side of a standing stop are one effort, D163). A hilly ride's
+    climbs do not repeat."""
     sets = rep_finder.rep_sets(reps)
     if len(reps) == 2:
-        return len(sets) == 1
+        between = [x for x in levels if reps[0].end <= x.start and x.end <= reps[1].start]
+        moving = sum(x.seconds for x in between if x.mean >= floor)
+        return len(sets) == 1 and 2 * moving >= sum(x.seconds for x in between)
     repeated = sum(rep.seconds for group in sets if len(group) >= 3 for rep in group)
     return 2 * repeated >= sum(rep.seconds for rep in reps)
 
