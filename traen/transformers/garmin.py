@@ -1972,18 +1972,22 @@ def _peak_efforts(
     sport_type: SportType, records: list[FitRecord]
 ) -> tuple[dict[str, PeakWindow | None], list[dict]]:
     """``(the best power windows, every peak effort)``: a run's paces, then the power windows, each
-    with its offset. A pause counts as time, with 0 W and no distance (``peak_calculator``)."""
+    with its offset. A pause counts as time, with 0 W and no distance (``peak_calculator``), and never
+    makes a window: a ride holds one no longer than its timer, and 0 W is no effort. A file
+    that states no elapsed time reads every gap as a pause (``fit_parser``), so its bests would read slow;
+    none of the 1,616 recordings the rule was measured on is one."""
     powers: dict[str, PeakWindow | None] = dict.fromkeys(POWER_WINDOWS)
-    if any(r.power is not None for r in records if not r.is_pause):
-        powers = _peak_powers([0 if r.is_pause else r.power for r in records])
+    # The timer seconds before each record, and the whole timer last. Where the effort sat inside the
+    # activity is unrecoverable once the stream is gone, and is what makes two peaks comparable.
+    timer_s = list(accumulate((not r.is_pause for r in records), initial=0))
+    for key, peak in _peak_powers([0 if r.is_pause else r.power for r in records]).items():
+        if peak and peak.value > 0 and timer_s[-1] >= POWER_WINDOWS[key]:
+            powers[key] = peak
     paces: dict[str, PeakWindow | None] = {}
     if sport_type == SportType.RUN:
         # Distance is the sum of the speed channel, one record per second.
         cum_dist = accumulate(0.0 if r.is_pause else r.speed or 0.0 for r in records)
         paces = compute_peak_paces([{"distance_accum": d} for d in cum_dist])
-    # The timer seconds before each record. Where the effort sat inside the activity is
-    # unrecoverable once the stream is gone, and is what makes two peaks comparable.
-    timer_s = list(accumulate((not r.is_pause for r in records), initial=0))
     efforts = [
         _peak_effort("pace", peak, timer_s[peak.start_index], distance_meters=PACE_DISTANCES[key])
         for key, peak in paces.items() if peak

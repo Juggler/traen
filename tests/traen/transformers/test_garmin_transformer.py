@@ -1803,6 +1803,19 @@ def test_a_power_window_reads_a_pause_as_no_power(transformer, sample_garmin_bik
     assert (five["value"], five["start_offset_s"]) == (300.0, 600)
 
 
+def test_a_pause_never_makes_a_power_window(transformer, sample_garmin_bike, athlete_metrics):
+    """A 40-minute ride with a long stop holds no 60-minute best, nor does a stop after the meter died."""
+    stopped = _paused_reps(make_bike_fit_data, reps=2, rep_s=1200, pause_s=1500, avg_power=250, power_variance=0)
+    result = transformer.transform(sample_garmin_bike, athlete_metrics, stopped)
+    assert {e["duration_seconds"] for e in result.peak_efforts} == {5, 30, 60, 180, 300, 720, 1200}
+
+    dead_meter = _paused_reps(make_bike_fit_data, reps=2, rep_s=1300, pause_s=1300, avg_power=250, power_variance=0)
+    for record in dead_meter.records[600:]:
+        record.power = 0 if record.is_pause else None
+    result = transformer.transform(sample_garmin_bike, athlete_metrics, dead_meter)
+    assert (result.peak_power_5min, result.peak_power_20min) == (250, None)
+
+
 def test_no_stream_produces_no_peak_efforts_and_therefore_no_offsets(transformer, sample_garmin_run, athlete_metrics):
     """Absent must stay absent: a summary-only sync fabricates no position.
 
