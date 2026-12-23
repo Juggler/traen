@@ -164,6 +164,11 @@
   const toggleLook = $derived(actions?.primary?.kind === "toggle" ? "primary" : "secondary");
   // The toggle's own row; a swim's finishing is its own card, toggle and all.
   const actionRow = $derived(!!actions && !actions.swim && !!actions.toggle && !actions.toggle.locked);
+  // A swim done with its sets logged: what was swum leads, and writing it again waits in a fold under it,
+  // open while a reading of it runs or asks. Read on a real swim: the empty box stood over the result.
+  const filed = $derived(spread && !!session.swim_report);
+  let rewriting = $state(false);
+  const rewritingOpen = $derived(!filed || rewriting || !!interactions.swimJobs[session.id]);
   const hasStructure = $derived(
     (kind === "endurance" && session.structure.steps?.length > 0) || (kind === "strength" && session.structure.blocks?.length > 0)
   );
@@ -432,16 +437,22 @@
   {#if actions?.swim}
     <!-- A swim's finishing, in one card: what was swum, sent (the primary while the swim is not done,
          and on a swim marked done by hand a report that upgrades the mark in place), or, without the
-         sets, marked completed. -->
-    <section class="card" aria-label="Log what you swam">
-      <SwimReportComposer {session} primary={actions.primary?.kind === "swim"} />
-      {#if actions.toggle}
-        <div class="orrow" bind:this={toggleBox}>
-          <span class="or">{actions.toggle.done ? "Marked without the sets" : "Or, without the sets"}</span>
-          {@render toggleButton("secondary", false)}
-          {#if tickError}<p class="writeerror" role="alert">{tickError}</p>{/if}
-        </div>
+         sets, marked completed. With its sets logged it stands after the result, folded (`filed`), moved
+         by its order alone: the toggle in it keeps its place in the page and the focus. -->
+    <section class="card" class:later={filed} aria-label={filed ? "Change what you swam" : "Log what you swam"}>
+      {#if filed}
+        <h2 class="h fh"><Fold title open={rewritingOpen} controls="{uid}-swum" ontoggle={() => (rewriting = !rewritingOpen)}>Change what you swam</Fold></h2>
       {/if}
+      <div class="swum" id="{uid}-swum" hidden={!rewritingOpen}>
+        <SwimReportComposer {session} primary={actions.primary?.kind === "swim"} title={filed ? "Write the whole swim again" : undefined} />
+        {#if actions.toggle}
+          <div class="orrow" bind:this={toggleBox}>
+            <span class="or">{filed ? "Recorded with its sets" : actions.toggle.done ? "Marked without the sets" : "Or, without the sets"}</span>
+            {@render toggleButton("secondary", false)}
+            {#if tickError}<p class="writeerror" role="alert">{tickError}</p>{/if}
+          </div>
+        {/if}
+      </div>
     </section>
   {/if}
   {#if actionRow}
@@ -551,6 +562,8 @@
   .toggle { display: flex; flex-direction: column; }
   .logrow { display: flex; flex-direction: column; gap: var(--space-2); }
   .loghint { margin: 0; font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); text-align: center; }
+  .swum { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+  .swum[hidden] { display: none; }
   /* A swim's other way to finish, under its report: the words, and the toggle beside them. */
   .orrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3);
            margin-top: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--divider); }

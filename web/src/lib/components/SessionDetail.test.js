@@ -242,6 +242,35 @@ describe("a swim", () => {
     flushSync();
     expect(target.querySelector('[aria-label="Log what you swam"]')).not.toBeNull();
   });
+
+  // Read on a real swim: its empty "Log what you swam" stood over how it went.
+  it("done with its sets logged, says how it went first and keeps writing it again in a fold", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ job: null, report: null })));
+    const recorded = { ...swim("completed"), activity_key: "m_1", recording: recording({ key: "m_1", sport: "swim", streams: null, laps: [], zones: {} }),
+                       execution: { executed: true, provenance: "manual_logged", status: "completed", deltas: [] } };
+    const report = { text: "10x100", sets: [{ order: 1, intent: "work", reps: 10, rep_distance_m: 100, rep_seconds: 90 }] };
+    const props = liveProps({ session: recorded, embedded: true });
+    app = mount(SessionDetail, { target, props });
+    flushSync();
+    const log = () => target.querySelector('[aria-label="Log what you swam"], [aria-label="Change what you swam"]');
+    const box = () => target.querySelector("textarea[name=swim-report]");
+    const before = box();
+    expect([log().classList.contains("later"), box().closest("[hidden]")]).toEqual([false, null]);
+
+    props.session = { ...recorded, swim_report: report };
+    flushSync();
+    expect([log().ariaLabel ?? log().getAttribute("aria-label"), log().classList.contains("later")]).toEqual(["Change what you swam", true]);
+    // The same box, so what is in it and a reading under way are kept.
+    expect([box() === before, box().closest("[hidden]") === null]).toEqual([true, false]);
+    button("Change what you swam").click();
+    flushSync();
+    expect(box().closest("[hidden]")).toBeNull();
+    button("Change what you swam").click();
+    interactions.swimJobs = { [recorded.id]: { id: "j1", status: "draft", report, gate: { flags: [] } } };
+    flushSync();
+    expect(box().closest("[hidden]")).toBeNull(); // a reading that asks something is never folded away
+    interactions.swimJobs = {};
+  });
 });
 
 // The design audit of 2026-12-03: "Session structure" and "Kit" were headings, while the purpose, the why,
