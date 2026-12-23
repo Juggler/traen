@@ -25,9 +25,23 @@ scored period opens there.
 - **Rivals**: the model with its slope fitted too, with the thresholds' level kept (only drift and spread fitted), and
   the thresholds' line with nothing fitted.
 
-The settings (:class:`personal.Settings`) were chosen on the days before the scored period, which have no thresholds
-and read a stand-in made of still earlier stretches; the scored period, July to December 2026, was read once, with
-them frozen. **Rides passed and runs did not.** A run's next test needs sessions later than 2026-12-23.
+**The settings** (:class:`personal.Settings`) were chosen on the 1,249 stretches before the scored period, which have no
+thresholds and read a stand-in made of still earlier stretches; walks above 0.6 were added when that sat at the grid's
+edge, and it stayed. There a fitted slope was no better than the level alone (interval score -0.17 on rides, 95 %
+-0.77 to 0.45; -0.05 on runs, -0.28 to 0.20). Drift in log time at 4 and 8 bpm per e-fold, 3 more indoors, was worse
+on the scored rides (by 2.47, 1.15 to 4.52).
+
+**The result**: rides passed and runs did not. July to 2026-12-23 was read twice with the settings frozen: the first
+reading left a ride's coasting out of its power, and nothing was chosen on either. What it does not show:
+
+- It is one athlete, mostly indoors. Rides gained in Z2 and not in Z3, and Z2 was singled out after the scoring.
+- The table never claimed 80 %, so the result at equal width is the like-for-like one.
+- The fitted level was not measurably better than the thresholds' own (by 0.80 on rides, 95 % -0.50 to 2.16): most of
+  the gain is a range sized to the athlete's spread.
+- Late in a session it reads low by about 5 bpm on rides.
+
+**The next test**, fixed now: sessions after 2026-12-23 alone, rides in Z2 indoors and outdoors apart, and runs, each
+by the same passing rule.
 """
 
 from __future__ import annotations
