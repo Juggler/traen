@@ -2052,9 +2052,10 @@ def _peak_power_columns(
     # understates the short windows, so the four summary columns take
     # the larger of the stream peak and Garmin's `maxAvgPower_N`.
     # `peak_efforts` stay stream-derived — they carry the start offset
-    # only the stream knows, and a summary value has none.
+    # only the stream knows, and a summary value has none. Not on a paused
+    # recording: Garmin's own window may cross the pause (D308).
     interpolated_share = fit_data.interpolated_seconds / len(active_records) if active_records else 0.0
-    if interpolated_share >= MATERIAL_INTERPOLATION_FRACTION:
+    if interpolated_share >= MATERIAL_INTERPOLATION_FRACTION and len(_between_pauses(fit_data.records)) == 1:
         for key in ("peak_power_5s", "peak_power_1min", "peak_power_5min", "peak_power_20min"):
             summary_peak = normalized.get(key)
             if summary_peak is not None and (columns[key] is None or summary_peak > columns[key]):

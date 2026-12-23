@@ -2172,6 +2172,18 @@ def test_smart_recording_peaks_fall_back_to_the_larger_garmin_summary_value(
     assert _peak(result, effort_type="power", duration_seconds=5)["value"] == 200.0
 
 
+def test_a_paused_recording_never_takes_garmins_own_peak(transformer, sample_garmin_bike, athlete_metrics):
+    """Garmin's maxAvgPower_N may cross the pause the stream's windows stop at (D308)."""
+    fit_data = _smart_recorded(
+        _paused_reps(make_bike_fit_data, reps=2, rep_s=900, pause_s=60, avg_power=200, power_variance=0)
+    )
+
+    result = transformer.transform({**sample_garmin_bike, "maxAvgPower_1200": 260.0}, athlete_metrics, fit_data)
+
+    assert result.peak_power_5min == 200
+    assert result.peak_power_20min is None
+
+
 def test_one_hz_recording_keeps_the_stream_peaks_over_a_higher_summary_value(
     transformer, sample_garmin_bike, athlete_metrics
 ):
