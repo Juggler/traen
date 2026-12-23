@@ -15,7 +15,7 @@ from traen.analytics.response.personal import Anchors, Effort, Observed
 RIDER = Anchors(lthr=165.0, output=250.0, resting=50.0)
 DAY = dt.date(2030, 6, 1)
 Z2 = band_of("bike", 162.5, 250.0)
-HOUR = {"start_s": 600.0, "day": DAY, "ftp": 250.0, "lthr": 165.0}
+HOUR = {"written": None, "start_s": 600.0, "hardest": 0.55, "day": DAY, "ftp": 250.0, "lthr": 165.0}
 
 
 def _rides(count: int, *, indoor: bool = True, spread: float = 3.0, seed: int = 4) -> list[Observed]:
@@ -55,6 +55,9 @@ def test_an_hour_in_zone_two_gets_the_range_the_backtest_scored(own):
     {"seconds": 3600.0, "start_s": own_hr.LATEST_END_S - 3540.0},
     {"seconds": 3600.0, "day": DAY + dt.timedelta(days=own_hr.FURTHEST_AHEAD_DAYS + 1)},
     {"seconds": 3600.0, "band": band_of("bike", 215.0, 250.0)},
+    {"seconds": 3600.0, "hardest": 0.9},
+    {"seconds": 3600.0, "written": 0.57},
+    {"seconds": 3600.0, "written": 0.74},
 ])
 def test_no_range_beyond_what_was_tested(own, bout):
     bout = {"band": Z2, **HOUR, **bout}
@@ -65,6 +68,8 @@ def test_the_last_minute_and_day_tested_still_get_one(own):
     last = DAY + dt.timedelta(days=own_hr.FURTHEST_AHEAD_DAYS)
     assert own.expected(Z2, own_hr.LONGEST_BOUT_S, **{**HOUR, "start_s": 0.0, "day": last})
     assert own.expected(Z2, 3600.0, **{**HOUR, "start_s": own_hr.LATEST_END_S - 3600.0})
+    for share in own_hr.WRITTEN:
+        assert own.expected(Z2, 3600.0, **{**HOUR, "written": share}) == own.expected(Z2, 3600.0, **HOUR)
 
 
 def test_a_ride_further_ahead_gets_the_range_a_fit_for_that_day_would_give(own):

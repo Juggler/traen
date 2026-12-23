@@ -38,10 +38,14 @@ reading left a ride's coasting out of its power, and nothing was chosen on eithe
 - The table never claimed 80 %, so the result at equal width is the like-for-like one.
 - The fitted level was not measurably better than the thresholds' own (by 0.80 on rides, 95 % -0.50 to 2.16): most of
   the gain is a range sized to the athlete's spread.
-- Late in a session it reads low by about 5 bpm on rides.
+- Indoors in Z2 the heart rate came 6 bpm under the range's middle, 7 from minute 60 on, so most misses are below it:
+  the rides sit low in the zone (0.61 of FTP at the median). With the power known it came 2 and 3 under.
+- Read a third time for what the range is shown on, nothing chosen: written at 59 to 66 % of FTP, indoor Z2 held 21 of
+  23 stretches (16 rides); in no planned session, 4 of 7.
 
 **The next test**, fixed now: sessions after 2026-12-23 alone, rides in Z2 indoors and outdoors apart, and runs, each
-by the same passing rule.
+by the same passing rule; and indoor Z2 rides written at a percent, with the line read at that percent instead of
+across the zone: with the power known the range was 13 bpm wide and held 22 of the 23.
 """
 
 from __future__ import annotations

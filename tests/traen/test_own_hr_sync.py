@@ -190,8 +190,8 @@ def test_a_planned_zone_two_ride_records_the_athletes_own_range_and_shows_it(ath
     (steady,) = record.expected_hr
     assert steady.hr.basis == "own_rides_indoors" and steady.hr.seconds == 3600.0
     wednesday = TODAY + dt.timedelta(days=2)
-    assert steady.hr == own.expected(band_of("bike", 162.5, 250.0), 3600.0, start_s=600.0, day=wednesday, ftp=250.0,
-                                     lthr=165.0)
+    assert steady.hr == own.expected(band_of("bike", 162.5, 250.0), 3600.0, None, start_s=600.0, hardest=0.55,
+                                     day=wednesday, ftp=250.0, lthr=165.0)
     assert record.inputs.own_hr.model_dump() == {
         "fitted_for": own.fitted_for, "rides": 20, "judged": 17, "held": own.held}
 
@@ -237,6 +237,18 @@ def test_a_set_of_zone_two_efforts_shows_the_range_of_its_first_and_its_last(ath
     (line,) = [child.expected for step in view.structure.steps for child in step.children if child.name == "Steady"]
     assert line.hr == (f"HR {first.low_bpm}–{first.high_bpm} bpm, {last.low_bpm}–{last.high_bpm} by rep 3, "
                        "if ridden indoors")
+
+
+@pytest.mark.parametrize(("steps", "given"), [
+    ([warmup(10, pct=55), seg(min_=60, pct=62)], 1),
+    ([warmup(10, pct=55), seg(min_=60, pct=74)], 0),  # near the zone's edge, where no ride was written
+    ([warmup(10, pct=55), seg(min_=20, pct=62), seg(min_=20, pct=90), seg(min_=30, pct=62)], 1),  # the first alone
+])
+def test_a_ride_written_at_a_percent_gets_the_range_where_one_was_tested(athlete, steps, given):
+    _refresh(athlete)
+    record = _write(athlete, "wed", *steps)
+    own = [e for e in record.expected_hr if e.hr.basis == "own_rides_indoors"]
+    assert [e.orders for e in own] == [[1]] * given
 
 
 def test_a_bout_after_one_that_cannot_be_timed_gets_no_range(athlete):

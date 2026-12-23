@@ -4,14 +4,18 @@
 fits and stores it. A plan write reads the stored one with its anchors (``zones_view.anchor_reader``) and records the
 range on the revision it cuts (:mod:`traen.analytics.prediction`), so a refit moves no range already recorded.
 
-**Where a range is given**, and nowhere else: what the backtest showed.
+**Where a range is given**, and nowhere else: what the backtest read, on 31 indoor stretches of 22 rides, 26 held.
 
-- A steady ride in :data:`ZONE`, its range **for riding indoors**: outdoors was read on nine stretches of four rides
-  and there the line read low, so a ride outdoors is not compared with it (:func:`.expected.score_hr`).
+- A steady ride in :data:`ZONE`, its range **for riding indoors**: outdoors was nine stretches of four rides, too few
+  to say, so a ride outdoors is not compared with it (:func:`why_not_compared`).
 - The bout known by its zone alone, at its planned place in the session: the zone's outputs pooled, as it was scored.
-  A bout written at a percent of FTP is read by its zone too: how close a ride keeps to its target was not tested.
+  A bout written at a percent of FTP is read by its zone too, between the percents of :data:`WRITTEN`: the rides
+  written so kept within a point or two of them and the range held 21 of 23, but near an edge of the zone it would
+  miss about one in three.
 - No longer than :data:`LONGEST_BOUT_S`, over by :data:`LATEST_END_S` of the session and planned no more than
   :data:`FURTHEST_AHEAD_DAYS` ahead: beyond these nothing was tested. A sync that stopped fitting falls silent so too.
+  From minute 60 on it held seven of eight.
+- Not after a bout above the zone: three stretches, too few to say.
 - On a usable FTP and LTHR, as every expected heart rate.
 - For an athlete whose own rides it has held: :func:`replayed` forecasts each of the last months' indoor rides from
   the ones before it, and :func:`read_own_hr` returns a line only when that share passes ``expected.coverage_passes``.
@@ -38,9 +42,11 @@ from traen.rpe import zone_bands
 logger = structlog.get_logger(__name__)
 
 SPORT, ZONE = "bike", "Z2"
-#: The longest bout and the latest end the backtest held in the zone (106 min, minute 135), rounded down.
+#: The longest bout and the latest end the backtest read in the zone indoors, to the nearest five minutes.
 LONGEST_BOUT_S = 105 * 60.0
-LATEST_END_S = 135 * 60.0
+LATEST_END_S = 115 * 60.0
+#: The shares of FTP the backtest's rides in the zone were written at, lowest and highest.
+WRITTEN = (0.59, 0.66)
 #: The furthest ahead of its newest day the line was tested.
 FURTHEST_AHEAD_DAYS = 14
 
@@ -87,14 +93,17 @@ class OwnHr(BaseModel):
         return coverage_passes(self.held / self.judged if self.judged else None, self.judged, self.judged_rides)
 
     def expected(
-        self, band: DomainBand, seconds: float, *, start_s: float, day: dt.date, ftp: float, lthr: float
+        self, band: DomainBand, seconds: float, written: float | None, *, start_s: float, hardest: float, day: dt.date,
+        ftp: float, lthr: float,
     ) -> ExpectedHr | None:
         """The range of a ride's steady bout of ``seconds`` in ``band``, ``start_s`` into a session on ``day``; None
-        where none is given (the module docstring)."""
+        where none is given (the module docstring). ``written`` is the share of FTP it is written at, None when it
+        names the zone; ``hardest`` the highest share of FTP before it in the session."""
         ahead = max(0, (day - self.fitted_for).days)
         if (
             band.name != ZONE or band.upper is None or not within_reach(self.fitted_for, day)
-            or seconds > LONGEST_BOUT_S or start_s + seconds > LATEST_END_S
+            or seconds > LONGEST_BOUT_S or start_s + seconds > LATEST_END_S or hardest > band.upper
+            or (written is not None and not WRITTEN[0] <= round(written, 4) <= WRITTEN[1])
         ):
             return None
         middle = (seconds + SCORED_FROM_SECONDS) / 2

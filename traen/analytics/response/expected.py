@@ -256,9 +256,10 @@ def expected_hr(
 
 # ── one planned bout ─────────────────────────────────────────────────────────
 
-#: The athlete's own range of a steady bout, by its zone's band and its seconds (``own_hr.OwnHr.expected``, bound to
-#: the session's day and the bout's start); None where it gives none.
-OwnRange = Callable[[DomainBand, float], ExpectedHr | None]
+#: The athlete's own range of a steady bout, by its zone's band, its seconds and the share of threshold it is written
+#: at, None for a zone (``own_hr.OwnHr.expected``, bound to the session's day and the bout's place); None where it
+#: gives none.
+OwnRange = Callable[[DomainBand, float, float | None], ExpectedHr | None]
 
 
 def _target(bout: PlannedBout) -> IntensityTarget | None:
@@ -409,7 +410,7 @@ def expect_bout(
                 hr = expected_hr(sport, band.name, lthr, seconds, zone_sets)
                 withheld = None if hr is not None else "above_threshold"
             else:
-                hr = own(band, seconds) if own is not None else None
+                hr = own(band, seconds, None if target.zone else fraction) if own is not None else None
                 withheld = None if hr is not None else "not_enabled"
 
     expectation = BoutExpectation(hr=hr, output=output, rpe=rpe, hr_withheld=withheld)

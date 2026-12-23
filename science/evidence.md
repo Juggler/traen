@@ -3113,7 +3113,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2023](sources/nazaret-2023-personal-hr-model.md)
 - **Strength:** study (8 men; abstracts); observational model
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
-- **Used in:** `scripts/hr_model_backtest.py` (no stretch at `HEAT_MARK_C` or hotter); **Status:** current
+- **Used in:** `scripts/hr_model_backtest.py` and `traen/sync/own_hr.py` (no stretch at `HEAT_MARK_C` or hotter;
+  outdoors in effect, since a ride indoors carries no temperature); **Status:** current
 
 ### E-S271: Heart rate at the same power is higher outdoors than on an ergometer in the two studies read here
 - **Claim:** 7 trained cyclists held a mean 161 bpm over 55 km outdoors at 15 °C, 7-13 % above an equivalent 90 min on
@@ -3124,4 +3125,5 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2022](sources/oconnor-2022-solar-radiation-cycling.md)
 - **Strength:** studies (7 cyclists each; abstracts)
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, post review)
-- **Used in:** the backtest's indoor and outdoor cells (`traen/analytics/response/backtest.py`); **Status:** current
+- **Used in:** the backtest's indoor and outdoor cells (`traen/analytics/response/backtest.py`), and no comparison
+  outdoors (`own_hr.why_not_compared`); **Status:** current
