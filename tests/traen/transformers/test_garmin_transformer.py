@@ -18,6 +18,7 @@ from traen.transformers.garmin import (
     DECOUPLING_TAIL_HR_DROP_BPM,
     DECOUPLING_TAIL_HR_LOOKBACK_S,
     DECOUPLING_TAIL_WINDOW_S,
+    PEAK_PAUSE_S,
     GarminTransformer,
     _aerobic_decoupling,
     _build_splits_from_laps,
@@ -1757,6 +1758,50 @@ def test_pace_peak_carries_its_start_offset(transformer, sample_garmin_run, athl
     peak = _peak(result, effort_type="pace", distance_meters=1000.0)
     assert peak["value"] == 200  # 1000 m at 5 m/s
     assert peak["start_offset_s"] >= 999
+
+
+def _paused_reps(make, *, reps: int, rep_s: int, pause_s: int, **channel):
+    """``reps`` efforts of ``rep_s`` seconds with the watch stopped for ``pause_s`` between them."""
+    fit_data = make(duration_s=reps * rep_s, **channel)
+    pause = [replace(fit_data.records[0], power=0, speed=0.0, is_pause=True)] * pause_s
+    records = []
+    for rep in range(reps):
+        records += (pause if rep else []) + fit_data.records[rep * rep_s : (rep + 1) * rep_s]
+    fit_data.records = records
+    return fit_data
+
+
+def test_reps_with_a_paused_rest_are_not_one_long_best(transformer, sample_garmin_run, athlete_metrics):
+    """Kilometre reps with the watch stopped on every rest once read as a 5 km best (D308)."""
+    fit_data = _paused_reps(make_run_fit_data, reps=6, rep_s=260, pause_s=90, distance_m=6240.0, speeds=[4.0])
+
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
+
+    assert _peak(result, effort_type="pace", distance_meters=1000.0)["value"] == 250
+    assert {e["distance_meters"] for e in result.peak_efforts if e["effort_type"] == "pace"} == {400.0, 800.0, 1000.0}
+
+
+def test_a_stop_of_a_few_seconds_costs_its_time_and_keeps_the_best(transformer, sample_garmin_run, athlete_metrics):
+    """A double press, or the file's rounding, stays in the window as time with no distance."""
+    fit_data = _paused_reps(make_run_fit_data, reps=2, rep_s=750, pause_s=PEAK_PAUSE_S, distance_m=6000.0, speeds=[4.0])
+
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
+
+    assert _peak(result, effort_type="pace", distance_meters=5000.0)["value"] == 1250 + PEAK_PAUSE_S
+
+
+def test_no_power_window_crosses_a_pause(transformer, sample_garmin_bike, athlete_metrics):
+    """Two 10-minute efforts with a paused rest hold no 20-minute best, and the second one's offset
+    counts the timer, not the rest."""
+    fit_data = _paused_reps(make_bike_fit_data, reps=2, rep_s=600, pause_s=300, avg_power=280, power_variance=0)
+    for record in fit_data.records[900:]:
+        record.power = 300
+
+    result = transformer.transform(sample_garmin_bike, athlete_metrics, fit_data)
+
+    assert result.peak_power_20min is None
+    five = _peak(result, effort_type="power", duration_seconds=300)
+    assert (five["value"], five["start_offset_s"]) == (300.0, 600)
 
 
 def test_no_stream_produces_no_peak_efforts_and_therefore_no_offsets(transformer, sample_garmin_run, athlete_metrics):

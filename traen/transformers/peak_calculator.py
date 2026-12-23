@@ -8,12 +8,13 @@ and gap 5's durability). It is unrecoverable after the fact — splits locate
 laps, not an arbitrary rolling window — so it is captured here, while the
 stream is in hand, or not at all.
 
-**``start_index`` is in ACTIVE-record seconds**, counted from the first
-non-paused sample, because both scans run over ``active_records`` (one sample
-per timer second). It is deliberately *not* the same clock as
-``ActivitySplit.stream_offset_s``, which is wall-clock in the gap-filled
-stream. For preceding work the active clock is the better one: a 40-minute café
-stop is not work performed.
+Each scan reads one unbroken stretch, one sample per second, and never sees a
+pause: ``garmin._between_pauses`` cuts the recording there, so no window joins
+two efforts with a rest between them. ``start_index`` counts samples of that
+stretch; what is stored (``start_offset_s``) is **timer seconds** into the
+activity, deliberately *not* the clock of ``ActivitySplit.stream_offset_s``,
+which is wall-clock in the gap-filled stream. For preceding work the timer is
+the better one: a 40-minute café stop is not work performed.
 
 Ties go to the EARLIEST window, in both scans — a property of the existing
 strict comparisons, kept deliberately. Where the same value was produced twice,
@@ -48,8 +49,8 @@ PACE_DISTANCES = {
 class PeakWindow(NamedTuple):
     """One best effort: its value, and where in the activity it happened.
 
-    ``start_index`` is **seconds of ACTIVE recording before the effort began**
-    (see the module docstring). A missing peak is ``None`` — never a zero-valued
+    ``start_index`` is **seconds before the effort began** (see the module
+    docstring). A missing peak is ``None`` — never a zero-valued
     window, because 0 is a legitimate offset meaning "started immediately".
 
     The two scans bound their window half-open in opposite directions, which
