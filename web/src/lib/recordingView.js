@@ -7,6 +7,7 @@ import { outcomeSummary, planDistance } from "./sessionView.js";
 import { bare, fmtNum, kmh, pace, paceUnit, tempC, whole } from "./units.js";
 import { isExecuted } from "./status.js";
 import { verdictWords } from "./weekView.js";
+import { capitalised } from "./words.js";
 
 /** Under this many metres a course is flat: its climbing, its descent and its profile say nothing. */
 export const FLAT_M = 10;
@@ -57,7 +58,7 @@ export function doneWhere(rec) {
   const w = rec?.weather;
   return [rec?.headline?.location_name,
     w?.temp_c != null ? [tempC(w.temp_c), w.description?.toLowerCase()].filter(Boolean).join(", ") : null,
-    strapMinutes(rec)].filter(Boolean);
+    strapMinutes(rec)].filter(Boolean).map((part, i) => (i ? part : capitalised(part)));
 }
 
 /** When it was done, on the card's date line: "Sat 3 Oct, 07:05". The recording's own day, never the
