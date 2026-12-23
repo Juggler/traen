@@ -62,9 +62,9 @@ pool. Calm, dense where density helps, never decorated.
    card says what was done (each figure over the plan's where they differ), then how it went (the
    trace with the plan drawn on it, each effort against its target, time in zone), what the athlete
    adds, every other figure, and the plan it answered. An answer already given is one line with
-   "Change", and there is one place to write. An activity no session planned is the same screen
-   without the plan; a recording of a planned session opens the session. A long list (laps, changes,
-   shoes) shows its first items and folds the rest.
+   "Change", a swim's logged sets one fold to write again after them, and there is one place to write.
+   An activity no session planned is the same screen without the plan; a recording of a planned session
+   opens the session. A long list (laps, changes, shoes) shows its first items and folds the rest.
 7. **Words, not handles.** The screen speaks to the athlete: text Claude wrote reads as words (the
    store's ids it cites are not shown, a plan code only where it is the reference the screen
    lists), and a sentence written for the athlete's Claude (a sensor caveat, a rule's reasoning)
@@ -209,6 +209,7 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   figure under it; the athlete's record stands under the card and the plan under that, so the result, the
   trace and the questions share the first screenful. From a 1500 px page the plan has a column of its own.
   A phone reads them card, what happened, record, figures, plan.
+  With only totals recorded, what the athlete adds takes the wide side instead.
 - **The Calendar**: the steps say where they go in full ("Previous 4 weeks", "Next 4 weeks"), and "This
   week", shown when away from it, comes first, so the two steps never move under the pointer; today's
   cell carries the accent's area tint and its date a filled "Today" mark. A day's sessions are quiet

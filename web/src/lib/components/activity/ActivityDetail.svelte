@@ -114,7 +114,7 @@
   {:else if !recording}
     <Skeleton />
   {:else}
-    <DetailColumns spread {card} {main} {own} {more} />
+    <DetailColumns spread bare={!recordingShows(recording)} {card} {main} {own} {more} />
   {/if}
 </div>
 
