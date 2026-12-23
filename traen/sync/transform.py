@@ -173,7 +173,8 @@ def _record_hr_findings(db: Session, raw: RawActivity, tr: TransformerResult, fi
     # The heart-rate detector (WP47) over the device's own reading: its findings are kept once each,
     # so a retransform writes nothing new. It raises findings only; no figure reads them.
     if fit_data is not None:
-        record_findings(db, raw, detect(series_from_fit(fit_data, tr.sport_type)))
+        drafts = detect(series_from_fit(fit_data, tr.sport_type))
+        record_findings(db, raw, drafts, replace=tr.strap_hr is not None)
 
 
 def _add_stream(db: Session, activity: ActivityResult, tr: TransformerResult) -> None:

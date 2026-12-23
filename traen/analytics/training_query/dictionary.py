@@ -149,9 +149,9 @@ TABLES: tuple[Table, ...] = (
             _c("hr_source", "TEXT", None, "Where the heart rate came from.", DEVICE,
                "paired_sensor, wrist_optical, unknown"),
             _c("hr_measured_min", "REAL", "min", "Runs whose recording says when the chest strap measured well: "
-               "those minutes, all that the run's heart-rate figures rest on. NULL where it does not say: there "
-               "every reading counts, a dry strap's and the wrist's too, so an average is a few bpm off from "
-               "one that leaves them out.", TRAEN),
+               "those minutes, all that the run's heart-rate figures rest on. NULL where it does not say (every run "
+               "before July 2026): there every reading counts, a dry strap's and the wrist's too, so an average can "
+               "be a few bpm off one that leaves them out.", TRAEN),
             _c("avg_power_w", "INTEGER", "W", "Average power.", DEVICE),
             _c("normalized_power_w", "INTEGER", "W", "Normalized (weighted) power.", TRAEN),
             _c("max_power_w", "INTEGER", "W", "Highest power.", DEVICE),

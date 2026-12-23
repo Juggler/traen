@@ -72,8 +72,9 @@ _UNCLASSIFIED = (
 
 #: What reads the seconds the strap rule discarded, and what does not.
 _STRAP_REST = (
-    "The rest (the watch's wrist sensor, or the strap on dry skin) was discarded, not repaired: it counts in no "
-    "average, maximum, lap, zone, drift or trend here. Garmin's own training effect still counts it."
+    "What the watch recorded for the rest (its wrist sensor, or the strap while its contact was poor or had just "
+    "come back) was discarded, not repaired: it counts in no average, maximum, lap, zone, drift or trend here. "
+    "Garmin's own training effect still counts it."
 )
 
 

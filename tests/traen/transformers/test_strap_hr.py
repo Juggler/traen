@@ -104,6 +104,17 @@ class TestOnlyWhereTheFileSays:
         shape = _run(contact=_good, strap=lambda t: 55)
         assert not parse_fit(shape.fit_bytes).strap_hr_only and set(_seconds(shape)) == {TRUE_HR}
 
+    @pytest.mark.parametrize("wrist_s", [1650, 2400])
+    def test_a_watch_that_recorded_its_wrist_through_most_of_the_run_keeps_the_straps_seconds_alone(self, wrist_s):
+        """The strap read all along, and the watch took its rate for less than half the run: the fields still mean
+        what they say."""
+        hr = _seconds(_run(contact=_good, hr=lambda t: WRONG_HR if t < wrist_s else TRUE_HR))
+        assert set(hr[:wrist_s]) == {None} and set(hr[wrist_s:]) == {TRUE_HR}
+
+    def test_a_file_of_several_sports_reads_as_before(self):
+        brick = _run(range(900), then="cycling")
+        assert not parse_fit(brick.fit_bytes).strap_hr_only and _seconds(brick)[0] == WRONG_HR
+
     def test_a_strap_that_never_made_contact_leaves_no_heart_rate(self):
         tr = _transform(_run(range(RUN_S)))
         assert tr.strap_hr["measured_s"] == 0 and tr.avg_hr is None and tr.zone_distribution is None
@@ -142,6 +153,17 @@ class TestStoredBeats:
     def test_every_second_beat_missed_agrees_with_itself_and_is_still_not_used(self):
         """E-S285: half the beats, each stating half the rate, are consistent and wrong; the live strap says so."""
         assert set(self._late_link(_beats(self.LINK_S + 120, TRUE_HR / 2))[:self.LINK_S]) == {None}
+
+    def test_beats_missed_for_the_first_minutes_alone_are_not_used_either(self):
+        """The later beats match the live strap; that says nothing of the half rate before them."""
+        hr = self._late_link(_beats(700, TRUE_HR / 2) + _beats(self.LINK_S + 120, TRUE_HR, start_s=700))
+        assert set(hr[:700]) == {None} and set(hr[740:]) == {TRUE_HR}
+
+    @pytest.mark.parametrize(("hole_s", "before"), [(25, TRUE_HR), (100, None)])
+    def test_a_hole_in_them_is_no_heart_rate_and_a_long_one_parts_what_the_live_strap_bears_out(self, hole_s, before):
+        hr = self._late_link(_beats(400, TRUE_HR) + _beats(self.LINK_S + 120, TRUE_HR, start_s=400 + hole_s))
+        assert set(hr[strap_hr.BEAT_WINDOW_S + 1:398]) == {before}
+        assert set(hr[405:400 + hole_s]) == {None} and set(hr[440 + hole_s:]) == {TRUE_HR}
 
     def test_beats_never_seen_beside_the_live_strap_are_not_used(self):
         assert set(self._late_link(_beats(self.LINK_S, TRUE_HR))[:self.LINK_S]) == {None}
@@ -209,6 +231,22 @@ class TestTheRunsFigures:
         """A slow start the strap did not measure: the run's speed is not the speed its heart rate goes with."""
         tr = _transform(_run(range(570), speed=lambda t: 2.0 if t < 600 else 3.0))
         assert tr.strap_hr["speed_ratio"] == pytest.approx(3.0 / 2.8, abs=0.002)
+
+    def test_standing_is_no_speed_beside_it(self):
+        """Five minutes at a crossing with the strap reading: the run's own speed leaves them out."""
+        tr = _transform(_run(range(570), speed=lambda t: 2.0 if t < 600 else 0.0 if t < 900 else 3.0))
+        assert tr.strap_hr["speed_ratio"] == pytest.approx(3.0 / ((600 * 2.0 + 2100 * 3.0) / 2700), abs=0.002)
+
+    def test_part_of_a_heart_rate_labels_no_run(self):
+        """Without a threshold pace the label reads the heart rate: an easy half is not an easy run."""
+        metrics = {"lthr_run": 172, "resting_hr": 50}
+        whole, part = (_transform(self._discarding(s), metrics) for s in (RUN_S // 5, RUN_S // 5 + 1))
+        assert (whole.session_intent["primary"], part.session_intent["primary"]) == ("recovery", "unclassified")
+
+    def test_a_kilometre_with_too_little_of_it_has_no_average(self):
+        """A watch without laps: the kilometres traen cuts itself."""
+        splits = _transform(_run(range(400), laps=False)).splits
+        assert [s.avg_hr for s in splits] == [None, None, *[TRUE_HR] * 7]
 
     def test_zones_count_only_what_was_measured(self):
         zones = _transform(_run(range(900))).zone_distribution

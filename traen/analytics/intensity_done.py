@@ -140,7 +140,7 @@ def tally(activities: Iterable[ActivityResult], *, day_of: Callable[[ActivityRes
         basis = primary_basis(a, has_hr="hr" in bases, has_power="power" in bases)
         zones = bases[basis]
         if basis == "hr" and (strap := strap_hr_of(a.strap_hr)) is not None:
-            row.unzoned += (strap.timer_s - strap.measured_s) / 60
+            row.unzoned += strap.unmeasured_min
         field = _anchor_field(sport, basis)
         counted = 0.0
         if a.data_tier == SUMMARY_HR_TIER:

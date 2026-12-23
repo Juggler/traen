@@ -40,7 +40,7 @@ export function figureGroups(rec, session = null) {
         : { label: "Fastest", value: h.max_speed_ms ? pace(h.max_speed_ms, rec?.sport) : null },
       { label: "Cadence", value: num(h.avg_cadence), unit: bike ? " rpm" : " spm" },
       { label: "Descent", value: h.elevation_loss_m >= FLAT_M ? whole(h.elevation_loss_m) : null, unit: " m" },
-      { label: "Max HR", value: h.max_hr ?? h.strap_hr?.max, unit: " bpm", sub: sensor },
+      { label: "Max HR", value: h.max_hr ?? (h.strap_hr?.measured_s >= 30 ? h.strap_hr.max : null), unit: " bpm", sub: sensor },
       { label: "Decoupling", value: num(h.hr_pace_decoupling, 1), unit: " %", sub: DRIFT[rec?.session_intent?.decoupling_basis] ?? null },
       { label: "Breathing", value: num(h.avg_respiration), unit: " /min" },
     ] },

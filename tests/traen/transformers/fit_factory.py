@@ -783,7 +783,10 @@ STRAP_RUN_SPEED = 3.0
 def stored_beats(beats: Sequence[tuple[float, float]]) -> list[Message]:
     """The ``hr`` messages of ``beats``, ``(seconds after FIT_T0, the rate the strap states)`` each: the first with
     the watch's time for it, then eight a message (a last group short of eight is left out, as a strap keeps it
-    until it is full)."""
+    until it is full). A hole of 4 s or more, which the packed times cannot count, starts the same again."""
+    for i in range(1, len(beats)):
+        if beats[i][0] - beats[i - 1][0] >= 4:
+            return stored_beats(beats[:i]) + stored_beats(beats[i:])
     ticks = [round((t + 5000) * 1024) for t, _ in beats]  # the strap's clock runs on its own start
     first = beats[0][0]
     messages: list[Message] = [("hr_anchor", {
@@ -803,10 +806,12 @@ def run_with_strap_record(
     *, timer_s: int, hr: Callable[[int], int | None], contact: Callable[[int], int | None],
     strap: Callable[[int], int | None], beats: Sequence[tuple[float, float]] = (), sport: str = "running",
     lap_s: int | None = None, skip: Collection[int] = (), speed: Callable[[int], float] = lambda t: STRAP_RUN_SPEED,
+    laps: bool = True, then: str | None = None,
 ) -> CensusFit:
     """A watch run with a chest strap, one value of each a second: the recorded heart rate, the strap's contact and
     the strap's own rate (None before it linked). ``skip`` are the seconds smart recording left out; ``lap_s`` cuts
-    the run into laps whose averages are the watch's own, over every second it recorded."""
+    the run into laps whose averages are the watch's own, over every second it recorded, and ``laps=False`` writes
+    none. ``then`` is the sport of a second session in the file, over the run's last half."""
     messages = garmin_watch_header()
     messages.insert(1, ("device_info", {
         "timestamp": FIT_T0, "device_index": 1, "device_type": sim_fit.ANTPLUS_DEVICE_TYPE["heart_rate"],
@@ -820,7 +825,7 @@ def run_with_strap_record(
         messages += stored_beats(beats)
     recorded = [value for t in range(timer_s) if (value := hr(t)) is not None]
     distance = sum(speed(t) for t in range(timer_s))
-    for start in range(0, timer_s, lap_s or timer_s):
+    for start in range(0, timer_s if laps else 0, lap_s or timer_s):
         seconds = range(start, min(start + (lap_s or timer_s), timer_s))
         lap = [value for t in seconds if (value := hr(t)) is not None]
         messages.append(fit_lap(
@@ -829,6 +834,8 @@ def run_with_strap_record(
             avg_heart_rate=round(sum(lap) / len(lap)) if lap else None, max_heart_rate=max(lap, default=None),
         ))
     messages.append(fit_session(sport, timer_s=timer_s, elapsed_s=timer_s, distance_m=distance, sub_sport="street"))
+    if then:
+        messages.append(fit_session(then, timer_s=timer_s // 2, elapsed_s=timer_s))
     listing = garmin_listing(
         {"cycling": "road_biking"}.get(sport, sport), duration_s=timer_s, distance_m=distance,
         averageHR=sum(recorded) / len(recorded), maxHR=float(max(recorded)), averageSpeed=distance / timer_s,

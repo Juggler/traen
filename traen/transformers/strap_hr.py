@@ -18,20 +18,23 @@ watch had linked to it as well.
    :data:`LONG_LOSS_S` leaves it so (the strap's reading holds through one), a longer one ends it. The clock counts a
    pause: a strap settles on the skin through it.
 2. *The strap stored it* (:class:`StoredBeats`): the last :data:`BEAT_WINDOW_S` of its beats agree with the rate it
-   states for them, beat by beat and in their count (:func:`_settled_beats`). A strap that wakes or dries fails that for
-   its first minutes. Agreement alone proves consistency, not truth (E-S285), so stored beats are used only in a
-   recording where they also match the live strap (:func:`_beats_match`).
+   states for them, beat by beat and in their count (:func:`_settled_stretches`). A strap that wakes or dries fails
+   that for its first minutes. Agreement alone proves consistency, not truth (E-S285), so a stretch of them is used
+   only where the live strap bears out the same stretch (:func:`_stored_rates`).
 
 Every number is traen's own heuristic, measured on one athlete's recordings against their usual rate at a pace; no
 source gives one (E-S284). A sudden jump with good contact stays: contact is what is judged, never the value (E-S67).
 
 **Runs only**, one session a file, and only a file that carries the fields: a run without a linked strap, an older
-one, a ride and a Zwift file read as before.
+one, a ride and a Zwift file keep every heart rate they recorded. A strap that never had contact leaves its run none.
+Two rules that came with it reach every file: decoupling needs heart rate on 80 % of each half (E-S288), and a run rated
+by heart rate needs it on 80 % of the run (E-S287).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from bisect import bisect_right
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -56,16 +59,24 @@ SETTLE_S = 30
 #: The longest loss that leaves contact established.
 LONG_LOSS_S = 60
 
-#: The beats a stored second is judged on: those of the seconds before it.
-BEAT_WINDOW_S = 30
+#: The beats a stored beat is judged on: those of the seconds before it, itself the last. And how long its rate holds:
+#: a second takes the last beat's.
+BEAT_WINDOW_S, BEAT_HOLD_S = 30, 2
 #: How far a beat's interval may sit from the one its stated rate implies, and the share of beats that must not.
 #: One premature beat puts two intervals out, so it does not cost the window.
 BEAT_TOLERANCE, MIN_BEATS_AGREEING = 0.15, 0.90
 #: How far the beats' count may sit from the mean stated rate.
 RATE_TOLERANCE = 0.05
-#: Stored beats against the live strap, before any is used: the seconds both must hold, how far apart a second may
-#: read, and the share that must not.
+#: A stretch of stored beats against the live strap, before any of it is used: the seconds both must hold, how far
+#: apart a second may read, and the share that must not.
 MIN_SHARED_S, SHARED_BPM, MIN_SHARED_AGREEING = 30, 5, 0.90
+#: The step in the rate that ends a stretch. A strap agrees with itself on wrong beats only by missing every second one
+#: (or more), which halves its rate; a heart does not move by a quarter from one beat to the next.
+MAX_RATE_STEP = 0.25
+
+#: The share of good-contact seconds that must record the strap's own rate for the fields to mean what they are read
+#: as. Low, because a watch may record its wrist through most of a run beside a strap that reads.
+MIN_FIELDS_AGREEING = 0.10
 
 #: The clock of an ``hr`` message's event times, ticks a second.
 _TICKS = 1024
@@ -92,7 +103,8 @@ class StoredBeats:
 
     A message states one beat by ``event_timestamp`` (with ``timestamp``, the watch's clock for it), or eight by
     ``event_timestamp_12``: the low 12 bits of each beat's event time, two packed in three bytes, each counted on from
-    the beat before. fitparse decodes neither the packing nor the clock."""
+    the beat before. fitparse decodes neither the packing nor the clock. The 12 bits come round every 4 seconds, so a
+    strap that recorded no beat for longer dates the beats after it that much early."""
 
     def __init__(self) -> None:
         self.beats: list[tuple[dt.datetime, float]] = []
@@ -175,45 +187,62 @@ def _seconds(times: Sequence[dt.datetime], start: int, end: int) -> float:
     return (times[end] - times[start]).total_seconds()
 
 
-def _settled_beats(times: Sequence[dt.datetime], beats: Sequence[tuple[dt.datetime, float]]) -> list[int | None]:
-    """The strap's stored rate at each second, None where its last beats do not bear it out (rule 2)."""
+def _settled_stretches(beats: Sequence[tuple[dt.datetime, float]]) -> list[list[tuple[dt.datetime, float]]]:
+    """The strap's stored beats that bear out the rate stated for them (rule 2), in the stretches they come in: over
+    :data:`LONG_LOSS_S` without one (a hole in the beats and the window after it), or a step in the rate of over
+    :data:`MAX_RATE_STEP`, starts a new one."""
     beats = sorted(beats)
     agrees = [False] + [
         abs((at - before).total_seconds() * rate / 60 - 1) <= BEAT_TOLERANCE
         for (before, _), (at, rate) in zip(beats, beats[1:], strict=False)
     ]
-    out: list[int | None] = []
-    first = end = agreeing = 0
+    out: list[list[tuple[dt.datetime, float]]] = []
+    first = agreeing = 0
     total = 0.0
     window = dt.timedelta(seconds=BEAT_WINDOW_S)
-    for now in times:
-        while end < len(beats) and beats[end][0] <= now:
-            agreeing, total, end = agreeing + agrees[end], total + beats[end][1], end + 1
-        while first < end and beats[first][0] <= now - window:
+    for i, (at, rate) in enumerate(beats):
+        agreeing, total = agreeing + agrees[i], total + rate
+        while beats[first][0] <= at - window:
             agreeing, total, first = agreeing - agrees[first], total - beats[first][1], first + 1
-        count = end - first
-        stated = total / count if count else 0.0
-        settled = (
-            count > 0
-            and agreeing >= MIN_BEATS_AGREEING * count
-            and abs(count * 60 / BEAT_WINDOW_S / stated - 1) <= RATE_TOLERANCE
-        )
-        out.append(round(beats[end - 1][1]) if settled else None)
+        count = i - first + 1
+        if (
+            not agrees[i]
+            or agreeing < MIN_BEATS_AGREEING * count
+            or abs(count * 60 / BEAT_WINDOW_S / (total / count) - 1) > RATE_TOLERANCE
+        ):
+            continue
+        last = out[-1][-1] if out else None
+        if last is None or at - last[0] > dt.timedelta(seconds=LONG_LOSS_S) or abs(rate / last[1] - 1) > MAX_RATE_STEP:
+            out.append([])
+        out[-1].append((at, rate))
     return out
 
 
-def _beats_match(stored: Sequence[int | None], live: Sequence[int | None]) -> bool:
-    """Whether the stored beats read as the live strap does, over enough of the seconds that hold both: a strap that
-    missed every second beat would agree with itself (E-S285), and not with this."""
-    apart = [abs(a - b) for a, b in zip(stored, live, strict=True) if a is not None and b is not None]
-    return len(apart) >= MIN_SHARED_S and sum(d <= SHARED_BPM for d in apart) >= MIN_SHARED_AGREEING * len(apart)
+def _stored_rates(
+    times: Sequence[dt.datetime], beats: Sequence[tuple[dt.datetime, float]], live: Sequence[int | None]
+) -> list[int | None]:
+    """The strap's stored rate at each second, in the stretches that read as the live strap does over enough of the
+    seconds that hold both; None elsewhere. A strap that misses every second beat agrees with itself (E-S285), not with
+    this, and it may do so for its first minutes alone, so each stretch has to match by itself."""
+    out: list[int | None] = [None] * len(times)
+    for stretch in _settled_stretches(beats):
+        ats = [at for at, _ in stretch]
+        rates = {
+            i: round(stretch[k][1]) for i, now in enumerate(times)
+            if (k := bisect_right(ats, now) - 1) >= 0 and (now - ats[k]).total_seconds() <= BEAT_HOLD_S
+        }
+        apart = [abs(rate - live[i]) for i, rate in rates.items() if live[i] is not None]
+        if len(apart) >= MIN_SHARED_S and sum(d <= SHARED_BPM for d in apart) >= MIN_SHARED_AGREEING * len(apart):
+            for i, rate in rates.items():
+                out[i] = rate
+    return out
 
 
 def keep_strap_hr(records: list[FitRecord], strap: Sequence[StrapSecond], stored: StoredBeats) -> bool:
     """Take the heart rate off every record the strap did not measure well, in place, and mark it
     (``FitRecord.hr_discarded``). Returns whether the rule ran: False leaves the records as they were, on a file
-    without the strap's fields, or one where good contact does not go with the strap's own rate, so that a firmware
-    that gives the numbers another meaning costs no heart rate.
+    without the strap's fields, or one where good contact hardly ever goes with the strap's own rate
+    (:data:`MIN_FIELDS_AGREEING`), so that a firmware that gives the numbers another meaning costs no heart rate.
 
     ``strap`` runs beside ``records``, on the watch's own clock, before any gap is filled."""
     at = [i for i, r in enumerate(records) if r.timestamp is not None]
@@ -221,7 +250,7 @@ def keep_strap_hr(records: list[FitRecord], strap: Sequence[StrapSecond], stored
         return False
     good = [(strap[i].contact or 0) >= GOOD_CONTACT and bool(strap[i].bpm) for i in at]
     same = [bool(records[i].hr and strap[i].bpm) and abs(records[i].hr - strap[i].bpm) <= SAME_BPM for i in at]
-    if any(good) and 2 * sum(g and s for g, s in zip(good, same, strict=True)) < sum(good):
+    if any(good) and sum(g and s for g, s in zip(good, same, strict=True)) < MIN_FIELDS_AGREEING * sum(good):
         logger.warning("strap_hr.fields_not_understood", good_seconds=sum(good))
         return False
     times = [records[i].timestamp for i in at]
@@ -229,9 +258,7 @@ def keep_strap_hr(records: list[FitRecord], strap: Sequence[StrapSecond], stored
         records[i].hr if held and is_strap else None
         for i, held, is_strap in zip(at, _established(times, good), same, strict=True)
     ]
-    beats = _settled_beats(times, stored.beats)
-    if not _beats_match(beats, live):
-        beats = [None] * len(at)
+    beats = _stored_rates(times, stored.beats, live)
     kept = dict(zip(at, (a if a is not None else b for a, b in zip(live, beats, strict=True)), strict=True))
     for i, record in enumerate(records):
         hr = kept.get(i)

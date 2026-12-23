@@ -48,6 +48,9 @@ describe("the card's figures", () => {
     expect(doneWhere(most)).toEqual(["heart rate from 49 of 61 min"]);
     expect(doneWhere(run({ measured_s: 3650, timer_s: 3660, avg: 141, max: 152 }, { avg_hr: 141 }))).toEqual([]);
     expect(doneWhere(run({ measured_s: 0, timer_s: 3660, avg: null, max: null }))).toEqual(["no heart rate the strap measured well"]);
+    const seconds = run({ measured_s: 12, timer_s: 3660, avg: 141, max: 152 });
+    expect(doneWhere(seconds)).toEqual(["no heart rate the strap measured well"]);
+    expect(figures(seconds).flat().join()).not.toMatch(/HR/);
     const max = (rec) => figureGroups(rec).flatMap((g) => g.stats).find((i) => i.label === "Max HR");
     expect(max(part)).toMatchObject({ value: 152, sub: "strap, over 28 min" });
     expect(max(most)).toMatchObject({ value: 152, sub: "strap" });

@@ -27,6 +27,11 @@ class StrapHr(BaseModel):
     speed_ratio: float | None
 
     @property
+    def unmeasured_min(self) -> float:
+        """The run's minutes without a heart rate, for a reader that counts what it could not read."""
+        return (self.timer_s - self.measured_s) / 60
+
+    @property
     def minutes(self) -> str:
         """``48 of 61 min``."""
         return f"{round(self.measured_s / 60)} of {round(self.timer_s / 60)} min"
@@ -35,3 +40,9 @@ class StrapHr(BaseModel):
 def strap_hr_of(stored: dict | None) -> StrapHr | None:
     """An activity's ``strap_hr`` as stored, read; None where its recording says nothing of a strap."""
     return StrapHr.model_validate(stored) if stored is not None else None
+
+
+def measured_in_part(stored: dict | None, avg_hr: float | None) -> bool:
+    """Whether a run's strap measured too little of it for a figure of the whole (:class:`StrapHr`): its zone minutes
+    are then that part's, never the run's to compare with a plan."""
+    return stored is not None and avg_hr is None

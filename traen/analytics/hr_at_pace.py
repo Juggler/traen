@@ -106,7 +106,8 @@ LOCATED = frozenset({ConditionsState.OBSERVED, ConditionsState.NOT_RETURNED})
 DEFINITION = (
     f"easy runs: outdoor with GPS, not trail, >= {MIN_MINUTES} min, {SPEED_BAND[0]:.2f}-{SPEED_BAND[1]:.2f} of "
     "threshold speed (the threshold_pace in force on the reading's last day, for both sides), HR not from the wrist "
-    "sensor; reference runs on recorded ill days left out. Each run's HR less k x its speed (m/s), k = (LTHR - "
+    "sensor; reference runs on recorded ill days left out; once a run's recording says what its chest strap measured "
+    "well, only such runs, on both sides. Each run's HR less k x its speed (m/s), k = (LTHR - "
     f"(28-night median resting HR + {STANDING_ABOVE_RESTING})) / threshold speed, on the reading's last day; the "
     f"figure is the newer runs' median of it minus the older runs', the {CURRENT_DAYS} days to the week's end (today "
     f"while it runs) against the {REFERENCE_DAYS} before, beside each side's runs, median RPE/feel (feel 1 very weak "

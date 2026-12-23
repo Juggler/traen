@@ -36,7 +36,7 @@ export function doneFigures(rec) {
     bike && h.avg_power != null ? { caption: "Avg power", value: h.avg_power, unit: "W" }
       : bike ? { caption: "Avg speed", value: speed && kmh(speed), unit: "km/h" }
         : { caption: "Avg pace", value: metres && paced, unit: paceUnit(rec.sport) },
-    h.avg_hr == null && h.strap_hr?.avg ? { caption: `Avg HR, ${whole(h.strap_hr.measured_s / 60)} min`, value: h.strap_hr.avg, unit: "bpm" }
+    h.avg_hr == null && Math.round((h.strap_hr?.measured_s ?? 0) / 60) ? { caption: `Avg HR, ${whole(h.strap_hr.measured_s / 60)} min`, value: h.strap_hr.avg, unit: "bpm" }
       : { caption: "Avg HR", value: h.avg_hr, unit: "bpm" },
     { caption: rec.estimated_load ? "Load, estimated" : "Load", value: h.load_score != null ? whole(h.load_score) : null },
     climb,

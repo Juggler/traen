@@ -3237,8 +3237,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** pooled over 44 articles the mean difference on a treadmill is -0.51 bpm (95 % CI -1.60 to 0.58), against -4.55
   cycling and -7.26 in resistance work. Single watches spread: in 10 trained men four Garmin models read 0 to -3 bpm (SD 4
   to 14) in an incremental run, 0 to -9 (SD 5 to 14) in intervals and 5 to 9 high in the cool-down; in 21 adults on a trail a
-  wrist watch erred by 13.5 % (bias 15.9 bpm) where a strap erred by 1.9 %. No source measured how often a wrist sensor
-  locks onto cadence. So a wrist reading is no stand-in for a strap that lost contact.
+  wrist watch erred by 13.5 % (bias 15.9 bpm) and a second strap by 1.9 % against a strap. No source measured how often a
+  wrist sensor locks onto cadence. So a wrist reading is no stand-in for a strap that lost contact.
 - **Source:** [Zhang 2020](sources/zhang-2020-wrist-ppg-meta-analysis.md),
   [Oropesa 2026](sources/oropesa-2026-optical-hr-monitors-running.md),
   [Navalta 2020](sources/navalta-2020-trail-running-hr-validity.md); E-S62
@@ -3261,7 +3261,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
   Artefact filters hold an interval against its neighbours, with limits of 20 to 40 % by age. A strap that misses every
   second beat passes a 15 % check against its own stated rate once that rate has followed (2 to 8 seconds), so
   agreement needs a second measure: the live strap. One premature beat puts 2 of about 75 beats out in 30 seconds at
-  150 bpm, so a share of 90 % stands it (arithmetic).
+  150 bpm, so a share of 90 % stands it (arithmetic). Measured on one athlete's 73 runs since July 2026 (the rule ran on
+  67; 9 held stored beats): against the usual rate at the pace the live strap reads +0.2 bpm (SD 4.2), the stored beats
+  -0.6 (3.6 to 7.1 by file) on eight files and +5 on the ninth, whose live part is short.
 - **Source:** [Garmin FIT SDK](sources/garmin-nd-fit-sdk-hr-merge.md),
   [Karlsson 2012](sources/karlsson-2012-rr-interval-filter.md)
 - **Strength:** method definitions; arithmetic
@@ -3271,8 +3273,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S286: A chest strap with contact reads heart rate within 1 bpm of ECG up to exhaustion
 - **Claim:** a Polar H10 against a 12-channel ECG in an incremental ride (25 adults, 11 women): bias under 1 bpm, and
-  under about 1.5 ms per RR interval. Five of the 25 files had over 5 % artefacts and were left out, so it holds for a
-  strap that has contact and says nothing of one that has not.
+  under about 1.5 ms per RR interval. Five of the 25 files had over 5 % artefacts and were left out, so the figures rest
+  on 20 people, hold for a strap that has contact and say nothing of one that has not.
 - **Source:** [Schaffarczyk 2022](sources/schaffarczyk-2022-h10-exercise-validity.md); E-S61
 - **Strength:** study (lab, cycling)
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the strap-contact rule (D309, pre)
@@ -3287,13 +3289,13 @@ The checked claims traen's rules rest on. The rules for this file and the source
   (E-S265), 27 bpm per m/s
 - **Strength:** none (arithmetic on two studied parameters)
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the strap-contact rule (D309, pre)
-- **Used in:** `traen/schemas/strap_hr.py` (no average under `MIN_HR_COVERAGE`), `traen/analytics/efficiency.py`
-  (`speed_beside_hr`), `traen/analytics/hr_at_pace.py` (one method on both sides); **Status:** current
+- **Used in:** `traen/schemas/strap_hr.py` (no average under `MIN_HR_COVERAGE`), `traen/transformers/garmin.py` (a split,
+  the label), `traen/pages/dashboard/recording_parts.py`, `traen/analytics/efficiency.py` (`speed_beside_hr`), `traen/analytics/hr_at_pace.py` (one method on both sides); **Status:** current
 
 ### E-S288: Decoupling needs four fifths of each half's heart rate
 - **Claim:** with one stretch lost at a half's edge, 80 % left moves the decoupling by about a tenth of itself when the drift
   is linear and up to a fifth when most of it comes early; at 36 % left it moves by a third to a half or more, and
-  both halves losing an edge can double it.
+  both halves losing an edge can raise it by up to three quarters.
 - **Source:** simulation: 140 bpm with 0.12 bpm a minute or 5 bpm × ln(minute / 10), 40 to 110 minutes of work after
   minute 10 (E-S187, E-S265)
 - **Strength:** none (arithmetic)

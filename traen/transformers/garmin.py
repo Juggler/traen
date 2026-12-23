@@ -1141,6 +1141,10 @@ def _records_to_split(segment: list, order: int, sport_type: SportType) -> Split
     cadences = [r.cadence for r in records if r.cadence is not None]
     speeds = [r.speed for r in records if r.speed is not None]
 
+    # Beside seconds the strap rule discarded, too few readings are no average of the split (E-S287).
+    if any(r.hr_discarded for r in records) and len(hrs) < MIN_HR_COVERAGE * len(records):
+        hrs = []
+
     duration_s = len(records)
     distance_m = sum(speeds) if speeds else None  # speed m/s * 1s per record
 
@@ -1541,6 +1545,10 @@ def _from_stream(
         intent = _intent_stream(fit_data, (thresholds or output).metric)
         bout_result = _session_bouts(intent, thresholds, output, splits, steps, zone_sets, sport_type)
         session_intent = _unanchored_intent(bout_result.structure)
+    if fit_data.strap_hr_only and thresholds is not None and thresholds.metric == "heart_rate" and (
+        (hr_coverage(series.hr_stream, _duration_seconds(normalized)) or 0) < MIN_HR_COVERAGE
+    ):
+        thresholds = None  # part of a run is no reading of it: an easy start alone would label it recovery (E-S287)
     if thresholds:
         # Aerobic decoupling — only now, because it needs the detector's
         # two answers: was this ONE continuous effort, and where does its
@@ -1610,9 +1618,10 @@ def _from_stream(
 
 def _strap_hr(series: _StreamSeries, summary_timer_s: float) -> StrapHr:
     """What the strap measured of a run whose heart rate is its alone (``FitData.strap_hr_only``)."""
-    speeds = [r.speed for r in series.active_records if r.speed is not None]
-    beside = [r.speed for r in series.active_records if r.speed is not None and _observed_hr(r) is not None]
-    ratio = (sum(beside) / len(beside)) / (sum(speeds) / len(speeds)) if beside and sum(speeds) else None
+    # Of the moving seconds alone, as the speed it multiplies is (`efficiency.run_speed`).
+    moving = [(speed, _observed_hr(r)) for r in series.active_records if (speed := _record_speed(r)) is not None]
+    beside = [speed for speed, hr in moving if hr is not None]
+    ratio = (sum(beside) / len(beside)) / (sum(speed for speed, _ in moving) / len(moving)) if beside else None
     return StrapHr(
         measured_s=len(series.valid_hr),
         timer_s=round(session_timer_s(series.active_hr, summary_timer_s)),

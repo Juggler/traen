@@ -27,6 +27,7 @@ from traen.analytics.overview.fixed_load import FixedLoad, fixed_load, moving_se
 from traen.analytics.period_volume import SportVolume, add_activity
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, athlete_flagged
 from traen.schemas.conditions import INDOOR_RIDE_TYPE_KEYS, INDOOR_RUN_TYPE_KEYS
+from traen.schemas.strap_hr import strap_hr_of
 from traen.timezone import athlete_day, athlete_zone
 from traen.transformers.domain_classifier import RATIO_BASIS_SPEED
 
@@ -211,6 +212,12 @@ _EF_MIN_MINUTES = {"bike": 30, "run": 20}
 #: dropping strap or wrist sensor, not a heart: it would read as a huge EF.
 _EF_MIN_HR_OF_LTHR = 0.55
 _EF_LTHR_FIELD = {"bike": "lthr_bike", "run": "lthr_run"}
+
+
+def has_hr(a: Any) -> bool:
+    """Whether a session holds a heart rate: an average, or the minutes of a run its chest strap measured in part."""
+    strap = strap_hr_of(a.strap_hr)
+    return bool(a.avg_hr) or (strap is not None and strap.measured_s > 0)
 
 
 def aerobic_ef(data: OverviewData, prep: Prepared, a: Any) -> tuple[str, float] | None:

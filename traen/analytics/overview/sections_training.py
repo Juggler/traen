@@ -25,6 +25,7 @@ from traen.analytics.overview.prepare import (
     Prepared,
     days_between,
     flagged_keys,
+    has_hr,
     imported_note,
     indoor_run,
     kind_of,
@@ -151,8 +152,8 @@ def monthly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overvie
     strapped = [prep.day_of[a.id] for a in data.activities if a.strap_hr is not None]
     if strapped:
         legend += (
-            f"; from {min(strapped):%Y-%m} a run's avg HR counts only what its chest strap measured well (before, a "
-            "dry strap's and the wrist's readings too), which moves ef_run by itself"
+            f"; from {min(strapped):%Y-%m} a run whose recording says so counts only the HR its chest strap measured "
+            "well (before, a dry strap's and the wrist's readings too), which moves ef_run by itself"
         )
     # The columns this legend speaks for read rides and runs only (science post review of #669, Must 2).
     flagged = flagged_keys(data, prep, since=months[0][0], sports=("bike", "run")) if months else []
@@ -289,7 +290,7 @@ def intensity(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overv
         if sport not in ("bike", "run"):
             continue
         q = quarter_of(prep.day_of[a.id])
-        if a.avg_hr:  # a session without HR has no time in an HR zone, whatever its table says
+        if has_hr(a):  # a session without HR has no time in an HR zone, whatever its table says
             for zone, minutes in _hr_zone_minutes(a.zone_distribution).items():
                 hr[(q, sport)][zone] += minutes
         zoned = zone_seconds(a, yard)
@@ -331,9 +332,9 @@ def intensity(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overv
         lines.append(
             "heart rate — share of time in the Friel HR zones each session's stored zone table uses (% of LTHR: "
             "run Z1 <85, Z2 85-90, Z3 90-95, Z4 95-100, Z5 >100; bike Z1 <81, Z2 81-90, Z3 90-94, Z4 94-100, Z5 "
-            ">100), sessions with HR only. Each session was zoned "
-            "against the LTHR it was scored with, which moved over the years (section 4), so the HR shares are "
-            "NOT on one yardstick — the power and pace tables are; h = hours with HR:"
+            ">100), sessions with HR only (of a run its chest strap measured in part, those minutes). Each session "
+            "was zoned against the LTHR it was scored with, which moved over the years (section 4), so the HR shares "
+            "are NOT on one yardstick — the power and pace tables are; h = hours with HR:"
         )
         rows = []
         for q in sorted({q for q, _ in hr}):

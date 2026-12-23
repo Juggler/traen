@@ -11,7 +11,7 @@
 - A Suunto watch reading a chest strap: 1.9 % and 0.955.
 
 ## Limits
-One short run each; an older sensor generation.
+One short run each; an older sensor generation; the reference was a chest strap too (Polar H7), not an ECG.
 
 ## Used by
 E-S283

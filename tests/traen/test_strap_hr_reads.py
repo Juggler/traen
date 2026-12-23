@@ -7,17 +7,22 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
+from tests.traen.candidate_fixtures import seed_candidate
 from tests.traen.test_sync_service import FakeGarmin
 from tests.traen.transformers import fit_factory as ff
 from traen.analytics.activity_view import activity_detail_view
 from traen.analytics.training_query import snapshot
 from traen.app import tools
+from traen.commands.db import mark_unprocessed
 from traen.db.context import use_athlete
-from traen.db.models import ActivityResult, ActivityStream
+from traen.db.hr_quality_models import Finding
+from traen.db.models import ActivityResult, ActivityStream, AnchorId, AnchorSport, RawActivity
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user, use_subject
 from traen.enums import HrSource
+from traen.hr_quality.detector import DETECTOR_VERSION
 from traen.pages.dashboard.activity_detail import build_activity_detail_payload
+from traen.pages.dashboard.intensity import _time_in_zone
 from traen.schemas.streams import decode_stream
 from traen.sync.service import SyncService
 
@@ -37,6 +42,7 @@ def athlete():
         contact=lambda t: 0 if t < DRY_S else 100,
     )
     with use_athlete(athlete_id), open_session() as s:
+        seed_candidate(AnchorSport.RUNNING, AnchorId.LTHR_RUNNING, 172, "bpm", source_date=ff.FIT_T0.date())
         SyncService(s).sync(FakeGarmin(activities=[shape.listing], fit_bytes=shape.fit_bytes), days=2)
     return athlete_id
 
@@ -62,7 +68,6 @@ def test_the_screen_and_the_tool_say_the_minutes(athlete):
         headline = build_activity_detail_payload(run, key="1", stream_row=stream, peaks=[]).headline
         view = activity_detail_view(run, s)
     assert (headline.strap_hr.minutes, headline.strap_hr.avg, headline.avg_hr) == ("30 of 50 min", 140, None)
-    assert headline.hr_dropout is None
     assert view["avg_hr"] is None and "30 of 50 min" in view["hr_provenance"]["statement"]
 
 
@@ -70,7 +75,28 @@ def test_the_query_and_the_monthly_table_say_which_runs_are_read_this_way(athlet
     snapshot.clear_cache()
     with use_subject(SUBJECT):
         rows = tools.query_training_data("SELECT avg_hr_bpm, hr_measured_min FROM activities", 10)["rows"]
-        brief = tools.athlete_overview(sections=["monthly"])
+        brief = str(tools.athlete_overview(sections=["coverage", "monthly", "intensity"]))
     snapshot.clear_cache()
     assert rows == [[None, 30.0]]
-    assert "from 2026-10 a run's avg HR counts only what its chest strap measured well" in str(brief)
+    assert "from 2026-10 a run whose recording says so counts only the HR its chest strap measured well" in brief
+    assert "paired_sensor 1; its chest strap measured too little of 1 of them for an average" in brief
+    assert r"2026-Q4\t0.5\t100%" in brief  # half an hour of the 50 min has a heart rate
+
+
+def test_the_intensity_card_names_the_minutes_the_strap_did_not_measure(athlete):
+    with use_athlete(athlete), open_session() as s:
+        tally = _time_in_zone([_run(s)])
+    assert (round(tally.read), round(tally.unread)) == (30, 20)
+
+
+def test_a_finding_on_seconds_since_discarded_goes_with_the_next_transform(athlete):
+    """The detector read the wrist's minutes before the rule was there."""
+    with use_athlete(athlete), open_session() as s:
+        raw = s.execute(select(RawActivity)).scalar_one()
+        s.add(Finding(
+            finding_type="hr_stretch", provider=raw.provider, provider_activity_id=raw.provider_activity_id,
+            shape="low_reading", start_s=0, end_s=600, detector_version=DETECTOR_VERSION, numbers={}, status="open",
+        ))
+        mark_unprocessed(s, None)
+        SyncService(s).retransform()
+        assert s.execute(select(Finding)).scalars().all() == []

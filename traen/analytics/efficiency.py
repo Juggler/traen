@@ -841,7 +841,8 @@ class EfficiencySummary(BaseModel):
                     "side's, over the same sessions. NOT implemented: the EF itself "
                     "is whole-session (warm-up and cool-down are not excluded from it), and the "
                     "two sides are not matched on duration, pace or temperature — the medians and the "
-                    "temperature fields report, nothing adjusts"
+                    "temperature fields report, nothing adjusts. A run whose recording says what its chest strap "
+                    "measured well (from July 2026) is read over those seconds, an older one over all"
                 ),
                 "rpe_delta": "reported minus expected-for-intensity RPE; + = overreach side, − = headroom side",
                 "temp_c_median": (

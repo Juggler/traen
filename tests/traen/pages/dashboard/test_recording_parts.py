@@ -8,6 +8,7 @@ import pytest
 
 from tests.traen import session_analysis_fixtures as fx
 from traen.analytics.session_analysis.subject import SessionSubject, load_subject, no_stream_coverage
+from traen.analytics.streams import StreamRead
 from traen.db.context import use_athlete
 from traen.db.models import ActivityResult, ActivitySplit, RawActivity
 from traen.db.session import open_session
@@ -22,6 +23,7 @@ from traen.schemas.session_analysis import (
     Segment,
     SessionStructure,
 )
+from traen.schemas.streams import StreamPayload
 
 
 def _parts(athlete, key: str):
@@ -68,13 +70,14 @@ def _missing(rep_index: int) -> MissingStep:
 
 
 def _drawn(monkeypatch, *segments: Segment, missing: tuple[MissingStep, ...] = (), basis: str = "comparator",
-           recorded: bool = True):
+           recorded: bool = True, stream: StreamPayload | None = None):
     """``recorded_parts`` of an hour's ride the segment map divides so."""
     coverage = no_stream_coverage(None)
     subject = SessionSubject(
         activity=ActivityResult(sport_type=SportType.BIKE, duration_minutes=60),
         raw=RawActivity(provider="garmin", provider_activity_id="parts"), activity_key="parts",
-        day=dt.date(2026, 10, 14), iso_week="2026-W42", stream=None, coverage=coverage,
+        day=dt.date(2026, 10, 14), iso_week="2026-W42", coverage=coverage,
+        stream=StreamRead(payload=stream, coverage=coverage) if stream else None,
         laps=[ActivitySplit(split_order=1)] if recorded else [], lengths=[], summary=None, entry=None, planned=None,
         session_revision=None, general_info={}, all_planned=[], adherence=None, adherence_failed=None, profile={},
         zone_sets={},
@@ -116,6 +119,15 @@ def test_a_session_planned_as_one_effort_is_one_part_whatever_was_detected_insid
     (whole,) = _drawn(monkeypatch, _segment("steady", "steady", 0, 3600, _target(1, held=held)),
                       _segment("work:1", "work", 900, 1200), _segment("work:2", "work", 1800, 2100))
     assert (whole.kind, (whole.target.low, whole.target.high)) == ("whole", band)
+
+
+@pytest.mark.parametrize(("missing", "shown"), [(12, 150), (13, None)])
+def test_a_part_shows_no_average_heart_rate_of_a_fifth_or_more_unread(monkeypatch, missing, shown):
+    """Its last five minutes hold 60 bins of 5 s: the average of what is left is not the effort's (D309)."""
+    stream = StreamPayload(step_s=5, channels={"hr": [130.0] * 660 + [None] * missing + [150.0] * (60 - missing)})
+    parts = _drawn(monkeypatch, _segment("warmup", "warmup", 0, 3300), _segment("rep:1", "rep", 3300, 3600, _target(1)),
+                   stream=stream)
+    assert [p.avg_hr for p in parts] == [130, shown]
 
 
 def test_a_recording_with_nothing_to_divide_has_no_parts(monkeypatch):
