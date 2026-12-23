@@ -42,6 +42,7 @@ from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
 from traen.analytics.response import personal
 from traen.analytics.response.expected import expected_hr
 from traen.intensity_domains import DomainBand, band_at
+from traen.plan.dates import iso_week_of
 from traen.rpe import zone_bands
 
 #: The zones of the first test (the module docstring).
@@ -186,7 +187,7 @@ def rivals(settings: personal.Settings) -> dict[str, tuple[personal.Settings, in
 def change(items: Iterable[tuple[personal.Observed, float]]) -> dict:
     """The mean of ``items`` with its 95 % interval over whole sessions, and over whole weeks: sessions of one week
     share a level and their thresholds."""
-    held = [(o.session, "{}-{}".format(*o.day.isocalendar()[:2]), value) for o, value in items]
+    held = [(o.session, iso_week_of(o.day), value) for o, value in items]
     out: dict = {"mean": round(statistics.fmean(v for *_, v in held), 2)}
     for name, at in (("", 0), ("_by_week", 1)):
         groups: dict[str, list[float]] = {}
