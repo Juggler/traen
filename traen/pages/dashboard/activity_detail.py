@@ -1,28 +1,22 @@
 """Build the per-activity detail payload (and index entry) from the activity tables.
 
-Read-only over ORM rows. Enum-coded domain strings (TE labels/messages) are
-humanized here; numbers stay raw for the Svelte layer. A section is populated
+Read-only over ORM rows. Garmin's training-effect label is humanized
+here; numbers stay raw for the Svelte layer. A section is populated
 only when its data exists — a missing section is honestly absent.
 """
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from traen.analytics.efficiency import decoupling_basis, decoupling_pct, served_session_intent
+from traen.analytics.activity_clock import untimed
+from traen.analytics.efficiency import decoupling_pct, served_session_intent
 from traen.analytics.streams import read_stream
 from traen.analytics.swim_pace import per_100m_seconds
-from traen.analytics.validity import (
-    grade_context,
-    hr_dropout,
-    hr_provenance,
-    technical_read_context,
-)
+from traen.analytics.validity import hr_dropout, hr_provenance, technical_read_context
 from traen.clock_text import clock_text
 from traen.enums import LoadBasis, SportType
-from traen.pages.dashboard.plan_view import delta_views
 from traen.schemas.activity_detail import (
     ActivityDetailPayload,
-    ActivityExecution,
     ActivityHeadline,
     ActivityIndexEntry,
     ActivityLap,
@@ -30,23 +24,16 @@ from traen.schemas.activity_detail import (
     ActivityStreams,
     ActivityWeather,
     ActivityZones,
-    BoutRow,
-    IntervalAnalysis,
     PeakEntry,
+    RecordedPart,
     RunningDynamics,
-    ScoreComponent,
-    SessionLink,
-    SetRow,
-    ZoneRow,
 )
-from traen.schemas.conditions import ObservedConditions
 from traen.timezone import athlete_day, athlete_local
 from traen.transformers.base import lap_splits, length_splits
 
 if TYPE_CHECKING:
     from traen.analytics.streams import StreamRead
     from traen.db.models import ActivityResult, ActivityStream, PeakEffort
-    from traen.schemas.execution import SessionExecutionReport
 
 # Enum tokens that are NOT part of the human phrase (trailing intensity index).
 _DIGITS = set("0123456789")
@@ -91,37 +78,10 @@ def _weather(a: "ActivityResult") -> ActivityWeather | None:
     return ActivityWeather.model_validate(a.weather)
 
 
-def _conditions(a: "ActivityResult", raw_row) -> "ObservedConditions | None":
-    """The resolved conditions (gap 13), replacing the stored `conditions` blob.
-
-    The stored column used to be written by `transformers/garmin.py` for exactly
-    two type keys — `{"indoor": true}` on 68 rows while **555 virtual rides**,
-    the largest indoor category in the archive, carried nothing. Since
-    2026-09-02 the transformer writes it from `NOT_OUTDOOR_TYPE_KEYS`, the same
-    set this reader decides from, so the two agree on every row transformed
-    since; a row transformed before then keeps the sparse value until a
-    `db retransform`. Two answers to one fact is what gap 6 recorded as worse
-    than one wrong answer, so the resolved state stays the only one that is
-    READ here and nothing consumes the column.
-    """
-    from traen.analytics.environment import conditions_from_rows
-
-    if raw_row is None:
-        return None
-    # The MODEL, not a dict. `ActivityDetailPayload.conditions` is typed, so
-    # dumping here would round-trip through an untyped shape for nothing and
-    # would let the field drift back to `dict[str, Any]` unnoticed.
-    return conditions_from_rows(
-        weather=a.weather, raw_data=raw_row.raw_data, provider=raw_row.provider
-    )
-
-
 def _zones(a: "ActivityResult") -> ActivityZones:
     return ActivityZones(
         hr=a.zone_distribution or None,
         power=a.power_zone_distribution or None,
-        garmin_hr=a.garmin_hr_zones or None,
-        garmin_power=a.garmin_power_zones or None,
     )
 
 
@@ -193,32 +153,14 @@ def _peaks(peaks: "list[PeakEffort]") -> list[PeakEntry]:
     ]
 
 
-def _intervals(a: "ActivityResult") -> IntervalAnalysis | None:
-    if not a.interval_summary and not a.interval_analysis:
+def _start(a: "ActivityResult", raw_row) -> str | None:
+    if raw_row is None or untimed(raw_row.provider, (raw_row.raw_data or {}).get("start_time")):
         return None
-    return IntervalAnalysis(summary=a.interval_summary, detected=a.interval_analysis)
+    return athlete_local(a.started_at).strftime("%H:%M")
 
 
-def _headline(a: "ActivityResult", read: "StreamRead | None" = None) -> ActivityHeadline:
-    # The grade caveat only exists when there is a decoupling number to qualify,
-    # only on a run's speed basis — a ride's Pw:Hr already carries the terrain in
-    # the power (audit 2.10) — and only when an altitude channel exists (gap 8).
-    # With the derived grade channel (#319) it is a per-half measurement.
-    grade = None
-    dropout = None
-    if read is not None:
-        channels = read.payload.channels
-        if decoupling_basis(a) == "speed_hr":
-            grade = grade_context(channels.get("altitude"), channels.get("grade"))
-        # The dropout check needs a SECOND signal to adjudicate against and is
-        # silent without one — it never reports "clean" from HR alone (gap 8 §2.6).
-        dropout = hr_dropout(
-            channels.get("hr"),
-            has_hr=a.avg_hr is not None,
-            power=channels.get("power"),
-            speed=channels.get("speed"),
-            step_s=read.payload.step_s,
-        )
+def _headline(a: "ActivityResult", read: "StreamRead | None") -> ActivityHeadline:
+    channels = read.payload.channels if read is not None else {}
     return ActivityHeadline(
         duration_s=a.duration_minutes * 60,
         moving_duration_s=a.moving_duration_s,
@@ -232,74 +174,17 @@ def _headline(a: "ActivityResult", read: "StreamRead | None" = None) -> Activity
         load_score=a.load_score, garmin_load=a.garmin_load,
         hr_pace_decoupling=decoupling_pct(a),
         aerobic_te=a.aerobic_te, anaerobic_te=a.anaerobic_te,
-        te_label=a.te_label, te_label_human=humanize_enum(a.te_label),
-        aerobic_te_message_human=humanize_enum(a.aerobic_te_message),
-        anaerobic_te_message_human=humanize_enum(a.anaerobic_te_message),
-        vo2max=a.vo2max, calories=a.calories, bmr_calories=a.bmr_calories,
-        water_estimated_ml=a.water_estimated_ml,
-        avg_respiration=a.avg_respiration, max_respiration=a.max_respiration,
-        min_respiration=a.min_respiration,
+        te_label_human=humanize_enum(a.te_label),
+        vo2max=a.vo2max, calories=a.calories, water_estimated_ml=a.water_estimated_ml,
+        avg_respiration=a.avg_respiration,
         elevation_gain_m=a.elevation_gain_m, elevation_loss_m=a.elevation_loss_m,
-        min_elevation_m=a.min_elevation_m, max_elevation_m=a.max_elevation_m,
-        avg_elevation_m=a.avg_elevation_m,
-        avg_cadence=a.avg_cadence, max_cadence=a.max_cadence, steps=a.steps,
-        moderate_intensity_min=a.moderate_intensity_min,
-        vigorous_intensity_min=a.vigorous_intensity_min,
+        avg_cadence=a.avg_cadence,
         location_name=a.location_name,
         hr_provenance=hr_provenance(a.hr_source, has_hr=a.avg_hr is not None),
-        grade_context=grade,
-        hr_dropout=dropout,
-    )
-
-
-def _execution(report: "SessionExecutionReport | None") -> ActivityExecution | None:
-    if report is None or (
-        report.scores is None and not report.bouts and not report.zones
-        and report.strength is None
-    ):
-        return None
-    components: list[ScoreComponent] = []
-    score = None
-    if report.scores is not None:
-        score = report.scores.composite
-        for name in ("duration", "intensity", "structure"):
-            v = getattr(report.scores, name)
-            if v is not None:
-                components.append(ScoreComponent(name=name, value=v,
-                                                 weight=report.scores.weights.get(name, 0.0)))
-    name_by_set: dict[int | None, str] = {}
-    for b in report.bouts:
-        if b.planned_name and b.set_id not in name_by_set:
-            name_by_set[b.set_id] = b.planned_name
-    sets = [
-        SetRow(
-            label=(f"{s.planned_count} × {name_by_set[s.set_id]}"
-                   if name_by_set.get(s.set_id) and s.planned_count else name_by_set.get(s.set_id)),
-            planned_count=s.planned_count, actual_count=s.actual_count, outcomes=s.bout_outcomes,
-        )
-        for s in report.sets
-    ]
-    zones = [ZoneRow(sport=z.sport, metric=z.metric, zone=z.zone, planned_min=z.planned_min,
-                     actual_min=z.actual_min)
-             for z in report.zones]
-    # hr_vs_expected (session stimulus W2b) is plan_compare's, for the session analyst; the
-    # activity page does not show it yet, so its row leaves it out.
-    bouts = [BoutRow(**b.model_dump(exclude={"hr_vs_expected"})) for b in report.bouts]
-    return ActivityExecution(
-        session_id=report.session_id, status=report.status.value, score=score,
-        components=components, adherence_score=report.adherence_score,
-        adherence_verdict=report.adherence_verdict, deltas=delta_views(report), sets=sets,
-        zones=zones, bouts=bouts, strength=report.strength,
-        fuelling=report.fuelling,
-    )
-
-
-def _link(report: "SessionExecutionReport | None") -> SessionLink | None:
-    if report is None:
-        return None
-    return SessionLink(
-        session_id=report.session_id, title=report.title,
-        date=report.date.isoformat(), status=report.status.value,
+        hr_dropout=hr_dropout(
+            channels.get("hr"), has_hr=a.avg_hr is not None, power=channels.get("power"),
+            speed=channels.get("speed"), step_s=read.payload.step_s,
+        ) if read is not None else None,
     )
 
 
@@ -321,42 +206,42 @@ def estimated_load_flag(basis: LoadBasis | None) -> bool:
 
 
 def build_activity_index_entry(
-    activity: "ActivityResult", key: str,
+    activity: "ActivityResult", key: str, session_id: str | None = None,
 ) -> ActivityIndexEntry:
     return ActivityIndexEntry(
         key=key, sport=activity.sport_type.value, date=athlete_day(activity.started_at).isoformat(),
         started_at=athlete_local(activity.started_at).isoformat(),
         title=activity.interval_summary or activity.title or None, duration_min=activity.duration_minutes,
         distance_km=activity.distance_km, load_score=activity.load_score,
-        data_tier=activity.data_tier, estimated_load=estimated_load_flag(activity.load_basis),
+        estimated_load=estimated_load_flag(activity.load_basis),
         load_basis=activity.load_basis.value if activity.load_basis else None,
         interval_summary=activity.interval_summary, location_name=activity.location_name,
+        session_id=session_id,
     )
 
 
 def build_activity_detail_payload(
     activity: "ActivityResult", *, key: str, stream_row: "ActivityStream | None",
-    peaks: "list[PeakEffort]", report: "SessionExecutionReport | None",
+    peaks: "list[PeakEffort]", session_id: str | None = None, parts: "list[RecordedPart] | None" = None,
     session_report=None, internal_load=None, raw_row=None,
 ) -> ActivityDetailPayload:
-    # Decoded ONCE, completed and described (#319): the headline's caveats, the
-    # charts' arrays and the coverage block all read the same payload.
+    # Decoded ONCE, completed and described (#319): the headline's heart-rate check, the
+    # charts' arrays and the coverage block read the same payload.
     read = read_stream(stream_row, hr_source=activity.hr_source) if stream_row is not None else None
     return ActivityDetailPayload(
-        key=key, activity_uuid=str(activity.id), sport=activity.sport_type.value, title=activity.title,
-        data_tier=activity.data_tier, estimated_load=estimated_load_flag(activity.load_basis),
+        key=key, sport=activity.sport_type.value, title=activity.title,
+        estimated_load=estimated_load_flag(activity.load_basis),
         load_basis=activity.load_basis.value if activity.load_basis else None,
         date=athlete_day(activity.started_at).isoformat(),
-        started_at=athlete_local(activity.started_at).isoformat(), duration_min=activity.duration_minutes,
-        linkage=_link(report), headline=_headline(activity, read),
+        started_at=athlete_local(activity.started_at).isoformat(), start=_start(activity, raw_row),
+        duration_min=activity.duration_minutes,
+        session_id=session_id, interval_summary=activity.interval_summary, headline=_headline(activity, read),
         weather=_weather(activity),
         zones=_zones(activity), laps=_laps(activity), lengths=_lengths(activity),
         streams=_streams(stream_row, read),
-        peaks=_peaks(peaks), intervals=_intervals(activity), execution=_execution(report),
-        dynamics=_dynamics(activity), anomalies=activity.anomalies or [],
+        peaks=_peaks(peaks), parts=parts or [],
+        dynamics=_dynamics(activity),
         session_intent=served_session_intent(activity),
-        conditions=_conditions(activity, raw_row),
-        generated_by=activity.generated_by,
         strength_sets=activity.strength_sets or [],
         session_report=session_report,
         internal_load=(

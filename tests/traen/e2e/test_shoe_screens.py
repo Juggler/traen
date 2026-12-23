@@ -144,13 +144,13 @@ def test_a_test_asks_for_its_shoe_and_an_athletes_pick_has_no_rule_line(page_fac
     expect(page.get_by_role("group", name="Shoe")).to_have_count(0)  # a ride takes no shoe
 
 
-def test_the_activity_page_says_where_the_shoe_came_from_and_a_ride_has_none(page_factory, dashboard_url):
+def test_a_done_run_says_where_its_shoe_came_from_and_a_ride_has_none(page_factory, dashboard_url):
     seed.seed_gallery_athlete(SMOKE_EMAIL, shoes=True, history=False)
     _job_pick(seed.DONE_RUN, "Daily trainer")
-    page = _open(page_factory, dashboard_url, f"#/activity/{seed.RUN_KEY}")
+    page = _open(page_factory, dashboard_url, f"#/session/{seed.DONE_RUN}")
     shoe = page.get_by_role("group", name="Shoe")
     expect(shoe).to_contain_text("From the planned session, not confirmed", timeout=TIMEOUT)
-    _floor(page, "the activity page")
+    _floor(page, "the done session")
 
     with page.expect_response(_put(f"/api/activities/{seed.RUN_KEY}/shoe"), timeout=TIMEOUT) as answer:
         shoe.get_by_role("button", name="Confirm").click()
@@ -169,7 +169,7 @@ def test_the_activity_page_says_where_the_shoe_came_from_and_a_ride_has_none(pag
     expect(shoe).to_contain_text(
         "This run is dated before Cushion pair was added, so it adds nothing to its distance.", timeout=TIMEOUT)
 
-    page.goto(f"{dashboard_url}/#/activity/{seed.RIDE_KEY}")
+    page.goto(f"{dashboard_url}/#/session/{seed.DONE_RIDE}")
     expect(page.locator("h2.title")).to_be_visible(timeout=TIMEOUT)
     expect(page.get_by_role("group", name="Shoe")).to_have_count(0)
 

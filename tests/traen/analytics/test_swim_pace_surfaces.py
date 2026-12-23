@@ -181,7 +181,7 @@ def test_the_activity_screen_shows_the_same_pace_and_load(swims):
             .join(RawActivity, RawActivity.id == ActivityResult.raw_activity_id)
         ).all())
         headlines = {
-            title: build_activity_detail_payload(by_key[key], key=key, stream_row=None, peaks=[], report=None).headline
+            title: build_activity_detail_payload(by_key[key], key=key, stream_row=None, peaks=[]).headline
             for title, key in keys.items()
         }
     assert {title: h.avg_pace for title, h in headlines.items()} == {
@@ -225,6 +225,6 @@ def test_a_pool_swim_with_no_shorter_moving_time_serves_its_timer_pace(moving):
         activity = s.execute(
             select(ActivityResult).join(RawActivity, RawActivity.id == ActivityResult.raw_activity_id)
         ).scalar_one()
-        headline = build_activity_detail_payload(activity, key=key, stream_row=None, peaks=[], report=None).headline
+        headline = build_activity_detail_payload(activity, key=key, stream_row=None, peaks=[]).headline
     assert conn.execute("SELECT pace_s_per_100m FROM activities").fetchall() == [(120.0,)]
     assert headline.avg_pace == "2:00"

@@ -26,8 +26,7 @@ const minute = (v) => Math.round(v ?? 0) > 0;
 
 /** Whether planned against done time in zone has anything to compare: a planned minute and a done
  * one. A plan with no zone time drew "Planned" over done minutes alone, and a session without its
- * recording drew a plan alone (production, 2026-12-02); both screens ask this (SessionDetail,
- * ActivityResult). */
+ * recording drew a plan alone (production, 2026-12-02); Recording and RecordingMore ask this. */
 export function comparesZones(zones = []) {
   const rows = zoneRows(zones);
   return rows.some((z) => minute(z.planned_min)) && rows.some((z) => minute(z.actual_min));

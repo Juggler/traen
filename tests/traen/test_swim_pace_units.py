@@ -100,10 +100,10 @@ def test_a_device_pool_swim_and_a_reported_swim_of_the_same_pace_store_one_unit(
 
         # The dashboard shows a swim per 100 m, which is what its "/100m" label says.
         for activity, key in ((manual, reported.activity_key), (device, "21500000201")):
-            payload = build_activity_detail_payload(activity, key=key, stream_row=None, peaks=[], report=None)
+            payload = build_activity_detail_payload(activity, key=key, stream_row=None, peaks=[])
             assert payload.headline.avg_pace == "2:00", key
         laps_shown = build_activity_detail_payload(
-            manual, key=reported.activity_key, stream_row=None, peaks=[], report=None,
+            manual, key=reported.activity_key, stream_row=None, peaks=[],
         ).laps
         assert {lap.avg_pace for lap in laps_shown if lap.distance_m} == {"2:00"}
 
@@ -182,14 +182,14 @@ def test_the_dashboard_converts_a_stored_per_km_swim_pace_with_the_same_rounding
         distance_km=1.2, avg_pace="19:56", data_tier="full", generated_by="sync",
     )
     activity.splits = []
-    payload = build_activity_detail_payload(activity, key="k", stream_row=None, peaks=[], report=None)
+    payload = build_activity_detail_payload(activity, key="k", stream_row=None, peaks=[])
     assert payload.headline.avg_pace == "2:00"
     run = ActivityResult(
         sport_type=SportType.RUN, started_at=dt.datetime(2026, 10, 12, 6, 0), duration_minutes=40,
         distance_km=8.0, avg_pace="5:00", data_tier="full", generated_by="sync",
     )
     run.splits = []
-    shown = build_activity_detail_payload(run, key="r", stream_row=None, peaks=[], report=None)
+    shown = build_activity_detail_payload(run, key="r", stream_row=None, peaks=[])
     assert shown.headline.avg_pace == "5:00"
 
 

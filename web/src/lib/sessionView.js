@@ -123,11 +123,10 @@ export function keyFigures(session) {
 }
 
 /**
- * How it went, as rows of planned against done (ExecutionSummary), from a session's or an
- * activity's `execution`: durations in the app's one format, a distance the comparison lacks taken
+ * How it went, as rows of planned against done (ExecutionSummary), from a session's `execution`: durations in the app's one format, a distance the comparison lacks taken
  * from `plannedDistance` (the plan's own, planDistance), and a side with no value left null, for
  * the screen to show as a dash with "not planned" or "not recorded" read out. A row without its
- * numbers (the activity page's) keeps the server's labels. `omit` leaves out the metrics the
+ * numbers keeps the server's labels. `omit` leaves out the metrics the
  * screen already states (the Session card's done duration).
  */
 export function deltaRows(ex, { omit = [], plannedDistance = null } = {}) {
@@ -313,25 +312,22 @@ export function strengthCounts(session) {
  * - **a strength log with sets still to log**: logging them as prescribed (the old log's filled
  *   "Log rest as prescribed"), "Log all sets", then "Log remaining sets", each as prescribed, which
  *   the screen says under it. A strength session not yet done has no toggle: it completes by its sets.
- * - **recorded by a device**: "View activity data", the old screen's one action link once a
- *   session was done; the device match locks the toggle, which is a line that says why, not a
- *   control.
+ * - **recorded by a device**: none, since the recording is on the screen; the device match locks the
+ *   toggle, which is a line that says why, not a control.
  * - **otherwise** (planned run, ride or other, missed, or completed by the athlete's own mark):
  *   the completion toggle, "Mark completed", the old screen's one button once its handler-less
- *   "Export to Garmin" is gone. Pressed, it is the done state in the same place ("Completed"),
- *   and the activity the mark made is "View activity data" under it (`activity`), never a new
- *   primary action above it: one landed under the athlete's thumb (UI review 2026-12-02).
+ *   "Export to Garmin" is gone. Pressed, it is the done state in the same place ("Completed"), and
+ *   nothing new lands above it, under the athlete's thumb (UI review 2026-12-02).
  *
  * A session dated after the athlete's today (status "planned": the server's ladder says it only
  * of a day ahead) offers neither the toggle, the set log nor the swim report: its load would land on
  * a day that has not happened, and the completion route and the swim parse refuse it (the pipeline
  * bug hunt's BH-49). A mark made before that rule stays a toggle, so it can be taken back.
  *
- * `toggle` is the completion control and whether it is locked. `activity` says "View activity
- * data" shows. `swim` says the swim report's composer shows, in one card with the toggle: its Send
- * the primary action, or a secondary one on a swim already marked done by hand, whose report upgrades
- * the mark. `strength` is the live set count of the log,
- * `{ planned, logged, pending }`, or null.
+ * `toggle` is the completion control and whether it is locked. `swim` says the swim report's composer
+ * shows, in one card with the toggle: its Send the primary action, or a secondary one on a swim
+ * already marked done by hand, whose report upgrades the mark. `strength` is the live set count of the
+ * log, `{ planned, logged, pending }`, or null.
  */
 export function sessionActions(session, strength = null) {
   const done = isExecuted(session?.status);
@@ -339,19 +335,16 @@ export function sessionActions(session, strength = null) {
   const log = session?.structure?.kind === "strength";
   const ahead = !done && session?.status === "planned";
   const toggle = (log && !done) || ahead ? null : { done, locked };
-  const activity = done && !!session?.activity_key;
   const swim = session?.sport === "swim" && !locked && !ahead;
   let primary = null;
   if (swim && !done) {
     primary = { kind: "swim", label: "Send" };
   } else if (log && !locked && !ahead && strength && strength.pending > 0) {
     primary = { kind: "log", label: strength.logged ? "Log remaining sets" : "Log all sets" };
-  } else if (activity && locked) {
-    primary = { kind: "activity", label: "View activity data" };
-  } else if (toggle) {
+  } else if (toggle && !locked) {
     primary = { kind: "toggle", label: done ? "Completed" : "Mark completed" };
   }
-  return { primary, toggle, activity, swim };
+  return { primary, toggle, swim };
 }
 
 /** Per-rep outcomes in words, most common first: "3 on target", "2 on target, 1 under". */

@@ -62,6 +62,8 @@ reads relative (FEAT-004's "no threshold" state). Four options shape the Week sc
   the endurance score and weight), and the coach's spend this month and last. Every value is invented.
   Its weekly runs and rides are steady aerobic sessions (`STEADY_AEROBIC`), the only ones the Efficiency
   card counts.
+- `unplanned=True` adds a ride home with its stream on the board's rest day, which no session planned: what
+  the activity page is for, since a recording of a planned session opens the session.
 - `suggestion=True` stores one suggestion of the athlete's, so Suggest shows its filled list.
 - `busy_day=True` gives today three sessions, as a training camp's day has them: the board's run, a
   strength session already done (`BUSY_STRENGTH`, matched to a recording of today's) whose long title
@@ -200,6 +202,8 @@ RUN_KEY = "7300000001"
 RIDE_KEY = "7300000002"
 SWIM_KEY = "7300000003"
 LONG_RIDE_KEY = "7300000004"
+#: The ride home no session planned (`unplanned=True`).
+UNPLANNED_RIDE_KEY = "7300000008"
 
 HISTORY_WEEKS = 12
 
@@ -680,6 +684,17 @@ def _seed_done_activities(aid, today: dt.date) -> None:
                                                   hr_start=124.0, hr_end=138.0, speed=7.8))
 
 
+def _seed_unplanned_ride(aid, today: dt.date) -> None:
+    with use_athlete(aid), open_session() as s:
+        ride = fx.raw_and_result(
+            s, key=UNPLANNED_RIDE_KEY, sport=SportType.BIKE, day=today - dt.timedelta(days=3), minutes=60,
+            title="Ride home", distance_km=28.1, avg_hr=127, max_hr=141, avg_power=178, weighted_power=180,
+            load_score=48.0, hr_source=HrSource.PAIRED_SENSOR,
+        )
+        fx.add_stream(s, ride, fx.fade_ride_channels(minutes=60, power_w=180.0, fade_w=172.0,
+                                                  hr_start=122.0, hr_end=134.0, speed=7.8))
+
+
 def _seed_progressed_activities(aid, today: dt.date, *, nine_sessions: bool) -> None:
     """The progressed week's device activities (``fixed_weeks=True``): one for each done session in
     ``PROGRESSED_DONE``, on its day and linked to it."""
@@ -1139,7 +1154,8 @@ def seed_gallery_athlete(email: str, *, long_text: bool = False, rest_day: bool 
                          nine_sessions: bool = False, empty_week: bool = False,
                          thresholds: bool = True, week_states: bool = False, fixed_weeks: bool = False,
                          stats: bool = False, suggestion: bool = False, shoes: bool = False,
-                         plan_items: bool = False, history: bool = True, busy_day: bool = False) -> None:
+                         plan_items: bool = False, history: bool = True, busy_day: bool = False,
+                         unplanned: bool = False) -> None:
     """Seed the whole gallery athlete for ``email``; ``plan_items`` adds the plan above the sessions
     (``_seed_plan_items``), which shows the Plan tab. ``history=False`` leaves out the twelve weeks of
     self-reports (``_seed_history``, most of the seed's time), for a test whose screens show none of them."""
@@ -1170,6 +1186,8 @@ def seed_gallery_athlete(email: str, *, long_text: bool = False, rest_day: bool 
         _seed_states_context(aid, today)
         _seed_states_recordings(aid, today)
     _seed_done_activities(aid, today)
+    if unplanned:
+        _seed_unplanned_ride(aid, today)
     if busy_day:
         with use_athlete(aid), open_session() as s:
             fx.raw_and_result(s, key=BUSY_STRENGTH_KEY, sport=SportType.STRENGTH, day=today, minutes=28,

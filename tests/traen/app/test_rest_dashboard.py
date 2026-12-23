@@ -105,9 +105,9 @@ def test_today_is_athlete_scoped(client, monkeypatch):
     assert client.get("/api/today").json()["plan"] is None  # Bob's plan is invisible
 
 
-def test_activity_detail_carries_execution_report(client, monkeypatch):
-    """The detail endpoint computes planned-vs-executed on read — the migration
-    had left report=None, silently dropping linkage/execution from the page."""
+def test_a_recording_names_its_session_and_the_session_carries_the_recording(client, monkeypatch):
+    """A done session is one screen (WORKLOG D305): its page carries its activity's recording whole, and
+    the activity's own page and list row name the session, which is where they lead."""
     from datetime import UTC, datetime
 
     from traen.db.models import ActivityResult, RawActivity
@@ -130,9 +130,11 @@ def test_activity_detail_carries_execution_report(client, monkeypatch):
         ))
 
     body = client.get("/api/activity/777").json()
-    assert body["linkage"] is not None, "planned-session linkage missing from detail payload"
-    assert body["linkage"]["title"] == "Easy Run"
-    assert body["execution"] is not None
+    session = client.get(f"/api/plan/sessions/{body['session_id']}").json()
+    assert (session["title"], session["status"], session["activity_key"]) == ("Easy Run", "completed", "777")
+    assert session["recording"] == body
+    (row,) = client.get("/api/activities").json()["activities"]
+    assert (row["key"], row["session_id"]) == ("777", body["session_id"])
 
 
 def _week_yaml(iso_week: str, session_id: str) -> str:

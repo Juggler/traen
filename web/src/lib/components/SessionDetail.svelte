@@ -1,43 +1,48 @@
 <script>
-  // Session (m003 TASK-011; UX-008, UX-004, FEAT-008). One session, in the order the athlete needs
-  // it: the session card first (its photo, title, status, key figures and the profile at full
-  // size), then how it went once it is done, then its structure (the steps only) and the kit to have
-  // ready, then the explanation (the purpose, why this session), then the actions, the session's one
-  // primary action first (UX-008). A strength log's primary sits directly under its sets, and a
-  // planned swim's is the report's Send, in one card with marking it done without the sets. What the
-  // athlete records afterwards follows, and last one record card: their notes and the session's
-  // changes with their reasons, a row each (UI review 2026-12-02). One column up to a desktop (UX-016),
-  // where the card stands on the left, held in view, and the sheet scrolls beside it (DESIGN.md,
-  // "Desktop"). The layout keys on the page's own width, so in the Calendar's side sheet (`embedded`,
-  // without its Back) it stays one column.
+  // Session (m003 TASK-011; UX-008, UX-004, FEAT-008). One session, in the order the athlete needs it.
+  //
+  // **To do**, the session card (its photo, title, key figures and the profile at full size) heads one
+  // sheet: the action, the structure and the kit to have ready, the explanation, and last the notes and
+  // the session's changes, a row each (UI review 2026-12-02).
+  //
+  // **Done**, the recording is the screen: the card says what was done, and "How it went" draws it against
+  // the plan (Recording), with nothing to open first. The recording was a second screen behind "View
+  // activity data", which repeated the card, the result and the record, and hid the rest in seven tabs.
+  // What the athlete adds afterwards follows, then every other figure, then the plan. A strength session
+  // keeps its log as the middle of the screen, done or not.
+  //
+  // One column up to a desktop (UX-016), where a session to do holds its card in view on the left, and a
+  // done one gives the recording the wide side and stands the record and the plan under the card
+  // (DESIGN.md, "Desktop"). The layout keys on the page's own width, so in the Calendar's side sheet
+  // (`embedded`, without its Back) it stays one column.
   import { flushSync, untrack } from "svelte";
   import Button from "./Button.svelte";
+  import DetailColumns from "./DetailColumns.svelte";
   import ExecutionSummary from "./ExecutionSummary.svelte";
   import FigureBlock from "./FigureBlock.svelte";
+  import IntensityProfile from "./IntensityProfile.svelte";
   import Fold from "./Fold.svelte";
+  import Recording, { recordingShows } from "./activity/Recording.svelte";
+  import RecordingMore from "./activity/RecordingMore.svelte";
   import Parts from "./Parts.svelte";
   import SessionChanges from "./SessionChanges.svelte";
   import SessionHero from "./SessionHero.svelte";
   import SessionReportCard from "./SessionReportCard.svelte";
   import SessionStructure from "./SessionStructure.svelte";
-  import SetTableCompare from "./SetTableCompare.svelte";
   import ShoePick from "./ShoePick.svelte";
   import StatusBadge from "./StatusBadge.svelte";
   import StrengthSetTable from "./StrengthSetTable.svelte";
   import SwimReportComposer from "./SwimReportComposer.svelte";
-  import SwimReportTable from "./SwimReportTable.svelte";
-  import ZoneCompareBar from "./ZoneCompareBar.svelte";
   import { interactions, toggleCompletion, addComment, loadSessionReport, sessionReports } from "../interactions.svelte.js";
   import { fuellingPlanLabel } from "../sessionReport.js";
-  import { openActivity } from "../activityNav.svelte.js";
+  import { mainSegment, repeatsTheStep } from "../intensityProfile.js";
   import { goTo } from "../routes.js";
   import { photoFor } from "../photos.js";
   import { fmtDate, localToday } from "../dates.js";
   import { completionLocked, isExecuted, strengthCapture } from "../status.js";
-  import { asLine, athleteNotes, count, noteParagraphs, SPORT_LABEL } from "../words.js";
+  import { doneFigures, doneWhen, doneWhere, plannedLine, showsRecording } from "../recordingView.js";
+  import { asLine, athleteNotes, noteParagraphs, SPORT_LABEL } from "../words.js";
   import { amountOf, keyFigures, mainSet, planDistance, sessionActions, splitAmount, strengthCounts, targetParts } from "../sessionView.js";
-  import { comparesZones } from "../zones.js";
-  import { holdInView } from "../holdInView.js";
 
   let { session = null, embedded = false } = $props();
   const uid = $props.id();
@@ -72,9 +77,19 @@
       sending = false;
     }
   }
+  // The box stands on a session with no record of its own, and past that while a note in it is not sent:
+  // the watch's recording can arrive while the athlete writes, or as a send fails.
+  const noting = $derived(!recorded || sending || !!draft.trim());
   // A comment or a tick that did not land says so beside its control (interactions.writeErrors).
   const commentError = $derived(session ? interactions.writeErrors[`comment:${session.id}`] : null);
   const tickError = $derived(session ? interactions.writeErrors[`done:${session.id}`] : null);
+
+  // The recording behind a done session, on the page with it. `spread`: the done screen's own order, on
+  // every sport but strength.
+  const recording = $derived(session && isExecuted(session.status) ? session.recording ?? null : null);
+  const spread = $derived(showsRecording(session));
+  // A row the athlete logged by hand holds no recording to draw: the comparison says so in words.
+  const byHand = $derived(!!session?.execution?.no_device_data && !session?.swim_report);
 
   // The completion control (sessionActions) reads the effective done-state (Garmin match, manual
   // row, or optimistic overlay, all folded into session.status). It locks when a Garmin activity
@@ -92,10 +107,6 @@
   let strengthLog = $state(null);
   const actions = $derived(session ? sessionActions(session, kind === "strength" ? strengthLive : null) : null);
 
-  // A confirmed swim report, straight off the snapshot payload. The composer is offered on any swim
-  // the device has not already claimed and that is not dated after today (`actions.swim`); a report
-  // sent for a session already marked done upgrades it in place.
-  const swimReport = $derived(session?.sport === "swim" ? session.swim_report : null);
   // Fetch the record once the session has an activity to attach it to.
   //
   // The key is read tracked (a new activity must fetch); the CALL is untracked.
@@ -114,14 +125,17 @@
   const code = $derived(session?.title?.match(/^([A-Z]{0,3}\d{1,3})\s*(?:AM|PM)?\s*[—–-]/u)?.[1] ?? null);
   // The card's date line and small print are parts: a line breaks between them, never inside one
   // ("Key session", "Difficulty 4/10"), and leaves no separator at its end (Parts).
-  const eyebrow = $derived(session ? [fmtDate(session.date), SPORT_LABEL[session.sport] ?? "Session", session.part,
+  const eyebrow = $derived(session ? [recording ? doneWhen(recording) : fmtDate(session.date), SPORT_LABEL[session.sport] ?? "Session", session.part,
                                       session.key ? "Key session" : null, code].filter(Boolean) : []);
   const pool = $derived(session?.pool_length ? `${String(session.pool_length).replace(/(\d)\s*m$/, "$1 m")} pool` : null);
-  const details = $derived(session ? [pool, session.difficulty ? `Difficulty ${session.difficulty}/10` : null,
-                                      session.rpe_overall ? `${session.rpe_overall} overall` : null].filter(Boolean) : []);
+  const asked = $derived(session ? [session.difficulty ? `Difficulty ${session.difficulty}/10` : null,
+                                    session.rpe_overall ? `${session.rpe_overall} overall` : null].filter(Boolean) : []);
+  // Done, the small print is where and in what weather; what the plan asked for stands with the plan.
+  const details = $derived([pool, ...(recording ? doneWhere(recording) : asked)].filter(Boolean));
   // The card's figures, true in every state: done figures with the plan as their caption once the
   // session is done, the planned distance when its pace cannot be timed, else the plan (sessionView).
-  const figures = $derived(keyFigures(session));
+  const figures = $derived(recording ? doneFigures(recording) : keyFigures(session));
+  const planned = $derived(recording ? plannedLine(session) : null);
   // What the card already states of the result (its done duration), so "How it went" says it once.
   const stated = $derived(figures.filter((f) => f.done).map((f) => f.metric));
   const executed = $derived(!!session && isExecuted(session.status) && !!session.execution?.executed);
@@ -148,14 +162,8 @@
   // whose card already says Done (a line saying it stays completed said it a second time, the design
   // critic of 2026-12-02).
   const toggleLook = $derived(actions?.primary?.kind === "toggle" ? "primary" : "secondary");
-  const watchDone = $derived(!!actions?.toggle?.locked && toggleLook !== "primary");
-  // The recorded activity behind a done session, opened from the foot of "How it went" in one look on
-  // every sport (the redesign of 2026-12-02: a solid orange button on a run and an outline one lower
-  // down on a swim read as two different things). An activity comes only with a done session, which
-  // always has its result.
-  const hasActivity = $derived(!!actions && (!!actions.activity || actions.primary?.kind === "activity"));
   // The toggle's own row; a swim's finishing is its own card, toggle and all.
-  const actionRow = $derived(!!actions && !actions.swim && !!actions.toggle && !watchDone);
+  const actionRow = $derived(!!actions && !actions.swim && !!actions.toggle && !actions.toggle.locked);
   const hasStructure = $derived(
     (kind === "endurance" && session.structure.steps?.length > 0) || (kind === "strength" && session.structure.blocks?.length > 0)
   );
@@ -175,8 +183,8 @@
   let toggleBox = $state(null);
   let pressedAt = 0;
   let keepAt = null;
-  const moves = () => [result, toggleLook, actions?.activity, actions?.primary?.kind, session?.status, session?.execution,
-    session?.activity_key, tickError];
+  const moves = () => [result, toggleLook, actions?.primary?.kind, session?.status, session?.execution,
+    session?.activity_key, recording, tickError];
   const holding = () => !!toggleBox && (toggleBox.contains(document.activeElement) || performance.now() - pressedAt < 15000);
   $effect.pre(() => {
     moves();
@@ -202,18 +210,26 @@
     pressedAt = performance.now();
     toggleCompletion(session.id, actions.toggle.done);
   }
+  // "How it went" in words, where there is no recording to draw or the athlete logged it themselves, and
+  // the recording, where it holds more than the card says of it.
+  const told = $derived(result && (!recording || byHand || !!session.execution?.strength));
+  const drawn = $derived(!!recording && recordingShows(recording, session));
+  /** Whether the post-session record is on the screen. */
+  const recorded = $derived(!!session?.activity_key && kind !== "strength");
+  const threshold = $derived.by(() => {
+    const target = mainSegment(session?.structure?.steps)?.target;
+    return target && !target.is_relative ? target.threshold : null;
+  });
   let whyOpen = $state(false);
-  // Once the session is done the step list folds to one line, its count beside its name, since the result
-  // above it is what the athlete came for and the card still draws the shape (DESIGN.md, principle 6); a
-  // strength session's exercises fold once a watch recorded it, when they are a log with nothing to log,
-  // with no count, since its card leads with the exercises and the sets.
-  const folds = $derived(!!result && (kind === "strength" ? locked : kind === "endurance" && hasStructure));
-  const foldCount = $derived(kind === "strength" ? "" : count(session?.structure?.steps?.length ?? 0, "step"));
-  let structureOpen = $state(false);
 </script>
 
 {#snippet heroFigures()}
-  {#each figures as f (f.caption)}<FigureBlock value={f.value} unit={f.unit} caption={f.caption} size={f.size} />{/each}
+  {#each figures as f (f.caption)}<FigureBlock value={f.value} unit={f.unit} caption={f.caption} size={recording ? "normal" : f.size} />{/each}
+{/snippet}
+
+{#snippet plannedRow()}
+  <!-- What the figures above are read against, in one line (they were a table of dashes and repeats). -->
+  <p class="planned">{planned}</p>
 {/snippet}
 
 {#snippet toggleButton(variant, full)}
@@ -236,6 +252,115 @@
               onclick={() => strengthLog?.logAll()}>{actions.primary.label}</Button>
       <p class="loghint" id="{uid}-loghint">Each set is logged as prescribed. You can change any of them afterwards.</p>
     </div>
+  {/if}
+{/snippet}
+
+{#snippet structure()}
+  <section class="card" aria-labelledby="{uid}-structure">
+    <h2 class="h" id="{uid}-structure">{kind === "strength" ? "Exercises" : "Session structure"}</h2>
+    {#if spread}
+      <!-- The plan as it was drawn before the session: how hard it was meant to be, and its profile. -->
+      {#if asked.length}<p class="asked"><Parts parts={asked} /></p>{/if}
+      {#if kind === "endurance" && hasStructure && !repeatsTheStep(session.structure.steps)}
+        <IntensityProfile steps={session.structure.steps} sport={session.sport} named={false} stated={null} threshold={threshold} />
+      {/if}
+    {/if}
+    <div class="steps">
+      {#if kind === "strength"}
+        <StrengthSetTable {session} {locked} bind:live={strengthLive} bind:this={strengthLog} after={logRow} />
+      {:else if kind === "endurance" && hasStructure}
+        <SessionStructure steps={session.structure.steps} main={main?.top ?? null} />
+      {:else}
+        <p class="plain">{[session.structure.effort, session.structure.activity_type].filter(Boolean).join(" · ")
+          || "No steps are written for this session."}</p>
+      {/if}
+    </div>
+  </section>
+{/snippet}
+
+{#snippet kit()}
+  {#if session.shoe || recording?.shoe || prep}
+    <!-- The kit, after the work it serves: the run's shoe (the one it was run in, once done), then fuel and
+         gear, a row each in one label column, read before the session and before the log. -->
+    <section class="card" aria-labelledby="{uid}-kit">
+      <h2 class="h" id="{uid}-kit">Kit</h2>
+      <div class="kit">
+        {#if recording?.shoe}
+          <div class="kitshoe"><ShoePick kind="activity" id={recording.shoe.activity_key} view={recording.shoe} /></div>
+        {:else if session.shoe}
+          <div class="kitshoe"><ShoePick kind="session" id={session.id} view={session.shoe} /></div>
+        {/if}
+        {#if prep}
+          <dl class="prep">
+            {#if session.fuelling}
+              <!-- The prescribed fuelling dose (gap 12), read BEFORE the session, which is the point of
+                   prescribing it. Rates only; the recorded side lives in the record. -->
+              <div><dt>Fuel</dt><dd><span class="tnum">{fuellingPlanLabel(session.fuelling)}</span>{#if session.fuelling.notes}<span class="soft">. {session.fuelling.notes}</span>{/if}</dd></div>
+            {/if}
+            {#if session.equipment?.length}<div><dt>Gear</dt><dd>{session.equipment.join(", ")}</dd></div>{/if}
+          </dl>
+        {/if}
+      </div>
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet record()}
+  <!-- The post-session record, on every sport but strength, whose log collects the same three
+       fields beside its sets. Offered once the session has an activity behind it, and attached
+       to the activity, the handle that survives a retransform. Keyed: the card holds
+       per-activity draft, hydration and save-queue state that must never carry over. -->
+  {#if recorded}
+    {#key session.activity_key}
+      <section class="card">
+        <SessionReportCard
+          activityKey={session.activity_key}
+          durationMinutes={session.recording?.duration_min ?? session.duration_min ?? 0}
+          plannedFuelling={session.fuelling ?? null}
+        />
+      </section>
+    {/key}
+  {/if}
+{/snippet}
+
+{#snippet foot()}
+  <!-- Last, and quiet: the athlete's notes and how the session came to be as it is (UI review
+       2026-12-02), under the sections and below their headings' weight (the design critic of 2026-12-03:
+       headed alike, the foot competed with the session). Adding a note is an inline action, an
+       underlined word (DESIGN.md, principle 4), on a session with no record of its own yet: the record
+       has a Notes field, and both reach the athlete's Claude in one list. Unnamed: a name holding
+       "notes" would compete with that field for the label. -->
+  {#if comments.length || noting || session.changes?.length}
+    <section class="card foot">
+      {#if comments.length}
+        <ol class="notes">
+          {#each comments as c (c.id)}
+            <li class="comment">
+              <p class="cbody">{c.body}</p>
+              <span class="cmeta">{fmtDate(localToday(new Date(c.created_at)))}</span>
+            </li>
+          {/each}
+        </ol>
+      {/if}
+      {#if noting}
+        <div class="noterow">
+          <button type="button" class="addnote" aria-expanded={noteOpen} aria-controls="{uid}-note" onclick={openNote}>Add a note</button>
+        </div>
+        <div class="note" id="{uid}-note" hidden={!noteOpen}>
+          <textarea class="cinput" id="comment-{session.id}" name="comment" aria-label="Your note about this session"
+                    bind:value={draft} bind:this={noteBox} rows="3"
+                    aria-describedby={askedForNote && !draft.trim() ? `${uid}-need` : undefined}></textarea>
+          <div class="noteacts">
+            <Button variant="secondary" busy={sending} onclick={submit}>Add</Button>
+          </div>
+          {#if askedForNote && !draft.trim()}<p class="need" id="{uid}-need" role="alert">Write a note first.</p>{/if}
+          {#if commentError}<p class="writeerror" role="alert">{commentError}</p>{/if}
+        </div>
+      {/if}
+      {#if session.changes?.length}
+        <div class="changesrow"><SessionChanges changes={session.changes} /></div>
+      {/if}
+    </section>
   {/if}
 {/snippet}
 
@@ -284,13 +409,86 @@
   {:else if counts?.exercises}
     <section class="mainset" aria-label="Exercises">
       <!-- Once done, the counts are the plan's, said as the main set's are (the audit of 2026-12-03). -->
-      {#if executed}<p class="ms-name">Planned</p>{/if}
+      {#if executed}<p class="ms-name">{planned ?? "Planned"}</p>{/if}
       <div class="ms-figs">
         <FigureBlock value={counts.exercises} caption={counts.exercises === 1 ? "Exercise" : "Exercises"} size="normal" />
         {#if counts.sets}<FigureBlock value={counts.sets} caption={counts.sets === 1 ? "Set" : "Sets"} size="normal" />{/if}
       </div>
     </section>
   {/if}
+{/snippet}
+
+{#snippet card()}
+  <SessionHero {session} {photo} {eyebrow} {details} figures={heroFigures} done={session.status === "completed" && !logging}
+               badge={logging || ["partial", "modified", "missed"].includes(session.status) ? status : null}
+               recorded={spread} stated={mainAmount ? main.top : null}
+               lead={spread ? (planned ? plannedRow : null) : main || counts?.exercises ? mainRow : null} />
+{/snippet}
+
+{#snippet happened()}
+  <!-- The session's action comes first, directly under its card, on a session of today or before:
+       after training the athlete opens it for that, and it sat two screens down, under the plan (the
+       design critic of 2026-12-02). A session still ahead has none, and reads as before. -->
+  {#if actions?.swim}
+    <!-- A swim's finishing, in one card: what was swum, sent (the primary while the swim is not done,
+         and on a swim marked done by hand a report that upgrades the mark in place), or, without the
+         sets, marked completed. -->
+    <section class="card" aria-label="Log what you swam">
+      <SwimReportComposer {session} primary={actions.primary?.kind === "swim"} />
+      {#if actions.toggle}
+        <div class="orrow" bind:this={toggleBox}>
+          <span class="or">{actions.toggle.done ? "Marked without the sets" : "Or, without the sets"}</span>
+          {@render toggleButton("secondary", false)}
+          {#if tickError}<p class="writeerror" role="alert">{tickError}</p>{/if}
+        </div>
+      {/if}
+    </section>
+  {/if}
+  {#if actionRow}
+    <!-- Marking it done by hand: one toggle in one place, whatever its look, so a mark or an unmark
+         changes its look, never the button, and the focus stays on it; the result a mark brings, and
+         the recording behind it, appear under it. -->
+    <div class="actions">
+      <div class="toggle" bind:this={toggleBox}>
+        {@render toggleButton(toggleLook, true)}
+        {#if tickError}<p class="writeerror" role="alert">{tickError}</p>{/if}
+      </div>
+    </div>
+  {/if}
+
+  {#if told || drawn}
+    <!-- What happened, against the plan: the result comes before the explanation (UX-004). -->
+    <section class="card" aria-labelledby="{uid}-result">
+      <h2 class="h" id="{uid}-result">How it went</h2>
+      {#if told}
+        <ExecutionSummary execution={session.execution} status={session.status} sport={session.sport}
+                          marked={session.marked === true} plannedDistance={planDistance(session)}
+                          omit={recording ? ["duration", "distance", "load"] : stated} />
+      {/if}
+      {#if drawn}<Recording {recording} {session} />{/if}
+    </section>
+  {/if}
+
+  {#if !spread}
+    <!-- A strength log is the session's action: its purpose comes before it (UX-004). -->
+    {#if kind === "strength"}{@render about()}{/if}
+    {@render structure()}
+    {@render kit()}
+    {#if kind !== "strength"}{@render about()}{/if}
+    {#if recording}{@render more()}{/if}
+    {@render record()}
+    {@render foot()}
+  {/if}
+{/snippet}
+
+{#snippet more()}<RecordingMore {recording} {session} />{/snippet}
+
+{#snippet plan()}
+  <!-- The plan it was done from, whole: it was folded to a line, and another tap to read. -->
+  {@render about()}
+  {@render structure()}
+  {@render kit()}
+  {@render foot()}
 {/snippet}
 
 <div class="detail">
@@ -302,197 +500,25 @@
       <Button variant="primary" full onclick={() => goTo({ kind: "calendar" })}>Open your week</Button>
     </section>
   {:else}
-    <div class="cols">
-      <div class="held" {@attach holdInView}>
-        <SessionHero {session} {photo} {eyebrow} {details} figures={heroFigures} done={session.status === "completed" && !logging}
-                     badge={logging || ["partial", "modified", "missed"].includes(session.status) ? status : null}
-                     lead={main || counts?.exercises ? mainRow : null} stated={mainAmount ? main.top : null} />
-      </div>
-
-      <!-- Everything the card leads to, as sections of one sheet divided by hairlines, not a stack of
-           cards (DESIGN.md, principle 1: an object is a card, a screen is a sheet). -->
-      <div class="sheet">
-        <!-- The session's action comes first, directly under its card, on a session of today or before:
-             after training the athlete opens it for that, and it sat two screens down, under the plan (the
-             design critic of 2026-12-02). A session still ahead has none, and reads as before. -->
-        {#if actions?.swim}
-          <!-- A swim's finishing, in one card: what was swum, sent (the primary while the swim is not done,
-               and on a swim marked done by hand a report that upgrades the mark in place), or, without the
-               sets, marked completed. -->
-          <section class="card" aria-label="Log what you swam">
-            <SwimReportComposer {session} primary={actions.primary?.kind === "swim"} />
-            {#if actions.toggle}
-              <div class="orrow" bind:this={toggleBox}>
-                <span class="or">{actions.toggle.done ? "Marked without the sets" : "Or, without the sets"}</span>
-                {@render toggleButton("secondary", false)}
-                {#if tickError}<p class="writeerror" role="alert">{tickError}</p>{/if}
-              </div>
-            {/if}
-          </section>
-        {/if}
-        {#if actionRow}
-          <!-- Marking it done by hand: one toggle in one place, whatever its look, so a mark or an unmark
-               changes its look, never the button, and the focus stays on it; the result a mark brings, and
-               the activity behind it, appear under it. -->
-          <div class="actions">
-            <div class="toggle" bind:this={toggleBox}>
-              {@render toggleButton(toggleLook, true)}
-              {#if tickError}<p class="writeerror" role="alert">{tickError}</p>{/if}
-            </div>
-          </div>
-        {/if}
-
-
-        {#if result}
-          <!-- What happened, against the plan: the result comes before the explanation (UX-004). -->
-          <section class="card" aria-labelledby="{uid}-result">
-            <h2 class="h" id="{uid}-result">How it went</h2>
-            <ExecutionSummary execution={session.execution} status={session.status} sport={session.sport}
-                              marked={session.marked === true} plannedDistance={planDistance(session)} omit={stated} />
-            <!-- For swim the as-swum table REPLACES SetTableCompare and absorbs its outcome dots: one
-                 table answers both "what did you swim?" and "did you do the session?". -->
-            {#if swimReport}
-              <SwimReportTable report={swimReport} compare={session.execution?.sets ?? []} />
-            {:else if session.execution?.sets?.length}
-              <SetTableCompare sets={session.execution.sets} />
-            {/if}
-            {#if comparesZones(session.execution?.zones)}
-              <ZoneCompareBar zones={session.execution.zones} />
-            {/if}
-            {#if hasActivity}
-              <div class="resfoot">
-                <Button variant="secondary" full onclick={() => openActivity(session.activity_key)}>View activity data</Button>
-              </div>
-            {/if}
-          </section>
-        {/if}
-
-        <!-- A strength log is the session's action: its purpose comes before it (UX-004). -->
-        {#if kind === "strength"}{@render about()}{/if}
-
-        <section class="card" aria-labelledby="{uid}-structure">
-          {#if folds}
-            <h2 class="h fh" id="{uid}-structure">
-              <Fold title open={structureOpen} controls="{uid}-steps" ontoggle={() => (structureOpen = !structureOpen)}>
-                {kind === "strength" ? "Exercises" : "Session structure"}{#if foldCount}{" "}<span class="foldcount">{foldCount}</span>{/if}
-              </Fold>
-            </h2>
-          {:else}
-            <h2 class="h" id="{uid}-structure">{kind === "strength" ? "Exercises" : "Session structure"}</h2>
-          {/if}
-          <div class="steps" id="{uid}-steps" hidden={folds && !structureOpen}>
-            {#if kind === "strength"}
-              <StrengthSetTable {session} {locked} bind:live={strengthLive} bind:this={strengthLog} after={logRow} />
-            {:else if kind === "endurance" && hasStructure}
-              <SessionStructure steps={session.structure.steps} main={main?.top ?? null} />
-            {:else}
-              <p class="plain">{[session.structure.effort, session.structure.activity_type].filter(Boolean).join(" · ")
-                || "No steps are written for this session."}</p>
-            {/if}
-          </div>
-        </section>
-
-        {#if session.shoe || prep}
-          <!-- The kit, after the work it serves: the run's shoe, then fuel and gear, a row each
-               in one label column, read before the session and before the log. -->
-          <section class="card" aria-labelledby="{uid}-kit">
-            <h2 class="h" id="{uid}-kit">Kit</h2>
-            <div class="kit">
-              {#if session.shoe}<div class="kitshoe"><ShoePick kind="session" id={session.id} view={session.shoe} /></div>{/if}
-              {#if prep}
-                <dl class="prep">
-                  {#if session.fuelling}
-                    <!-- The prescribed fuelling dose (gap 12), read BEFORE the session, which is the point of
-                         prescribing it. Rates only; the recorded side lives in the record below. -->
-                    <div><dt>Fuel</dt><dd><span class="tnum">{fuellingPlanLabel(session.fuelling)}</span>{#if session.fuelling.notes}<span class="soft">. {session.fuelling.notes}</span>{/if}</dd></div>
-                  {/if}
-                  {#if session.equipment?.length}<div><dt>Gear</dt><dd>{session.equipment.join(", ")}</dd></div>{/if}
-                </dl>
-              {/if}
-            </div>
-          </section>
-        {/if}
-
-        {#if kind !== "strength"}{@render about()}{/if}
-
-
-        <!-- The post-session record, on every sport but strength, whose log collects the same three
-             fields beside its sets. Offered once the session has an activity behind it, and attached
-             to the activity, the handle that survives a retransform. Keyed: the card holds
-             per-activity draft, hydration and save-queue state that must never carry over. -->
-        {#if session.activity_key && kind !== "strength"}
-          {#key session.activity_key}
-            <section class="card">
-              <SessionReportCard
-                activityKey={session.activity_key}
-                durationMinutes={session.execution?.duration_min ?? session.duration_min ?? 0}
-                plannedFuelling={session.fuelling ?? null}
-              />
-            </section>
-          {/key}
-        {/if}
-
-        <!-- Last, and quiet: the athlete's notes and how the session came to be as it is (UI review
-             2026-12-02), under the sections and below their headings' weight (the design critic of 2026-12-03:
-             headed alike, the foot competed with the session). Adding a note is an inline action, an
-             underlined word (DESIGN.md, principle 4). Unnamed: a name holding "notes" would compete with the
-             post-session record's Notes field for that label. -->
-        <section class="card foot">
-          {#if comments.length}
-            <ol class="notes">
-              {#each comments as c (c.id)}
-                <li class="comment">
-                  <p class="cbody">{c.body}</p>
-                  <span class="cmeta">{fmtDate(localToday(new Date(c.created_at)))}</span>
-                </li>
-              {/each}
-            </ol>
-          {/if}
-          <div class="noterow">
-            <button type="button" class="addnote" aria-expanded={noteOpen} aria-controls="{uid}-note" onclick={openNote}>Add a note</button>
-          </div>
-          <div class="note" id="{uid}-note" hidden={!noteOpen}>
-            <textarea class="cinput" id="comment-{session.id}" name="comment" aria-label="Your note about this session"
-                      bind:value={draft} bind:this={noteBox} rows="3"
-                      aria-describedby={askedForNote && !draft.trim() ? `${uid}-need` : undefined}></textarea>
-            <div class="noteacts">
-              <Button variant="secondary" busy={sending} onclick={submit}>Add</Button>
-            </div>
-            {#if askedForNote && !draft.trim()}<p class="need" id="{uid}-need" role="alert">Write a note first.</p>{/if}
-            {#if commentError}<p class="writeerror" role="alert">{commentError}</p>{/if}
-          </div>
-          {#if session.changes?.length}
-            <div class="changesrow"><SessionChanges changes={session.changes} /></div>
-          {/if}
-        </section>
-      </div>
-    </div>
+    <DetailColumns {spread} {card} main={happened} {more} own={record} {plan} />
   {/if}
 </div>
 
 <style>
   /* The shell's column (`--column`, desk.js: 640 px up to a desktop's), centred beside the side navigation;
-     the columns below key on this width, not the window's. */
+     the columns (DetailColumns) key on this width, not the window's. */
   .detail { width: 100%; max-width: var(--column, 640px); margin: 0 auto; display: flex; flex-direction: column;
             gap: var(--space-4); min-width: 0; overflow-x: clip; container-type: inline-size; }
-  .cols { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-  /* A desktop's two columns (DESIGN.md, "Desktop"): the card, held in view while it fits the window
-     (holdInView.js), and the sheet scrolling beside it, both from the top. Not stretched to each other. */
-  @container (min-width: 880px) {
-    .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-5); align-items: start; }
-    .held:global([data-held]) { position: sticky; top: 0; }
-  }
 
   .card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-5); }
-  /* The sheet under the session card is the app's one (app.css, `.sheet`). */
-  .sheet > .actions { padding: var(--space-4) var(--space-5); }
   .h { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
-  /* A folded section's heading: the fold takes the heading's own type, its count quiet beside it. */
+  /* The why's fold where it heads its own section: the fold takes the heading's own type. */
   .fh { margin: calc(-1 * var(--space-2)) 0; }
   .fh :global(.fold) { font: inherit; }
-  .foldcount { margin-left: var(--space-1); font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
+  .planned { margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--divider); font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
+  :global(.hero.done) .planned { border-top-color: var(--done-soft); }
+  .asked { margin: calc(-1 * var(--space-2)) 0 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .steps { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-  .steps[hidden] { display: none; }
 
   /* The main set inside the session card: its name, then its key figures in a row. */
   .mainset { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3);
@@ -520,10 +546,8 @@
   .whytext p { margin: 0; }
   .whytext[hidden] { display: none; }
 
-  /* The foot of "How it went": the recorded activity. */
-  .resfoot { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
   /* The actions: the session's one primary action, then what else it offers. */
-  .actions { display: flex; flex-direction: column; gap: var(--space-3); }
+  .actions { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5); }
   .toggle { display: flex; flex-direction: column; }
   .logrow { display: flex; flex-direction: column; gap: var(--space-2); }
   .loghint { margin: 0; font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); text-align: center; }
@@ -547,7 +571,7 @@
              cursor: pointer; font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0);
              text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .addnote:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tag); }
-  .changesrow { border-top: 1px solid var(--divider); padding-top: var(--space-1); }
+  .changesrow:not(:first-child) { border-top: 1px solid var(--divider); padding-top: var(--space-1); }
   /* The why, folded under the purpose it explains. */
   .whyfold { margin: calc(-1 * var(--space-2)) 0; }
   .note { display: flex; flex-direction: column; gap: var(--space-2); }

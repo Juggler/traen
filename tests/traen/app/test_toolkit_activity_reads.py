@@ -164,7 +164,8 @@ def test_activity_detail_serves_one_load_and_labels_garmins_training_effect(athl
 
 def test_garmins_figures_stay_stored_and_the_dashboard_still_shows_them(athlete):
     """The tool's output changes; nothing stored does, and the dashboard's own payload (a typed
-    schema of its own, not the tool's envelope) keeps Garmin's load, zones and training effect."""
+    schema of its own, not the tool's envelope) keeps Garmin's load and training effect. One time in
+    zone stands on a screen: traen's."""
     from traen.pages.dashboard.activity_detail import build_activity_detail_payload
 
     _seed_ride(athlete)
@@ -174,10 +175,8 @@ def test_garmins_figures_stay_stored_and_the_dashboard_still_shows_them(athlete)
             .where(RawActivity.provider_activity_id == RIDE_KEY)
         ).scalar_one()
         assert (ride.garmin_load, ride.aerobic_te) == (138.0, 2.4)
-        payload = build_activity_detail_payload(ride, key=RIDE_KEY, stream_row=None, peaks=[], report=None)
+        payload = build_activity_detail_payload(ride, key=RIDE_KEY, stream_row=None, peaks=[])
     assert (payload.headline.garmin_load, payload.headline.aerobic_te) == (138.0, 2.4)
-    assert payload.zones.garmin_hr == {"Z1": 10.0, "Z2": 30.0, "Z3": 6.0}
-    assert payload.zones.garmin_power == {"Z1": 7.0, "Z2": 33.0, "Z3": 6.0}
 
 
 #: Any uuid, the analytics row's or another row's.

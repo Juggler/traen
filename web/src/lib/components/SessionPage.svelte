@@ -1,5 +1,6 @@
 <script>
   import { completionsFor } from "../interactions.svelte.js";
+  import { showsRecording } from "../recordingView.js";
   import { effectiveStatus } from "../status.js";
   import { loadSession } from "../pages.js";
   import { contentRendered } from "../navigationTiming.js";
@@ -8,8 +9,9 @@
   import SessionDetail from "./SessionDetail.svelte";
   import Skeleton from "./Skeleton.svelte";
 
-  // `day`: the athlete's day this page states, for App's midnight retry.
-  let { id, embedded = false, refreshVersion = 0, onread = () => {}, day = $bindable(null) } = $props();
+  // `day`: the athlete's day this page states, for App's midnight retry. `recorded`: the session's
+  // recording is on the screen, which takes a wider column (desk.js).
+  let { id, embedded = false, refreshVersion = 0, onread = () => {}, day = $bindable(null), recorded = $bindable(false) } = $props();
   const page = pagePayload({
     key: () => id, load: loadSession, refresh: () => refreshVersion, onread: (p) => onread(p),
     missing: (e) => e.status === 404, onData: (session) => { day = session.today ?? null; }, keepError: true,
@@ -20,6 +22,7 @@
   const overlay = $derived(completionsFor(page.stamp));
   const session = $derived(page.data ? { ...page.data, status: effectiveStatus(page.data, overlay, page.data.today),
                                          marked: overlay[page.data.id] === true } : null);
+  $effect(() => { recorded = showsRecording(session); });
   $effect(() => { if (page.loaded && !embedded) contentRendered("session", !page.loading && !page.error); });
 </script>
 

@@ -572,7 +572,7 @@ def week_completions(
     (``traen.plan.completion``) handed that week's sessions (``prescribed_sessions_for_date``'s dicts, the
     week starting ``monday``) and its activities, so a link to a session outside the week claims nothing.
     The week summary reads it, and so does ``recent_activities``' session column
-    (``activity_view._completed_sessions``), one week at a time, so the two agree on every activity."""
+    (``activity_view.completed_sessions``), one week at a time, so the two agree on every activity."""
     return completions(session, [
         PlannedRef(s["id"], monday + datetime.timedelta(days=s["day_of_week"]), s["session_type"],
                    s.get("duration_minutes"))
