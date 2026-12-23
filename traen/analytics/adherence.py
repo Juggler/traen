@@ -33,7 +33,7 @@ by the execution assembler instead, and the reason travels with the result.
 
 Which evidence a graded test is judged on, and why it is not the detected
 bouts: ``interval_analysis`` holds only the bouts the INTENSITY classifier
-called work (``transformers/interval_detector.classify_splits``, and since D305
+called work (``transformers/interval_detector.classify_splits``, and since D306
 ``transformers/rep_finder``, whose reps stand above what surrounds them). On a graded
 protocol the low rungs of the ladder are the prescribed work, and either drops them —
 so the comparator was handed the top three stages of an eight-stage test and

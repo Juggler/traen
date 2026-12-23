@@ -38,9 +38,11 @@ from traen.analytics.strength_execution import build_planned_strength_rows
 from traen.analytics.strength_progression import build_strength_progressions, exercise_identity
 from traen.analytics.week import get_week_execution_summary, status_on
 from traen.analytics.zones_view import (
+    AsOf,
     build_threshold_dict,
     get_current_training_zones,
     normalise_as_of,
+    scoring_horizon,
     to_resolver_dict,
 )
 from traen.clock_text import clock_text, duration_text
@@ -102,6 +104,7 @@ from traen.schemas.execution import (
 )
 from traen.schemas.plan_items import WeekFormat
 from traen.schemas.plan_vocabulary import is_key_session
+from traen.timezone import athlete_day
 from traen.transformers.plan_flattener import flatten_plan, segment_orders, send_off_shares
 from traen.zone_defaults import ZONE_RANKS, get_defaults, zone_containing
 
@@ -1062,11 +1065,12 @@ def in_plan_window(start_date: dt.date, iso_week: str, *, today: dt.date, curren
     return start_date >= window_start or iso_week == current_week
 
 
-def target_context(session: Session) -> tuple[dict, dict]:
-    """The canonical current display targets, with the same failure policy on every view."""
+def target_context(session: Session, *, as_of: AsOf = None) -> tuple[dict, dict]:
+    """The canonical display targets, today's unless ``as_of`` names a day's, with the same failure
+    policy on every view."""
     try:
-        metrics = build_threshold_dict(session)
-        zone_sets = to_resolver_dict(get_current_training_zones(session))
+        metrics = build_threshold_dict(session, as_of=as_of)
+        zone_sets = to_resolver_dict(get_current_training_zones(session, as_of=as_of))
     except SQLAlchemyError:
         raise  # a DB failure must surface, not render as "no thresholds"
     except Exception as exc:  # noqa: BLE001 — missing thresholds must not break the snapshot
@@ -1129,6 +1133,10 @@ def build_session_detail(session: Session, *, as_of: dt.date, iso_week: str, ses
 
     Unlike a Calendar read this does not build sibling execution details, strength
     progressions, predictions, commitments, unplanned rows or week/macro rollups.
+
+    A done session reads on the thresholds of the day it was done, at any age: its report and its
+    planned targets here, as its recording's parts do beside them (``recording_parts``). On today's,
+    a target the plan and the recording both name would read as two.
     """
     from uuid import UUID
 
@@ -1144,10 +1152,7 @@ def build_session_detail(session: Session, *, as_of: dt.date, iso_week: str, ses
     if ps is None:
         return None
     monday = week_monday(iso_week)
-    current_week = pick_current_week(stored_week_labels(session), as_of)
-    own_day_anchors = in_plan_window(monday, iso_week, today=as_of, current_week=current_week)
-    prime_target_context(session, as_of=as_of, own_day_weeks=[iso_week] if own_day_anchors else [],
-                         session_ids={session_id})
+    prime_target_context(session, as_of=as_of, own_day_weeks=[iso_week], session_ids={session_id})
     metrics, zone_sets = target_context(session)
     revisions = session_revisions(session, [ps.id]) if ps.id else {}
     executed = False
@@ -1155,7 +1160,7 @@ def build_session_detail(session: Session, *, as_of: dt.date, iso_week: str, ses
         report = build_matched_session_report(
             session, iso_week, session_id, as_of=as_of,
             metrics=metrics, zone_sets=zone_sets,
-            own_day_anchors=own_day_anchors,
+            own_day_anchors=True,
             revisions=revisions,
         )
     except SQLAlchemyError:
@@ -1168,11 +1173,13 @@ def build_session_detail(session: Session, *, as_of: dt.date, iso_week: str, ses
     activity_keys, swim_reports = {}, {}
     if report is not None and report.matched_activity_id:
         row = session.execute(
-            select(RawActivity.provider_activity_id, RawActivity.provider, RawActivity.raw_data["swim_report"])
+            select(RawActivity.provider_activity_id, RawActivity.provider, RawActivity.raw_data["swim_report"],
+                   ActivityResult.started_at)
             .join(ActivityResult, ActivityResult.raw_activity_id == RawActivity.id)
             .where(ActivityResult.id == UUID(report.matched_activity_id))
         ).one_or_none()
         if row:
+            metrics, zone_sets = target_context(session, as_of=scoring_horizon(min(athlete_day(row[3]), as_of)))
             activity_keys[report.matched_activity_id] = row[0]
             if row[1] == "manual" and row[2]:
                 swim_reports[report.matched_activity_id] = row[2]

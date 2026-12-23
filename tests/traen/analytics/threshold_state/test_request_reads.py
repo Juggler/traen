@@ -21,8 +21,7 @@ import uuid
 
 import pytest
 import time_machine
-from sqlalchemy import Engine, event, select
-from sqlalchemy.orm import undefer
+from sqlalchemy import Engine, event
 
 from tests.traen import threshold_pages_fixtures as fx
 from traen.analytics.threshold_state.candidates import (
@@ -32,38 +31,16 @@ from traen.analytics.threshold_state.candidates import (
 )
 from traen.analytics.zones_view import normalise_as_of
 from traen.db.context import DEFAULT_ATHLETE_ID, use_athlete
-from traen.db.models import ActivityResult, ActivityStream, AnchorId, AnchorSport, PeakEffort, RawActivity
+from traen.db.models import AnchorId, AnchorSport
 from traen.db.session import open_session
 from traen.memo import analytics_memo, bounded_reads
+from traen.pages.build import build_activity_page
 from traen.pages.dashboard import (
     build_calendar_payload,
     build_dashboard_snapshot,
     build_session_payload,
     build_today_payload,
 )
-from traen.timezone import athlete_today
-
-
-def _activity_page(db, key: str):
-    """The activity page as its route builds it (``rest.activity_detail``)."""
-    from traen.analytics.efficiency import internal_load
-    from traen.analytics.execution import build_activity_execution_report
-    from traen.interactions.session_report import report_view, reports_by_raw_id
-    from traen.pages.dashboard.activity_detail import build_activity_detail_payload
-
-    activity = db.execute(select(ActivityResult).join(RawActivity, ActivityResult.raw_activity_id == RawActivity.id)
-                          .where(RawActivity.provider_activity_id == key)).scalars().one()
-    stream_row = db.execute(select(ActivityStream).where(ActivityStream.activity_result_id == activity.id)
-                            .options(undefer(ActivityStream.payload))).scalar_one_or_none()
-    peaks = list(db.execute(select(PeakEffort).where(PeakEffort.activity_result_id == activity.id)).scalars())
-    stored = reports_by_raw_id(db, [activity.raw_activity_id]).get(activity.raw_activity_id)
-    return build_activity_detail_payload(
-        activity, key=key, stream_row=stream_row, peaks=peaks,
-        report=build_activity_execution_report(db, activity, as_of=athlete_today()),
-        session_report=report_view(key, stored, activity.duration_minutes) if stored else None,
-        internal_load=internal_load(activity, stored), raw_row=db.get(RawActivity, activity.raw_activity_id),
-    )
-
 
 #: Each page as its route builds it: (bounded reads, as the activity route enters them; build).
 PAGES = {
@@ -71,8 +48,8 @@ PAGES = {
     "week": (False, lambda db: build_calendar_payload(db, as_of=fx.TODAY, iso_weeks=["2026-W26", fx.CURRENT_WEEK])),
     "session_run_test": (False, lambda db: build_session_payload(db, as_of=fx.TODAY, session_id=fx.RUN_TEST_SESSION)),
     "session_w26": (False, lambda db: build_session_payload(db, as_of=fx.TODAY, session_id=fx.W26_RUN_SESSION)),
-    "activity_run_test": (True, lambda db: _activity_page(db, fx.RUN_TEST_KEY)),
-    "activity_ftp": (True, lambda db: _activity_page(db, fx.FTP_IN_WINDOW_KEY)),
+    "activity_run_test": (True, lambda db: build_activity_page(db, key=fx.RUN_TEST_KEY)),
+    "activity_ftp": (True, lambda db: build_activity_page(db, key=fx.FTP_IN_WINDOW_KEY)),
     "stats": (False, lambda db: build_dashboard_snapshot(db, as_of=fx.TODAY, generated_at=fx.NOW)),
 }
 
@@ -209,7 +186,7 @@ def test_each_protocol_test_stream_is_read_once_per_request(seed_coach_db, page)
 #: the transaction, then the illness episodes). Today 29 since D284: Coming up reads the next ISO week
 #: too, and each week's activities are one read (``_week_views``).
 CEILINGS = {"today": 29, "week": 28, "session_run_test": 24, "session_w26": 24,
-            "activity_run_test": 26, "activity_ftp": 26, "stats": 42}
+            "activity_run_test": 30, "activity_ftp": 26, "stats": 42}
 
 
 def test_pages_stay_under_their_statement_ceilings(seed_coach_db):

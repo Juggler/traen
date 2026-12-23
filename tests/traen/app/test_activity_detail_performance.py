@@ -19,6 +19,7 @@ from tests.traen.pages.dashboard.week_fixtures import NOW, SELECTED, TODAY, day_
 from tests.traen.prediction_fixtures import issue_predictions
 from traen.analytics import execution
 from traen.analytics.efficiency import internal_load
+from traen.analytics.session_analysis.subject import load_subject
 from traen.app import rest
 from traen.app.server import build_app
 from traen.db.coach_models import PlanSession
@@ -31,6 +32,7 @@ from traen.enums import SportType
 from traen.interactions.session_report import build_view, reports_by_raw_id
 from traen.memo import analytics_memo, bounded_reads
 from traen.pages.dashboard.activity_detail import build_activity_detail_payload
+from traen.pages.dashboard.recording_parts import recorded_parts
 from traen.plan.dates import iso_week_of
 from traen.schemas.streams import StreamPayload, encode_stream
 from traen.timezone import athlete_day, athlete_today
@@ -78,7 +80,7 @@ def _detail(key, athlete_id):
 
 
 def _reference(key, athlete_id=DEFAULT_ATHLETE_ID):
-    """The previous route: history memo + complete-week report, then one payload."""
+    """The same payload by the long way: the whole week's report says which session it completed."""
     with use_athlete(athlete_id), analytics_memo(), open_session() as db:
         activity = db.scalars(select(ActivityResult).join(RawActivity).where(
             RawActivity.provider_activity_id == key)).one()
@@ -91,7 +93,8 @@ def _reference(key, athlete_id=DEFAULT_ATHLETE_ID):
                                                      as_of=athlete_today(), analyst_reads=False)
         report = next((row for row in week.sessions if row.matched_activity_id == str(activity.id)), None)
         return build_activity_detail_payload(
-            activity, key=key, stream_row=stream, peaks=peaks, report=report,
+            activity, key=key, stream_row=stream, peaks=peaks,
+            session_id=report.session_id if report else None, parts=recorded_parts(load_subject(db, key)),
             session_report=build_view(db, raw, stored) if stored else None,
             internal_load=internal_load(activity, stored), raw_row=raw,
         ).model_dump(mode="json")
@@ -109,53 +112,23 @@ def test_activity_payload_matches_previous_route_for_mixed_sports_and_manual(see
     if key == "detail-bike":
         assert actual["streams"] and actual["peaks"]
     if key == "detail-extra":
-        assert actual["linkage"] is None and actual["execution"] is None
+        assert actual["session_id"] is None and actual["parts"] == []
     else:
-        assert actual["linkage"] is not None
+        assert actual["session_id"] is not None
 
 
-def test_one_activity_enriches_only_its_selected_match(seed_coach_db, monkeypatch):
-    _seed(seed_coach_db)
-    calls = {"reports": [], "revisions": [], "days": []}
-    real_report, real_revisions = execution._session_report, execution.session_revisions
-    real_metrics = execution.build_threshold_dict
-
-    def report(entry, *args, **kwargs):
-        calls["reports"].append(entry.id)
-        return real_report(entry, *args, **kwargs)
-
-    def revisions(db, ids):
-        ids = list(ids)
-        calls["revisions"].extend(ids)
-        return real_revisions(db, ids)
-
-    def metrics(db, *, as_of):
-        calls["days"].append(as_of)
-        return real_metrics(db, as_of=as_of)
-
-    monkeypatch.setattr(execution, "_session_report", report)
-    monkeypatch.setattr(execution, "session_revisions", revisions)
-    monkeypatch.setattr(execution, "build_threshold_dict", metrics)
-    with time_machine.travel(CLOCK, tick=False):
-        result = _detail("detail-bike", DEFAULT_ATHLETE_ID)
-    assert result["linkage"] is not None
-    assert len(calls["reports"]) == 1
-    assert calls["revisions"] == ["s_detail0003"]
-    assert calls["days"] == [execution.scoring_horizon(TODAY + timedelta(days=2))]  # scored as on its own day
-
-
-def test_unplanned_activity_does_not_enrich_siblings_or_resolve_thresholds(seed_coach_db, monkeypatch):
+@pytest.mark.parametrize(("key", "session_id"), [("detail-bike", "s_detail0003"), ("detail-extra", None)])
+def test_a_recording_scores_no_other_session_of_its_week(seed_coach_db, monkeypatch, key, session_id):
     _seed(seed_coach_db)
 
     def forbidden(*args, **kwargs):
-        pytest.fail("Unplanned activity performed session enrichment")
+        pytest.fail("A recording's page built its week's execution reports")
 
     monkeypatch.setattr(execution, "_session_execution_reports", forbidden)
-    monkeypatch.setattr(execution, "build_threshold_dict", forbidden)
     monkeypatch.setattr(execution, "session_revisions", forbidden)
     with time_machine.travel(CLOCK, tick=False):
-        result = _detail("detail-extra", DEFAULT_ATHLETE_ID)
-    assert result["linkage"] is None and result["execution"] is None
+        result = _detail(key, DEFAULT_ATHLETE_ID)
+    assert result["session_id"] == session_id
 
 
 def test_inferred_competing_match_keeps_canonical_first_claim(seed_coach_db):
@@ -166,7 +139,7 @@ def test_inferred_competing_match_keeps_canonical_first_claim(seed_coach_db):
     with time_machine.travel(CLOCK, tick=False):
         expected = _reference("unlinked")
         actual = _detail("unlinked", DEFAULT_ATHLETE_ID)
-    assert actual == expected and actual["linkage"] is not None
+    assert actual == expected and actual["session_id"] is not None
 
 
 def test_old_activity_keeps_own_day_retest_targets_and_prediction():
@@ -196,7 +169,7 @@ def test_old_activity_keeps_own_day_retest_targets_and_prediction():
             load = next(delta for delta in report.deltas if delta.metric == "load")
             assert load.planned == round(issued[fx.PLANNED_SESSION_ID]["load"]["tss"], 1)
     assert actual == expected
-    assert [bout["outcome"] for bout in actual["execution"]["bouts"]] == ["over"] * 5
+    assert [part["outcome"] for part in actual["parts"] if part["kind"] == "effort"] == ["over"] * 5
 
 
 def test_activity_uses_athlete_local_week_at_utc_monday_boundary(seed_coach_db):
@@ -213,7 +186,7 @@ def test_activity_uses_athlete_local_week_at_utc_monday_boundary(seed_coach_db):
     with time_machine.travel(datetime(2026, 7, 7, 12, tzinfo=UTC), tick=False):
         actual = _detail("sunday", DEFAULT_ATHLETE_ID)
         assert actual == _reference("sunday")
-    assert actual["date"] == "2026-07-05" and actual["linkage"] is not None
+    assert actual["date"] == "2026-07-05" and actual["session_id"] is not None
 
 
 def test_activity_detail_is_athlete_scoped(seed_coach_db):
@@ -257,9 +230,8 @@ def test_activity_query_and_materialization_budget_with_long_history(seed_coach_
         event.remove(Engine, "before_cursor_execute", query)
         event.remove(Session, "loaded_as_persistent", load)
     assert results["selected"] == results["previous"]
-    previous_count, selected_count = (samples[name][0][1] for name in readers)
-    assert selected_count < previous_count
-    assert selected_count <= 25
+    # A ledger, not a target: the segment map (``load_subject``) reads the activity's own day's anchors.
+    assert samples["selected"][0][1] <= 29
     assert {row.iso_week for row in selected_rows if isinstance(row, PlanSession)} == {"2026-W27"}
     assert all(row.started_at.year == 2026 for row in selected_rows if isinstance(row, ActivityResult))
     assert len([row for row in selected_rows if isinstance(row, SessionReport)]) == 1

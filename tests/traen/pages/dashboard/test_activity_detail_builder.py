@@ -14,6 +14,7 @@ from traen.pages.dashboard.activity_detail import (
 )
 from traen.schemas.streams import StreamPayload, encode_stream
 from traen.swim_load import swim_load
+from traen.timezone import use_athlete_zone
 
 
 def _run(session) -> ActivityResult:
@@ -68,25 +69,39 @@ def test_run_payload_is_complete_and_typed(tmp_path):
         s.flush()
         peaks = list(ar.peak_efforts)
         srow = s.query(ActivityStream).filter_by(activity_result_id=ar.id).one()
-        p = build_activity_detail_payload(ar, key="4410", stream_row=srow, peaks=peaks, report=None)
+        p = build_activity_detail_payload(ar, key="4410", stream_row=srow, peaks=peaks)
 
-    assert p.key == "4410" and p.sport == "run" and p.data_tier == "full"
+    assert p.key == "4410" and p.sport == "run"
     assert p.headline.aerobic_te == 2.6
     assert p.headline.te_label_human == "Aerobic base"
-    assert p.headline.aerobic_te_message_human == "Maintaining aerobic fitness"
     assert p.headline.vo2max == 49.0
     # The watch's raw effort encodings stay off the page: the record card shows them on its own scales.
     assert "feel" not in p.headline.model_dump() and "workout_rpe" not in p.headline.model_dump()
     assert p.weather.temp_c == 17.8 and p.weather.description == "Partly Cloudy"
     assert p.zones.hr == {"Z1": 2.4, "Z2": 26.8, "Z3": 4.9}
-    assert p.zones.garmin_hr == {"Z1": 2.4, "Z2": 26.8, "Z3": 4.9}
     assert len(p.laps) == 1 and p.laps[0].normalized_power == 301
     assert p.laps[0].avg_stride_length_cm == 104.9
     assert p.streams.channels["hr"] == [140.0, 141.0]
     assert p.peaks[0].effort_type == "pace" and p.peaks[0].value == 252.0
-    assert p.intervals.summary == "6 × 1 km"
+    assert p.interval_summary == "6 × 1 km"
     assert p.dynamics.avg_gct_ms == 247.6  # HRM run → dynamics present
-    assert p.execution is None  # unmatched here
+    assert p.session_id is None and p.parts == []  # no planned session behind it
+
+
+@pytest.mark.parametrize(("low_s", "said"), [(600, 600), (30, None)])
+def test_a_heart_rate_the_power_contradicts_is_said(low_s, said):
+    """Ten minutes at 200 W and 45 bpm are the sensor's; thirty seconds are a stray reading."""
+    with open_session() as s:
+        ride = add_activity(s, datetime(2026, 7, 3, 6, 0, tzinfo=UTC), sport=SportType.BIKE, minutes=60, key="4412",
+                            avg_hr=120)
+        low = low_s // 5
+        stream = encode_stream(StreamPayload(step_s=5, channels={
+            "hr": [45.0] * low + [140.0] * (720 - low), "power": [200.0] * 720}))
+        row = ActivityStream(activity_result_id=ride.id, step_s=5, start_ts=ride.started_at, payload=stream)
+        s.add(row)
+        s.flush()
+        dropout = build_activity_detail_payload(ride, key="4412", stream_row=row, peaks=[]).headline.hr_dropout
+    assert (dropout.affected_seconds if dropout else None) == said
 
 
 def test_bike_no_hr_has_no_te_or_dynamics(tmp_path):
@@ -103,7 +118,7 @@ def test_bike_no_hr_has_no_te_or_dynamics(tmp_path):
         )
         s.add(ar)
         s.flush()
-        p = build_activity_detail_payload(ar, key="44", stream_row=None, peaks=[], report=None)
+        p = build_activity_detail_payload(ar, key="44", stream_row=None, peaks=[])
     assert p.sport == "bike"
     assert p.headline.aerobic_te is None  # no HR → honestly absent
     assert p.dynamics is None            # bike → no run dynamics
@@ -125,8 +140,8 @@ def test_swim_volume_only_minimal(tmp_path):
         s.add(ar)
         s.flush()
         e = build_activity_index_entry(ar, key="77")
-        p = build_activity_detail_payload(ar, key="77", stream_row=None, peaks=[], report=None)
-    assert e.estimated_load is True and e.data_tier == "volume_only"
+        p = build_activity_detail_payload(ar, key="77", stream_row=None, peaks=[])
+    assert e.estimated_load is True
     assert e.load_basis == "duration" and p.load_basis == "duration" and p.estimated_load is True
     assert p.dynamics is None and p.streams is None and p.zones.hr is None
     assert p.headline.distance_km == 2.0
@@ -150,52 +165,27 @@ def test_every_swims_load_is_badged_estimated(fill_version):
         s.add(ar)
         s.flush()
         e = build_activity_index_entry(ar, key="m_swim1")
-        p = build_activity_detail_payload(ar, key="m_swim1", stream_row=None, peaks=[], report=None, raw_row=raw)
+        p = build_activity_detail_payload(ar, key="m_swim1", stream_row=None, peaks=[], raw_row=raw)
     assert e.estimated_load is True
     assert p.estimated_load is True
 
 
-def test_execution_attaches_bouts_when_report_given(tmp_path):
-    from traen.schemas.execution import (
-        BoutView,
-        ComponentScores,
-        ExecutionStatus,
-        MetricDelta,
-        Provenance,
-        SessionExecutionReport,
-        SetView,
-        ZoneComparison,
-    )
-    with open_session() as s:
-        ar = _run(s)
-        s.flush()
-        report = SessionExecutionReport(
-            session_id="s_abc", date=ar.started_at.date(), weekday="Wednesday",
-            sport="run", title="Shakeout", purpose="easy",
-            status=ExecutionStatus.COMPLETED, provenance=Provenance.GARMIN_MATCHED,
-            matched_activity_id=str(ar.id),
-            deltas=[MetricDelta(metric="duration_min", planned=34.0, actual=34.0, delta=0.0)],
-            scores=ComponentScores(duration=100.0, intensity=88.0, composite=94.0,
-                                   weights={"duration": 0.5, "intensity": 0.5}),
-            zones=[ZoneComparison(zone="Z2", planned_min=20.0, actual_min=26.8)],
-            sets=[SetView(set_id=1, planned_count=6, actual_count=6, bout_outcomes=["on_target"] * 6)],
-            bouts=[BoutView(order=1, set_id=1, outcome="on_target", planned_name="1 km",
-                            actual_avg_hr_bpm=141.0)],
-            adherence_score=90.0, adherence_verdict="mostly", adherence_applicable=True,
-        )
-        p = build_activity_detail_payload(ar, key="4410", stream_row=None, peaks=[], report=report)
-    assert p.execution is not None
-    assert p.execution.session_id == "s_abc" and p.execution.score == 94.0
-    assert p.execution.bouts[0].outcome == "on_target"
-    assert p.execution.sets[0].outcomes == ["on_target"] * 6
-    assert p.execution.zones[0].zone == "Z2"
-    assert p.linkage.session_id == "s_abc" and p.linkage.title == "Shakeout"
-    assert [c.name for c in p.execution.components] == ["duration", "intensity"]
-    assert {d.metric for d in p.execution.deltas} == {"duration"}
-    # The Session screen's rows, units and numbers included: the activity's own read "34" beside "34"
-    # (the design critic of 2026-12-02).
-    duration = p.execution.deltas[0]
-    assert (duration.planned_label, duration.actual_label, duration.planned) == ("34 min", "34 min", 34.0)
+def test_the_start_is_the_athletes_clock_and_none_for_a_self_report_given_no_time():
+    """The card says when a session started. A self-report without a time is stored at a fixed hour
+    of its day (``activity_clock.untimed``), which is no start time to show."""
+    with use_athlete_zone("Europe/Copenhagen"), open_session() as s:
+        device = add_activity(s, datetime(2026, 7, 2, 5, 5, tzinfo=UTC), sport=SportType.RUN, minutes=40, key="4411")
+        raw = s.get(RawActivity, device.raw_activity_id)
+        p = build_activity_detail_payload(device, key="4411", stream_row=None, peaks=[], raw_row=raw)
+        assert p.start == "07:05"
+        for start_time, shown in ((None, None), ("18:30", "18:30")):
+            key = f"man_{shown}"
+            manual = add_activity(s, datetime(2026, 7, 2, 16, 30, tzinfo=UTC), sport=SportType.RUN, minutes=40,
+                                  key=key, provider="manual")
+            raw = s.get(RawActivity, manual.raw_activity_id)
+            raw.raw_data = {**(raw.raw_data or {}), "start_time": start_time}
+            p = build_activity_detail_payload(manual, key=key, stream_row=None, peaks=[], raw_row=raw)
+            assert p.start == shown
 
 
 @pytest.mark.parametrize(
@@ -227,8 +217,8 @@ def test_a_self_report_with_no_plan_is_named_by_its_stored_title():
         ar = add_activity(s, datetime(2026, 7, 2, 18, 0, tzinfo=UTC), sport=SportType.OTHER, minutes=60,
                           key="man_paddle", provider="manual", title="Paddle match")
         e = build_activity_index_entry(ar, key="man_paddle")
-        p = build_activity_detail_payload(ar, key="man_paddle", stream_row=None, peaks=[], report=None)
-        assert (e.title, p.title, p.linkage, p.intervals) == ("Paddle match", "Paddle match", None, None)
+        p = build_activity_detail_payload(ar, key="man_paddle", stream_row=None, peaks=[])
+        assert (e.title, p.title, p.session_id, p.interval_summary) == ("Paddle match", "Paddle match", None, None)
         # An intervals summary still names the row first, as the activity's page reads it.
         run = _run(s)
         run.title = "Riverside Running"
@@ -247,14 +237,14 @@ def test_a_self_report_with_no_plan_is_named_by_its_stored_title():
         (SportType.BIKE, 3.1, {"structure": "continuous", "decoupling_basis": "power_hr"}, 3.1, "power_hr"),
     ],
 )
-def test_the_raw_panels_decoupling_basis_is_the_served_figures(sport, stored, intent, figure, basis):
-    """The raw-data panel shows the stored session intent whole, beside the headline's
-    decoupling: its basis is the one the served figure is on, never a legacy run's stored
-    ``hr_speed`` beside a figure converted to speed per heartbeat. The rest is as stored."""
+def test_the_decoupling_basis_is_the_served_figures(sport, stored, intent, figure, basis):
+    """The screen captions the headline's decoupling with the stored session intent's basis: it is
+    the one the served figure is on, never a legacy run's stored ``hr_speed`` beside a figure
+    converted to speed per heartbeat. The rest is as stored."""
     with open_session() as s:
         ar = add_activity(s, datetime(2026, 7, 3, 7, 0, tzinfo=UTC), sport=sport, minutes=60,
                           hr_pace_decoupling=stored, session_intent=intent)
-        p = build_activity_detail_payload(ar, key="k", stream_row=None, peaks=[], report=None)
+        p = build_activity_detail_payload(ar, key="k", stream_row=None, peaks=[])
         assert p.headline.hr_pace_decoupling == figure
         assert p.session_intent.get("decoupling_basis") == basis
         assert {k: v for k, v in p.session_intent.items() if k != "decoupling_basis"} == {"structure": "continuous"}

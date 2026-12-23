@@ -31,7 +31,7 @@
     sessionReports,
   } from "../interactions.svelte.js";
 
-  let { activityKey, durationMinutes = 0, plannedFuelling = null, compact = false } = $props();
+  let { activityKey, durationMinutes = 0, plannedFuelling = null } = $props();
 
   // The activity this INSTANCE belongs to, captured once at construction.
   //
@@ -68,11 +68,17 @@
   // refresh) until the athlete edits. From then on the draft is theirs: re-hydrating would
   // overwrite an input they are mid-way through typing, between autosaves.
   let touched = false;
+  // Whether effort and feel were both answered, by the athlete or the watch, before anything was picked
+  // here: then they read as a line. Answers given on this visit keep their buttons, never folding away
+  // under the thumb.
+  let settled = $state(false);
   $effect(() => {
     if (!shouldHydrate(loadState, touched)) return;
     const record = stored;
+    const answers = watch;
     untrack(() => {
       if (hydrateReportDraft(draft, record)) fuellingOpen = true;
+      settled = (record?.session_rpe ?? answers?.session_rpe) != null && (record?.feel ?? answers?.feel) != null;
       hydrated = true;
     });
   });
@@ -105,9 +111,9 @@
   onDestroy(() => { void queue.destroy(); });
 </script>
 
-<section class="report" class:compact>
+<section class="report">
   <div class="head">
-    <h3 class="eyebrow">After the session</h3>
+    <h2 class="eyebrow">After the session</h2>
     <span class="save" class:err={failed}>{saveLabel}</span>
     {#if loadState === "error"}
       <button class="retry" onclick={() => retrySessionReport(ownKey)}>Try again</button>
@@ -115,7 +121,7 @@
   </div>
 
   <ReportFields bind:effort={draft.session_rpe} bind:feel={draft.feel} bind:notes={draft.notes} onedit={edited}
-                watchEffort={watch?.session_rpe ?? null} watchFeel={watch?.feel ?? null} disabled={!editable} />
+                watchEffort={watch?.session_rpe ?? null} watchFeel={watch?.feel ?? null} {settled} disabled={!editable} />
 
   {#if fuellingOffered}
     {#if !fuellingOpen}
@@ -155,7 +161,6 @@
      44 px fields in the control colour, and every colour a token (this card once named --rule,
      --surface-0 and --surface-1, which exist nowhere, and rendered as bare text on the page). */
   .report { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-  .report.compact { gap: var(--space-2); }
   .head { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
   .eyebrow { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
   .save { margin-left: auto; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }

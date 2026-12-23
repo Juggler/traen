@@ -342,7 +342,7 @@ describe("mounted startup routes", () => {
   it.each([
     ["session/s_open", "/api/plan/sessions/s_open", full, "Full session detail"],
     ["calendar/2026-10-19", "/api/plan/weeks?weeks=2026-W43", { weeks: [] }, "Nothing is planned for this week"],
-    ["activity/a_open", "/api/activity/a_open", { key: "a_open", sport: "run", date: "2026-10-19", linkage: { title: "Full activity detail" } }, "Full activity detail"],
+    ["activity/a_open", "/api/activity/a_open", { key: "a_open", sport: "run", date: "2026-10-19", title: "Full activity detail" }, "Full activity detail"],
     ["activities", "/api/activities?limit=120", { activities: [] }, "No activities recorded for this sport"],
   ])("serializes a refresh during the initial %s detail read", async (route, path, payload, content) => {
     navigate(route);

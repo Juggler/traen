@@ -27,7 +27,7 @@
 {#if hasTrend}
   <div class="cap">Trends</div>
   <div class="plate">
-    <StreamChart channels={dynChannels} stepS={payload.streams.step_s} sport={payload.sport} mode="time" />
+    <StreamChart channels={dynChannels} stepS={payload.streams.step_s} sport={payload.sport} />
   </div>
 {/if}
 

@@ -49,7 +49,8 @@ _BAR_AND_ROOT = """(root) => { const bar = document.querySelector('.top'); const
     pytest.param("#/today", "div.page", "div.page", id="today"),
     pytest.param("#/plan", "#plan-changes-h", "div.page", id="plan"),
     pytest.param(f"#/session/{seed.BUSY_SWIM}", "div.detail article.hero", "div.detail", id="session"),
-    pytest.param(f"#/activity/{seed.RUN_KEY}", "nav.tabs", "div.wrap", id="activity"),
+    pytest.param(f"#/session/{seed.DONE_RUN}", "div.detail .chart", "div.detail", id="session-done"),
+    pytest.param(f"#/activity/{seed.UNPLANNED_RIDE_KEY}", "div.detail .chart", "div.detail", id="activity"),
     pytest.param("#/calendar", "section.wrow .tile", "div.cgrid", id="calendar-grid"),
     pytest.param("#/stats", ".stats .reelcard", "div.stats", id="stats"),
 ])
@@ -57,7 +58,7 @@ _BAR_AND_ROOT = """(root) => { const bar = document.querySelector('.top'); const
                                       pytest.param({"width": 1600, "height": 1000}, id="1600")])
 def test_the_top_bar_keeps_to_the_content_s_edges(page_factory, dashboard_url, shared_seed, viewport, route,
                                                    ready, root):
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True)
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True, unplanned=True)
     page = page_factory(viewport=viewport)
     sign_in(page, dashboard_url, route)
     expect(page.locator(ready).first).to_be_visible(timeout=TIMEOUT)

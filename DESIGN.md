@@ -58,9 +58,13 @@ pool. Calm, dense where density helps, never decorated.
    beneath it, and keeps Sync where every screen has it. Its own card carries its title.
 6. **Show what the moment needs.** On a session of today or before, its action comes first, right
    under its card: after training the athlete opens it for that. A session ahead reads target,
-   structure, kit, purpose. Once done: the result first, the recorded activity at its foot; the
-   structure folds to one line; one place to write. A long list (changes, shoes) shows its
-   first items and folds the rest.
+   structure, kit, purpose. Once done, one screen says all of it with nothing left to open (D305): the
+   card says what was done (each figure over the plan's where they differ), then how it went (the
+   trace with the plan drawn on it, each effort against its target, time in zone), what the athlete
+   adds, every other figure, and the plan it answered. An answer already given is one line with
+   "Change", and there is one place to write. An activity no session planned is the same screen
+   without the plan; a recording of a planned session opens the session. A long list (laps, changes,
+   shoes) shows its first items and folds the rest.
 7. **Words, not handles.** The screen speaks to the athlete: text Claude wrote reads as words (the
    store's ids it cites are not shown, a plan code only where it is the reference the screen
    lists), and a sentence written for the athlete's Claude (a sensor caveat, a rule's reasoning)
@@ -92,6 +96,15 @@ pool. Calm, dense where density helps, never decorated.
   the time stands at one place down a list, and the same row reads the same on every screen.
 - **Spec rows.** A metric is a label and a value on one baseline, two columns on a phone, divided
   by hairlines; groups under a section label.
+- **Figures of a recording.** The value over its name, three to a row on a phone and as many as fit on a
+  desktop, in groups under a section label; a figure the recording has not is left out.
+- **A recording's trace.** One picture: the power, or the pace, tall, then heart rate and the rest as strips
+  under it, on one clock and one crosshair, whole on a phone (no sideways scroll). Each effort is shaded and
+  named as in the table under it, and its target drawn at its place, so the plan is read on what happened.
+  Straight lines between readings, averaged to the picture's width and never past a pause. It says its
+  unit and its scale, and a figure only under the crosshair: the averages and the maxima are the watch's.
+  The table says what the plan asked once over a set, and on each row where its efforts were asked
+  different things.
 - **Controls.** 44 px targets; pill buttons; chips only to choose (filters, ranges), never to state.
   A choice of up to 11 values is a row of buttons, as the check-in, not a select.
 - **Selected, one look for each kind.** A chosen answer (a number on the one scale, a swim option, a
@@ -157,7 +170,7 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   outlined button, over a hairline as wide as the content (`TopBar`); the band takes the content's
   scrollbar gutters, so its edges are the content's at every width (`AppShell`).
 - **Widths** (`desk.js`): from 1280 px Today and the Plan take the window's width, up to 3600 px; a
-  session and an activity read at 1280, the activity list at 960, Profile at 1040 (text keeps a reading
+  session and an activity read at 1280, a session with its recording at 1760, the activity list at 960, Profile at 1040 (text keeps a reading
   width); the Calendar is the grid from 1360 px (four weeks, a column for each week's figures; D220) and,
   like Stats, takes the whole width.
 - **Columns are stacks.** A desktop screen is two or more columns, each a stack of cards 16 px apart
@@ -190,9 +203,12 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   2100 four (the weeks stand alone), so no column is narrower than about 480 px. A plan with only one of
   the two halves keeps the phone's centred column.
 - **A session**: its card (title, figures, the intensity profile) on the left, held in view while the
-  sheet on the right (the action, structure, kit, purpose, notes, changes) scrolls. **An activity**
-  likewise: what it was on the left, its charts, laps and zones on the right. A card is held only while
-  it fits the window; a taller one scrolls with the page, so its foot is never out of reach.
+  sheet on the right (the action, structure, kit, purpose, notes, changes) scrolls. A card is held only
+  while it fits the window; a taller one scrolls with the page, so its foot is never out of reach.
+- **A session with its recording, and an activity**: what happened takes the wide side, with every other
+  figure under it; the athlete's record stands under the card and the plan under that, so the result, the
+  trace and the questions share the first screenful. From a 1500 px page the plan has a column of its own.
+  A phone reads them card, what happened, record, figures, plan.
 - **The Calendar**: the steps say where they go in full ("Previous 4 weeks", "Next 4 weeks"), and "This
   week", shown when away from it, comes first, so the two steps never move under the pointer; today's
   cell carries the accent's area tint and its date a filled "Today" mark. A day's sessions are quiet

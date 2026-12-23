@@ -277,7 +277,7 @@ def list_recent_activities(
     The page's post-session records come in ONE more query, whatever the page size:
     a read per row is the launch slowness of #154 again. So do the pairs that may be one
     session counted twice (:func:`_double_count_partners`): one read, two when the page's
-    days hold a self-report; and the session each row completes (:func:`_completed_sessions`):
+    days hold a self-report; and the session each row completes (:func:`completed_sessions`):
     one plan read and one activity read over the ISO weeks the page touches. Each row's start
     comes off the raw row in the page's own query: ``raw_data.start_time`` and the provider,
     which ``activity_clock.untimed`` reads as no clock time.
@@ -302,7 +302,7 @@ def list_recent_activities(
     activities = [row[0] for row in rows]
     reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities]) if rows else {}
     partners = _double_count_partners(session, [a.started_at for a in activities])
-    completed = _completed_sessions(session, activities)
+    completed = completed_sessions(session, activities)
     return [
         ActivityListRow(
             **_row_dict(a, reports.get(a.raw_activity_id)), activity_key=key, may_double_count=partners.get(key),
@@ -313,7 +313,7 @@ def list_recent_activities(
     ]
 
 
-def _completed_sessions(session: Session, activities: list[ActivityResult]) -> dict:
+def completed_sessions(session: Session, activities: list[ActivityResult]) -> dict:
     """``{analytics id -> the s_ id of the planned session it completes}`` over a page of activities: the
     completion rule (D263) handed one ISO week at a time, as the week summary hands it
     (``week.week_completions``), so a row names the session ``week_review`` and ``activity_detail`` name, a

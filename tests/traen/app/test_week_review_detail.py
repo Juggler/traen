@@ -140,6 +140,28 @@ def test_a_session_before_a_retest_is_judged_on_the_ftp_of_its_own_day():
     assert session["adherence_score"] == structure["alignment"]["adherence_score"]
 
 
+def test_a_done_sessions_page_reads_on_its_own_day_at_any_age(monkeypatch):
+    """The same July ride and later FTP, on the session's own page eight weeks on: its planned watts, its
+    comparison and its recording's efforts name one target, 100 % of July's 250 W. Older than the plan
+    window the first two were read on September's tests, which name no FTP, beside a recording held to July's."""
+    from fastapi.testclient import TestClient
+
+    from traen.app.server import build_app
+
+    fx.seed_five_by_five()
+    with use_athlete(resolve_athlete_id(fx.SUBJECT)), open_session() as s:
+        fx.anchor_candidate(s, sport=AnchorSport.CYCLING, anchor_id=AnchorId.FTP, value=300.0, unit="W",
+                            day=dt.date(2026, 9, 4))
+    monkeypatch.setenv("DEV_SUBJECT", fx.SUBJECT)
+    with time_machine.travel(dt.datetime(2026, 9, 1, 12, 0, tzinfo=CPH), tick=False), TestClient(build_app()) as client:
+        page = client.get(f"/api/plan/sessions/{fx.PLANNED_SESSION_ID}").json()
+    efforts = [p for p in page["recording"]["parts"] if p["kind"] == "effort"]
+    assert [(p["target"]["value"], p["outcome"]) for p in efforts] == [(250.0, "on_target")] * 5
+    assert [outcome for row in page["execution"]["sets"] for outcome in row["outcomes"]] == ["on_target"] * 5
+    (work,) = [c for s in page["structure"]["steps"] for c in s.get("children") or [] if c["intent"] == "work"]
+    assert "250 W" in str(work["intensity_target"]) and "300 W" not in str(page["structure"])
+
+
 def test_the_activity_page_and_session_detail_judge_a_session_on_its_own_day_too(monkeypatch):
     """The 5 x 5 ridden at 270 W on 9 July under an FTP of 250 W: every rep 8 % over. A retest
     of 300 W dated 13 July disagrees with the test before it, so on Wednesday 15 July no FTP
@@ -180,7 +202,7 @@ def test_the_activity_page_and_session_detail_judge_a_session_on_its_own_day_too
     over = ["over"] * 5
     assert [b["outcome"] for b in _session(detail, fx.PLANNED_SESSION_ID)["bouts"]] == over
     assert [r["outcome"] for r in structure["segments"] if r["id"].startswith("rep:")] == over
-    assert [b["outcome"] for b in page["execution"]["bouts"]] == over
+    assert [p["outcome"] for p in page["parts"] if p["kind"] == "effort"] == over
     (summary,) = [v for w in today["plan"]["weeks"] for v in w["sessions"] if v["id"] == fx.PLANNED_SESSION_ID]
     view = session_response.json()
     assert summary["status"] == view["status"]
@@ -253,9 +275,9 @@ def test_the_week_rollup_keeps_each_zone_system_apart():
 
 def test_the_dashboard_names_the_system_of_every_zone_row(monkeypatch):
     """The Z2-of-FTP ride recorded without a power meter: its planned power Z2 and its done HR
-    minutes are rows of two systems. The activity page and the dashboard's session carry each
-    row's system (the SPA keys and labels its rows by it): two bare "Z2" rows read as one zone
-    twice, and the SPA's rows are keyed by zone."""
+    minutes are rows of two systems. The dashboard's session carries each row's system (the SPA
+    keys and labels its rows by it): two bare "Z2" rows read as one zone twice, and the SPA's rows
+    are keyed by zone."""
     from fastapi.testclient import TestClient
 
     from traen.app.server import build_app
@@ -273,10 +295,8 @@ def test_the_dashboard_names_the_system_of_every_zone_row(monkeypatch):
     ]
     monkeypatch.setenv("DEV_SUBJECT", SUBJECT)
     with time_machine.travel(THURSDAY, tick=False), TestClient(build_app()) as client:
-        page = client.get("/api/activity/g-unpowered").json()
         session_response = client.get("/api/plan/sessions/s_powerzone1")
         assert session_response.status_code == 200, session_response.text
-    assert page["execution"]["zones"] == rows
     view = session_response.json()
     assert view["execution"]["zones"] == rows
 

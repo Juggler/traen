@@ -26,9 +26,11 @@
 
   // `done`: a finished session, which wears the done surface Today's card wears and says Done over its
   // date line, so the session reads the same on both screens (the redesign of 2026-12-02); `badge` is for
-  // the states a word must name (partial, modified, missed, a log filling in).
+  // the states a word must name (partial, modified, missed, a log filling in). `recorded`: the session's
+  // recording is on the screen, so the card says what was done and leaves the planned profile to the plan;
+  // its figures stand in columns, a row or two of three.
   let { session, photo = null, eyebrow = [], details = [], badge = null, figures, lead = null, stated = null,
-        done = false } = $props();
+        done = false, recorded = false } = $props();
 
   const profile = $derived(session?.preview ?? session?.structure);
   // The main effort's threshold, which the profile draws as its reference line once it resolves.
@@ -36,7 +38,7 @@
   // Only a drawing: a strength session or one without steps leaves the profile out rather than say why
   // (the card's main row counts a strength session's sets, and the structure says it has no steps; a
   // sentence about the profile explained the system, the design critic of 2026-12-02).
-  const drawn = $derived((profile?.steps?.length ?? 0) > 0 && !repeatsTheStep(profile.steps));
+  const drawn = $derived(!recorded && (profile?.steps?.length ?? 0) > 0 && !repeatsTheStep(profile.steps));
 
   // The corner is as tall as the text beside it, between CORNER_MIN and its CSS height (the most): at a fixed
   // height a short title left a 110 px band under itself before the figures (the design audit of
@@ -73,7 +75,7 @@
   }
 </script>
 
-<article class="hero" class:done aria-labelledby="hero-{session.id}">
+<article class="hero" class:done class:recorded aria-labelledby="hero-{session.id}">
   <div class="top" use:fitCorner={{ title: session.title, eyebrow, details, done, badge, photo }}>
     {#if photo}
       <div class="photo"><PhotoFrame {photo} eager contours={2} sizes="(max-width: 720px) 44vw, 280px" /></div>
@@ -143,6 +145,9 @@
   .figs:has(> :global(.fig + .fig)) { clear: right; }
   .figs :global(.fig) { display: inline-flex; vertical-align: top; max-width: 50%;
                         margin: var(--space-2) var(--space-5) 0 0; }
+  .recorded .figs { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between;
+                    column-gap: var(--space-3); padding-top: var(--space-3); }
+  .recorded .figs :global(.fig) { max-width: none; margin: var(--space-2) 0 0; }
   .details { font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .pad { margin: 0; padding: 0 var(--space-5); }
 </style>

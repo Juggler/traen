@@ -34,6 +34,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from traen.enums import SportName, SportWord
+from traen.schemas.activity_detail import ActivityDetailPayload
 from traen.schemas.fuelling import FuellingPlan
 from traen.schemas.plan_vocabulary import KEY_SESSION_RULE
 from traen.schemas.shoes import PlannedShoe, ShoesCard
@@ -941,6 +942,8 @@ class SessionView(BaseModel):
     fuelling: FuellingPlan | None = None
     execution: ExecutionView | None = None
     activity_key: str | None = None   # stable Garmin id of the matched activity (deep-link)
+    #: The matched activity's recording, whole, on the session page only; else None.
+    recording: ActivityDetailPayload | None = None
     # The athlete's confirmed swim report, straight off the frozen payload. The
     # front-end renders the set table from this rather than recomputing it, so
     # what they read back is exactly the structure that produced the load. Kept
