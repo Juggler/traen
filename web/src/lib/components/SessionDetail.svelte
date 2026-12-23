@@ -324,6 +324,7 @@
       <section class="card">
         <SessionReportCard
           activityKey={session.activity_key}
+          sport={session.sport}
           durationMinutes={session.recording?.duration_min ?? session.duration_min ?? 0}
           plannedFuelling={session.fuelling ?? null}
         />

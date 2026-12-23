@@ -37,8 +37,9 @@ CREATE TABLE activities (
     avg_power_w INTEGER, normalized_power_w INTEGER, max_power_w INTEGER, pace_s_per_km REAL,
     pace_s_per_100m REAL, avg_cadence_per_min REAL, elevation_gain_m REAL, decoupling_pct REAL,
     decoupling_basis TEXT, efficiency_factor REAL, ef_basis TEXT, rpe REAL, rpe_source TEXT,
-    feel INTEGER, planned_session_id TEXT, has_notes INTEGER, flags TEXT, aerobic_te REAL,
-    anaerobic_te REAL, temperature_c REAL, shoe_id TEXT, shoe_source TEXT
+    feel INTEGER, effort_label TEXT, fresh INTEGER, reserve_min INTEGER,
+    planned_session_id TEXT, has_notes INTEGER, flags TEXT, aerobic_te REAL, anaerobic_te REAL,
+    temperature_c REAL, shoe_id TEXT, shoe_source TEXT
 );
 CREATE TABLE laps (
     activity_key TEXT, lap INTEGER, kind TEXT, trigger TEXT, start_offset_s INTEGER,

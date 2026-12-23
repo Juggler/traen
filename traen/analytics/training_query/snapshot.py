@@ -417,6 +417,9 @@ def _activity_rows(
             "rpe": effort.rpe,
             "rpe_source": effort.rpe_source,
             "feel": effort.feel,
+            "effort_label": report.effort_label if report is not None else None,
+            "fresh": int(report.fresh) if report is not None and report.fresh is not None else None,
+            "reserve_min": report.minutes_in_reserve if report is not None else None,
             "planned_session_id": links.get(str(a.id)),
             "has_notes": int(bool(a.athlete_notes) or bool(report is not None and report.notes)),
             "flags": ",".join(str(code) for code in a.anomalies) if isinstance(a.anomalies, list) and a.anomalies

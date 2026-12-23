@@ -18,6 +18,11 @@ SportName = Literal["run", "bike", "swim", "strength", "other"]
 #: (``traen.analytics.threshold_state.vocabulary`` maps them to ``AnchorSport``).
 SportWord = Literal["bike", "run", "swim"]
 
+#: How hard the hardest part of a session was, as the athlete says (``session_reports.effort_label``, D308).
+#: What each word claims about a best effort in it: ``all_out``, nothing was left, so it is what they could
+#: do that day; ``race`` and ``hard``, they could do at least that; ``normal``, it says nothing of a maximum.
+EffortLabel = Literal["all_out", "race", "hard", "normal"]
+
 
 class HrSource(str, enum.Enum):
     """Where an activity's heart-rate stream came from, read from the FIT's

@@ -79,7 +79,9 @@ def test_the_description_says_what_a_reported_rpe_outranks():
     text = description_for(tools.record_session_report)
     assert " ".join(text.split()) == (
         "Record only what the athlete said of an activity; their RPE outranks the watch's and the plan's "
-        "estimate, but a swim's load ignores RPE. Fuelling: session totals, not per hour."
+        "estimate, but a swim's load ignores RPE. effort_label, fresh (rested at the start) and "
+        "minutes_in_reserve (how much longer they could have held it) are about its hardest part; all_out: "
+        "nothing was left. Fuelling: session totals, not per hour."
     )
 
 
@@ -95,6 +97,17 @@ def test_fields_set_stay_and_clear_as_the_patch_says(athlete):
     assert (second["session_rpe"], second["notes"]) == (7, "windy, legs heavy late")
     assert second.get("feel") is None
     assert second["fuelling"]["carbs_g"] == 90
+
+
+def test_the_hardest_part_is_told_and_read_back(athlete):
+    """D308: a no and a zero are answers, so both come back; the query tool reads the same three."""
+    said = {"effort_label": "hard", "fresh": False, "minutes_in_reserve": 0}
+    assert _report(said).items() >= said.items()
+    with use_subject(SUBJECT):
+        rows = tools.query_training_data(
+            f"SELECT effort_label, fresh, reserve_min FROM activities WHERE activity_key = '{KEY}'"
+        )
+    assert rows["rows"] == [["hard", 0, 0]]
 
 
 def test_an_empty_object_writes_nothing(athlete):

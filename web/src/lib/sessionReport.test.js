@@ -4,6 +4,8 @@ import {
   emptyReportDraft,
   fuellingOffered,
   fuellingPlanLabel,
+  hardestPartLine,
+  hardestPartOffered,
   hydrateReportDraft,
   reportIsEditable,
   reportLoadState,
@@ -34,6 +36,16 @@ describe("the JSON body", () => {
       carbs_g: 60, fluid_ml: 750, sodium_mg: null, gi_severity: 2, gi_note: null,
     });
     expect(reportPayload(draft)).not.toHaveProperty("carbs_g");
+  });
+
+  test("sends the hardest part only for a run or a ride, a no and a zero as answers", () => {
+    const draft = drafted({ effort_label: "hard", fresh: false, minutes_in_reserve: 0 });
+    expect(reportPayload(draft, { hardestOffered: true })).toEqual({
+      session_rpe: null, feel: null, notes: null, effort_label: "hard", fresh: false, minutes_in_reserve: 0,
+    });
+    expect(reportPayload(drafted({}), { hardestOffered: true })).toMatchObject({ effort_label: null, fresh: null });
+    expect(reportPayload(draft)).not.toHaveProperty("effort_label");
+    expect(["run", "bike", "swim", "strength", "other"].filter(hardestPartOffered)).toEqual(["run", "bike"]);
   });
 
   test("a cleared field is an explicit null, and zero survives as zero", () => {
@@ -134,6 +146,15 @@ describe("the load state", () => {
     draft.notes = "heavy legs";                                            // the athlete types
     step({ session_rpe: 6, feel: 3, notes: "from a refresh" }, true);
     expect(draft).toMatchObject({ session_rpe: 8, notes: "heavy legs" });
+  });
+
+  test("a stored hardest part fills the draft and reads as a line", () => {
+    const draft = emptyReportDraft();
+    hydrateReportDraft(draft, { effort_label: "race", fresh: false, minutes_in_reserve: 0 });
+    expect(hardestPartLine(draft)).toBe("Hardest part: race, not fresh, nothing left");
+    expect(hardestPartLine({ effort_label: "hard", fresh: "", minutes_in_reserve: 5 })).toBe("Hardest part: hard, 5 more minutes in you");
+    expect(hardestPartLine({ effort_label: "all_out", fresh: true, minutes_in_reserve: 3 })).toBe("Hardest part: all out, fresh");
+    expect(hardestPartLine(emptyReportDraft())).toBe("");
   });
 
   test("an absent record leaves the draft blank and fuelling closed", () => {

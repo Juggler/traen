@@ -92,7 +92,7 @@
   <!-- Keyed for the same reason as on the session detail: this component is
        reused across hash navigations, and its draft is per-activity. -->
   {#key key}
-    <section class="card"><SessionReportCard activityKey={key} durationMinutes={recording.duration_min} /></section>
+    <section class="card"><SessionReportCard activityKey={key} sport={recording.sport} durationMinutes={recording.duration_min} /></section>
   {/key}
 {/snippet}
 

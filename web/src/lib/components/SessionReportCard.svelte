@@ -12,13 +12,17 @@
   // determined"), OR when the planned session prescribes a structured fuelling
   // dose (gap 12 — gap 9 §2.7's second trigger arm, inert until that landed).
   // Collapsed costs one tap and no attention.
+  //
+  // A run or a ride also takes an answer about its hardest part (HardestPart, D308), collapsed the same way.
   import { onDestroy, untrack } from "svelte";
+  import HardestPart from "./HardestPart.svelte";
   import ReportFields from "./ReportFields.svelte";
   import {
     createReportSaveQueue,
     emptyReportDraft,
     fuellingOffered as fuellingOfferedFor,
     fuellingPlanLabel,
+    hardestPartOffered,
     hydrateReportDraft,
     reportIsEditable,
     reportLoadState,
@@ -31,7 +35,7 @@
     sessionReports,
   } from "../interactions.svelte.js";
 
-  let { activityKey, durationMinutes = 0, plannedFuelling = null } = $props();
+  let { activityKey, sport, durationMinutes = 0, plannedFuelling = null } = $props();
 
   // The activity this INSTANCE belongs to, captured once at construction.
   //
@@ -72,6 +76,7 @@
   // here: then they read as a line. Answers given on this visit keep their buttons, never folding away
   // under the thumb.
   let settled = $state(false);
+  let hardestSettled = $state(false);
   $effect(() => {
     if (!shouldHydrate(loadState, touched)) return;
     const record = stored;
@@ -79,13 +84,14 @@
     untrack(() => {
       if (hydrateReportDraft(draft, record)) fuellingOpen = true;
       settled = (record?.session_rpe ?? answers?.session_rpe) != null && (record?.feel ?? answers?.feel) != null;
+      hardestSettled = record?.effort_label != null;
       hydrated = true;
     });
   });
 
   const queue = createReportSaveQueue({
     key: ownKey,
-    read: () => reportPayload(draft, { fuellingOffered }),
+    read: () => reportPayload(draft, { fuellingOffered, hardestOffered: hardestPartOffered(sport) }),
     put: saveSessionReport,
     onState: (state) => { saveState = state; },
   });
@@ -122,6 +128,11 @@
 
   <ReportFields bind:effort={draft.session_rpe} bind:feel={draft.feel} bind:notes={draft.notes} onedit={edited}
                 watchEffort={watch?.session_rpe ?? null} watchFeel={watch?.feel ?? null} {settled} disabled={!editable} />
+
+  {#if hardestPartOffered(sport)}
+    <HardestPart bind:label={draft.effort_label} bind:fresh={draft.fresh} bind:reserve={draft.minutes_in_reserve}
+                 onedit={edited} settled={hardestSettled} disabled={!editable} />
+  {/if}
 
   {#if fuellingOffered}
     {#if !fuellingOpen}

@@ -45,6 +45,13 @@ PACE_DISTANCES = {
     "10km": 10000.0,
 }
 
+#: The longest pause that stays inside a peak window, as time with 0 W and no distance. A longer one
+#: cuts the recording there and no window crosses it: the athlete rested on it, so the efforts either
+#: side are two (reps with the watch stopped between them were once stored as one long best). A stop
+#: this short is a double press or the rounding of the file's elapsed time against its timer, and
+#: counted as time it can only make an effort read slower. An engineering bound (D308).
+PEAK_PAUSE_S = 5
+
 
 class PeakWindow(NamedTuple):
     """One best effort: its value, and where in the activity it happened.

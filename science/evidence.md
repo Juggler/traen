@@ -3015,3 +3015,20 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-15, by sport-science-reviewer, for plan_audit's send-off timing (post review)
 - **Used in:** why `traen/analytics/audit/distribution.py` does not count a send-off with no pace anchor as clean
   zone minutes; **Status:** current
+
+### E-S280: An athlete's own estimate of how much longer they could have held an effort steps by doublings, and is good to about a factor of three
+- **Claim:** the estimated time limit (ETL) scale asks how long the current intensity could still be held; its rating
+  is 21 − 2·log2(minutes), so one step of the scale is a doubling or a halving of time per two points (15 min is 13,
+  30 min is 11). In 25 competitive cyclists the time predicted from it for an effort at 90 % of maximal aerobic power
+  was unbiased from randomised loads (0.3 ± 3.0 points; 10:14 predicted against 11:19 ± 3:40 held) and nearly so
+  from an incremental test (−1.3 ± 2.9): a standard deviation of 3 points is a factor of 2.8 in time. Better cyclists
+  judged it better. In 14 trained runners it was repeatable (r = 0.74 to 0.99) but its prediction did not correlate
+  with the time held, and in 20 runners the ratings of the first 4 minutes did not predict exhaustion.
+- **Source:** [Garcin 1999](sources/garcin-1999-estimated-time-limit-scale.md),
+  [Garcin 2011](sources/garcin-2011-etl-cyclists.md), [Coquart 2007](sources/coquart-2007-etl-runners.md),
+  [Garcin 2004](sources/garcin-2004-etl-exhausting-runs.md), [Coquart 2012](sources/coquart-2012-etl-review.md)
+- **Strength:** studies (small n, men; abstracts); method definition for the scale. All asked DURING an exercise about
+  the time still to come; traen asks after the session about its hardest part, which no source tested
+- **Checked:** 2026-12-23, by the build (D308), abstracts on PubMed
+- **Used in:** `traen/db/session_report_models.py` (`minutes_in_reserve`), the steps the form offers
+  (`web/src/lib/sessionReport.js`, `RESERVE_MINUTES`); no figure rests on an answer yet; **Status:** current

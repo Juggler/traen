@@ -18,7 +18,6 @@ from traen.transformers.garmin import (
     DECOUPLING_TAIL_HR_DROP_BPM,
     DECOUPLING_TAIL_HR_LOOKBACK_S,
     DECOUPLING_TAIL_WINDOW_S,
-    PEAK_PAUSE_S,
     GarminTransformer,
     _aerobic_decoupling,
     _build_splits_from_laps,
@@ -27,6 +26,7 @@ from traen.transformers.garmin import (
     _decoupling_tail,
     _record_power,
 )
+from traen.transformers.peak_calculator import PEAK_PAUSE_S
 
 
 @pytest.fixture
@@ -1772,7 +1772,7 @@ def _paused_reps(make, *, reps: int, rep_s: int, pause_s: int, **channel):
 
 
 def test_reps_with_a_paused_rest_are_not_one_long_best(transformer, sample_garmin_run, athlete_metrics):
-    """Kilometre reps with the watch stopped on every rest once read as a 5 km best (D308)."""
+    """Reps with the watch stopped on every rest once read as one long best (D308)."""
     fit_data = _paused_reps(make_run_fit_data, reps=6, rep_s=260, pause_s=90, distance_m=6240.0, speeds=[4.0])
 
     result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)

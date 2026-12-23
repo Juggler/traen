@@ -44,6 +44,7 @@ from traen.transformers.interval_analytics import compute_interval_analytics
 from traen.transformers.interval_detector import classify_splits
 from traen.transformers.peak_calculator import (
     PACE_DISTANCES,
+    PEAK_PAUSE_S,
     POWER_WINDOWS,
     PeakWindow,
     compute_peak_paces,
@@ -649,14 +650,6 @@ def _peak_series(power: list[int | None]) -> list[tuple[int, list[int]]]:
     if n > begin:
         stretches.append((begin, [0 if p is None else p for p in power[begin:n]]))
     return stretches
-
-
-#: The longest pause that stays inside a peak window, as time with 0 W and no distance. A longer one
-#: cuts the recording there and no window crosses it: the athlete rested on it, so the efforts either
-#: side are two (seven kilometre reps with the watch stopped between them were once stored as a 10 km
-#: best). A stop this short is a double press or the rounding of the file's elapsed time against its
-#: timer, and counted as time it can only make an effort read slower. An engineering bound (D308).
-PEAK_PAUSE_S = 5
 
 
 def _between_pauses(records: list[FitRecord]) -> list[tuple[int, list[FitRecord]]]:

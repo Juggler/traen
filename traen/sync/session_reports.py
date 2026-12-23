@@ -28,8 +28,8 @@ logger = structlog.get_logger(__name__)
 #: A post-session record's content — what a merge carries. ``source`` (who entered a
 #: record) is never part of it: the surviving record keeps its own (G2).
 _RECORD_FIELDS = (
-    "session_rpe", "feel", "notes", "carbs_g", "fluid_ml", "sodium_mg", "gi_severity", "gi_note",
-    "fuelling_note",
+    "session_rpe", "feel", "notes", "effort_label", "fresh", "minutes_in_reserve", "carbs_g", "fluid_ml",
+    "sodium_mg", "gi_severity", "gi_note", "fuelling_note",
 )
 
 

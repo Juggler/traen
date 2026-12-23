@@ -526,24 +526,28 @@ def _hand_written(fn) -> set[str]:
 
 
 #: A value of each JSON type that no field of the other types takes.
-_WRONG_TYPE = {"integer": "seven", "number": "lots", "string": 3, "object": "hard"}
+_WRONG_TYPE = {"integer": "seven", "number": "lots", "string": 3, "object": "hard", "boolean": "rested"}
 
 
 def _report_samples() -> list[tuple[Any, bool, bool]]:
     """``(report, the schema accepts, the model accepts)``, per field of the patch: a value, the
     null that clears it, the wrong JSON type, and each bound passed by one. The ratings' scales
-    are published (#4); the fuelling quantities' and the texts' bounds are the model's."""
+    and the effort label's words are published (#4, D308); the other bounds are the model's."""
     published_bounds = {"session_rpe", "feel", "gi_severity"}
     samples: list[tuple[Any, bool, bool]] = [({}, True, True)]
     for name, prop in SessionReportPatch.model_json_schema()["properties"].items():
         (value,) = [branch for branch in prop["anyOf"] if branch.get("type") != "null"]
-        good = {"integer": value.get("minimum", 3), "number": 60.5, "string": "steady"}[value["type"]]
+        good = value.get("enum", [None])[0] or {
+            "integer": value.get("minimum", 3), "number": 60.5, "string": "steady", "boolean": False,
+        }[value["type"]]
         samples += [({name: good}, True, True), ({name: None}, True, True),
                     ({name: _WRONG_TYPE[value["type"]]}, False, False)]
         samples += [({name: value[bound] + step}, name not in published_bounds, False)
                     for bound, step in (("minimum", -1), ("maximum", 1)) if bound in value]
         if "maxLength" in value:
             samples.append(({name: "x" * (value["maxLength"] + 1)}, True, False))
+        if "enum" in value:
+            samples.append(({name: "steady"}, False, False))  # a word outside the vocabulary
     return [
         *samples,
         (dict.fromkeys(SessionReportPatch.model_fields), True, True),  # every field cleared at once
