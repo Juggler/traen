@@ -328,6 +328,14 @@ class HrStream(NamedTuple):
     step_s: int
     faults: list[tuple[float, float]]
 
+    def recorded_s(self, start_s: float, end_s: float) -> float:
+        """The seconds of ``start_s`` to ``end_s`` that hold a heart rate: a pause holds none."""
+        held = self.hr[int(start_s // self.step_s) : int(end_s // self.step_s)]
+        return float(self.step_s * sum(v is not None for v in held))
+
+    def faulty(self, start_s: float, end_s: float) -> bool:
+        return any(start < end_s and end > start_s for start, end in self.faults)
+
 
 def _hr_stream(db: Session, activity: ActivityResult) -> HrStream | None:
     """The activity's HR as stored, or None (no stream, no HR)."""
@@ -395,10 +403,11 @@ def _hr_vs_expected(
             )
         else:
             unlike = why_not_compared(
-                float(start), float(end), indoor=bool((activity.conditions or {}).get("indoor")),
+                stored.recorded_s(start, end), stored.recorded_s(0, end),
+                indoor=bool((activity.conditions or {}).get("indoor")),
                 wrist=activity.hr_source is HrSource.WRIST_OPTICAL, flagged=athlete_flagged(activity.anomalies),
-                faults=stored.faults if stored else (),
-            ) if expected.basis == "own_rides_indoors" else None
+                faulty=stored.faulty(start, end),
+            ) if stored and expected.basis == "own_rides_indoors" else None
             score = score_hr(
                 expected, stored.hr if stored else None, stored.step_s if stored else 1, float(start), float(end),
                 temp_c=temp, unlike=unlike,

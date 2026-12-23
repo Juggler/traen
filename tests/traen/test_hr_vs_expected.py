@@ -183,3 +183,11 @@ def test_the_score_reads_the_record_not_todays_tables_or_anchors(week, monkeypat
     assert after.hr_vs_expected == before.hr_vs_expected == (
         "2 of 3 steady bouts within expected HR; 1 above expected HR"
     )
+
+
+def test_a_pause_is_not_ridden_and_a_fault_counts_only_where_the_bout_is():
+    """The own range's limits count recorded time (the code review's finding, 2026-12-23): ten minutes ridden, five
+    paused, ten ridden."""
+    stored = execution.HrStream(hr=[130.0] * 120 + [None] * 60 + [130.0] * 120, step_s=5, faults=[(0.0, 300.0)])
+    assert (stored.recorded_s(300, 1500), stored.recorded_s(0, 1500)) == (900.0, 1200.0)
+    assert stored.faulty(200, 1500) and not stored.faulty(300, 1500)

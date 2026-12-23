@@ -45,6 +45,8 @@ SPORT, ZONE = "bike", "Z2"
 #: The longest bout and the latest end the backtest read in the zone indoors, to the nearest five minutes.
 LONGEST_BOUT_S = 105 * 60.0
 LATEST_END_S = 115 * 60.0
+#: How far past those a ride done as planned may run.
+RIDDEN_SLACK_S = 120.0
 #: The shares of FTP the backtest's rides in the zone were written at, lowest and highest.
 WRITTEN = (0.59, 0.66)
 #: The furthest ahead of its newest day the line was tested.
@@ -58,20 +60,20 @@ def within_reach(fitted_for: dt.date, day: dt.date) -> bool:
 
 
 def why_not_compared(
-    start_s: float, end_s: float, *, indoor: bool, wrist: bool, flagged: bool,
-    faults: Collection[tuple[float, float]],
+    seconds: float, end_s: float, *, indoor: bool, wrist: bool, flagged: bool, faulty: bool
 ) -> str | None:
-    """Why a ridden bout, ``start_s`` to ``end_s`` into its recording, is not compared with the range: the line is
-    fitted to no such ride, or was not tested on one. None when it can be."""
+    """Why a ridden bout is not compared with the range: the line is fitted to no such ride, or was not tested on one.
+    None when it can be. ``seconds`` and ``end_s``, its length and where it ended, count recorded time alone: a pause
+    is not riding (``steady.Stretch.active_minutes``)."""
     if not indoor:
         return "the expected range is for riding indoors"
     if wrist:
         return "heart rate from the wrist sensor"
     if flagged:
         return "the recording is flagged"
-    if any(start < end_s and end > start_s for start, end in faults):
+    if faulty:
         return "a heart-rate fault in the recording"
-    if end_s - start_s > LONGEST_BOUT_S or end_s > LATEST_END_S:
+    if seconds > LONGEST_BOUT_S + RIDDEN_SLACK_S or end_s > LATEST_END_S + RIDDEN_SLACK_S:
         return "ridden longer than the expected range was tested on"
     return None
 
@@ -93,16 +95,16 @@ class OwnHr(BaseModel):
         return coverage_passes(self.held / self.judged if self.judged else None, self.judged, self.judged_rides)
 
     def expected(
-        self, band: DomainBand, seconds: float, written: float | None, *, start_s: float, hardest: float, day: dt.date,
-        ftp: float, lthr: float,
+        self, band: DomainBand, seconds: float, written: float | None, *, start_s: float, after_harder: bool,
+        day: dt.date, ftp: float, lthr: float,
     ) -> ExpectedHr | None:
         """The range of a ride's steady bout of ``seconds`` in ``band``, ``start_s`` into a session on ``day``; None
         where none is given (the module docstring). ``written`` is the share of FTP it is written at, None when it
-        names the zone; ``hardest`` the highest share of FTP before it in the session."""
+        names the whole zone; ``after_harder`` whether a bout above the low domain came before it in the session."""
         ahead = max(0, (day - self.fitted_for).days)
         if (
             band.name != ZONE or band.upper is None or not within_reach(self.fitted_for, day)
-            or seconds > LONGEST_BOUT_S or start_s + seconds > LATEST_END_S or hardest > band.upper
+            or seconds > LONGEST_BOUT_S or start_s + seconds > LATEST_END_S or after_harder
             or (written is not None and not WRITTEN[0] <= round(written, 4) <= WRITTEN[1])
         ):
             return None

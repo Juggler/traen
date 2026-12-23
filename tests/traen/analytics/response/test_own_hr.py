@@ -15,7 +15,7 @@ from traen.analytics.response.personal import Anchors, Effort, Observed
 RIDER = Anchors(lthr=165.0, output=250.0, resting=50.0)
 DAY = dt.date(2030, 6, 1)
 Z2 = band_of("bike", 162.5, 250.0)
-HOUR = {"written": None, "start_s": 600.0, "hardest": 0.55, "day": DAY, "ftp": 250.0, "lthr": 165.0}
+HOUR = {"written": None, "start_s": 600.0, "after_harder": False, "day": DAY, "ftp": 250.0, "lthr": 165.0}
 
 
 def _rides(count: int, *, indoor: bool = True, spread: float = 3.0, seed: int = 4) -> list[Observed]:
@@ -55,7 +55,7 @@ def test_an_hour_in_zone_two_gets_the_range_the_backtest_scored(own):
     {"seconds": 3600.0, "start_s": own_hr.LATEST_END_S - 3540.0},
     {"seconds": 3600.0, "day": DAY + dt.timedelta(days=own_hr.FURTHEST_AHEAD_DAYS + 1)},
     {"seconds": 3600.0, "band": band_of("bike", 215.0, 250.0)},
-    {"seconds": 3600.0, "hardest": 0.9},
+    {"seconds": 3600.0, "after_harder": True},
     {"seconds": 3600.0, "written": 0.57},
     {"seconds": 3600.0, "written": 0.74},
 ])
@@ -129,13 +129,11 @@ def test_the_own_range_is_not_widened_again_after_the_ride(own):
     ({"indoor": False}, "the expected range is for riding indoors"),
     ({"wrist": True}, "heart rate from the wrist sensor"),
     ({"flagged": True}, "the recording is flagged"),
-    ({"faults": [(3000.0, 3700.0)]}, "a heart-rate fault in the recording"),
-    ({"faults": [(0.0, 600.0)]}, None),  # over before the bout began
-    ({"end_s": 600.0 + own_hr.LONGEST_BOUT_S + 60}, "ridden longer than the expected range was tested on"),
-    ({"start_s": own_hr.LATEST_END_S - 1800.0, "end_s": own_hr.LATEST_END_S + 60},
-     "ridden longer than the expected range was tested on"),
+    ({"faulty": True}, "a heart-rate fault in the recording"),
+    ({"seconds": own_hr.LONGEST_BOUT_S + 60, "end_s": own_hr.LATEST_END_S + 60}, None),  # as planned, a minute over
+    ({"seconds": own_hr.LONGEST_BOUT_S + 180}, "ridden longer than the expected range was tested on"),
+    ({"end_s": own_hr.LATEST_END_S + 180}, "ridden longer than the expected range was tested on"),
 ])
 def test_a_ride_the_line_was_not_fitted_to_or_tested_on_is_not_compared(ride, why):
-    as_planned = {"start_s": 600.0, "end_s": 4200.0, "indoor": True, "wrist": False, "flagged": False, "faults": []}
-    ride = {**as_planned, **ride}
-    assert own_hr.why_not_compared(ride.pop("start_s"), ride.pop("end_s"), **ride) == why
+    as_planned = {"seconds": 3600.0, "end_s": 4200.0, "indoor": True, "wrist": False, "flagged": False, "faulty": False}
+    assert own_hr.why_not_compared(**{**as_planned, **ride}) == why

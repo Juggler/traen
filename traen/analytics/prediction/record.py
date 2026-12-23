@@ -49,7 +49,7 @@ from traen.analytics.prediction.models import (
     RpeGroup,
 )
 from traen.analytics.prediction.snapshot import AnchorSnapshot
-from traen.analytics.prescription.analysis import analyse_session, lower_boundary
+from traen.analytics.prescription.analysis import analyse_session, lower_boundary, reads_easy
 from traen.analytics.response.expected import expect_bout
 from traen.analytics.response.models import ExpectedOutput
 from traen.analytics.response.own_hr import SPORT as OWN_HR_SPORT
@@ -133,14 +133,13 @@ def predict(session: PlannedSession, snapshot: AnchorSnapshot, *, day: dt.date |
     structure = session.prescription.model_dump().get("session_structure") or []
     own_hr = snapshot.own_hr if sport == OWN_HR_SPORT and day and {"ftp", "lthr_bike"} <= profile.keys() else None
     start_s: float | None = 0.0  # where the bout starts in the session; None once an earlier one could not be timed
-    hardest = 0.0  # the highest share of threshold before it
+    after_harder = False  # whether a bout above the low domain came before it
     for bout in flatten_plan(SportType(sport), structure):
-        own = partial(own_hr.expected, start_s=start_s, hardest=hardest, day=day, ftp=profile["ftp"],
+        own = partial(own_hr.expected, start_s=start_s, after_harder=after_harder, day=day, ftp=profile["ftp"],
                       lthr=profile["lthr_bike"]) if own_hr and start_s is not None else None
         expectation = expect_bout(bout, sport, profile, zone_sets, own=own)
-        share = bout_if(bout, profile, zone_sets, sport)[0]
-        hours = bout_duration_hours(bout, share, profile, sport)
-        hardest = max(hardest, share)
+        hours = bout_duration_hours(bout, bout_if(bout, profile, zone_sets, sport)[0], profile, sport)
+        after_harder = after_harder or not reads_easy(bout, sport, profile, zone_sets)
         start_s = start_s + hours * 3600.0 if start_s is not None and hours is not None else None
         if expectation is None:
             continue
