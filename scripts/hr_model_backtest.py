@@ -28,8 +28,8 @@ sys.path.insert(0, str(REPO))
 import sqlalchemy as sa  # noqa: E402
 
 from scripts.census_db import CENSUS_DSN_ENV, athlete_session, census_athletes, failure_line, read_only_engine  # noqa: E402
-from traen.analytics.response import backtest, personal  # noqa: E402
-from traen.analytics.response.expected import HEAT_MARK_C  # noqa: E402
+from traen.analytics.response import backtest, own_hr, personal  # noqa: E402
+from traen.analytics.response.expected import HEAT_MARK_C, SCORED_FROM_SECONDS  # noqa: E402
 from traen.sync.own_hr import read_recordings, read_stretches  # noqa: E402
 
 #: Nights the resting heart rate's median is read over, and the fewest it needs (``wellness_view``'s band).
@@ -89,8 +89,40 @@ def _listing(session) -> dict:
     }
 
 
+def _planned(session, recordings: list) -> dict:
+    """Per recording of a planned session, its bouts' start and end by the plan's clock and what their power or pace was
+    written as; a session with a bout of no written length is left out."""
+    from traen.db.coach_models import PlanSession
+    from traen.db.models import ActivityResult
+    from traen.enums import SportType
+    from traen.transformers.plan_flattener import flatten_plan
+
+    out = {}
+    query = sa.select(ActivityResult.id, PlanSession.sport, PlanSession.prescription).join(
+        PlanSession, PlanSession.id == ActivityResult.planned_session_id
+    ).where(ActivityResult.id.in_([r.id for r in recordings]), PlanSession.sport.in_(tuple(FIELDS)))
+    for activity, sport, prescription in session.execute(query):
+        bouts = flatten_plan(SportType(sport), (prescription or {}).get("session_structure") or [])
+        if any(b.duration_seconds is None for b in bouts):
+            continue
+        at, spans = 0.0, []
+        for b in bouts:
+            spans.append((at, at + b.duration_seconds, b.intensity_zone or b.intensity_percent
+                          if b.intensity_of in ("ftp", "threshold_speed") else None))
+            at += b.duration_seconds
+        out[activity] = spans
+    return out
+
+
+def _written(spans: list, stretch) -> str | float | None:
+    """What the planned bout over most of ``stretch`` was written as: a zone's name or a percent; None with none."""
+    shared = [(min(end, stretch.end_s) - max(start, stretch.start_s), what) for start, end, what in spans]
+    seconds, what = max(shared, key=lambda x: x[0], default=(0.0, None))
+    return what if seconds > stretch.seconds / 2 else None
+
+
 def _stretches(session, recordings: list, left_out: Counter) -> list[dict]:
-    out = []
+    out, planned = [], _planned(session, recordings)
     for r, found in read_stretches(session, recordings, left_out):
         hardest = 0.0
         for order, s in enumerate(found):
@@ -100,7 +132,7 @@ def _stretches(session, recordings: list, left_out: Counter) -> list[dict]:
                 "sensor": r.sensor or "not recorded", "temp": r.temp_c, "faulty": r.faulty(s), "hr": s.hr,
                 "output": s.output, "seconds": s.seconds, "session_minutes": s.active_minutes,
                 "bout_minutes": s.bout_minutes, "grade": s.grade, "first": order == 0,
-                "after_harder": hardest > 1.03 * s.output,
+                "after_harder": hardest > 1.03 * s.output, "written": _written(planned.get(r.id, []), s),
             })
             hardest = max(hardest, s.output)
     return out
@@ -185,6 +217,8 @@ def _groups(s: dict, lthr: dict | None, output: dict | None, active: list[dt.dat
         ("sensor", s["sensor"]),
         ("order", "first of the session" if s["first"] else "after a harder one" if s["after_harder"] else "later"),
         ("days off in the last three sessions", _bin(gap, (7, 14), " days")),
+        ("written", "at a percent" if isinstance(s.get("written"), float | int) else "at a zone" if s.get("written")
+         else "not planned, or at neither"),
         ("net grade", "ride" if s["grade"] is None else _bin(abs(s["grade"]) * 100, (0.5, 2), " %")),
     )
 
@@ -216,6 +250,11 @@ def _counts(history: dict) -> None:
 
 def _line(name: str, result: dict | None) -> None:
     print(f"  {name}: {json.dumps(result)}")
+
+
+def _end_minute(row: backtest.Row) -> float:
+    """The session minute a stretch ended at: its effort stands at the middle of the portion scored, from minute 3."""
+    return row.observed.effort.session_minutes + (row.seconds - SCORED_FROM_SECONDS) / 120
 
 
 def _score(path: Path, first: dt.date) -> None:
@@ -256,10 +295,14 @@ def _score(path: Path, first: dt.date) -> None:
                           ("days since the sport's last stretch", _bin((day - last_day).days, (4, 8, 15), " days")),
                           *s.row.groups):
                 cells.setdefault(group, []).append(s)
+                if effort.indoor and s.zone == own_hr.ZONE and group[0] in ("session minute", "order", "written"):
+                    cells.setdefault((f"{s.zone} indoors, {group[0]}", group[1]), []).append(s)
         for zone in sorted({s.zone for s in mine}):
-            held = [s.row for s in mine if s.zone == zone]
-            print(f"  longest in {zone}: {max(r.seconds for r in held) / 60:.0f} min, ending no later than minute "
-                  f"{max(r.observed.effort.session_minutes + r.seconds / 120 for r in held):.0f}")
+            for place, indoor in (("indoors", True), ("outdoors", False)):
+                held = [s.row for s in mine if s.zone == zone and s.row.observed.effort.indoor is indoor]
+                if held:
+                    print(f"  longest in {zone} {place}: {max(r.seconds for r in held) / 60:.1f} min, ending no later "
+                          f"than minute {max(_end_minute(r) for r in held):.1f}")
         for (name, value), members in sorted(cells.items()):
             _line(f"{name} {value}, zone known", backtest.compare(members, sides["zone known"]))
             _line(f"{name} {value}, output known", backtest.compare(members, sides["output known"]))
