@@ -4,5 +4,5 @@ traen is a personal project run for a small, closed circle; it is not a product 
 bounty. If you find a vulnerability, please report it privately through this repository's
 **Security → Report a vulnerability** form rather than in a public issue or pull request.
 
-Pull requests from outside contributors are not merged automatically, and their workflow runs
-wait for the owner's approval.
+Contributions are not accepted ([`README.md`](README.md)): a pull request from outside is not merged,
+and its workflow runs wait for the owner's approval.
