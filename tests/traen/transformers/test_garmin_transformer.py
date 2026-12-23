@@ -699,10 +699,10 @@ def _figure_without_the_tail_rule(records: list[FitRecord]) -> float | None:
         garmin.DECOUPLING_TAIL_FRACTION = kept
 
 
-class TestAerobicMergeEndToEnd:
-    """D239 through the transformer: a run's grade channel comes from its stream payload (the
-    stored ``grade``, derived from altitude over distance), and a merged session carries a figure.
-    Threshold speed 4.0 m/s (lower boundary 3.12), LTHR 172."""
+class TestStraddlingAndHillRunsEndToEnd:
+    """An easy run whose pace straddles the lower boundary, and hill reps, through the transformer: the
+    reps are read on level speed, from the grade derived from altitude over distance. Threshold
+    speed 4.0 m/s (lower boundary 3.12), LTHR 172."""
 
     _RUN = {"threshold_speed": 4.0, "lthr_run": 172, "resting_hr": 48}
 
@@ -712,7 +712,7 @@ class TestAerobicMergeEndToEnd:
                              total_distance_m=sum(r.speed or 0 for r in records))
         fit_data = FitData(records=records, laps=[], session=session)
         return transformer.compute(transformer.normalize(_raw("running", fit_data, 143)),
-                                   TestAerobicMergeEndToEnd._RUN, fit_data)
+                                   TestStraddlingAndHillRunsEndToEnd._RUN, fit_data)
 
     @staticmethod
     def _straddling(*, altitude) -> list[FitRecord]:
@@ -721,20 +721,16 @@ class TestAerobicMergeEndToEnd:
                         speed=lambda t: 3.2 if t % 240 < 200 else 3.0, altitude=altitude)
 
     def test_a_straddling_easy_run_reads_continuous_and_carries_a_figure(self, transformer):
-        computed = self._compute(transformer, self._straddling(altitude=50.0))
-        assert computed["stream_payload"].channels["grade"]
-        assert computed["session_intent"]["structure"] == "continuous"
-        assert computed["hr_pace_decoupling"] is not None
-        assert computed["session_intent"]["decoupling_basis"] == "speed_hr"
-        # Without an altitude channel there is no grade: today's structure, no figure.
-        bare = self._compute(transformer, self._straddling(altitude=None))
-        assert bare["session_intent"]["structure"] != "continuous"
-        assert bare["hr_pace_decoupling"] is None
+        for altitude in (50.0, None):  # with or without a grade to read
+            computed = self._compute(transformer, self._straddling(altitude=altitude))
+            assert computed["session_intent"]["structure"] == "continuous"
+            assert computed["hr_pace_decoupling"] is not None
+            assert computed["session_intent"]["decoupling_basis"] == "speed_hr"
 
     def test_a_hill_rep_run_does_not_read_continuous(self, transformer):
         """8 x 90 s up a +6 % hill at 0.75 of threshold speed, HR 0.95 of LTHR, jog down at 3.25 m/s;
-        a 15 min warm-up and 10 min cool-down on the flat at 3.2. On raw speed every bout reads
-        endurance; the grade channel refuses the merge."""
+        a 15 min warm-up and 10 min cool-down on the flat at 3.2. On raw speed the reps are the
+        slowest stretches; on level speed they are the eight reps."""
         shape = [(900, 3.2, 0.0, 140)]
         for _ in range(8):
             shape += [(90, 3.0, 6.0, 163), (120, 3.25, -6.0, 140)]
@@ -750,8 +746,9 @@ class TestAerobicMergeEndToEnd:
         records = _records(len(speed), lambda t: hr[t], None, speed=lambda t: speed[t],
                            altitude=lambda t: altitude[t])
         computed = self._compute(transformer, records)
-        assert computed["stream_payload"].channels["grade"]
-        assert computed["session_intent"]["structure"] != "continuous"
+        assert computed["session_intent"]["structure"] == "short_intervals"
+        assert [bout["duration_sec"] for group in computed["interval_analysis"]["sets"] for bout in group["bouts"]
+                ] == [pytest.approx(90, abs=10)] * 8
         assert computed["hr_pace_decoupling"] is None
 
 

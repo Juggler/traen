@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from traen.db.models import ZoneMetricType, ZoneSport
 from traen.enums import SportType
 from traen.transformers.base import SplitResult
-from traen.transformers.bout_detector import detect_bouts
+from traen.transformers.bout_detector import bouts_from_typed_laps
 from traen.transformers.interval_detector import classify_splits, classify_splits_zonefree
 from traen.transformers.threshold_resolver import ResolvedThresholds
 
@@ -262,7 +262,7 @@ class TestNoWorkNoFrame:
             lower_source="test_fraction_proxy",
             lower_basis="fixed_fraction_proxy",
         )
-        result = detect_bouts([1.0] * 2000, thresholds, splits=classified, sport_type=SportType.SWIM)
+        result = bouts_from_typed_laps([1.0] * 2000, thresholds, classified)
         assert (result.warmup_seconds, result.cooldown_seconds) == (0, 0)
 
 class TestPerMetricLowZoneThreshold:

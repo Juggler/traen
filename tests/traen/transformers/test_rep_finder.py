@@ -16,6 +16,7 @@ from traen.transformers.rep_finder import (
     Level,
     find_reps,
     level_speed,
+    moving_floor,
     rep_sets,
     stream_levels,
     typical_output,
@@ -83,6 +84,8 @@ def _edges(blocks, work: float) -> list[tuple[int, int]]:
     pytest.param([*((60, .4 + .04 * i) for i in range(10)), (120, .5), *_set(3, (600, .95), (240, .5)), (600, .5)],
                  _TRAINER, .85, id="a-warm-up-ramp-is-no-rep"),
     pytest.param([(1200, .75), *_set(6, (230, 1.10), (90, .72)), (600, .72)], _RUN, .85, id="6x1000"),
+    pytest.param([(900, .80), *_set(6, (180, 1.10), (120, .60)), (600, .80)], _RUN, .85,
+                 id="a-warm-up-faster-than-the-jogs"),
     pytest.param([(1200, .80), *_set(4, (480, 1.0), (120, .80)), (600, .78)], _RUN, .85, id="4x8-jog-at-easy-pace"),
     pytest.param([(1200, .75), *_set(4, (900, .95), (120, .70)), (600, .72)], _RUN, .85, id="4x15-with-2-min"),
     pytest.param([(1200, .75), *_set(8, (80, 1.2), (75, 0)), (600, .72)], _RUN, .85, id="8x400-standing-rest"),
@@ -119,6 +122,16 @@ def test_a_steady_session_has_no_reps(blocks, kind, seed):
 def test_a_break_too_short_for_the_efforts_beside_it_is_no_recovery(blocks):
     """20 s splits 40 s efforts; a minute does not split two quarter hours (E-S258)."""
     assert len(_reps(blocks, _RUN)) == 1
+
+
+def test_a_change_of_pace_is_no_level_of_its_own():
+    """A half-minute drift from the rep to the recovery parts in its middle, where the rep ended."""
+    drift = [1.0 - .5 * i / 30 for i in range(30)]
+    values = [.6] * 600 + (drift[::-1] + [1.0] * 90 + drift + [.5] * 90) * 5 + [.6] * 600
+    unit = typical_output(values, "power")
+    reps = find_reps(stream_levels(values, unit), unit, "power", _TEMPO["power"])
+    assert [rep.start for rep in reps] == [pytest.approx(615 + 240 * i, abs=5) for i in range(5)]
+    assert [rep.seconds for rep in reps] == [pytest.approx(120, abs=5)] * 5
 
 
 def test_a_road_ride_shows_its_four_long_reps():
@@ -180,6 +193,12 @@ def test_sets_part_on_length_output_and_a_long_rest():
     assert sizes(*[(180, 300, 120)] * 3, (180, 300, 600), *[(180, 300, 120)] * 4) == [4, 4]
     assert sizes(*[(240, 300, 120)] * 4, *[(30, 300, 60)] * 8) == [4, 8]
     assert sizes(*[(240, 330, 120)] * 4, *[(240, 270, 120)] * 4) == [4, 4]
+
+
+def test_a_jog_is_running_however_fast_the_reps():
+    """Reps at 4.6 m/s set what is typical, and 60 % of that is a jog; a walk is under 2 m/s."""
+    assert moving_floor(4.6, "speed") == 2.0
+    assert moving_floor(2.8, "speed") == pytest.approx(1.68)
 
 
 def test_level_speed_is_the_same_cost_on_the_flat():

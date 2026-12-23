@@ -6,7 +6,7 @@ import pytest
 
 from traen.enums import SportType
 from traen.transformers.base import SplitResult
-from traen.transformers.bout_detector import BoutDetectorResult, WorkBout, detect_bouts
+from traen.transformers.bout_detector import BoutDetectorResult, Output, WorkBout, detect_bouts
 from traen.transformers.fit_parser import FitRecord
 from traen.transformers.interval_analytics import (
     BoutAnalysis,
@@ -14,12 +14,12 @@ from traen.transformers.interval_analytics import (
     RecoveryAnalysis,
     Streams,
     _assess_bout_quality,
+    _comparable_sets,
     _compute_bout_metrics,
     _compute_grade,
     _compute_recovery_metrics,
     _compute_set_aggregates,
     _extract_streams,
-    _group_into_sets,
     _rolling_min,
     _window_mean,
     compute_interval_analytics,
@@ -724,7 +724,7 @@ class TestRecoveryMetrics:
 
 
 # ---------------------------------------------------------------------------
-# _group_into_sets
+# _comparable_sets
 # ---------------------------------------------------------------------------
 
 
@@ -740,102 +740,29 @@ def _wb(start: int, end: int, domain: str = "near_threshold") -> WorkBout:
 
 
 class TestSetGrouping:
-    def test_single_set(self):
-        """5 similar bouts (3min work, 2min rest) → 1 set with 5 bouts."""
-        # Bouts at 0-180, 300-480, 600-780, 900-1080, 1200-1380
-        # Recovery gaps: 120s each (2min)
-        bouts = [
-            _wb(0, 180),
-            _wb(300, 480),
-            _wb(600, 780),
-            _wb(900, 1080),
-            _wb(1200, 1380),
-        ]
-        result = _group_into_sets(bouts)
-        assert len(result) == 1
-        assert len(result[0]) == 5
+    @staticmethod
+    def _sizes(*blocks: tuple[int, float, int]) -> list[int]:
+        """The sets of bouts laid out as ``(seconds, watts, recovery after it)``."""
+        bouts, output = [], []
+        for seconds, watts, recovery in blocks:
+            bouts.append(_wb(len(output), len(output) + seconds))
+            output += [watts] * seconds + [120.0] * recovery
+        return [len(group) for group in _comparable_sets(bouts, output)]
 
-    def test_split_on_long_recovery(self):
-        """4x3min + 10min gap + 4x3min → 2 sets of 4."""
-        # First block: bouts at 0-180, 300-480, 600-780, 900-1080 (2min rest)
-        # Long gap: 10min (600s) rest after last bout
-        # Second block: starting at 1080+600=1680
-        bouts = [
-            _wb(0, 180),
-            _wb(300, 480),
-            _wb(600, 780),
-            _wb(900, 1080),
-            # 600s gap (10min) — far above 3 * 120s median
-            _wb(1680, 1860),
-            _wb(1980, 2160),
-            _wb(2280, 2460),
-            _wb(2580, 2760),
-        ]
-        result = _group_into_sets(bouts)
-        assert len(result) == 2
-        assert len(result[0]) == 4
-        assert len(result[1]) == 4
+    def test_alike_reps_are_one_set_and_a_long_rest_or_another_length_begins_the_next(self):
+        assert self._sizes(*[(180, 280, 120)] * 5) == [5]
+        assert self._sizes(*[(180, 280, 120)] * 3, (180, 280, 600), *[(180, 280, 120)] * 4) == [4, 4]
+        assert self._sizes(*[(240, 280, 120)] * 4, *[(30, 280, 60)] * 8) == [4, 8]
+        assert self._sizes(*[(180, 250, 120)] * 4, *[(180, 320, 120)] * 4) == [4, 4]
 
-    def test_split_on_domain_shift(self):
-        """4 threshold bouts then 4 severe bouts → 2 sets."""
-        bouts = [
-            _wb(0, 180, "near_threshold"),
-            _wb(300, 480, "near_threshold"),
-            _wb(600, 780, "near_threshold"),
-            _wb(900, 1080, "near_threshold"),
-            _wb(1200, 1380, "above_threshold"),
-            _wb(1500, 1680, "above_threshold"),
-            _wb(1800, 1980, "above_threshold"),
-            _wb(2100, 2280, "above_threshold"),
-        ]
-        result = _group_into_sets(bouts)
-        assert len(result) == 2
-        assert len(result[0]) == 4
-        assert len(result[1]) == 4
+    def test_reps_either_side_of_a_band_edge_stay_one_set(self):
+        """Rule before: a set split where a rep's band changed, so 299 W and 303 W were two sets."""
+        assert self._sizes(*[(180, 299, 120), (180, 303, 120)] * 3) == [6]
 
-    def test_split_on_duration_change(self):
-        """4x4min then 8x30s → 2 sets (30s is >50% different from 240s median)."""
-        # 4x4min: 0-240, 360-600, 720-960, 1080-1320 (120s rest)
-        # 8x30s: 1440-1470, 1530-1560, ... (60s rest)
-        bouts = [
-            _wb(0, 240),
-            _wb(360, 600),
-            _wb(720, 960),
-            _wb(1080, 1320),
-            _wb(1440, 1470),
-            _wb(1530, 1560),
-            _wb(1620, 1650),
-            _wb(1710, 1740),
-            _wb(1800, 1830),
-            _wb(1890, 1920),
-            _wb(1980, 2010),
-            _wb(2070, 2100),
-        ]
-        result = _group_into_sets(bouts)
-        assert len(result) == 2
-        assert len(result[0]) == 4
-        assert len(result[1]) == 8
-
-    def test_single_bout_kept_in_adjacent(self):
-        """3 bouts where a potential split would create a 1-bout set — no singletons."""
-        # 2 threshold + 1 severe: if domain split fires, it would create a 1-bout set
-        # Merge that singleton into the neighbor instead
-        bouts = [
-            _wb(0, 180, "near_threshold"),
-            _wb(300, 480, "near_threshold"),
-            _wb(600, 780, "above_threshold"),
-        ]
-        result = _group_into_sets(bouts)
-        # No 1-bout sets in result
-        for s in result:
-            assert len(s) >= 2
-
-    def test_two_bouts_one_set(self):
-        """Minimum case: 2 bouts → always 1 set."""
-        bouts = [_wb(0, 180), _wb(300, 480)]
-        result = _group_into_sets(bouts)
-        assert len(result) == 1
-        assert len(result[0]) == 2
+    def test_one_rep_at_another_output_belongs_to_its_set(self):
+        """An all-out last rep, and a faded one between two others."""
+        assert self._sizes(*[(180, 280, 120)] * 3, (180, 340, 120)) == [4]
+        assert self._sizes((180, 280, 120), (180, 280, 120), (180, 235, 120), (180, 280, 120), (180, 280, 120)) == [5]
 
 
 # ---------------------------------------------------------------------------
@@ -977,9 +904,10 @@ def _make_interval_records(
 ) -> list[FitRecord]:
     """Build synthetic FitRecords for an interval session."""
     records = []
+    easy_power = work_power // 2 if work_power else None
     # Warmup
     for _ in range(warmup_s):
-        records.append(_rec(hr=120, speed=3.0, cadence=170, altitude=100.0, power=work_power))
+        records.append(_rec(hr=120, speed=3.0, cadence=170, altitude=100.0, power=easy_power))
     # Reps
     for rep in range(reps):
         for _ in range(work_s):
@@ -1005,26 +933,34 @@ def _make_interval_records(
                 )
     # Cooldown
     for _ in range(cooldown_s):
-        records.append(_rec(hr=110, speed=2.5, cadence=160, altitude=100.0, power=work_power))
+        records.append(_rec(hr=110, speed=2.5, cadence=160, altitude=100.0, power=easy_power))
     return records
+
+
+RUN = ResolvedThresholds(
+    lower_boundary=3.2,
+    upper_boundary=4.2,
+    metric="speed",
+    sport="run",
+    upper_source="threshold_speed",
+    lower_source="test_fraction_proxy",
+    lower_basis="fixed_fraction_proxy",
+)
+
+
+def _found(stream, thresholds, **sources) -> BoutDetectorResult:
+    """The detector's bouts, read on the stream itself as the recording's output."""
+    return detect_bouts(stream, thresholds, output=Output(stream, thresholds.metric), **sources)
 
 
 class TestComputeIntervalAnalytics:
     def test_running_5x3min(self):
         """Standard running interval session → full analysis."""
         records = _make_interval_records(reps=5, work_s=180, recovery_s=120)
-        thresholds = ResolvedThresholds(
-            lower_boundary=3.2,
-            upper_boundary=4.2,
-            metric="speed",
-            sport="run",
-            upper_source="threshold_speed",
-            lower_source="test_fraction_proxy",
-            lower_basis="fixed_fraction_proxy",
-        )
+        thresholds = RUN
         # Build bout result from the detector
         speed_stream = [r.speed for r in records if r.speed is not None]
-        bout_result = detect_bouts(speed_stream, thresholds)
+        bout_result = _found(speed_stream, thresholds)
         athlete_metrics = {"resting_hr": 50, "max_hr": None, "ftp": None}
 
         result = compute_interval_analytics(
@@ -1074,7 +1010,7 @@ class TestComputeIntervalAnalytics:
             lower_basis="fixed_fraction_proxy",
         )
         power_stream = [r.power for r in records if r.power is not None]
-        bout_result = detect_bouts(power_stream, thresholds)
+        bout_result = _found(power_stream, thresholds)
         athlete_metrics = {"resting_hr": 48, "max_hr": 190, "ftp": 280}
 
         result = compute_interval_analytics(
@@ -1150,76 +1086,24 @@ class TestComputeIntervalAnalytics:
         )
         assert result is None
 
-    def test_micro_bouts_filtered(self):
-        """Bouts < 30s are excluded; if fewer than 2 remain, returns None."""
-        records = _make_interval_records(reps=3, work_s=60)
-        # Two micro-bouts (10s, 15s) and one real bout (60s) → only 1 qualifying → None
-        bout_result = BoutDetectorResult(
-            work_bouts=[_wb(300, 310), _wb(320, 335), _wb(400, 460)],
-            structure="short_intervals",
-        )
+    def test_reps_shorter_than_30_s_are_analysed(self):
+        """The watch or the output showed them, so ten 20 s strides are ten reps and not none."""
+        records = _make_interval_records(warmup_s=900, reps=10, work_s=20, recovery_s=60, work_speed=5.5)
+        bout_result = _found([r.speed for r in records], RUN)
+        assert bout_result.structure == "micro_intervals"
         result = compute_interval_analytics(
-            records=records,
-            bout_result=bout_result,
-            athlete_metrics={},
-            sport_type=SportType.RUN,
+            records=records, bout_result=bout_result, athlete_metrics={}, sport_type=SportType.RUN,
         )
-        assert result is None
-
-    def test_micro_bouts_excluded_from_sets(self):
-        """With mix of micro and real bouts, only real bouts appear in sets."""
-        records = _make_interval_records(reps=5, work_s=180, recovery_s=120)
-        thresholds = ResolvedThresholds(
-            lower_boundary=3.2,
-            upper_boundary=4.2,
-            metric="speed",
-            sport="run",
-            upper_source="threshold_speed",
-            lower_source="test_fraction_proxy",
-            lower_basis="fixed_fraction_proxy",
-        )
-        speed_stream = [r.speed for r in records if r.speed is not None]
-        bout_result = detect_bouts(speed_stream, thresholds)
-        # Inject a micro-bout into the bout list
-        from traen.transformers.bout_detector import WorkBout
-
-        micro = WorkBout(
-            start_sec=295,
-            end_sec=305,
-            duration_seconds=10,
-            avg_intensity=0.0,
-            peak_intensity=0.0,
-            dominant_band="above_threshold",
-        )
-        bout_result.work_bouts.insert(0, micro)
-
-        result = compute_interval_analytics(
-            records=records,
-            bout_result=bout_result,
-            athlete_metrics={"resting_hr": 50},
-            sport_type=SportType.RUN,
-        )
-        assert result is not None
-        # The micro-bout should not appear in any set
-        all_durations = [b.duration_sec for s in result.sets for b in s.bouts]
-        assert all(d >= 30 for d in all_durations)
+        assert [bout.duration_sec for s in result.sets for bout in s.bouts] == [20] * 10
 
     def test_to_dict_roundtrip(self):
         """Verify to_dict produces JSON-serializable output."""
         import json
 
         records = _make_interval_records(reps=3, work_s=120, recovery_s=90)
-        thresholds = ResolvedThresholds(
-            lower_boundary=3.2,
-            upper_boundary=4.2,
-            metric="speed",
-            sport="run",
-            upper_source="threshold_speed",
-            lower_source="test_fraction_proxy",
-            lower_basis="fixed_fraction_proxy",
-        )
+        thresholds = RUN
         speed_stream = [r.speed for r in records if r.speed is not None]
-        bout_result = detect_bouts(speed_stream, thresholds)
+        bout_result = _found(speed_stream, thresholds)
         athlete_metrics = {"resting_hr": 50}
 
         result = compute_interval_analytics(
@@ -1247,17 +1131,9 @@ class TestComputeIntervalAnalytics:
             work_hr=175,
             recovery_hr=130,
         )
-        thresholds = ResolvedThresholds(
-            lower_boundary=3.2,
-            upper_boundary=4.2,
-            metric="speed",
-            sport="run",
-            upper_source="threshold_speed",
-            lower_source="test_fraction_proxy",
-            lower_basis="fixed_fraction_proxy",
-        )
+        thresholds = RUN
         speed_stream = [r.speed for r in records if r.speed is not None]
-        return records, thresholds, detect_bouts(speed_stream, thresholds)
+        return records, thresholds, _found(speed_stream, thresholds)
 
     def test_time_above_90_hrmax(self):
         """With the sport's HRmax, time_above_90_hrmax_sec is computed from streams."""
@@ -1387,7 +1263,7 @@ class TestPausedRideStreamAlignment:
     def test_work_recovery_not_inverted_on_paused_ride(self):
         records, stream, splits = self._paused_ride()
         th = self._bike_thresholds()
-        bout_result = detect_bouts(stream, th, splits=splits)
+        bout_result = _found(stream, th, pressed=splits)
         analysis = compute_interval_analytics(
             records=records,
             bout_result=bout_result,
@@ -1429,9 +1305,6 @@ class TestTwoRepRide:
             recovery_hr=142,
             cadence=85,
         )
-        # The helper's warm-up and cool-down ride at the work power; make them easy.
-        for record in records[:720] + records[-300:]:
-            record.power = 160
         thresholds = ResolvedThresholds(
             lower_boundary=230,
             upper_boundary=300,
@@ -1441,7 +1314,7 @@ class TestTwoRepRide:
             lower_source="test_fraction_proxy",
             lower_basis="fixed_fraction_proxy",
         )
-        bout_result = detect_bouts([r.power for r in records], thresholds)
+        bout_result = _found([r.power for r in records], thresholds)
         assert bout_result.structure == "long_intervals"
 
         result = compute_interval_analytics(

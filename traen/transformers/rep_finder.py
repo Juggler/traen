@@ -32,12 +32,18 @@ _BIN_S = 5
 CONTRAST = 0.13
 
 #: The share of the typical moving output under which the athlete is not riding or running: a
-#: standing stop, a coast, on a run a walk.
-_MOVING = {"power": 0.35, "speed": 0.6}
+#: standing stop, a coast, on a run a walk ...
+_MOVING = {"power": 0.2, "speed": 0.6}
+#: ... which no running is slower than, however fast the reps that set what is typical (m/s).
+_WALK = 2.0
 
 #: The shortest recovery between two reps, as a share of the shorter one: 20 s splits 40 s efforts
 #: and not two halves of a 20 min one.
 MIN_RECOVERY_SHARE = 0.08
+
+#: A level at most this long that lies between its two neighbours is the change from one to the other,
+#: not a level: a pick-up, or a grade that is smoothed over 100 m (``stream_builder.derive_grade``).
+_CHANGE_S = 40
 
 #: The penalty of one cut, in units of log(bins) x the stream's long-run variance.
 _PENALTY = 3.0
@@ -79,8 +85,9 @@ def level_speed(speed: float, grade: float | None) -> float:
 
 
 def moving_floor(unit: float, metric: str) -> float:
-    """The output under which the athlete stood, coasted or walked (:data:`_MOVING`)."""
-    return _MOVING[metric] * unit
+    """The output under which the athlete stood, coasted or walked (:data:`_MOVING`, :data:`_WALK`)."""
+    floor = _MOVING[metric] * unit
+    return min(floor, _WALK) if metric == "speed" else floor
 
 
 def typical_output(values: Sequence[float | None], metric: str) -> float:
@@ -89,7 +96,7 @@ def typical_output(values: Sequence[float | None], metric: str) -> float:
     positive = [v for v in values if v is not None and v > 0]
     if not positive:
         return 0.0
-    floor = _MOVING[metric] * statistics.median(positive)
+    floor = moving_floor(statistics.median(positive), metric)
     return statistics.median(v for v in positive if v >= floor)
 
 
@@ -176,23 +183,26 @@ def _cut(bins: list[Level], penalty: float) -> list[int]:
 
 
 def _sharpen(values: Sequence[float | None], unit: float, levels: list[Level]) -> list[Level]:
-    """Each edge between two levels moved to the second, within two bins, that splits the readings
-    around it best."""
-    edges = [level.start for level in levels[1:]]
-    for k, edge in enumerate(edges):
-        left, right = levels[k].mean, levels[k + 1].mean
-        low = max(levels[k].start + 1, edge - 2 * _BIN_S)
-        high = min(levels[k + 1].end - 1, edge + 2 * _BIN_S)
-        error = best = 0.0
+    """The levels without the changes between them (:data:`_CHANGE_S`), each edge moved to the second,
+    within the change and two bins either side, that splits the readings around it best."""
+    held = [levels[0]] + [
+        x for before, x, after in zip(levels, levels[1:], levels[2:])
+        if x.seconds > _CHANGE_S or not min(before.mean, after.mean) < x.mean < max(before.mean, after.mean)
+    ] + levels[1:][-1:]
+    edges = [levels[0].start]
+    for left, right in zip(held, held[1:]):
+        low = max(left.start + 1, left.end - 2 * _BIN_S)
+        high = min(right.end - 1, right.start + 2 * _BIN_S)
+        edge, error, best = right.start, 0.0, math.inf
         for second in range(low, high):
             value = values[second]
             if value is not None:
-                error += (value / unit - left) ** 2 - (value / unit - right) ** 2
-            if second == low or error < best:
-                best, edges[k] = error, second + 1
-    bounds = [levels[0].start, *edges, levels[-1].end]
+                error += (value / unit - left.mean) ** 2 - (value / unit - right.mean) ** 2
+            if error < best:
+                edge, best = second + 1, error
+        edges.append(edge)
     out = []
-    for start, end in zip(bounds, bounds[1:]):
+    for start, end in zip(edges, [*edges[1:], levels[-1].end]):
         seconds = [v / unit for v in values[start:end] if v is not None]
         out.append(Level(start, end, statistics.fmean(seconds) if seconds else 0.0, len(seconds)))
     return out
@@ -204,21 +214,24 @@ def apart(a: Level, b: Level) -> float:
     return abs(a.mean - b.mean) / higher if higher > 0 else 0.0
 
 
-def _efforts(levels: Sequence[Level], floor: float) -> list[tuple[int, int]]:
+def _efforts(levels: Sequence[Level], floor: float, least: float | None) -> list[tuple[int, int]]:
     """The efforts among ``levels`` as index ranges ``[first, last]``: each level higher than both
     its neighbours, with the shoulders that belong to it. A rep can hold a burst (a fast start, a
     kick), and then the burst is the peak and the rep is the whole of it. Between the lowest levels
     on either side, the shoulders are the levels above both those lows and on the peak's side of
     the split in two that leaves the least squared error (a stop read as ``floor``, the least
-    moving output: how still the athlete stood says nothing about the rep)."""
+    moving output: how still the athlete stood says nothing about the rep). A shoulder is work too,
+    so it is at ``least`` or above: a warm-up run faster than the recoveries is no part of the
+    first rep."""
     n = len(levels)
     peaks = [i for i in range(n)
              if (i == 0 or levels[i - 1].mean < levels[i].mean) and (i == n - 1 or levels[i + 1].mean < levels[i].mean)]
-    lows = [min(range(i + 1, j), key=lambda k: levels[k].mean) for i, j in zip(peaks, peaks[1:])]
+    lows = [min(range(a, b), key=lambda k: levels[k].mean, default=None)
+            for a, b in zip([0, *(p + 1 for p in peaks)], [*peaks, n])]
     efforts = []
     for k, peak in enumerate(peaks):
-        sides = [lows[i] for i in (k - 1, k) if 0 <= i < len(lows)]
-        low, high = (lows[k - 1] if k else 0), (lows[k] if k < len(lows) else n - 1)
+        sides = [side for side in lows[k:k + 2] if side is not None]
+        low, high = min([peak, *sides]), max([peak, *sides])
         ranked = sorted((replace(x, mean=max(x.mean, floor)) for x in levels[low:high + 1]), key=lambda x: x.mean)
         best, line = -1.0, levels[peak].mean
         for cut in range(1, len(ranked)):
@@ -226,6 +239,7 @@ def _efforts(levels: Sequence[Level], floor: float) -> list[tuple[int, int]]:
             split = under.readings * over.readings / (under.readings + over.readings) * (over.mean - under.mean) ** 2
             if split > best:
                 best, line = split, ranked[cut].mean
+        line = max(line, least or 0.0)
 
         def shoulder(i: int) -> bool:
             return low <= i <= high and levels[i].mean >= line and all(
@@ -241,7 +255,7 @@ def _efforts(levels: Sequence[Level], floor: float) -> list[tuple[int, int]]:
     return efforts
 
 
-def _hills(levels: Sequence[Level], floor: float) -> tuple[list[Level], list[Level]]:
+def _hills(levels: Sequence[Level], floor: float, least: float | None) -> tuple[list[Level], list[Level]]:
     """``(levels, efforts)`` once neighbours closer than :data:`CONTRAST` are joined, closest
     first, and so are two efforts with too short a recovery between them
     (:data:`MIN_RECOVERY_SHARE`), over it."""
@@ -252,7 +266,7 @@ def _hills(levels: Sequence[Level], floor: float) -> tuple[list[Level], list[Lev
             if apart(hills[k], hills[k + 1]) >= CONTRAST:
                 break
             hills[k:k + 2] = [_join(hills[k:k + 2])]
-        ranges = _efforts(hills, floor)
+        ranges = _efforts(hills, floor, least)
         efforts = [_join(hills[a:b + 1]) for a, b in ranges]
         gaps = []
         for k, (one, two) in enumerate(zip(efforts, efforts[1:])):
@@ -274,17 +288,14 @@ def same_length(a: Level, b: Level) -> bool:
 
 def rep_sets(reps: Sequence[Level]) -> list[list[Level]]:
     """``reps`` in sets: a new one begins where a rep's length (:func:`same_length`) or output
-    (:data:`CONTRAST`) leaves the set's median rep, or after a recovery three times the session's
-    median one."""
-    if not reps:
-        return []
-    usual = statistics.median([b.start - a.end for a, b in zip(reps, reps[1:])]) if len(reps) > 1 else 0
-    sets = [[reps[0]]]
-    for before, rep in zip(reps, reps[1:]):
-        current = sets[-1]
-        middle = sorted(current, key=lambda r: r.seconds)[len(current) // 2]
-        comparable = same_length(middle, rep) and apart(middle, rep) < CONTRAST
-        if comparable and rep.start - before.end < 3 * max(usual, 1):
+    (:data:`CONTRAST`) leaves the set's median rep, or after a recovery three times the set's own."""
+    sets: list[list[Level]] = []
+    for rep in reps:
+        current = sets[-1] if sets else []
+        middle = sorted(current, key=lambda r: r.seconds)[len(current) // 2] if current else None
+        rests = [b.start - a.end for a, b in zip(current, current[1:])]
+        if (middle is not None and same_length(middle, rep) and apart(middle, rep) < CONTRAST
+                and (not rests or rep.start - current[-1].end < 3 * max(statistics.median(rests), 1))):
             current.append(rep)
         else:
             sets.append([rep])
@@ -303,7 +314,7 @@ def find_reps(levels: Sequence[Level], unit: float, metric: str, least: float | 
     efforts are reps.
     """
     floor = moving_floor(unit, metric)
-    hills, efforts = _hills(levels, floor)
+    hills, efforts = _hills(levels, floor, least)
     moving = sorted((h for h in hills if h.mean >= floor), key=lambda h: h.mean)
     if not moving:
         return []

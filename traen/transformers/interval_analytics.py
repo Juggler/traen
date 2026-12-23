@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from traen.enums import SportType
-from traen.transformers.rep_finder import Level, rep_sets, same_length
+from traen.transformers.rep_finder import CONTRAST, Level, apart, rep_sets, same_length
 
 if TYPE_CHECKING:
     from traen.transformers.bout_detector import BoutDetectorResult, WatchStep, WorkBout
@@ -775,15 +775,19 @@ def _watch_sets(bouts: list[WorkBout], steps: list[WatchStep]) -> list[list[Work
 def _comparable_sets(bouts: list[WorkBout], output: list[float | None]) -> list[list[WorkBout]]:
     """Consecutive bouts in sets of comparable reps (``rep_finder.rep_sets``: alike in length and
     output, no long rest between them). A lone bout as long as its neighbours joins them although
-    its output differs: one faded or all-out rep belongs to its set."""
+    its output differs: one faded or all-out rep belongs to its set, and the set goes on after it."""
     levels = []
     for bout in bouts:
         values = [v for v in output[bout.start_sec:bout.end_sec] if v is not None]
         mean = statistics.fmean(values) if values else bout.avg_intensity
         levels.append(Level(bout.start_sec, bout.end_sec, mean, len(values)))
     sets: list[list[Level]] = []
+    after_lone = False
     for group in rep_sets(levels):
-        if sets and 1 in (len(group), len(sets[-1])) and same_length(sets[-1][-1], group[0]):
+        lone = bool(sets) and 1 in (len(group), len(sets[-1]))
+        goes_on = after_lone and apart(sets[-1][0], group[0]) < CONTRAST
+        after_lone = (lone or goes_on) and same_length(sets[-1][-1], group[0])
+        if after_lone:
             sets[-1] = sets[-1] + group
         else:
             sets.append(group)

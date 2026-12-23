@@ -46,6 +46,8 @@ _SPRINT_INTENSITY_FACTOR = 1.20
 #: A session without reps is one steady effort when this share of its work window's moving seconds
 #: was held within ``rep_finder.CONTRAST`` of one level: D239's bar, at most a tenth elsewhere.
 _STEADY_SHARE = 0.90
+#: An effort this long is what a session was about whatever was ridden around it (a 20 min test).
+_LONG_EFFORT = 1200
 
 
 #: The bands an effort is made of: the threshold band and everything above it.
@@ -294,8 +296,9 @@ def detect_bouts(
         if not levels:
             result.structure = "unread"
         elif not _steady(levels, start, end, floor):
-            if len(reps) == 1 and 2 * reps[0].seconds >= end - start:
-                start, end = reps[0].start, reps[0].end
+            effort = _main_effort(reps, end - start)
+            if effort is not None:
+                start, end = effort.start, effort.end
             else:
                 result.structure = "stochastic"
         first, last = _readings_span(start, end, masks)
@@ -416,17 +419,28 @@ def _step_bouts(stream, steps: Sequence[WatchStep], cuts: BandCuts, masks: _Mask
 
 
 def _regular(reps: Sequence[Level], levels: Sequence[Level], floor: float) -> bool:
-    """Reps read off the stream alone are an interval session when they repeat: half their time in
-    sets of three or more alike, or exactly two alike with the athlete moving between them (two
-    halves of a tempo run either side of a standing stop are one effort, D163). A hilly ride's
-    climbs do not repeat."""
+    """Reps read off the stream alone are an interval session when they repeat: every one in a set of
+    three or more alike, or of two with the athlete moving between them (two halves of a tempo run
+    either side of a standing stop are one effort, D163); or half their time in sets of three or more.
+    A hilly ride's climbs do not repeat."""
+    def moved_between(first: Level, second: Level) -> bool:
+        between = [x for x in levels if first.end <= x.start and x.end <= second.start]
+        return 2 * sum(x.seconds for x in between if x.mean >= floor) >= sum(x.seconds for x in between)
+
     sets = rep_finder.rep_sets(reps)
-    if len(reps) == 2:
-        between = [x for x in levels if reps[0].end <= x.start and x.end <= reps[1].start]
-        moving = sum(x.seconds for x in between if x.mean >= floor)
-        return len(sets) == 1 and 2 * moving >= sum(x.seconds for x in between)
-    repeated = sum(rep.seconds for group in sets if len(group) >= 3 for rep in group)
-    return 2 * repeated >= sum(rep.seconds for rep in reps)
+    if all(len(group) >= 3 or len(group) == 2 and moved_between(*group) for group in sets):
+        return True
+    return 2 * sum(rep.seconds for group in sets if len(group) >= 3 for rep in group) >= sum(r.seconds for r in reps)
+
+
+def _main_effort(reps: Sequence[Level], window: int) -> Level | None:
+    """The one effort a session without a set was about: the longest, when it holds most of the work
+    done and is :data:`_LONG_EFFORT` long or half the work window. An all-out 20 min after a short
+    opener is one; the longest of a hilly ride's climbs, or a sprint in an easy hour, is none."""
+    longest = max(reps, key=lambda rep: rep.seconds, default=None)
+    if longest is None or 2 * longest.seconds < sum(rep.seconds for rep in reps):
+        return None
+    return longest if longest.seconds >= _LONG_EFFORT or 2 * longest.seconds >= window else None
 
 
 def _steady(levels: Sequence[Level], start: int, end: int, floor: float) -> bool:

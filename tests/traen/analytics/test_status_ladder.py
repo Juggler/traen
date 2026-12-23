@@ -667,6 +667,24 @@ def test_rule_6b_on_a_ride_reads_any_stated_target(targets, status, summary_only
     assert _report(ride, minutes=67, km=None, intent=_STEADY_ON_POWER, summary_only=summary_only) is status
 
 
+@pytest.mark.parametrize("summary_only", [False, True])
+@pytest.mark.parametrize(("rep", "rest", "status"), [
+    pytest.param((15.0, 90), (1.0, 50), COMPLETED, id="a-minute-in-half-an-hour"),
+    pytest.param((15.0, 90), (1.5, 50), MODIFIED, id="a-tenth-of-the-rep"),
+    pytest.param((0.25, 90), (0.25, 80), COMPLETED, id="15-15-at-90-80"),
+    pytest.param((0.25, 90), (0.25, 78), MODIFIED, id="13-percent-under-the-rep"),
+])
+def test_rule_6b_needs_a_recovery_the_detector_would_show(rep, rest, status, summary_only):
+    """Done exactly as planned, reps with a shorter or harder recovery read as one effort: that is
+    no evidence they were left out."""
+    step = [_step(name, intent, "ride", mode="time", time_minutes=minutes,
+                  targets={"intensity": {"percent": percent, "of": "ftp"}}, **extra)
+            for name, intent, (minutes, percent), extra in (
+                ("Rep", "work", rep, {}), ("Float", "recovery", rest, {"recovery": "easy_spin"}))]
+    ride = _run([_repeat(round(62 / (rep[0] + rest[0])), *step)], minutes=60.0, sport="bike", title="Reps", workout_type="threshold")
+    assert _report(ride, minutes=74, km=None, intent=_STEADY_ON_POWER, summary_only=summary_only) is status
+
+
 def _tempo_4x10() -> PlannedSession:
     """WU 15 min, 4 x 10 min at 85 % of FTP with a 3 min spin, CD 10 min: a 77-minute estimate."""
     return _run([_step("Warm-up", "warmup", "ride", mode="time", time_minutes=15.0),
