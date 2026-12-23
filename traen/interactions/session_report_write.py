@@ -19,7 +19,13 @@ from traen.db.models import RawActivity
 from traen.db.scoped import bound_lock_wait
 from traen.db.session_report_models import SessionReport
 from traen.interactions.input_log import APP, note_input
-from traen.interactions.session_report import SessionReportError, build_view, raw_for_key, report_for_raw
+from traen.interactions.session_report import (
+    ReportContradicts,
+    SessionReportError,
+    build_view,
+    raw_for_key,
+    report_for_raw,
+)
 from traen.schemas.session_report import SessionReportPatch, SessionReportView
 
 #: The record's word fields: the three a self-report's payload also holds (and a recording's
@@ -55,7 +61,7 @@ def _all_out_leaves_nothing(report: SessionReport, assignments: dict) -> dict:
     if left["effort_label"] != "all_out" or not left["minutes_in_reserve"]:
         return assignments
     if assignments.get("minutes_in_reserve"):
-        raise SessionReportError("all_out means nothing was left: give another effort_label, or no minutes_in_reserve")
+        raise ReportContradicts("all_out means nothing was left: give another effort_label, or no minutes_in_reserve")
     return assignments | {"minutes_in_reserve": None}
 
 

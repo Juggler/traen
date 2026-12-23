@@ -24,7 +24,7 @@ from traen.db.context import use_athlete
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user, use_subject
 from traen.enums import SportType
-from traen.interactions.session_report import SessionReportError
+from traen.interactions.session_report import ReportContradicts, SessionReportError
 
 SUBJECT = "session-report-tool@example.invalid"
 KEY = "7712340001"
@@ -114,7 +114,7 @@ def test_an_all_out_part_leaves_no_minutes(athlete):
     """D308: "all out" after "ten more minutes" clears the ten; both at once is refused, nothing written."""
     _report({"effort_label": "hard", "minutes_in_reserve": 10})
     assert _report({"effort_label": "all_out"}).get("minutes_in_reserve") is None
-    with pytest.raises(SessionReportError, match="nothing was left"):
+    with pytest.raises(ReportContradicts, match="nothing was left"):
         _report({"minutes_in_reserve": 5})
     assert _report({"effort_label": "race", "minutes_in_reserve": 5}).items() >= {
         "effort_label": "race", "minutes_in_reserve": 5}.items()

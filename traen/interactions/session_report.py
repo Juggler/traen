@@ -24,9 +24,15 @@ from traen.timezone import athlete_local
 
 
 class SessionReportError(Refused):
-    """A record was refused (an unknown activity, an all-out part with minutes left)."""
+    """A record was refused (unknown activity)."""
 
     code = "SESSION_REPORT_ERROR"
+
+
+class ReportContradicts(SessionReportError):
+    """A record was refused: it would say two things at once (an all-out part with minutes left)."""
+
+    code = "REPORT_CONTRADICTS"
 
 
 # ── resolution ───────────────────────────────────────────────────────────────
