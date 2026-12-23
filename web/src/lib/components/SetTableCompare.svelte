@@ -17,8 +17,8 @@
     <ul>
       {#each sets as s, i (i)}
         <li class="set">
-          <span class="name">{s.label ?? `Set ${i + 1}`}</span>
-          <span class="count tnum">{s.actual_count} of {s.planned_count}</span>
+          <span class="name">{s.label ?? (s.planned_count ? `Set ${i + 1}` : "Beyond the plan")}</span>
+          <span class="count tnum">{#if s.planned_count}{s.actual_count} of {s.planned_count}{/if}</span>
           <span class="dots" aria-hidden="true">
             {#each s.outcomes as o, j (j)}<span class="dot" style="background:{outcomeTone(o)}" title={label(o)}></span>{/each}
           </span>

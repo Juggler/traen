@@ -239,6 +239,29 @@ def test_build_session_view_execution_join():
     assert ex.adherence_score == 88.0
 
 
+def test_a_set_names_where_its_reps_were_done_and_the_reps_beyond_the_plan_come_last():
+    """A lap has no set of its own (the comparator stamps each with set 1, a graded test's stages among them),
+    so its row names none; an extra is no rep of the sets planned outside a repeat, whose roll-up it shares."""
+    from traen.schemas.execution import BoutView
+
+    reps = [  # set, planned name, outcome, the actual bout
+        (None, "extra lap", None, {"actual_set_order": 1, "start_sec": 0}),
+        (1, "200 stage", "on_target", {"actual_set_order": 1, "start_sec": None}),
+        (1, "200 stage", "not_reached", None),
+        (None, "400 hard", "over", {"actual_set_order": 2, "start_sec": 900}),
+    ]
+    report = _exec_report(
+        bouts=[BoutView(order=i, set_id=s, planned_name=name if outcome else None, outcome=outcome or "extra")
+               for i, (s, name, outcome, _) in enumerate(reps, start=1)],
+        comparison={"bout_comparisons": [{"actual": actual} for *_, actual in reps]})
+    ex = pv._execution_view(report)
+    assert [(s.label, s.actual_count, s.planned_count, s.outcomes, s.done_in) for s in ex.sets] == [
+        ("2 × 200 stage", 1, 2, ["on_target", "not_reached"], [None, None]),
+        ("400 hard", 1, 1, ["over"], [2]),
+        (None, 0, 0, ["extra"], [1]),
+    ]
+
+
 def test_a_swim_with_a_planned_distance_reads_its_distance_row_in_metres():
     from traen.analytics.execution import _metric_delta
 
