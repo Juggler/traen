@@ -1,0 +1,242 @@
+"""The athlete's own heart rate at an output: an estimate with a range, fitted to their recent steady stretches.
+
+One line per sport, ``HR = level + slope * (output - centre) + drift``, linear up to about the second threshold on a
+line that is the athlete's own (E-S262). It starts from what the thresholds imply and moves toward what the stretches
+show, in proportion to how many there are:
+
+- **slope**: centred on ``hr_at_pace.slope_k``'s line, from the resting heart rate + 26 at no output to the LTHR at
+  threshold (E-S219; on a ride the 26 is a heuristic carried over, E-S263), with a spread of
+  :attr:`Settings.slope_spread` of itself: a line through a few stretches takes up whatever else moved with their
+  output, so the thresholds' slope holds until many disagree with it.
+- **level**: the same line's heart rate at the centre, +/- :data:`LEVEL_SD`. It walks from day to day
+  (:attr:`Settings.level_walk`), so recent sessions count more and the range widens with days since the last one
+  (E-S267).
+- **drift**: front-loaded, so it goes with the logarithm of time (E-S265): on the session's minutes below the mid
+  domain, on the bout's own minutes in it, and an extra term indoors, where there is less airflow (E-S266).
+
+The spread around the line is estimated with it, from :data:`RESIDUAL_SD` counted as :data:`RESIDUAL_DOF` sessions
+(E-S264), so a range is a Student-t's, never narrower than :data:`FLOOR_SD` allows. A session's stretches share its
+day, so ``n`` of them count as ``n / (1 + (n - 1) * rho)``. No range before :data:`MIN_SESSIONS` sessions since the
+last break of :data:`BREAK_DAYS` days without a run, ride or swim (E-S219: 14 days off moved it 11 bpm).
+
+An estimate beside a prescription: never a target, a threshold, a zone or a statement about readiness. The numbers
+marked heuristic were set before the backtest (:mod:`.backtest`) read a recording.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from statistics import NormalDist
+
+from traen.analytics.hr_at_pace import STANDING_ABOVE_RESTING, slope_k
+
+#: The level's spread before any stretch, bpm (heuristic, wide on purpose).
+LEVEL_SD = 12.0
+#: Drift in bpm per e-fold of minutes, and its spread: below the mid domain, in it, and what indoors adds
+#: (heuristics fitted to E-S265 and E-S266's sources).
+DRIFT_EASY = (4.0, 2.0)
+DRIFT_MID = (8.0, 3.0)
+DRIFT_INDOOR = (3.0, 4.0)
+#: The rival shape, the table's own: 0.1 bpm a minute on every clock, as bpm per reference length.
+DRIFT_LINEAR = ((3.0, 2.0), (2.0, 2.0), (0.0, 2.0))
+#: The minutes the line is read at, where the drift terms are zero: about where an LTHR test reads its heart rate.
+SESSION_REFERENCE_MIN = 30.0
+BOUT_REFERENCE_MIN = 20.0
+#: Drift is read from this minute on, and as at this one beyond it (no source past two hours at a fixed output).
+DRIFT_MINUTES = (5.0, 120.0)
+#: The spread around the line before any stretch, bpm, and how many sessions it counts as (heuristic; E-S264).
+RESIDUAL_SD = 5.0
+RESIDUAL_DOF = 5.0
+#: The least spread a forecast is given: the laboratory's day-to-day variation at a fixed output (E-S264).
+FLOOR_SD = 3.0
+#: The centre of the line, as a share of the threshold output.
+CENTRE = 0.80
+#: Days without a run, ride or swim after which the earlier stretches no longer count.
+BREAK_DAYS = 14
+MIN_SESSIONS = 3
+#: The share of outcomes the range is meant to hold: about one steady bout in five falls outside with nothing wrong.
+RANGE_SHARE = 0.80
+
+
+@dataclass(frozen=True, slots=True)
+class Anchors:
+    """The thresholds of the day the fit is for: LTHR (bpm), FTP (W) or threshold speed (m/s), and the median
+    resting heart rate of the nights before it."""
+
+    lthr: float
+    output: float
+    resting: float
+
+    def slope(self) -> float:
+        return slope_k(self.lthr, self.resting, self.output)
+
+    def line(self, output: float) -> float:
+        return self.resting + STANDING_ABOVE_RESTING + self.slope() * output
+
+
+@dataclass(frozen=True, slots=True)
+class Effort:
+    """Where a steady bout sits: its output, its minutes on both clocks, and whether it is in the mid domain or
+    indoors."""
+
+    output: float
+    session_minutes: float
+    bout_minutes: float
+    mid: bool = False
+    indoor: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Observed:
+    """One steady stretch as the fit reads it."""
+
+    session: str
+    day: dt.date
+    effort: Effort
+    hr: float
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    """What the backtest's development period chose; frozen before the scored period was read."""
+
+    window_days: int = 90
+    #: How far the level may wander, bpm per square root of a day.
+    level_walk: float = 0.3
+    slope_spread: float = 0.3
+    rho: float = 0.7
+    #: ``log`` or ``linear`` (the table's 2 % per 30 min): the shape drift takes on either clock.
+    drift: str = "log"
+
+
+@dataclass(frozen=True, slots=True)
+class Forecast:
+    """A Student-t forecast of a steady bout's mean heart rate."""
+
+    mean: float
+    sd: float
+    dof: float
+
+    def below(self, bpm: float) -> float:
+        """The share of outcomes expected below ``bpm``."""
+        t = (bpm - self.mean) / self.sd
+        z = math.sqrt(self.dof * math.log1p(t * t / self.dof)) * (8 * self.dof + 1) / (8 * self.dof + 3)
+        return NormalDist().cdf(math.copysign(z, t))
+
+    def range(self, share: float = RANGE_SHARE) -> tuple[float, float]:
+        """The central range expected to hold ``share`` of outcomes."""
+        z = NormalDist().inv_cdf(0.5 + share / 2) * (8 * self.dof + 3) / (8 * self.dof + 1)
+        half = self.sd * math.sqrt(self.dof * math.expm1(z * z / self.dof))
+        return self.mean - half, self.mean + half
+
+
+@dataclass(frozen=True, slots=True)
+class PersonalHr:
+    """One sport's fitted line for one day. ``cov`` is in units of the residual variance."""
+
+    centre: float
+    coef: tuple[float, ...]
+    cov: tuple[tuple[float, ...], ...]
+    variance: float
+    dof: float
+    sessions: int
+    stretches: int
+    drift: str
+
+    def forecast(self, effort: Effort) -> Forecast:
+        x = _terms(effort, self.centre, self.drift)
+        mean = sum(a * b for a, b in zip(self.coef, x, strict=True))
+        spread = 1.0 + sum(x[i] * self.cov[i][j] * x[j] for i in range(len(x)) for j in range(len(x)))
+        return Forecast(mean=mean, sd=max(FLOOR_SD, math.sqrt(self.variance * spread)), dof=self.dof)
+
+
+def _terms(effort: Effort, centre: float, drift: str) -> tuple[float, ...]:
+    def since(minutes: float, reference: float) -> float:
+        at = min(max(minutes, DRIFT_MINUTES[0]), DRIFT_MINUTES[1])
+        return math.log(at / reference) if drift == "log" else (at - reference) / reference
+
+    session = since(effort.session_minutes, SESSION_REFERENCE_MIN)
+    bout = since(effort.bout_minutes, BOUT_REFERENCE_MIN)
+    return (1.0, effort.output - centre, 0.0 if effort.mid else session, bout if effort.mid else 0.0,
+            session if effort.indoor else 0.0)
+
+
+def pooled(forecasts: Sequence[Forecast], share: float = RANGE_SHARE) -> tuple[float, float]:
+    """The central range of an equal mixture of ``forecasts``: a bout known only by its zone is one of several
+    outputs in it."""
+
+    def quantile(p: float) -> float:
+        low = min(f.mean - 12 * f.sd for f in forecasts)
+        high = max(f.mean + 12 * f.sd for f in forecasts)
+        for _ in range(40):
+            at = (low + high) / 2
+            if sum(f.below(at) for f in forecasts) < p * len(forecasts):
+                low = at
+            else:
+                high = at
+        return (low + high) / 2
+
+    return quantile(0.5 - share / 2), quantile(0.5 + share / 2)
+
+
+def _since_break(active_days: Sequence[dt.date], day: dt.date) -> dt.date | None:
+    """The first day of training since the last break before ``day``; None after a break that has not ended."""
+    before = sorted({d for d in active_days if d < day}, reverse=True)
+    if not before or (day - before[0]).days >= BREAK_DAYS:
+        return None
+    for later, earlier in zip(before, before[1:], strict=False):
+        if (later - earlier).days >= BREAK_DAYS:
+            return later
+    return before[-1]
+
+
+def fit(
+    observed: Sequence[Observed], day: dt.date, anchors: Anchors, active_days: Sequence[dt.date],
+    settings: Settings = Settings(), *, min_sessions: int = MIN_SESSIONS,
+) -> PersonalHr | None:
+    """The line for a session on ``day``, from the stretches of earlier days alone; None where the thresholds imply
+    no rising line, or with too few sessions since a break. ``active_days`` are the days with a run, ride or swim."""
+    if anchors.slope() <= 0:
+        return None
+    since = _since_break(active_days, day)
+    first = day - dt.timedelta(days=settings.window_days)
+    rows = [o for o in observed if first <= o.day < day and since is not None and o.day >= since]
+    counts: dict[str, int] = {}
+    for o in rows:
+        counts[o.session] = counts.get(o.session, 0) + 1
+    if len(counts) < min_sessions:
+        return None
+
+    centre = CENTRE * anchors.output
+    slope = anchors.slope()
+    unit = RESIDUAL_SD**2
+    drifts = (DRIFT_EASY, DRIFT_MID, DRIFT_INDOOR) if settings.drift == "log" else DRIFT_LINEAR
+    coef = [anchors.line(centre), slope, *(mean for mean, _ in drifts)]
+    spreads = (LEVEL_SD, settings.slope_spread * slope, *(sd for _, sd in drifts))
+    size = len(coef)
+    cov = [[spreads[i] ** 2 / unit if i == j else 0.0 for j in range(size)] for i in range(size)]
+    walk = settings.level_walk**2 / unit
+    dof, total = RESIDUAL_DOF, RESIDUAL_DOF * unit
+    at = first
+    for o in sorted(rows, key=lambda o: (o.day, o.session, o.effort.session_minutes)):
+        cov[0][0] += walk * (o.day - at).days
+        at = o.day
+        x = _terms(o.effort, centre, settings.drift)
+        shared = 1.0 + (counts[o.session] - 1) * settings.rho
+        px = [sum(cov[i][j] * x[j] for j in range(size)) for i in range(size)]
+        spread = shared + sum(x[i] * px[i] for i in range(size))
+        error = o.hr - sum(a * b for a, b in zip(coef, x, strict=True))
+        for i in range(size):
+            coef[i] += px[i] * error / spread
+            for j in range(size):
+                cov[i][j] -= px[i] * px[j] / spread
+        dof += 1.0 / shared
+        total += error * error / spread
+    cov[0][0] += walk * (day - at).days
+    return PersonalHr(
+        centre=centre, coef=tuple(coef), cov=tuple(tuple(r) for r in cov), variance=total / dof, dof=dof,
+        sessions=len(counts), stretches=len(rows), drift=settings.drift,
+    )
