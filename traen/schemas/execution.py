@@ -67,6 +67,11 @@ class MetricDelta(BaseModel):
 #: ``hr_vs_expected``: below, within or above the expected range, or not comparable.
 HrVerdict = Literal["below", "within", "above", "not_comparable"]
 
+#: Where an expected HR range came from: a published correspondence, Coggan's own
+#: %-of-threshold-HR column beside his power levels (bikes) or Friel's run pace and HR
+#: zones, which share their numbers by design (runs; the doc's W2 item 3, V-A5); or the
+#: athlete's own last 90 days, for a ride indoors (``response.own_hr``, WORKLOG D307).
+HrBasis = Literal["coggan_fthr", "friel_shared_zones", "own_rides_indoors"]
 
 
 class HrVsExpected(BaseModel):
@@ -82,6 +87,7 @@ class HrVsExpected(BaseModel):
     #: executed bout's end.
     expected_high_bpm: int | None = None
     zone: str | None = None
+    basis: HrBasis | None = None
     #: Why it is not comparable ("conditions-affected: 31 C", "no HR stream").
     reason: str | None = None
 

@@ -15,7 +15,7 @@ import pytest
 
 from tests.traen.analytics.prescription.builders import rep, rest, seg, session_dict, warmup, week_text
 from tests.traen.plan_rows import parse_week_text
-from traen.analytics.prediction.models import PredictionRecord
+from traen.analytics.prediction.models import OwnHrUsed, PredictionRecord
 from traen.analytics.prediction.record import not_predicted, predict
 from traen.analytics.prediction.snapshot import AnchorSnapshot
 from traen.analytics.response import expected as E
@@ -171,10 +171,30 @@ def test_the_lines_words(expectation, shown):
     assert view.label.startswith("Expected, not a target: ")
 
 
+@pytest.mark.parametrize(("spans", "shown"), [
+    ([(121, 138), (123, 140), (125, 144)], "HR 121–138 bpm, 125–144 by rep 3, if ridden indoors"),
+    ([(121, 138), (123, 140), None], "HR 121–138 bpm, 123–140 by rep 2, if ridden indoors"),
+    ([(121, 138), None], "HR 121–138 bpm in rep 1, if ridden indoors"),
+    ([(121, 138), (121, 138)], "HR 121–138 bpm, if ridden indoors"),
+    ([(121, 138)], "HR 121–138 bpm if ridden indoors"),
+])
+def test_a_set_says_how_the_athletes_own_range_climbs(spans, shown):
+    """A repeat is shown once, and its last repetition is expected higher than its first: the line says both, and
+    where the range stops (the code review's finding, 2026-12-23)."""
+    reps = [None if span is None else ExpectedHr(
+        zone="Z2", low_bpm=span[0], high_bpm=span[1], drift_high_bpm=span[1], lthr_bpm=160, basis="own_rides_indoors",
+        seconds=1200) for span in spans]
+    own = OwnHrUsed(fitted_for=MONDAY, rides=20, judged=17, held=15)
+    view = pv.expected_step_view(BoutExpectation(hr=reps[0]), reps, own)
+    assert view.hr == shown
+    assert "heart rate 121 to 138 beats per minute" in view.label and view.label.endswith("if ridden indoors")
+    assert "held 15 of 17" in view.note
+
+
 def test_the_schema_carries_it_and_refuses_strangers():
-    line = ExpectedStepView(rpe="RPE 4–5", label="Expected, not a target: RPE 4 to 5")
+    line = ExpectedStepView(rpe="RPE 4–5", label="Expected, not a target: RPE 4 to 5", note="n")
     step = StepView(kind="work", name="x", expected=line)
     assert step.model_dump()["expected"]["rpe"] == "RPE 4–5"
-    with pytest.raises(ValueError):
-        ExpectedStepView(rpe="RPE 4–5", label="x", target="nope")
+    with pytest.raises(ValueError, match="target"):
+        ExpectedStepView(rpe="RPE 4–5", label="x", note="n", target="nope")
     assert pv.expected_step_view(None) is None

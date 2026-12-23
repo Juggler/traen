@@ -22,7 +22,8 @@ prescription analysis, the forecast and the expected response read:
 - ``rpe_tables``: the one RPE module's bout and session tables and constants
   (:mod:`traen.rpe`);
 - ``hr_correspondence``: the expected response's correspondence, its steadiness rule and
-  the enabled sport and zone cells (:mod:`traen.analytics.response.expected`);
+  the enabled sport and zone cells (:mod:`traen.analytics.response.expected`), and where and how
+  the athlete's own range is read (:mod:`traen.analytics.response.own_hr`);
 - ``drift_allowance``: the temperate drift allowance;
 - ``load_model``: the forecast's load model (exponents, the swim's flat rate, fallbacks, cap,
   the rule that times a bout with no duration of its own from the authored total) and the HR
@@ -48,7 +49,7 @@ from traen import rpe
 from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT, FALLBACK_BUDGET
 from traen.analytics.forecast import estimator
 from traen.analytics.prescription import analysis
-from traen.analytics.response import expected
+from traen.analytics.response import expected, own_hr, personal
 from traen.enums import SportType
 from traen.intensity_domains import DOMAIN_TABLE, SCHEMA_FOR_STREAM
 from traen.schemas.plan_vocabulary import WORKOUT_TYPE_TABLE
@@ -170,6 +171,15 @@ REGISTERED_TABLES: Mapping[str, Any] = MappingProxyType({
         "min_steady_seconds": expected.MIN_STEADY_SECONDS,
         "scored_from_seconds": expected.SCORED_FROM_SECONDS,
         "heat_mark_c": expected.HEAT_MARK_C,
+        "own_range": {
+            "cell": (own_hr.SPORT, own_hr.ZONE),
+            "limits": (own_hr.LONGEST_BOUT_S, own_hr.LATEST_END_S, own_hr.FURTHEST_AHEAD_DAYS),
+            "share": personal.RANGE_SHARE,
+            "floor_sd": personal.FLOOR_SD,
+            "zone_points": personal.ZONE_POINTS,
+            "drift_minutes": personal.DRIFT_MINUTES,
+            "settings": personal.Settings(),
+        },
     },
     "drift_allowance": {
         "from_seconds": expected.DRIFT_FROM_SECONDS,

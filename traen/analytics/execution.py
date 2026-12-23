@@ -96,6 +96,7 @@ from traen.analytics.efficiency import effort_beyond_record, resolve_effort
 from traen.analytics.execution_lines import reps_line, strength_line
 from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, estimate_session_tss
 from traen.analytics.forecast.models import SWIM_FLAT_RATE
+from traen.analytics.hr_findings import findings_by_raw
 from traen.analytics.prediction.models import BoutHr, PredictionRecord
 from traen.analytics.prediction.record import PREDICTED_SPORTS, bout_key
 from traen.analytics.prediction.scoring import (
@@ -107,8 +108,10 @@ from traen.analytics.prediction.scoring import (
     session_revisions,
 )
 from traen.analytics.response.expected import score_hr, summarise
+from traen.analytics.response.own_hr import why_not_compared
 from traen.analytics.streams import read_stream
 from traen.analytics.strength_execution import build_strength_execution
+from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.threshold_state.horizon import ScoringHorizon
 from traen.analytics.week import (
     PlannedSessionEntry,
@@ -124,7 +127,7 @@ from traen.analytics.zones_view import (
 )
 from traen.db.errors import loggable_traceback
 from traen.db.models import ActivityResult, ActivitySplit, ActivityStream
-from traen.enums import LoadBasis, SportType
+from traen.enums import HrSource, LoadBasis, SportType
 from traen.intensity_domains import DOMAIN_TABLE, base_zone_name
 from traen.intensity_resolver import anchor_value, anchor_zone_key
 from traen.memo import memoized, tenant_key
@@ -317,12 +320,25 @@ def _bout_views(adherence: dict[str, Any]) -> list[BoutView]:
     return views
 
 
-#: A stored HR channel and its bin width, read only when a matched bout has an expected HR.
-HrStream = tuple[list[float | None], int] | None
+class HrStream(NamedTuple):
+    """A stored HR channel, its bin width and its stored heart-rate findings (seconds from the start), read only when a
+    matched bout has an expected HR."""
+
+    hr: list[float | None]
+    step_s: int
+    faults: list[tuple[float, float]]
+
+    def recorded_s(self, start_s: float, end_s: float) -> float:
+        """The seconds of ``start_s`` to ``end_s`` that hold a heart rate: a pause holds none."""
+        held = self.hr[int(start_s // self.step_s) : int(end_s // self.step_s)]
+        return float(self.step_s * sum(v is not None for v in held))
+
+    def faulty(self, start_s: float, end_s: float) -> bool:
+        return any(start < end_s and end > start_s for start, end in self.faults)
 
 
-def _hr_stream(db: Session, activity: ActivityResult) -> HrStream:
-    """The activity's stored HR channel and its step, or None (no stream, no HR)."""
+def _hr_stream(db: Session, activity: ActivityResult) -> HrStream | None:
+    """The activity's HR as stored, or None (no stream, no HR)."""
     query = select(ActivityStream).where(ActivityStream.activity_result_id == activity.id)
     row = db.execute(query).scalar_one_or_none()
     if row is None:
@@ -331,7 +347,8 @@ def _hr_stream(db: Session, activity: ActivityResult) -> HrStream:
     hr = payload.channels.get("hr")
     if not hr or all(v is None for v in hr):
         return None
-    return list(hr), payload.step_s
+    findings = findings_by_raw(db, [activity.raw_activity_id]).get(activity.raw_activity_id, [])
+    return HrStream(hr=list(hr), step_s=payload.step_s, faults=[(f.start_s, f.end_s) for f in findings])
 
 
 def _temp_c(activity: ActivityResult) -> float | None:
@@ -372,7 +389,7 @@ def _hr_vs_expected(
             pending.append((i, entry.hr, actual))
     if not pending:
         return bouts, None
-    hr = stream()
+    stored = stream()
     temp = _temp_c(activity)
     out = list(bouts)
     scores = []
@@ -382,10 +399,18 @@ def _hr_vs_expected(
             score = HrVsExpected(
                 verdict="not_comparable", reason="the bout has no timing in the activity",
                 expected_low_bpm=expected.low_bpm, expected_high_bpm=expected.drift_high_bpm, zone=expected.zone,
+                basis=expected.basis,
             )
         else:
+            unlike = why_not_compared(
+                stored.recorded_s(start, end), stored.recorded_s(0, end),
+                indoor=bool((activity.conditions or {}).get("indoor")),
+                wrist=activity.hr_source is HrSource.WRIST_OPTICAL, flagged=athlete_flagged(activity.anomalies),
+                faulty=stored.faulty(start, end),
+            ) if stored and expected.basis == "own_rides_indoors" else None
             score = score_hr(
-                expected, hr[0] if hr else None, hr[1] if hr else 1, float(start), float(end), temp_c=temp
+                expected, stored.hr if stored else None, stored.step_s if stored else 1, float(start), float(end),
+                temp_c=temp, unlike=unlike,
             )
         scores.append(score)
         out[i] = out[i].model_copy(update={"hr_vs_expected": score})
@@ -1203,8 +1228,9 @@ def _session_report(
     hr_summary: str | None = None
     # ``hr_stream`` is None when the caller asked for no analyst reads (the dashboard):
     # then nothing is scored and no stream is read (the phase-4 review, P4-01).
-    if applicable and activity is not None and record is not None and record.expected_hr and hr_stream is not None:
-        bouts, hr_summary = _hr_vs_expected(adherence or {}, bouts, record.expected_hr, activity, hr_stream)
+    expected_hr = record.expected_hr_on(entry.date) if record is not None else []
+    if applicable and activity is not None and expected_hr and hr_stream is not None:
+        bouts, hr_summary = _hr_vs_expected(adherence or {}, bouts, expected_hr, activity, hr_stream)
     if applicable and _enum_value((adherence or {}).get("target_metric")) == "heart_rate":
         # Targets compared via HR because the prescription anchored its bouts
         # on LTHR (audit 2.8) — agents should know the comparison basis is the

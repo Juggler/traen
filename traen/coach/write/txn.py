@@ -90,7 +90,7 @@ class AnchorRead(BaseModel):
         the revision creates the session or changes its prediction input (``upsert_session``
         calls it then; otherwise it carries the record in force), from this same read."""
         snapshot = self.snapshot.for_day(day) if self.snapshot is not None else None
-        return lambda: prediction_for_write(model, snapshot, failed=self.failed)
+        return lambda: prediction_for_write(model, snapshot, failed=self.failed, day=day)
 
 
 def write_anchors(read_anchors: AnchorReader, models: Iterable[PlannedSession]) -> AnchorRead:

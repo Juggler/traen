@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import ExpectedLine from "./ExpectedLine.svelte";
 import SessionStructure from "./SessionStructure.svelte";
@@ -12,6 +14,7 @@ const EXPECTED = {
   output: null,
   rpe: "RPE under 3",
   label: "Expected, not a target: heart rate 110 to 135 beats per minute, judged from minute 3; RPE under 3",
+  note: "A prediction from population tables, not a target: it is not sent to your watch.",
 };
 
 describe("the expected line", () => {
@@ -27,6 +30,12 @@ describe("the expected line", () => {
     const body = bare(markup(ExpectedLine, { expected: EXPECTED }));
     expect(body).toMatch(/<button type="button" class="why[^"]*" aria-expanded="false" aria-controls="[^"]+-why"[^>]*>What is this\?<\/button>/);
     expect(body).not.toContain("not sent to your watch");
+  });
+
+  it("holds the words the server gave it on where the line comes from", () => {
+    const source = readFileSync(join(import.meta.dirname, "ExpectedLine.svelte"), "utf8");
+    expect(source).toContain("{expected.note}");
+    expect(source).not.toContain("population tables");
   });
 
   it("renders nothing without an expectation", () => {

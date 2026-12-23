@@ -1,7 +1,7 @@
 <script>
   // A work step's "expected" line (session stimulus W2b): what the step is predicted to
   // cost beside its authored target — expected HR, an approximate power or pace, an
-  // expected RPE. It is a population prediction, never a target, and never reaches the
+  // expected RPE. It is a prediction, never a target, and never reaches the
   // watch, so it reads as secondary: labelled "Expected" in words (never by colour
   // alone), quieter than the target chips, and announced as "Expected, not a target".
   // The words are the server's (plan_view.expected_step_view).
@@ -23,10 +23,7 @@
       onclick={() => (open = !open)}
     >What is this?</button>
     {#if open}
-      <span class="note" id="{uid}-why">
-        A prediction from population tables, not a target: it is not sent to your watch.
-        People differ, so read it as a guide{expected.hr ? "; heart rate is judged from minute 3" : ""}.
-      </span>
+      <span class="note" id="{uid}-why">{expected.note}</span>
     {/if}
   </span>
 {/if}

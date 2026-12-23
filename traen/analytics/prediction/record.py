@@ -27,17 +27,20 @@ same snapshot the minutes (W3e) and the effective intensity (W1b) derive from.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
+from functools import partial
 
 import structlog
 
 from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
-from traen.analytics.forecast.estimator import estimate_session_tss
+from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, estimate_session_tss
 from traen.analytics.prediction.models import (
     RECORD_BUDGET_BYTES,
     BoutHr,
     Lt1Used,
     OutputGroup,
+    OwnHrUsed,
     PlannedAnalysis,
     PlannedLoad,
     PredictionInputs,
@@ -46,9 +49,10 @@ from traen.analytics.prediction.models import (
     RpeGroup,
 )
 from traen.analytics.prediction.snapshot import AnchorSnapshot
-from traen.analytics.prescription.analysis import analyse_session, lower_boundary
+from traen.analytics.prescription.analysis import analyse_session, lower_boundary, reads_easy
 from traen.analytics.response.expected import expect_bout
 from traen.analytics.response.models import ExpectedOutput
+from traen.analytics.response.own_hr import SPORT as OWN_HR_SPORT
 from traen.enums import SportType
 from traen.intensity_domains import DOMAIN_TABLE
 from traen.plan.schema import PlannedSession
@@ -73,7 +77,10 @@ SPORT_ANCHOR_FIELDS: dict[str, tuple[str, ...]] = {
 #: read). The prescription counts whole, its own title, description and notes
 #: included: naming the sub-fields the analysis and the forecast read would let a future
 #: reader of another one carry a stale record forward, and the whole errs toward a fresh
-#: record. The rest of what a record holds is the write's anchor snapshot.
+#: record. The rest of what a record holds is the write's anchor snapshot. The athlete's own
+#: heart-rate range alone also reads the session's date, to widen with the days ahead: a moved
+#: session keeps the range it was issued with, a beat or two off in its width, and none is read
+#: past the days ahead that were tested (``PredictionRecord.expected_hr_on``).
 PREDICTION_INPUTS = ("sport", "prescription")
 
 
@@ -109,9 +116,10 @@ def not_predicted(reason: str, *, build: str | None = None) -> PredictionRecord:
     return PredictionRecord(status="not_predicted", reason=reason, build=build)
 
 
-def predict(session: PlannedSession, snapshot: AnchorSnapshot) -> PredictionRecord:
+def predict(session: PlannedSession, snapshot: AnchorSnapshot, *, day: dt.date | None = None) -> PredictionRecord:
     """The prediction for one run, bike or swim ``session`` as this write stores it,
-    under ``snapshot``. Pure: it reads nothing but its arguments."""
+    under ``snapshot``. Pure: it reads nothing but its arguments. ``day`` is the session's date,
+    which the athlete's own heart-rate range widens with; without one there is no such range."""
     sport = session.sport
     profile, zone_sets = snapshot.resolver()
     estimate = estimate_session_tss(session, profile, zone_sets)
@@ -123,8 +131,16 @@ def predict(session: PlannedSession, snapshot: AnchorSnapshot) -> PredictionReco
     rpe: dict[tuple, list[int]] = {}
     output: dict[ExpectedOutput, list[int]] = {}
     structure = session.prescription.model_dump().get("session_structure") or []
+    own_hr = snapshot.own_hr if sport == OWN_HR_SPORT and day and {"ftp", "lthr_bike"} <= profile.keys() else None
+    start_s: float | None = 0.0  # where the bout starts in the session; None once an earlier one could not be timed
+    after_harder = False  # whether a bout above the low domain came before it
     for bout in flatten_plan(SportType(sport), structure):
-        expectation = expect_bout(bout, sport, profile, zone_sets)
+        own = partial(own_hr.expected, start_s=start_s, after_harder=after_harder, day=day, ftp=profile["ftp"],
+                      lthr=profile["lthr_bike"]) if own_hr and start_s is not None else None
+        expectation = expect_bout(bout, sport, profile, zone_sets, own=own)
+        hours = bout_duration_hours(bout, bout_if(bout, profile, zone_sets, sport)[0], profile, sport)
+        after_harder = after_harder or not reads_easy(bout, sport, profile, zone_sets)
+        start_s = start_s + hours * 3600.0 if start_s is not None and hours is not None else None
         if expectation is None:
             continue
         if expectation.hr is not None:
@@ -141,6 +157,9 @@ def predict(session: PlannedSession, snapshot: AnchorSnapshot) -> PredictionReco
         RestingHrUsed(bpm=instrument.resting_hr, observed_on=instrument.resting_hr_observed_on)
         if sport != "swim" and instrument.resting_hr is not None else None
     )
+    own_used = OwnHrUsed(
+        fitted_for=own_hr.fitted_for, rides=own_hr.line.sessions, judged=own_hr.judged, held=own_hr.held
+    ) if own_hr and any(expected.basis == "own_rides_indoors" for _, expected in hr) else None
     inputs = PredictionInputs(
         read_on=snapshot.read_on,
         anchors={k: snapshot.anchors[k] for k in SPORT_ANCHOR_FIELDS[sport] if k in snapshot.anchors},
@@ -156,6 +175,7 @@ def predict(session: PlannedSession, snapshot: AnchorSnapshot) -> PredictionReco
         lt1=Lt1Used(fraction=fraction, source=source),
         instrument=instrument.run if sport == "run" else instrument.bike if sport == "bike" else None,
         resting_hr=resting,
+        own_hr=own_used,
     )
     return PredictionRecord(
         status="predicted",
@@ -188,7 +208,7 @@ def predict(session: PlannedSession, snapshot: AnchorSnapshot) -> PredictionReco
 
 
 def prediction_for_write(
-    session: PlannedSession, snapshot: AnchorSnapshot | None, *, failed: str | None
+    session: PlannedSession, snapshot: AnchorSnapshot | None, *, failed: str | None, day: dt.date | None = None
 ) -> dict | None:
     """The ``plan_revisions.prediction`` value a write stores on the revision it cuts for
     ``session``: None for a sport that is not predicted (strength, other), else the record
@@ -199,7 +219,7 @@ def prediction_for_write(
     if failed is not None or snapshot is None:
         return not_predicted(f"anchors unavailable ({failed or 'not read'})").stored()
     try:
-        stored = predict(session, snapshot).stored()
+        stored = predict(session, snapshot, day=day).stored()
     except Exception as exc:  # noqa: BLE001 — a prediction never costs the write
         log.warning("plan write prediction failed", session_id=session.id, error=type(exc).__name__,
                     exc_info=exc)
