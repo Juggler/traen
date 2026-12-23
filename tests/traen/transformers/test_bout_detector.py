@@ -173,6 +173,11 @@ class TestTwoReps:
         result = _detect(stream, RUN)
         assert (len(result.work_bouts), result.structure) == (1, "continuous")
 
+    def test_two_reps_after_a_warm_up_effort_are_still_two(self):
+        """A 5 min opener at tempo before 2 x 20 min: the pair repeats, and most of the work is in it."""
+        result = _detect(_blocks((900, 150), (300, 215), (300, 140), (1200, 240), (300, 140), (1200, 240), (300, 130)))
+        assert [bout.duration_seconds for bout in result.work_bouts] == [300, 1200, 1200]
+
     def test_a_lopsided_pair_is_no_set(self):
         result = _detect(_blocks((600, 140), (2400, 230), (300, 130), (300, 230), (300, 130)))
         assert len(result.work_bouts) == 1
@@ -190,6 +195,15 @@ class TestWithoutReps:
         assert _bounds(result) == [(0, len(stream))]
         assert result.structure == "continuous"
 
+    @pytest.mark.parametrize("edges", [((600, 110), (600, 105)), ((300, 90), (300, 130), (400, 110))])
+    def test_an_easy_ride_is_steady_without_its_warm_up_and_cool_down(self, edges):
+        """It never crosses LT1, so only its level says where the steady part begins."""
+        *opening, closing = edges
+        result = _detect(_blocks(*opening, (2400, 165), closing))
+        start = sum(seconds for seconds, _ in opening)
+        assert (_bounds(result), result.structure) == ([(start, start + 2400)], "continuous")
+        assert (result.warmup_seconds, result.cooldown_seconds) == (start, closing[0])
+
     def test_a_ride_that_neither_repeats_nor_holds_a_level_is_stochastic(self):
         climbs = [(400, 235), (900, 140), (900, 240), (300, 60), (150, 300), (1100, 150), (700, 215), (600, 120)]
         result = _detect(_blocks((900, 150), *climbs))
@@ -205,11 +219,11 @@ class TestWithoutReps:
         assert _bounds(result) == [(easy[0], easy[0] + effort[0])]
         assert result.structure == "continuous"
 
-    def test_a_run_that_steps_up_through_three_paces_is_not_steady(self):
-        """Each pace is within 13 % of the middle one, and the last a fifth above the first: a pace
-        that rises through the run is no level to read decoupling on (E-S117)."""
+    def test_a_run_that_steps_up_through_its_paces_is_one_effort(self):
+        """Each pace is within 13 % of the typical one. Whether decoupling can be read on it is the
+        figure's own rule (``DECOUPLING_MAX_CHANGE``)."""
         result = _detect(_blocks((1800, 3.04), (1800, 3.40), (900, 3.70)), RUN)
-        assert result.structure == "stochastic"
+        assert result.structure == "continuous"
 
     @pytest.mark.parametrize(("rep_s", "reps"), [(60, 6), (90, 8), (45, 10)])
     def test_hill_reps_run_slower_than_the_flat_are_reps_on_their_level_speed(self, rep_s, reps):
@@ -221,6 +235,50 @@ class TestWithoutReps:
         result = _detect(stream, RUN, output=level)
         assert _bounds(result) == [(900 + i * (rep_s + 120), 900 + i * (rep_s + 120) + rep_s) for i in range(reps)]
         assert len(_detect(stream, RUN).work_bouts) == 1
+
+
+class TestWithoutAThreshold:
+    """The years before a first FTP, and a day whose only threshold is a heart rate: nothing says which
+    output is work, so only reps that come back count."""
+
+    @staticmethod
+    def _found(*blocks, metric="power"):
+        stream = _blocks(*blocks)
+        return detect_bouts(stream, None, output=Output(stream, metric))
+
+    def test_a_set_is_found_and_its_bouts_name_no_band(self):
+        result = self._found((900, 150), *([(300, 240), (180, 130)] * 4), (600, 130))
+        assert _bounds(result) == [(900 + i * 480, 1200 + i * 480) for i in range(4)]
+        assert result.structure == "long_intervals"
+        assert {bout.dominant_band for bout in result.work_bouts} == {"unknown"}
+
+    def test_the_set_is_the_line_its_other_reps_are_held_to(self):
+        """The last rep all out is no longer alike, and is a rep; an opener below the set is none."""
+        result = self._found((900, 3.0), (100, 3.6), (120, 2.6), *([(90, 4.5), (90, 2.4)] * 7), (75, 5.5), (900, 2.9),
+                             metric="speed")
+        assert [bout.duration_seconds for bout in result.work_bouts] == [90] * 7 + [75]
+
+    @pytest.mark.parametrize("blocks", [
+        [(3600, 170)],
+        [(1200, 170), (240, 230), (1500, 165), (500, 215), (1300, 170)],  # two climbs, not alike
+        [(1200, 170), (300, 230), (1500, 165), (300, 230), (1200, 170)],  # two alike, 25 min apart
+    ])
+    def test_a_ride_without_a_set_has_no_reps(self, blocks):
+        assert len(self._found(*blocks).work_bouts) == 1
+
+    def test_an_easy_run_cut_by_lights_and_descents_has_no_reps(self):
+        stretches = [(560, 3.0), (310, 3.2), (270, 3.0), (440, 3.1), (390, 3.0)]
+        breaks = [(70, 0), (60, 2.4), (55, 0), (125, 2.4), (300, 2.5)]
+        blocks = [block for pair in zip(stretches, breaks) for block in pair]
+        assert len(self._found(*blocks, metric="speed").work_bouts) == 1
+
+    @pytest.mark.parametrize(("lengths", "rest"), [
+        ((480, 480, 470, 490), (60, 0)),  # stood between, and the reps hold their length
+        ((900, 1200, 840, 1200), (120, 150)),  # blocks of several lengths, ridden between
+    ])
+    def test_three_and_more_are_a_set_when_they_hold_their_length_or_the_break_was_ridden(self, lengths, rest):
+        blocks = [(900, 150), *(block for seconds in lengths for block in ((seconds, 205), rest)), (600, 130)]
+        assert [bout.duration_seconds for bout in self._found(*blocks).work_bouts] == list(lengths)
 
 
 class TestWorkWindow:

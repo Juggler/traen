@@ -480,14 +480,14 @@ class TestAerobicDecoupling:
         assert figure == 5.0
 
     def test_a_constant_ef_trace_stores_0_00(self):
-        """HR climbs 130 -> 160 bpm and the power follows it watt for beat: the EF never moves, so
+        """HR climbs 140 -> 150 bpm and the power follows it watt for beat: the EF never moves, so
         neither does the figure."""
         start = datetime(2026, 3, 19, 6, 0, 0, tzinfo=timezone.utc)
         records = [
             FitRecord(timestamp=start + timedelta(seconds=t), hr=hr, power=hr, speed=8.3, cadence=None,
                       position=None, altitude=None)
             for t in range(3000)
-            for hr in [130 + 30 * t // 3000]
+            for hr in [140 + 10 * t // 3000]
         ]
         figure = _aerobic_decoupling(records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=60))
         assert figure == 0.0
@@ -566,9 +566,30 @@ class TestAerobicDecoupling:
         computed = self._compute(transformer, "lap_swimming", fit_data, {"css": 1.3, "resting_hr": 48}, 140)
         assert computed["hr_pace_decoupling"] is None
 
-    def test_no_anchor_means_no_detector_run_and_no_decoupling(self, transformer):
-        """Without an anchor the bout detector never runs, so neither the
-        steadiness verdict nor the warm-up boundary exists to compute on."""
+    @pytest.mark.parametrize(("second_half", "stored"), [
+        ((156, 3.90), False),  # sped up, and heart rate with it
+        ((144, 3.30), False),  # eased off, and heart rate with it
+        ((150, 3.30), True),  # the pace faded at a held heart rate: that is the drift
+        ((153, 3.75), True),  # 4 % faster is a pace held
+    ])
+    def test_a_pace_changed_on_purpose_stores_no_decoupling(self, second_half, stored):
+        """Heart rate rises less than in proportion to output, so a run that speeds up reads a negative
+        drift it never had."""
+        hr, speed = second_half
+        records = _fit("running", [(2100, 150, 3.6, None), (1500, hr, speed, None)]).records
+        figure = _aerobic_decoupling(records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=600))
+        assert (figure is not None) == stored
+
+    def test_a_ride_before_the_first_ftp_has_its_reps_and_no_label(self, transformer):
+        reps = [(300, 150, 8.3, 240), (180, 130, 8.3, 130)] * 4
+        fit_data = _fit("cycling", [(900, 120, 8.3, 150), *reps, (600, 120, 8.3, 130)])
+        computed = self._compute(transformer, "cycling", fit_data, {"resting_hr": 48}, 140)
+        assert (computed["session_intent"]["primary"], computed["session_intent"]["structure"]) == (
+            "unclassified", "long_intervals")
+        bouts = [bout for group in computed["interval_analysis"]["sets"] for bout in group["bouts"]]
+        assert [(bout["start_sec"], bout["avg_power"]) for bout in bouts] == [(900 + 480 * i, 240) for i in range(4)]
+
+    def test_a_session_without_a_threshold_stores_no_decoupling(self, transformer):
         fit_data = _fit("running", [(1200, 150, 3.6, None), (1200, 153, 3.6, None)])
         computed = self._compute(transformer, "running", fit_data, {"resting_hr": 48}, 151)
         assert computed["hr_pace_decoupling"] is None

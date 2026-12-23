@@ -277,7 +277,8 @@ def _efforts(levels: Sequence[Level], floor: float, least: float | None) -> list
 def _hills(levels: Sequence[Level], floor: float, least: float | None) -> tuple[list[Level], list[Level]]:
     """``(levels, efforts)`` once neighbours closer than :data:`CONTRAST` are joined, closest
     first, and so are two efforts with too short a recovery between them
-    (:func:`least_recovery`), over it."""
+    (:func:`least_recovery`), over it. Where one of the two is clearly the lower, the recovery joins
+    that one alone: a coast in the endurance riding before a rep makes the rep no part of it."""
     hills = [level for level in levels if level.readings]
     while True:
         while len(hills) > 1:
@@ -296,13 +297,21 @@ def _hills(levels: Sequence[Level], floor: float, least: float | None) -> tuple[
         share, k = min(gaps, default=(1.0, 0))
         if share >= 1:
             return hills, efforts
-        first, last = ranges[k][0], ranges[k + 1][1]
+        (first, end), (begin, last) = ranges[k], ranges[k + 1]
+        one, two = efforts[k], efforts[k + 1]
+        if apart(one, two) >= CONTRAST:
+            first, last = (first, begin - 1) if one.mean < two.mean else (end + 1, last)
         hills[first:last + 1] = [_join(hills[first:last + 1])]
 
 
 def same_length(a: Level, b: Level) -> bool:
     """Neither half as long again as the other."""
     return max(a.seconds, b.seconds) <= 1.5 * min(a.seconds, b.seconds)
+
+
+def alike(a: Level, b: Level) -> bool:
+    """The same rep again: the same length and the same output."""
+    return same_length(a, b) and apart(a, b) < CONTRAST
 
 
 def rep_sets(reps: Sequence[Level]) -> list[list[Level]]:
@@ -313,7 +322,7 @@ def rep_sets(reps: Sequence[Level]) -> list[list[Level]]:
         current = sets[-1] if sets else []
         middle = sorted(current, key=lambda r: r.seconds)[len(current) // 2] if current else None
         rests = [b.start - a.end for a, b in zip(current, current[1:])]
-        if (middle is not None and same_length(middle, rep) and apart(middle, rep) < CONTRAST
+        if (middle is not None and alike(middle, rep)
                 and (not rests or rep.start - current[-1].end < 3 * max(statistics.median(rests), 1))):
             current.append(rep)
         else:
@@ -321,16 +330,26 @@ def rep_sets(reps: Sequence[Level]) -> list[list[Level]]:
     return sets
 
 
+def _rested(group: Sequence[Level]) -> bool:
+    """The athlete stood for half a rep or more between the reps of a set: a set of 400s, and no easy
+    run that stops at the traffic lights."""
+    rest = statistics.median(b.start - a.end for a, b in zip(group, group[1:]))
+    return 2 * rest >= statistics.median(rep.seconds for rep in group)
+
+
 def find_reps(levels: Sequence[Level], unit: float, metric: str, least: float | None = None) -> list[Level]:
     """The reps among ``levels`` (a stream's, :func:`stream_levels`, or one per pressed lap).
 
     An effort (:func:`_hills`) is a rep when it stands :data:`CONTRAST` above the session's easy
     moving level too, and not only above a stop: a steady run cut by three standing stops holds
-    efforts and no reps. ``least`` is the output from which work counts as work (the tempo line),
-    None before the first threshold of this channel. With it, a set whose median rep stays below it
-    is no set of reps, and three or more alike efforts between stops are reps although nothing
-    easier was recorded (a track set without its warm-up). Without it, only three or more alike
-    efforts are reps.
+    efforts and no reps. ``least`` is the output from which work counts as work (the tempo line): a set
+    whose median rep stays below it is no set of reps. It is None on a day without a threshold on this
+    channel. Then two reps are reps only at twice the contrast, and a single effort is returned for the
+    caller to judge, because nothing says how hard it was.
+
+    A session can hold nothing easy to compare with: a track set recorded without its warm-up, or one
+    whose recoveries were stood. Then three or more alike efforts are reps when the athlete rested for
+    half a rep or more between them (:func:`_rested`), or when they are all there was and at ``least``.
     """
     floor = moving_floor(unit, metric)
     hills, efforts = _hills(levels, floor, least)
@@ -345,12 +364,21 @@ def find_reps(levels: Sequence[Level], unit: float, metric: str, least: float | 
         if held >= enough:
             easy = hill
             break
+    efforts = [e for e in efforts if e.mean >= floor]
     above = [e for e in efforts if e.mean > easy.mean and apart(e, easy) >= CONTRAST]
-    if not above and least is not None and len(efforts) >= 3 and len(rep_sets(efforts)) == 1:
-        above = efforts
-    sets = rep_sets(above)
-    if least is None:
-        sets = [group for group in sets if len(group) >= 3]
+    if least is not None:
+        found = [group for group in rep_sets(above) if _middle(group) >= least]
+        if not above and len(efforts) >= 3 and len(rep_sets(efforts)) == 1 and _middle(efforts) >= least:
+            found = [efforts]
     else:
-        sets = [group for group in sets if statistics.median(rep.mean for rep in group) >= least]
-    return [rep for group in sets for rep in group]
+        found = [
+            group for group in rep_sets(above)
+            if len(group) != 2 or all(apart(rep, easy) >= 2 * CONTRAST for rep in group)
+        ]
+    if not found:
+        found = [group for group in rep_sets(efforts) if len(group) >= 3 and _rested(group)]
+    return [rep for group in found for rep in group]
+
+
+def _middle(group: Sequence[Level]) -> float:
+    return statistics.median(rep.mean for rep in group)

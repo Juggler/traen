@@ -3056,11 +3056,15 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** no source sets when one set of reps ends and the next begins (traen: a rep half as long again, 13 % harder
   or easier, or a rest three times the set's), under which output an athlete is not riding or running (a fifth of the
   typical power, 60 % of the typical speed and at most 2.0 m/s), how short a recovery can be in seconds (20, or a
-  quarter of the rep), or how long a lone effort is before it is what the session was about (18 min, a 20 min test
-  less its edges). Partial support for the 13 %: coaches let output rise 10-25 W or 0.5 km/h from the first rep to the
+  quarter of the rep), how long a lone effort is before it is what the session was about (18 min, a 20 min test
+  less its edges), or what makes three alike efforts a set and not one effort that stops cut (three in four within 15 %
+  of the typical length, a third of it as rest, or next to no stop between). Nor how far output may move with heart
+  rate from half to half before decoupling reads the change and not the drift (5 %). Partial support for the 13 %: coaches let output rise 10-25 W or 0.5 km/h from the first rep to the
   last, which is under it.
 - **Source:** [Tønnessen 2024](sources/tonnessen-2024-session-models-endurance.md) for the rise; none for the rest
-- **Strength:** none (heuristics, set on simulated sessions and 50 labelled runs)
+- **Strength:** none (heuristics, set on simulated sessions, 50 labelled runs and one athlete's 1,620 recorded runs and
+  rides, read against the steps and laps that state the reps)
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the bout detector (post)
 - **Used in:** `traen/transformers/rep_finder.py` (`rep_sets`, `moving_floor`, `least_recovery`),
-  `traen/transformers/bout_detector.py` (`_LONG_EFFORT`), WORKLOG D306; **Status:** current
+  `traen/transformers/bout_detector.py` (`_LONG_EFFORT`, `_comes_back`), `traen/transformers/garmin.py`
+  (`DECOUPLING_MAX_CHANGE`), WORKLOG D306; **Status:** current

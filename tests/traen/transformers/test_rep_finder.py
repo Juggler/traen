@@ -166,13 +166,33 @@ def test_a_road_ride_shows_its_four_long_reps():
     assert all(400 <= rep.seconds <= 560 for rep in found)
 
 
-def test_before_a_first_threshold_only_a_set_of_three_counts():
-    """Without a tempo line two climbs of an endurance ride look like two reps, so three alike are
-    asked for."""
-    three = [(900, .6), *_set(3, (600, .9), (300, .55)), (600, .5)]
-    assert len(_reps(three, _TRAINER, least=False)) == 3
-    assert _reps([(900, .6), *_set(2, (600, .9), (300, .55)), (600, .5)], _TRAINER, least=False) == []
+def test_without_a_tempo_line_two_reps_need_twice_the_contrast():
+    """Two climbs of an endurance ride look like two reps of a sixth more; three alike are a set."""
+    def laps(count, mean):
+        return [Level(0, 900, 180, 900), *(level for i in range(count) for level in (
+            Level(900 + 900 * i, 1500 + 900 * i, mean, 600), Level(1500 + 900 * i, 1800 + 900 * i, 175, 300)))]
+
+    assert len(find_reps(laps(2, 250), 180, "power")) == 2
+    assert find_reps(laps(2, 212), 180, "power") == []
+    assert len(find_reps(laps(3, 212), 180, "power")) == 3
+
+
+def test_a_set_with_standing_rests_needs_no_easy_running_beside_it():
+    """Nine reps on a treadmill, walked and stood between: nothing easier was run. An easy run that
+    stops at three traffic lights rests for a tenth of a stretch and holds no reps."""
+    standing = _set(9, (155, 1.0), (140, .1))
+    assert len(_reps(standing, _RUN, least=False)) == 9
     assert _reps(_set(6, (220, 1.05), (45, 0)), _RUN, least=False) == []
+
+
+def test_a_coast_before_a_rep_leaves_the_rep_its_own_edges():
+    """Endurance riding, half a minute of coasting, then 20 min at threshold: the coast is too short a
+    recovery to part two efforts alike, and these are not alike."""
+    blocks = [(1500, .68), (27, 0), (1200, .92), (300, .6), (1200, .92), (600, .5)]
+    assert [(rep.start, rep.end) for rep in _reps(blocks, _TRAINER)] == [
+        (pytest.approx(1527, abs=10), pytest.approx(2727, abs=10)),
+        (pytest.approx(3027, abs=10), pytest.approx(4227, abs=10)),
+    ]
 
 
 def test_a_set_is_judged_by_its_median_rep():
