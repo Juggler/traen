@@ -3232,3 +3232,36 @@ The checked claims traen's rules rest on. The rules for this file and the source
   athlete's
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the bout detector (D306, post review)
 - **Used in:** `traen/transformers/garmin.py` (`DECOUPLING_MAX_CHANGE`); **Status:** current
+
+### E-S283: Hour power is about nine tenths of 20-minute power, and the share differs between athletes
+- **Claim:** in 8 trained men 60-min power was 309 ± 26 W where the two 20-min trials gave 342 and 344 W: 90 %. In 23
+  trained men 95 % of 20-min power agreed with 60-min power on average, with limits of agreement of at least -40 to
+  32 W, and was held for 51 ± 16 min. So 0.90 is a start for an athlete with no long effort, and theirs is learned.
+- **Source:** [MacInnis 2019](sources/macinnis-2019-tt-reliability.md), [Borszcz
+  2018](sources/borszcz-2018-ftp-validity.md)
+- **Strength:** studies (small n, men; abstracts); the 90 % is arithmetic on group means
+- **Checked:** 2026-12-23, by the build (D309)
+- **Used in:** `traen/analytics/ability_curve.py` (`SHARES`, 1,200 s and longer); **Status:** current
+
+### E-S284: Best power under 10 minutes over 20-minute power: about 1.2 times at 5 min, 1.7 at 1 min, 3 at 5 s, and athletes differ most at the short end
+- **Claim:** the median season of GoldenCheetah's users gives 1.06, 1.18, 1.70, 2.21 and 3.36 times 20-min power at
+  10 min, 5 min, 1 min, 30 s and 5 s. Professional women's records give 1.62 between 1 and 10 min, elite under-23 men's
+  2.9 between 5 s and 20 min. Riders differ by about 0.10 (log) per square root of log duration there, twice as much as
+  above 10 min, and sprinters stand out at 5 to 30 s.
+- **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [Mateo-March
+  2022](sources/mateo-march-2022-record-power-profile-women.md), [Mateo-March
+  2026](sources/mateo-march-2026-record-power-profile-u23.md)
+- **Strength:** own analysis of open data; two cohorts (abstracts). Bests of a season or of races, not tests
+- **Checked:** 2026-12-23, by the build (D309)
+- **Used in:** `traen/analytics/ability_curve.py` (`SHARES`, `WALK_LONG`, `WALK_SHORT`); **Status:** current
+
+### E-S285: The latest test, the tests' average and the last month's training, in equal parts, predict the next 20-minute test better than the latest test
+- **Claim:** on 3,466 inferred all-out efforts of 768 cyclists it was not tuned on, the mean miss was 5.85 % against
+  6.67 % for the latest effort, 6.94 against 8.32 % after 90 days without one. It was nearer in 49 % of them: the gain
+  is in the large misses. 82.6 % fell in its 80 % range, half of which is about 10 %. After an easy month it reads
+  about 2 % low and still misses less. Halving or doubling one part's weight gained at most 0.06 points, leaving out the
+  average or the training cost 0.5. Runs showed no clear gain.
+- **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md)
+- **Strength:** own analysis of open data, efforts inferred from power and heart rate, held out by rider
+- **Checked:** 2026-12-23, by the build (D309)
+- **Used in:** `traen/analytics/ability_curve.py` (the level, `SPREAD`, `RECENT_DAYS`); **Status:** current

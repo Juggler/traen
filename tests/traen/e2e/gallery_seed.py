@@ -118,6 +118,7 @@ from traen.db.models import (
     WellnessStatus,
 )
 from traen.db.session import open_session
+from traen.db.session_report_models import SessionReport
 from traen.db.tenancy import provision_user, use_subject
 from traen.enums import LoadBasis
 from traen.swim_load import swim_load
@@ -844,6 +845,10 @@ def _stats_peaks(s, today: dt.date) -> None:
                 duration_seconds=anchor if ride else None, distance_meters=None if ride else anchor,
                 value=value * edge if ride else value / edge, recorded_at=row.started_at,
             ))
+    # The latest ride was all out, so the best efforts card draws what they could hold now (D309).
+    latest = min((row for row, (sport, *_rest) in zip(made, plan, strict=True) if sport is SportType.BIKE),
+                 key=lambda row: today - row.started_at.date())
+    s.add(SessionReport(raw_activity_id=latest.raw_activity_id, source="dashboard", effort_label="all_out"))
 
 
 def _stats_body(s, today: dt.date) -> None:

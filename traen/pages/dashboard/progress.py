@@ -10,7 +10,8 @@ more evidence than that opens at the tenth newest.
 Best efforts are the duration curve for the chosen range (twelve weeks, 6 months, 12 months or two
 years) and all time, on a log axis — the same analytic the ``duration_curve`` read serves, with its
 artefact filter (GPS spikes, flagged sensor anomalies). The ranges' curves are one read per sport
-(``get_duration_curves``), so a range costs no statement of its own.
+(``get_duration_curves``), so a range costs no statement of its own. The bike's also draws what the
+athlete could hold now, an estimate on trial (``analytics.ability_curve``, D309).
 
 Both cards have the range row (``_range``): thresholds 3m, 6m and 1y over the year of replays, opening
 on the year; best efforts opening on the twelve weeks.
@@ -25,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from traen.analytics.ability_rides import curve_day, power_curve
 from traen.analytics.duration_curve import get_duration_curve, get_duration_curves
 from traen.analytics.threshold_state.candidates import prime_threshold_reads
 from traen.analytics.threshold_state.config import DECLARABLE_TEST_PROTOCOLS, STALENESS_BANDS
@@ -44,6 +46,7 @@ from traen.schemas.dashboard import (
     CardOption,
     EffortCurve,
     EffortPoint,
+    EstimatePoint,
     OptionText,
     ThresholdStep,
     ThresholdStepsPlot,
@@ -196,6 +199,11 @@ _RUN_METRES = {"400m": 400.0, "800m": 800.0, "1km": 1000.0, "1mile": 1609.0, "3k
 #: The effort a sport's number speaks for.
 _LEAD_ANCHOR = {"bike": "20min", "run": "5km"}
 _CHIPS = (("bike", "Bike"), ("run", "Run"))
+#: The day the power estimate was frozen: only a later all-out effort is a fair test of it.
+TRIAL_FROM = dt.date(2026, 12, 23)
+#: A range whose top is more than this many times its foot says too little to draw: under about three minutes,
+#: until the athlete has an all-out effort of their own there.
+WIDEST_RANGE = 1.5
 #: The recent curve's weeks back at each range; it opens on its twelve.
 _BEST_RANGE_WEEKS = {"3m": RECENT_WEEKS, "6m": 26, "1y": 52, "2y": 104}
 #: A range as the card says it: its twelve weeks are said as twelve weeks.
@@ -220,6 +228,26 @@ def _points(sport: str, rows: list[dict], keys: dict[str, str]) -> list[EffortPo
             activity_key=keys.get(row["source_activity_id"]),
         ))
     return points
+
+
+def _estimate(session: Session, today: dt.date) -> tuple[list[EstimatePoint], str]:
+    """What the athlete could hold on the bike now, at the durations known well enough, and its sentence with its
+    record since the trial began."""
+    curve = power_curve(session)
+    now = {e.seconds: e for e in curve.on(curve_day(today), _BIKE_SECONDS.values())}
+    if not now:
+        return [], ""
+    lead = now[_BIKE_SECONDS[_LEAD_ANCHOR["bike"]]]
+    text = (f" All out for {anchor_words(_LEAD_ANCHOR['bike'])} now: about {lead.watts:.0f} W, {lead.low:.0f} to "
+            f"{lead.high:.0f}, an estimate on trial")
+    judged = [j for j in curve.judged if TRIAL_FROM < j.day <= today]
+    if judged:
+        text += (f", inside its range on {sum(j.inside for j in judged)} of {len(judged)} all-out efforts "
+                 f"and nearer than the effort before on {sum(j.closer for j in judged)}")
+    return [
+        EstimatePoint(anchor=anchor, x=seconds, value=round(e.watts), low=round(e.low), high=round(e.high))
+        for anchor, seconds in _BIKE_SECONDS.items() if (e := now[seconds]).high <= WIDEST_RANGE * e.low
+    ], text + "."
 
 
 def _best_efforts(session: Session, ctx: StatsContext) -> ViewPayload:
@@ -275,20 +303,23 @@ def _best_efforts(session: Session, ctx: StatsContext) -> ViewPayload:
             f"{'its' if flagged == 1 else 'their'} time, distance and load still count."
         ) if flagged else ""
 
+        estimate, estimated = _estimate(session, today) if sport == "bike" else ([], "")
+        after = estimated + left_out
+
         def text(key: str, curves: list[EffortCurve] = curves, unit: str = unit, all_time: str = all_time,
-                 sport: str = sport, anchor: str = anchor, left_out: str = left_out) -> OptionText:
+                 sport: str = sport, anchor: str = anchor, after: str = after) -> OptionText:
             curve = next(c for c in curves if c.period == key)
             recent = next((p for p in curve.points if p.anchor == anchor), None)
             words = _BEST_RANGE_WORDS[key]
             if recent is not None:
                 value, shown_unit = measure_parts(recent.value, unit, sport)
                 return OptionText(value=value, unit=shown_unit, caption=f"Best {anchor_words(anchor)}, last {words}",
-                                  takeaway=all_time[:1].upper() + all_time[1:] + "." + left_out)
+                                  takeaway=all_time[:1].upper() + all_time[1:] + "." + after)
             missing = f"No {anchor_words(anchor)} effort in the last {words}"
-            return OptionText(takeaway=(f"{missing}, {all_time}." if all_time else f"{missing}.") + left_out)
+            return OptionText(takeaway=(f"{missing}, {all_time}." if all_time else f"{missing}.") + after)
 
         option = CardOption(key=sport, chips={"sport": sport}, takeaway="",
-                            plot=BestCurvePlot(sport=sport, unit=unit, curves=curves))
+                            plot=BestCurvePlot(sport=sport, unit=unit, curves=curves, estimate=estimate))
         options.append(with_ranges(option, keys, _BEST_DEFAULT, text))
     return chip_view(
         options, [("sport", "Sport", list(_CHIPS))], empty=no_data("peak effort"),

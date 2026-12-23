@@ -3,7 +3,8 @@
   // time thin, at each duration (bike power) or
   // distance (run, read as a pace, faster up) on a log axis, the axis labelled from the anchors. The
   // one highlight is the recent effort at the anchor the card's number speaks for: 20 min on the bike,
-  // 5 km on foot. Each point opens its activity: a mouse or a key at once, a finger on the second tap,
+  // 5 km on foot. The bike also draws what the athlete could hold now, dashed inside its range: an
+  // estimate, so never a solid line or a mark that opens anything. Each point opens its activity: a mouse or a key at once, a finger on the second tap,
   // after the first has pinned its readout (stats/pointer.js, as every chart's marks that open a page).
   import { MediaQuery } from "svelte/reactivity";
   import Frame from "./Frame.svelte";
@@ -30,14 +31,15 @@
   // The anchors the axis names first: the card's own, the two ends, then the ones an athlete reads by.
   const NAMED = { bike: ["20min", "5s", "60min", "1min", "5min"], run: ["5km", "400m", "10km", "1km", "1mile", "3km"] };
   const curves = $derived(data.curves ?? []);
+  const estimate = $derived(data.estimate ?? []);
   const recent = $derived(curves.find((c) => c.period === "recent") ?? null);
   const lead = $derived(recent?.points.find((p) => p.anchor === LEAD[data.sport]) ?? null);
 
-  const points = $derived(curves.flatMap((c) => c.points));
+  const points = $derived([...curves.flatMap((c) => c.points), ...estimate]);
   const xs = $derived(points.length ? [Math.min(...points.map((p) => p.x)), Math.max(...points.map((p) => p.x))] : [1, 10]);
   const x = $derived(log10(xs, [PAD.l, Math.max(PAD.l + 10, w - PAD.r)]));
   const domain = $derived.by(() => {
-    const vals = points.map((p) => p.value);
+    const vals = points.flatMap((p) => (p.low == null ? [p.value] : [p.low, p.high]));
     if (!vals.length) return [0, 1];
     const lo = Math.min(...vals);
     const hi = Math.max(...vals);
@@ -47,6 +49,10 @@
   // Power ticks on a 1-2-5 step; pace ticks on whole paces.
   const yTicks = $derived(data.unit === "W" ? ticks(domain[0], domain[1], 3) : paceTicks(domain[0], domain[1], 3));
   const path = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.x).toFixed(1)},${y(p.value).toFixed(1)}`).join("");
+  const band = $derived(
+    path(estimate.map((p) => ({ x: p.x, value: p.high })))
+    + path(estimate.map((p) => ({ x: p.x, value: p.low })).reverse()).replace("M", "L") + "Z",
+  );
   // The axis's labels from the efforts' own anchors, those it names first leading.
   const labels = $derived.by(() => {
     const anchors = new Map(points.map((p) => [p.anchor, p.x]));
@@ -66,6 +72,8 @@
       const day = curve.period === "recent" && q?.date?.slice(0, 4) === curve.end?.slice(0, 4) ? shortDate : fullDate;
       return [curve.label, q ? `${measure(q.value, data.unit, data.sport)} · ${day(q.date)}` : "—"];
     });
+    const now = estimate.find((pt) => pt.anchor === p.anchor);
+    if (now) same.push(["Estimated", `${measure(now.value, data.unit, data.sport)}, ${now.low} to ${now.high}`]);
     tip = {
       x: event.clientX ? event.clientX - box.left : x(p.x), y: event.clientY ? event.clientY - box.top : y(p.value),
       title: `${anchorWords(p.anchor)} · ${c.label}`,
@@ -77,6 +85,7 @@
 <Frame bind:w bind:h legend={[
   { label: recent?.label ?? "Recent", swatch: "line", tone: "var(--chart-line)" },
   { label: "All time", swatch: "thin", tone: "var(--ink-2)" },
+  ...(estimate.length ? [{ label: "Estimated now", swatch: "dash", tone: "var(--ink-1)" }] : []),
 ]}>
   <svg width={w} height={h} role="presentation">
     <text x="0" y="11" class="unit tnum">{data.unit === "W" ? "W" : "/km"}</text>
@@ -87,6 +96,10 @@
     {#each labels as label}
       <text x={label.x} y={h - 4} class="xtick tnum" text-anchor={label.anchor}>{label.text}</text>
     {/each}
+    {#if estimate.length}
+      <path d={band} class="range" />
+      <path d={path(estimate)} class="now" />
+    {/if}
     {#each [...curves].reverse() as c}
       {#if c.points.length > 1}<path d={path(c.points)} class="curve {c.period}" />{/if}
       {#each c.points as p}
@@ -111,6 +124,8 @@
   .pt-hit { fill: transparent; }
   a:focus-visible .pt { stroke: var(--ink-0); stroke-width: 2.5; }
   a:focus-visible { outline: none; }
+  .range { fill: var(--ink-2); opacity: 0.12; }
+  .now { fill: none; stroke: var(--ink-1); stroke-width: 1.8; stroke-dasharray: 3 3; }
   .curve { fill: none; stroke-linejoin: round; }
   .curve.recent { stroke: var(--chart-line); stroke-width: 2.5; }
   .curve.all { stroke: var(--ink-2); stroke-width: 1.2; }

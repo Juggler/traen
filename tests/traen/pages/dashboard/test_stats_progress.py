@@ -29,9 +29,11 @@ from tests.traen.pages.dashboard.stats_seed import (
     snapshot,
     week,
 )
-from traen.db.models import ActivityResult, AnchorId, AnchorSport, PeakEffort, WellnessMetric
+from traen.db.models import ActivityResult, AnchorId, AnchorSport, PeakEffort, RawActivity, WellnessMetric
 from traen.db.session import open_session
+from traen.db.session_report_models import SessionReport
 from traen.enums import SportType
+from traen.pages.dashboard import progress
 from traen.pages.dashboard._text import no_data
 from traen.pages.dashboard.bests import build_bests
 
@@ -184,6 +186,37 @@ def test_no_recent_effort_at_the_anchor_has_no_number():
     card = option(snapshot(), "perf.best_efforts", "bike")
     assert card.value is None and card.plot is not None
     assert card.takeaway == "No 20 min effort in the last 12 weeks, all-time 310 W, May 2026."
+
+
+def _tested(day: dt.date, watts: float) -> None:
+    """A ride the athlete called all out: 20 minutes at ``watts``."""
+    _seed_peaks("bike", day=day, peaks=[(1200, watts), (5, watts * 3)])
+    with open_session() as s:
+        raw = s.scalars(select(RawActivity.id).where(RawActivity.provider_activity_id == f"peaks-bike-{day}")).one()
+        s.add(SessionReport(raw_activity_id=raw, source="dashboard", effort_label="all_out"))
+
+
+def test_the_bike_card_draws_what_they_could_hold_now_with_its_range(efforts):
+    """An estimate on trial (D309): none before an effort is called all out, and never on a run."""
+    assert option(efforts, "perf.best_efforts", "bike").plot.estimate == []
+    _tested(dt.date(2026, 9, 25), 290.0)
+    snap = snapshot()
+    card = option(snap, "perf.best_efforts", "bike")
+    now = {p.anchor: p for p in card.plot.estimate}
+    assert list(now) == ["3min", "5min", "12min", "20min", "60min"]  # shorter, the range says too little yet
+    assert now["20min"].value == 290 and now["20min"].low < 290 < now["20min"].high
+    assert card.takeaway == (f"All-time 310 W, May 2026. All out for 20 min now: about 290 W, "
+                             f"{now['20min'].low:.0f} to {now['20min'].high:.0f}, an estimate on trial.")
+    run = option(snap, "perf.best_efforts", "run")
+    assert run.plot.estimate == [] and "trial" not in run.takeaway
+
+
+def test_the_bike_card_says_how_the_trial_goes(monkeypatch):
+    monkeypatch.setattr(progress, "TRIAL_FROM", dt.date(2026, 9, 1))
+    for day, watts in ((dt.date(2026, 8, 20), 280.0), (dt.date(2026, 9, 10), 284.0), (dt.date(2026, 9, 25), 400.0)):
+        _tested(day, watts)
+    assert option(snapshot(), "perf.best_efforts", "bike").takeaway.endswith(
+        "an estimate on trial, inside its range on 1 of 2 all-out efforts and nearer than the effort before on 0.")
 
 
 def test_best_efforts_with_nothing_yet_is_one_option_with_no_plot():
