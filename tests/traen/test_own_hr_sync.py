@@ -22,7 +22,7 @@ from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_seed import write_session
 from traen.analytics.prediction.models import PredictionRecord
 from traen.analytics.prediction.snapshot import AnchorSnapshot
-from traen.analytics.response.own_hr import OwnHr, band_of
+from traen.analytics.response.own_hr import FURTHEST_AHEAD_DAYS, OwnHr, band_of
 from traen.analytics.zones_view import anchor_reader
 from traen.app.surface import use_tool_caller
 from traen.coach.write import repredict_sessions
@@ -201,7 +201,27 @@ def test_a_planned_zone_two_ride_records_the_athletes_own_range_and_shows_it(ath
     line = next(step.expected for step in view.structure.steps if step.name == "Steady")
     assert line.hr == f"HR {steady.hr.low_bpm}–{steady.hr.high_bpm} bpm if ridden indoors"
     assert "if ridden indoors" in line.label and line.label.startswith("Expected, not a target: ")
-    assert "estimate" in line.note and "last 90 days" in line.note and "1 effort in 5" in line.note
+    assert "estimate" in line.note and "last 90 days" in line.note and f"held {own.held} of 17" in line.note
+
+
+def test_a_ride_moved_past_the_days_tested_shows_no_range(athlete):
+    """The move keeps the record (D1), so it is read again against the ride's new day (the science review's finding,
+    2026-12-23)."""
+    own = OwnHr.model_validate(_refresh(athlete).fitted)
+    record = _write(athlete, "wed", *HOUR)
+    with use_athlete(athlete), open_session() as s:
+        (ride,) = load_week_file(s, WEEK).sessions
+
+    def shown(day: dt.date) -> str | None:
+        monday = day - dt.timedelta(days=2)  # the ride is a Wednesday's
+        view = build_session_view(monday, ride, report=None, today=TODAY, prediction=record)
+        line = next(step.expected for step in view.structure.steps if step.name == "Steady")
+        return line and line.hr
+
+    last = own.fitted_for + dt.timedelta(days=FURTHEST_AHEAD_DAYS)
+    assert shown(last) is not None and shown(last + dt.timedelta(days=1)) is None
+    assert record.expected_hr_on(last) == record.expected_hr
+    assert record.expected_hr_on(last + dt.timedelta(days=1)) == []
 
 
 def test_a_set_of_zone_two_efforts_shows_the_range_of_its_first_and_its_last(athlete):

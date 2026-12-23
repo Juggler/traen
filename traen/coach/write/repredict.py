@@ -10,6 +10,7 @@ from sqlalchemy import Engine, select
 
 from traen.analytics.prediction.record import prediction_for_write
 from traen.analytics.prediction.snapshot import AnchorSnapshot
+from traen.analytics.response.own_hr import within_reach
 from traen.coach.write.revisions import latest_revision_prediction, plan_rev, session_content_of
 from traen.coach.write.txn import (
     AnchorReader,
@@ -117,16 +118,13 @@ def _load_moved(old: dict, again: dict) -> bool:
     return before is not None and after is not None and abs(after - before) > _LOAD_TOLERANCE * max(before, 1.0)
 
 
-def _own_hr_bouts(record: dict | None) -> set[int]:
-    """The bouts a record gives the athlete's own heart-rate range, by their flattened order."""
-    return {order for entry in (record or {}).get("expected_hr") or ()
-            if entry["hr"]["basis"] == "own_rides_indoors" for order in entry["orders"]}
-
-
-def _own_hr_gained(old: dict, new: dict) -> bool:
-    """Whether the fresh record gives the athlete's own range to a bout the old one gave none (WORKLOG D307). A range
-    that only moved is not one, nor is one from the tables that an anchor made possible (D1)."""
-    return bool(_own_hr_bouts(new) - _own_hr_bouts(old))
+def _own_hr_bouts(record: dict | None, on: date) -> set[int]:
+    """The bouts a record gives the athlete's own heart-rate range on the session's day, by their flattened order."""
+    own = ((record or {}).get("inputs") or {}).get("own_hr")
+    if not own or not within_reach(date.fromisoformat(own["fitted_for"]), on):
+        return set()
+    return {order for entry in record["expected_hr"] if entry["hr"]["basis"] == "own_rides_indoors"
+            for order in entry["orders"]}
 
 
 def _class_intensity_and_load(record: dict | None) -> tuple[str | None, str | None, float | None]:
@@ -157,8 +155,10 @@ def repredict_sessions(
     OWN stored anchors and zone sets by today's rules, decides differently (its class, how it was
     reached, its effective intensity, its expected RPE labels: :func:`_rule_reading`; or its load, by
     more than 1 %, where no HR rung set it: :func:`_load_moved`, WORKLOG D255), or whose bouts now
-    have the athlete's own heart-rate range where they had none (:func:`_own_hr_gained`), is re-issued, with today's
-    anchors. Each outcome names its class, effective intensity and load before and after. A
+    have the athlete's own heart-rate range where they had none (:func:`_own_hr_bouts`, WORKLOG D307;
+    a range that only moved is not one), is re-issued, with today's anchors: a threshold that changed
+    since then moves such a session's planned load too. Each outcome names its class, effective
+    intensity and load before and after. A
     changed anchor alone issues nothing, as D1 holds. A session with no record, or a "not predicted"
     one, gets one when it can now be predicted; a prediction that fails now never replaces a record
     (``failed``). A failed anchor read refuses the whole run. A stored session that no longer validates
@@ -213,15 +213,15 @@ def repredict_sessions(
             again = _reissue_under_own_inputs(model, old)
             if again is None or again.get("status") != "predicted" or (
                 _rule_reading(again) == _rule_reading(old)
-                and not _load_moved(old, again) and not _own_hr_gained(old, new)
+                and not _load_moved(old, again) and not _own_hr_bouts(new, on) - _own_hr_bouts(old, on)
             ):
                 continue
         fresh[sid] = new
         (cb, ib, lb), (ca, ia, la) = _class_intensity_and_load(old), _class_intensity_and_load(new)
         outcomes.append(RepredictOutcome(
             session_id=sid, date=on, sport=model.sport, class_before=cb, class_after=ca, intensity_before=ib,
-            intensity_after=ia, load_before=lb, load_after=la, hr_bouts_before=len(_own_hr_bouts(old)),
-            hr_bouts_after=len(_own_hr_bouts(new)),
+            intensity_after=ia, load_before=lb, load_after=la, hr_bouts_before=len(_own_hr_bouts(old, on)),
+            hr_bouts_after=len(_own_hr_bouts(new, on)),
         ))
     outcomes.sort(key=lambda o: (o.date, o.session_id))
     unchanged = len(live) - len(fresh) - (failed - invalid)

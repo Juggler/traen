@@ -5,7 +5,8 @@
 **What a line is fitted to**: the steady stretches (``response.steady``) of the rides of its 90 days, on the usable FTP
 and LTHR and the median resting heart rate of the athlete's today. Left out: a self-report, a heart rate from the
 wrist sensor, a recording flagged as a glitch, a stretch over a stored heart-rate finding, one at 30 C or hotter
-(``expected.HEAT_MARK_C``) and a recorded illness's days. It is replayed over :data:`REPLAY_DAYS` more.
+(``expected.HEAT_MARK_C``; outdoors in effect, since a ride indoors carries no temperature) and a recorded illness's
+days. It is replayed over :data:`REPLAY_DAYS` more.
 
 The fit runs on every hourly sync, new ride or not, since a threshold, a flag or an illness also changes it, and the
 row is written only when the line did.
@@ -25,6 +26,7 @@ from sqlalchemy.orm import Session, undefer
 
 from traen.analytics.activity_history import provenance_by_raw_id
 from traen.analytics.hr_at_pace import resting_hr_median
+from traen.analytics.hr_findings import findings_by_raw
 from traen.analytics.response import personal
 from traen.analytics.response.expected import HEAT_MARK_C
 from traen.analytics.response.own_hr import OwnHr, fit_own_hr
@@ -37,7 +39,6 @@ from traen.db.models import ActivityResult, ActivityStream
 from traen.db.own_hr_models import OwnHrLine
 from traen.db.session import open_session
 from traen.enums import HrSource, SportType
-from traen.hr_quality.service import findings_by_raw
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS
 from traen.timezone import athlete_day, athlete_today, naive_utc, utc_bounds_for_local_days
 from traen.transformers.garmin import TRAIL_RUN_TYPE_KEYS

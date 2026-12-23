@@ -15,7 +15,7 @@ import pytest
 
 from tests.traen.analytics.prescription.builders import rep, rest, seg, session_dict, warmup, week_text
 from tests.traen.plan_rows import parse_week_text
-from traen.analytics.prediction.models import PredictionRecord
+from traen.analytics.prediction.models import OwnHrUsed, PredictionRecord
 from traen.analytics.prediction.record import not_predicted, predict
 from traen.analytics.prediction.snapshot import AnchorSnapshot
 from traen.analytics.response import expected as E
@@ -184,9 +184,11 @@ def test_a_set_says_how_the_athletes_own_range_climbs(spans, shown):
     reps = [None if span is None else ExpectedHr(
         zone="Z2", low_bpm=span[0], high_bpm=span[1], drift_high_bpm=span[1], lthr_bpm=160, basis="own_rides_indoors",
         seconds=1200) for span in spans]
-    view = pv.expected_step_view(BoutExpectation(hr=reps[0]), reps)
+    own = OwnHrUsed(fitted_for=MONDAY, rides=20, judged=17, held=15)
+    view = pv.expected_step_view(BoutExpectation(hr=reps[0]), reps, own)
     assert view.hr == shown
     assert "heart rate 121 to 138 beats per minute" in view.label and view.label.endswith("if ridden indoors")
+    assert "held 15 of 17" in view.note
 
 
 def test_the_schema_carries_it_and_refuses_strangers():

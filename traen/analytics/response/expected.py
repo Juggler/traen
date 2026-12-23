@@ -446,18 +446,19 @@ def score_hr(
     end_s: float,
     *,
     temp_c: float | None = None,
-    indoor: bool = False,
+    unlike: str | None = None,
 ) -> HrVsExpected:
     """``hr_vs_expected`` for one executed steady bout (``start_s``..``end_s`` into the
     activity), against its expected range, a table's drift allowance read at the executed
-    bout's length. Heat marks it conditions-affected instead of scoring it, and the athlete's
-    own range, which is for riding indoors, is not compared with a ride outdoors."""
+    bout's length. Heat marks it conditions-affected instead of scoring it. ``unlike``: why the
+    athlete's own range is not compared with this ride (``own_hr.why_not_compared``)."""
     seconds = end_s - start_s
     own = expected.basis == "own_rides_indoors"
     high = expected.high_bpm if own or expected.high_bpm is None else round(drift_high(expected.high_bpm, seconds))
-    base = {"expected_low_bpm": expected.low_bpm, "expected_high_bpm": high, "zone": expected.zone}
-    if own and not indoor:
-        return HrVsExpected(verdict="not_comparable", reason="the expected range is for riding indoors", **base)
+    base = {"expected_low_bpm": expected.low_bpm, "expected_high_bpm": high, "zone": expected.zone,
+            "basis": expected.basis}
+    if unlike is not None:
+        return HrVsExpected(verdict="not_comparable", reason=unlike, **base)
     if hr is None:
         return HrVsExpected(verdict="not_comparable", reason="no HR stream", **base)
     if seconds < MIN_STEADY_SECONDS:

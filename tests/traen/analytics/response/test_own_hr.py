@@ -109,12 +109,28 @@ def test_a_replayed_ride_is_forecast_from_the_days_before_it():
 # ── after the ride ───────────────────────────────────────────────────────────
 
 
-def test_the_own_range_is_compared_indoors_alone_and_not_widened_again(own):
+def test_the_own_range_is_not_widened_again_after_the_ride(own):
     hr = own.expected(Z2, 3600.0, **HOUR)
     beats = [float(hr.high_bpm + 1)] * 720
-    inside = E.score_hr(hr, beats, 5, 0.0, 3600.0, indoor=True)
-    assert (inside.verdict, inside.expected_low_bpm, inside.expected_high_bpm) == ("above", hr.low_bpm, hr.high_bpm)
-    outside = E.score_hr(hr, beats, 5, 0.0, 3600.0)
-    assert (outside.verdict, outside.reason) == ("not_comparable", "the expected range is for riding indoors")
-    table = E.expected_hr("bike", "Z3", 165.0, 3600.0)
-    assert E.score_hr(table, beats, 5, 0.0, 3600.0).verdict != "not_comparable"  # a table is for any ride
+    ridden = E.score_hr(hr, beats, 5, 0.0, 3600.0)
+    assert (ridden.verdict, ridden.expected_low_bpm, ridden.expected_high_bpm) == ("above", hr.low_bpm, hr.high_bpm)
+    assert ridden.basis == "own_rides_indoors"
+    unlike = E.score_hr(hr, beats, 5, 0.0, 3600.0, unlike="the recording is flagged")
+    assert (unlike.verdict, unlike.reason) == ("not_comparable", "the recording is flagged")
+
+
+@pytest.mark.parametrize(("ride", "why"), [
+    ({}, None),
+    ({"indoor": False}, "the expected range is for riding indoors"),
+    ({"wrist": True}, "heart rate from the wrist sensor"),
+    ({"flagged": True}, "the recording is flagged"),
+    ({"faults": [(3000.0, 3700.0)]}, "a heart-rate fault in the recording"),
+    ({"faults": [(0.0, 600.0)]}, None),  # over before the bout began
+    ({"end_s": 600.0 + own_hr.LONGEST_BOUT_S + 60}, "ridden longer than the expected range was tested on"),
+    ({"start_s": own_hr.LATEST_END_S - 1800.0, "end_s": own_hr.LATEST_END_S + 60},
+     "ridden longer than the expected range was tested on"),
+])
+def test_a_ride_the_line_was_not_fitted_to_or_tested_on_is_not_compared(ride, why):
+    as_planned = {"start_s": 600.0, "end_s": 4200.0, "indoor": True, "wrist": False, "flagged": False, "faults": []}
+    ride = {**as_planned, **ride}
+    assert own_hr.why_not_compared(ride.pop("start_s"), ride.pop("end_s"), **ride) == why

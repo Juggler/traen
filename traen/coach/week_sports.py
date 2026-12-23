@@ -25,7 +25,7 @@ reads the same here as in the session write's dose and the brief:
   facts under its day. Facts only, no verdict, cutoff or flag (E-S187).
 - **each session's facts** (:func:`session_facts`, D245): beside each run, ride and swim under its day, its own
   time in zone on its one basis, the athlete's RPE and feel (``efficiency.resolve_effort``), ``hr_sensor: wrist``
-  for a wrist optical recording and its stored HR findings (``hr_quality.service.findings_by_raw``, one query
+  for a wrist optical recording and its stored HR findings (``analytics.hr_findings.findings_by_raw``, one query
   for the week, ``start plateau 0-9 min``); and beside each planned session its effective intensity.
 - **not read** (:data:`UNREAD`, said once in :data:`LEGEND`): the planned side, the time in zone, or the
   planned-easy cell's HR findings, when its read does not answer, the rest of the row and of ``week_review``
@@ -128,7 +128,7 @@ def _session_rows(sessions: dict[str, PlannedSession] | None) -> dict[str, str]:
 
 def finding_text(findings) -> str:
     """``start plateau 0-9 min, low reading 40-44 min``: each stored finding's shape and its stretch in whole
-    minutes of elapsed time, the start rounded down and the end up (``hr_quality.service.StoredFinding``)."""
+    minutes of elapsed time, the start rounded down and the end up (``analytics.hr_findings.StoredFinding``)."""
     return ", ".join(f"{f.shape.replace('_', ' ')} {f.start_s // 60}-{-(-f.end_s // 60)} min" for f in findings)
 
 
@@ -195,8 +195,8 @@ def session_facts(session: Session, summary: WeekSummary, *, today: dt.date) -> 
     costs its facts alone."""
     from traen.analytics.activity_history import activities_on_days
     from traen.analytics.efficiency import resolve_effort
+    from traen.analytics.hr_findings import findings_by_raw
     from traen.analytics.intensity_done import activity_intensity
-    from traen.hr_quality.service import findings_by_raw
     from traen.interactions.session_report import reports_by_raw_id
     from traen.plan.validation import effective_intensity
 

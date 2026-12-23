@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from traen.analytics.forecast.models import NO_DURATION
 from traen.analytics.prediction.snapshot import AnchorProvenance
 from traen.analytics.response.models import ExpectedHr, ExpectedOutput
+from traen.analytics.response.own_hr import within_reach
 from traen.intensity_domains import IntensityLabel
 from traen.schemas.plan_vocabulary import ComputedClass
 
@@ -180,6 +181,14 @@ class PredictionRecord(BaseModel):
     @property
     def predicted(self) -> bool:
         return self.status == "predicted"
+
+    def expected_hr_on(self, day: dt.date) -> list[BoutHr]:
+        """The expected heart rates that hold for the session on ``day``: a session moved further ahead than the
+        athlete's own line was tested keeps its record, and its own range is not read there."""
+        own = self.inputs.own_hr if self.inputs else None
+        if own is None or within_reach(own.fitted_for, day):
+            return self.expected_hr
+        return [entry for entry in self.expected_hr if entry.hr.basis != "own_rides_indoors"]
 
     def stored(self) -> dict[str, Any]:
         """The JSONB form ``plan_revisions.prediction`` holds: None values left out, defaults and

@@ -31,7 +31,7 @@ from traen.analytics.forecast.distance import (
     load_speed_book,
 )
 from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, send_off_rest_hours
-from traen.analytics.prediction.models import PredictionRecord
+from traen.analytics.prediction.models import OwnHrUsed, PredictionRecord
 from traen.analytics.prediction.scoring import RevisionStamp, record_in_force, session_revisions
 from traen.analytics.response.models import BoutExpectation, ExpectedHr, ExpectedRpe
 from traen.analytics.strength_execution import build_planned_strength_rows
@@ -554,12 +554,15 @@ _TABLES_NOTE = (
     "A prediction from population tables, not a target: it is not sent to your watch. "
     "People differ, so read it as a guide"
 )
-#: The athlete's own range (WORKLOG D307): what it is for, what it rests on and how often it is meant to miss.
-_OWN_HR_NOTE = (
-    "The heart rate is an estimate from your own rides of the last 90 days, for riding indoors, and is judged from "
-    "minute 3. About 1 effort in 5 falls outside it. Anything else here is from population tables. Not a target: it is "
-    "not sent to your watch."
-)
+
+
+def _own_hr_note(own: OwnHrUsed) -> str:
+    """The athlete's own range (WORKLOG D307): what it is of, what it rests on and how it has held."""
+    return (
+        "Average heart rate from minute 3 to the end: an estimate from your own rides of the last 90 days, for riding "
+        f"indoors. Tried on your indoor zone 2 efforts of the last six months, it held {own.held} of {own.judged}. "
+        "Anything else here is from population tables. Not a target: it is not sent to your watch."
+    )
 
 
 def _own_hr_text(reps: Sequence[ExpectedHr | None]) -> tuple[str, str]:
@@ -577,14 +580,16 @@ def _own_hr_text(reps: Sequence[ExpectedHr | None]) -> tuple[str, str]:
 
 
 def expected_step_view(
-    expectation: BoutExpectation | None, reps: Sequence[ExpectedHr | None] = ()
+    expectation: BoutExpectation | None, reps: Sequence[ExpectedHr | None] = (), own: OwnHrUsed | None = None
 ) -> ExpectedStepView | None:
     """The expected line's text (session stimulus W2b), shown and spoken; None when there
-    is nothing to show. ``reps`` are the heart rates of a repeated step's bouts, in turn."""
+    is nothing to show. ``reps`` are the heart rates of a repeated step's bouts, in turn, and ``own``
+    the athlete's own line when that is where they came from."""
     if expectation is None or expectation.empty:
         return None
     hr = said_hr = None
-    own = expectation.hr is not None and expectation.hr.basis == "own_rides_indoors"
+    if expectation.hr is None or expectation.hr.basis != "own_rides_indoors":
+        own = None
     if expectation.hr is not None:
         shown, said = _bpm_span(expectation.hr.low_bpm, expectation.hr.drift_high_bpm)
         hr, said_hr = f"HR {shown} bpm from min 3", f"heart rate {said} beats per minute, judged from minute 3"
@@ -598,12 +603,12 @@ def expected_step_view(
         output=output[0] if output else None,
         rpe=rpe[0] if rpe else None,
         label="Expected, not a target: " + "; ".join(spoken),
-        note=_OWN_HR_NOTE if own else _TABLES_NOTE + ("; heart rate is judged from minute 3." if hr else "."),
+        note=_own_hr_note(own) if own else _TABLES_NOTE + ("; heart rate is judged from minute 3." if hr else "."),
     )
 
 
-def _expectation_from_record(sport: str, steps: list[dict], record: PredictionRecord) -> ExpectFn:
-    """The expected line of one work step of a ``sport`` session, read from ``record``: the
+def _expectation_from_record(sport: str, steps: list[dict], record: PredictionRecord, day: dt.date) -> ExpectFn:
+    """The expected line of one work step of a ``sport`` session on ``day``, read from ``record``: the
     prediction recorded on the revision the athlete will execute (session stimulus W2c; the
     doc's W2 item 4). Never recomputed under today's anchors or tables. The record keys
     each expectation on the flattened bout's order; a step is the first bout it flattens to
@@ -611,7 +616,8 @@ def _expectation_from_record(sport: str, steps: list[dict], record: PredictionRe
     athlete's own heart-rate range, which is read for every one).
     ``steps`` are the very structure dicts the view renders."""
     orders = segment_orders(SportType(sport), steps)
-    hr = {order: entry.hr for entry in record.expected_hr for order in entry.orders}
+    own = record.inputs.own_hr if record.inputs else None
+    hr = {order: entry.hr for entry in record.expected_hr_on(day) for order in entry.orders}
     rpe = {
         order: ExpectedRpe(label=group.label, low=group.low, high=group.high)
         for group in record.expected_rpe for order in group.orders
@@ -624,7 +630,7 @@ def _expectation_from_record(sport: str, steps: list[dict], record: PredictionRe
             return None
         first = reps[0]
         return expected_step_view(BoutExpectation(hr=hr.get(first), output=output.get(first), rpe=rpe.get(first)),
-                                  [hr.get(order) for order in reps])
+                                  [hr.get(order) for order in reps], own)
 
     return expect
 
@@ -946,6 +952,7 @@ def _structure_view(
     progressions: dict[str, StrengthProgressionView] | None = None,
     prediction: PredictionRecord | None = None,
     *,
+    day: dt.date,
     metrics: dict[str, float | None] | None = None,
     zone_sets: dict | None = None,
 ) -> StructureView:
@@ -976,7 +983,7 @@ def _structure_view(
                              profile_unresolved="no_steps")
     steps = dump.get("session_structure") or []
     expect = (
-        _expectation_from_record(ps.sport, steps, prediction)
+        _expectation_from_record(ps.sport, steps, prediction, day)
         if prediction is not None and prediction.predicted and ps.sport in ("run", "bike", "swim")
         else None
     )
@@ -1534,7 +1541,7 @@ def build_session_view(
     status = report.status.value if report is not None else status_on(sdate, executed, today)
     upcoming = prediction if status in ("today", "planned") else None
     structure = _structure_view(
-        ps, report, strength_progressions, upcoming, metrics=metrics, zone_sets=zone_sets,
+        ps, report, strength_progressions, upcoming, day=sdate, metrics=metrics, zone_sets=zone_sets,
     )
     duration_min = gi.get("estimated_duration_minutes") or dump.get("duration_minutes")
     equipment = (

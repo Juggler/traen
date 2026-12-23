@@ -79,7 +79,8 @@ SPORT_ANCHOR_FIELDS: dict[str, tuple[str, ...]] = {
 #: reader of another one carry a stale record forward, and the whole errs toward a fresh
 #: record. The rest of what a record holds is the write's anchor snapshot. The athlete's own
 #: heart-rate range alone also reads the session's date, to widen with the days ahead: a moved
-#: session keeps the range it was issued with, a beat or two off.
+#: session keeps the range it was issued with, a beat or two off in its width, and none is read
+#: past the days ahead that were tested (``PredictionRecord.expected_hr_on``).
 PREDICTION_INPUTS = ("sport", "prescription")
 
 

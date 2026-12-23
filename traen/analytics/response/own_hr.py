@@ -45,6 +45,31 @@ LATEST_END_S = 135 * 60.0
 FURTHEST_AHEAD_DAYS = 14
 
 
+def within_reach(fitted_for: dt.date, day: dt.date) -> bool:
+    """Whether a line for ``fitted_for`` was tested as far ahead as a session on ``day``. Asked again of a recorded
+    range wherever it is read, since a moved session keeps its record (``prediction.record.PREDICTION_INPUTS``)."""
+    return (day - fitted_for).days <= FURTHEST_AHEAD_DAYS
+
+
+def why_not_compared(
+    start_s: float, end_s: float, *, indoor: bool, wrist: bool, flagged: bool,
+    faults: Collection[tuple[float, float]],
+) -> str | None:
+    """Why a ridden bout, ``start_s`` to ``end_s`` into its recording, is not compared with the range: the line is
+    fitted to no such ride, or was not tested on one. None when it can be."""
+    if not indoor:
+        return "the expected range is for riding indoors"
+    if wrist:
+        return "heart rate from the wrist sensor"
+    if flagged:
+        return "the recording is flagged"
+    if any(start < end_s and end > start_s for start, end in faults):
+        return "a heart-rate fault in the recording"
+    if end_s - start_s > LONGEST_BOUT_S or end_s > LATEST_END_S:
+        return "ridden longer than the expected range was tested on"
+    return None
+
+
 class OwnHr(BaseModel):
     """One athlete's stored line, and how it has held on their own indoor rides in the zone."""
 
@@ -68,7 +93,7 @@ class OwnHr(BaseModel):
         where none is given (the module docstring)."""
         ahead = max(0, (day - self.fitted_for).days)
         if (
-            band.name != ZONE or band.upper is None or ahead > FURTHEST_AHEAD_DAYS
+            band.name != ZONE or band.upper is None or not within_reach(self.fitted_for, day)
             or seconds > LONGEST_BOUT_S or start_s + seconds > LATEST_END_S
         ):
             return None
