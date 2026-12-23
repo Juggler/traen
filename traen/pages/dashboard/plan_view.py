@@ -102,6 +102,7 @@ from traen.schemas.execution import (
     SessionExecutionReport,
     WeekExecutionReport,
 )
+from traen.schemas.interval_adherence import BoutOutcome
 from traen.schemas.plan_items import WeekFormat
 from traen.schemas.plan_vocabulary import is_key_session
 from traen.timezone import athlete_day
@@ -863,22 +864,28 @@ def delta_views(report: SessionExecutionReport) -> list[DeltaView]:
 
 
 def _set_compare_views(report: SessionExecutionReport) -> list[SetCompareView]:
-    # Label each set from its first planned bout ("3 × 4min hard").
-    name_by_set: dict[int | None, str] = {}
-    for b in report.bouts:
-        if b.planned_name and b.set_id not in name_by_set:
-            name_by_set[b.set_id] = b.planned_name
-    out: list[SetCompareView] = []
-    for s in report.sets:
-        name = name_by_set.get(s.set_id)
-        label = f"{s.planned_count} × {name}" if name and s.planned_count else name
-        out.append(SetCompareView(
-            label=label,
-            planned_count=s.planned_count,
-            actual_count=s.actual_count,
-            outcomes=s.bout_outcomes,
-        ))
-    return out
+    """A row per planned set in the plan's order ("3 × 4min hard"), the reps beyond the plan last.
+
+    A rep planned outside any repeat is a set with those of its own name: the roll-up holds every such rep
+    and every extra as one (``adherence._roll_up_sets``), so a 200 left out read as part of the 400 swum.
+    """
+    # ``report.bouts`` are these comparisons, one for one, or none (a report read without its detail).
+    actuals = [c.get("actual") for c in (report.comparison or {}).get("bout_comparisons") or []]
+    rows: dict[tuple[bool, int | None, str | None], SetCompareView] = {}
+    for b, actual in zip(report.bouts, actuals, strict=False):
+        extra = b.outcome == BoutOutcome.EXTRA
+        row = rows.setdefault((extra, b.set_id, b.planned_name if b.set_id is None else None),
+                              SetCompareView(label=b.planned_name))
+        row.planned_count += not extra
+        row.actual_count += actual is not None and not extra
+        row.outcomes.append(b.outcome)
+        # A bout read from laps has no time and no set of its own (``adherence._lap_bouts``).
+        placed = actual is not None and actual.get("start_sec") is not None
+        row.done_in.append(actual["actual_set_order"] if placed else None)
+    for row in rows.values():
+        if row.label and row.planned_count > 1:
+            row.label = f"{row.planned_count} × {row.label}"
+    return [row for _, row in sorted(rows.items(), key=lambda item: item[0][0])]
 
 
 def _execution_view(report: SessionExecutionReport | None) -> ExecutionView | None:
