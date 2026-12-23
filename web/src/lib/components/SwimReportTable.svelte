@@ -29,19 +29,22 @@
 
   const sets = $derived(report?.sets ?? []);
 
-  // Only repeat work/technique sets become IntervalSets downstream, so the Nth
-  // such set here is the Nth entry in the execution comparison. Sets the plan
-  // never prescribed simply carry no dots.
-  const dotsByOrder = $derived.by(() => {
-    const out = {};
-    let i = 0;
-    for (const s of sets) {
-      const isRepeat = (s.rounds ?? 1) * (s.reps ?? 1) > 1;
-      if (!isRepeat || !["work", "technique"].includes(s.intent)) continue;
-      if (compare[i]) out[s.order] = compare[i].outcomes ?? [];
-      i += 1;
+  // Each rep's outcome stands beside the set it was swum in (`done_in`: the Nth work or technique set of
+  // the report, `swim_report.build_interval_analysis`). A planned rep that was not swum stands with the
+  // rest of its set, and a planned set of which nothing was swum on a line of its own. Never by the sets'
+  // place in the two lists: with one planned set left out, every mark after it stood beside the wrong set.
+  const compared = $derived.by(() => {
+    const work = sets.filter((s) => ["work", "technique"].includes(s.intent)).map((s) => s.order);
+    const beside = {};
+    const left = [];
+    for (const { label, outcomes = [], done_in = [] } of compare) {
+      const reps = outcomes.map((outcome, i) => ({ outcome, order: work[done_in[i] - 1] }));
+      const home = reps.findLast((r) => r.order && r.outcome !== "extra")?.order;
+      for (const { outcome, order = home } of reps) if (order) (beside[order] ??= []).push(outcome);
+      const missed = home ? [] : reps.filter((r) => !r.order).map((r) => r.outcome);
+      if (missed.length) left.push({ label, outcomes: missed });
     }
-    return out;
+    return { beside, left };
   });
 
   const flagsByOrder = $derived.by(() => {
@@ -114,6 +117,17 @@
   });
 </script>
 
+{#snippet outcomes(list)}
+  {#if list}
+    <span class="outcomes">
+      <span class="dots" aria-hidden="true">
+        {#each list as o, j (j)}<span class="dot" style="background:{outcomeTone(o)}" title={o.replaceAll("_", " ")}></span>{/each}
+      </span>
+      <span class="words">{outcomeSummary(list)}</span>
+    </span>
+  {/if}
+{/snippet}
+
 <div class="wrap" class:draft={state === "draft"}>
   <div class="cap">
     {state === "draft" ? "Is this right?" : "What you swam"}
@@ -136,14 +150,7 @@
           {#if s.stroke && s.stroke !== "free"}<span class="chip">{s.stroke}</span>{/if}
           {#each s.equipment ?? [] as e}<span class="chip">{e.replaceAll("_", " ")}</span>{/each}
         </span>
-        {#if dotsByOrder[s.order]}
-          <span class="dots" aria-hidden="true">
-            {#each dotsByOrder[s.order] as o, j (j)}
-              <span class="dot" style="background:{outcomeTone(o)}" title={o.replaceAll("_", " ")}></span>
-            {/each}
-          </span>
-          <span class="words">{outcomeSummary(dotsByOrder[s.order])}</span>
-        {/if}
+        {@render outcomes(compared.beside[s.order])}
       </div>
 
       <!-- Keyed by place: the model may raise one code twice on a set (two unknown words in one
@@ -166,6 +173,13 @@
           {/if}
         </div>
       {/each}
+    {/each}
+    {#each compared.left as p, i (i)}
+      <div class="row">
+        <span class="ix">Not swum</span>
+        <span class="planned">{p.label ?? "A planned set"}</span>
+        {@render outcomes(p.outcomes)}
+      </div>
     {/each}
   </div>
 
@@ -215,7 +229,9 @@
   .tags { display: inline-flex; gap: var(--space-1); flex: 1 1 auto; }
   .chip { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-1); background: var(--surface-2);
           border-radius: var(--r-chip); padding: 2px var(--space-2); }
-  .dots { display: inline-flex; gap: var(--space-1); flex: 0 0 auto; align-self: center; }
+  .planned { flex: 1 1 200px; min-width: 0; font: 400 var(--fs-ui)/1.4 var(--font-ui); color: var(--ink-1); }
+  .outcomes { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .dots { display: inline-flex; gap: var(--space-1); flex: 0 0 auto; }
   .dot { width: 10px; height: 10px; border-radius: 50%; }
   .words { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .flag { margin: var(--space-1) 0 var(--space-2); }

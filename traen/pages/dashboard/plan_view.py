@@ -853,6 +853,10 @@ def _set_compare_views(report: SessionExecutionReport) -> list[SetCompareView]:
     for b in report.bouts:
         if b.planned_name and b.set_id not in name_by_set:
             name_by_set[b.set_id] = b.planned_name
+    # ``report.bouts`` are these comparisons, one for one, or none (a report read without its detail).
+    done_in: dict[int | None, list[int | None]] = {}
+    for b, c in zip(report.bouts, (report.comparison or {}).get("bout_comparisons") or [], strict=False):
+        done_in.setdefault(b.set_id, []).append((c.get("actual") or {}).get("actual_set_order"))
     out: list[SetCompareView] = []
     for s in report.sets:
         name = name_by_set.get(s.set_id)
@@ -862,6 +866,7 @@ def _set_compare_views(report: SessionExecutionReport) -> list[SetCompareView]:
             planned_count=s.planned_count,
             actual_count=s.actual_count,
             outcomes=s.bout_outcomes,
+            done_in=done_in.get(s.set_id, []),
         ))
     return out
 

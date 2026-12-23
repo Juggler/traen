@@ -166,6 +166,34 @@ describe("the swim read-back", () => {
     expect([...target.querySelectorAll(".opt")].map((el) => el.textContent)).toEqual(["4 × 100 m", "4 × 100 m, again"]);
   });
 
+  // A real swim (2026-12-23) left out a planned set, and every mark after it stood beside the wrong set:
+  // the marks were paired by place in the two lists. Invented sets, the same relations.
+  it("puts each outcome beside the set its rep was swum in, and a planned set not swum on its own line", () => {
+    const set = (order, intent, reps, rep_distance_m) =>
+      ({ order, intent, rounds: 1, reps, rep_distance_m, rep_seconds: 90, equipment: [], intensity: [], stated: [] });
+    const report = { text: "", sets: [set(1, "warmup", 1, 600), set(2, "work", 5, 100), set(3, "work", 1, 400), set(4, "work", 6, 50)] };
+    const of = (n, v) => Array(n).fill(v);
+    const compare = [
+      { label: "4 × 25 build", outcomes: of(4, "missed"), done_in: of(4, null) },
+      { label: "6 × 100 steady", outcomes: [...of(5, "on_target"), "missed"], done_in: [...of(5, 1), null] },
+      { label: "1 × 400 hard", outcomes: ["over"], done_in: [2] },
+      { label: "4 × 50 fast", outcomes: of(4, "on_target"), done_in: of(4, 3) },
+      { label: null, outcomes: of(2, "extra"), done_in: of(2, 3) },
+    ];
+    app = mount(SwimReportTable, { target, props: { report, compare } });
+    flushSync();
+    const rows = [...target.querySelectorAll(".row")].map((row) =>
+      [".ix", ".dim", ".words"].map((part) => row.querySelector(part)?.textContent ?? null));
+    expect(rows).toEqual([
+      ["Warm-up", "600 m", null],
+      ["Work", "5 × 100 m", "5 on target, 1 missed"],
+      ["Work", "400 m", "1 over"],
+      ["Work", "6 × 50 m", "4 on target, 2 extra"],
+      ["Not swum", null, "4 missed"],
+    ]);
+    expect(target.querySelector(".row:last-child").textContent).toContain("4 × 25 build");
+  });
+
   it("writes a piece of kit with every underscore as a space", () => {
     app = mount(SwimReportTable, { target, props: { report: REPORT } });
     flushSync();

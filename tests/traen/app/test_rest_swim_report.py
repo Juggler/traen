@@ -11,11 +11,13 @@ cancel, resume, hand-back, adoption — has its own file (test_swim_parse_jobs.p
 
 from __future__ import annotations
 
+import copy
 import datetime as dt
 from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
+import yaml
 
 from tests.traen.candidate_fixtures import add_candidate
 from tests.traen.swim_report_fixtures import (
@@ -178,6 +180,29 @@ def test_the_written_report_reaches_the_dashboard_payload(client, swim_athlete, 
     assert "rep_seconds" not in session["swim_report"]["sets"][0]["stated"]
     # A parsed swim scores interval adherence like any run.
     assert session["execution"]["sets"], "the 8x100 should align against the plan"
+
+
+def test_each_rep_s_outcome_names_the_set_it_was_swum_in(client, swim_athlete, fake_parse):
+    """The screen puts a mark beside a swum set by the set its rep was done in. It paired the two lists by
+    place: with a planned set left out, a set swum as planned read "missed" (a real swim, 2026-12-23)."""
+    week = yaml.safe_load(SWIM_WEEK_YAML)
+    steps = week["sessions"][0]["prescription"]["session_structure"]
+    builds = copy.deepcopy(steps[1])
+    builds.update(name="Builds", repeat={"count": 4, "label": "4 x 50"})
+    builds["children"][0].update(name="50 build", prescription={"mode": "distance", "distance_meters": 50.0})
+    steps.insert(1, builds)
+    _seed_week(swim_athlete, yaml.safe_dump(week))
+    swum = _canned_report()
+    fast = SwimSet(order=3, label="400 fast", intent="work", reps=1, rep_distance_m=400, rep_seconds=340)
+    fake_parse(swum.model_copy(update={"sets": [*swum.sets[:2], fast, swum.sets[2].model_copy(update={"order": 4})]}))
+    press(client)
+
+    sets = client.get(f"/api/plan/sessions/{SESSION}").json()["execution"]["sets"]
+    assert [(s["label"], s["outcomes"], s["done_in"]) for s in sets] == [
+        ("4 × 50 build", ["missed"] * 4, [None] * 4),
+        ("8 × 100 swim", ["on_target"] * 8, [1] * 8),
+        (None, ["extra"], [2]),
+    ]
 
 
 def test_report_upgrades_a_session_already_marked_done(client, swim_athlete, fake_parse):
