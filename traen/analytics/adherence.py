@@ -33,9 +33,9 @@ by the execution assembler instead, and the reason travels with the result.
 
 Which evidence a graded test is judged on, and why it is not the detected
 bouts: ``interval_analysis`` holds only the bouts the INTENSITY classifier
-called work (``transformers/interval_detector.classify_splits`` →
-``bout_detector._detect_from_manual_splits``). On a graded protocol the low
-rungs of the ladder are the prescribed work, and that classifier drops them —
+called work (``transformers/interval_detector.classify_splits``, and since D305
+``transformers/rep_finder``, whose reps stand above what surrounds them). On a graded
+protocol the low rungs of the ladder are the prescribed work, and either drops them —
 so the comparator was handed the top three stages of an eight-stage test and
 reported five missed stages and a +67.6 % target deviation on a test executed
 exactly as prescribed (issue #263). Physiological intensity classification must

@@ -730,11 +730,8 @@ def _whole_session_intensity_ratio(
 #   swim, strength, other — None: swim HR is unreliable in water and there is
 #         no continuous output to hold HR against.
 # None when the detector read structure (intervals make the figure a function
-# of the workout, not of drift; two reps count since D163, E-S117; a 2 x 20 at tempo
-# with a recovery under 10 % of the work still reads `continuous` and its figure
-# crosses that recovery, a biased one: `bout_detector._two_bouts_are_reps`; three or
-# more bouts below tempo on power or speed are one effort since D239, and so carry a
-# figure, `bout_detector._one_aerobic_effort`, which names its gaps), when
+# of the workout, not of drift, E-S117), or a session neither steady nor regular
+# (`bout_detector`'s `stochastic`), or had no output to read (`unread`), when
 # either half holds fewer valid pairs than `DECOUPLING_MIN_PAIRS_PER_HALF` (`domain_classifier`,
 # where the floor is argued), and — because the detector supplies both the steadiness verdict and
 # the work-portion boundaries — whenever the detector did not run: the figure
@@ -910,7 +907,7 @@ def _build_splits_from_laps(laps: list, sport_type: SportType, stream_t0=None) -
 
     When the first record's wall-clock timestamp (stream_t0) is known, each split is
     tagged with stream_offset_s -- its start index in the gap-filled per-second stream,
-    derived from the lap start timestamp. This keeps the manual-splits bout detector
+    derived from the lap start timestamp. This keeps the bouts read off the laps
     aligned on paused rides, where lap timer durations drift from wall-clock stream
     positions (and would otherwise invert work/recovery in interval_analysis).
     """
@@ -1860,13 +1857,17 @@ def _session_bouts(
     sport_type: SportType,
 ) -> BoutDetectorResult:
     """The session's bouts and the label's reading (``bout_detector``). A swim's are its typed laps,
-    and so are a run's or ride's pressed laps when no output was recorded to read them on."""
+    and so are a run's or ride's pressed laps when no output was recorded to read them on: laps typed
+    on heart rate can show reps, and never that the session was steady."""
     zones = _band_zones(zone_sets, thresholds.sport, thresholds.metric)
     pressed = parts_from_pressed_laps(splits) if sport_type in PART_SPORTS else None
     if sport_type == SportType.SWIM or (output is None and pressed):
-        return bouts_from_typed_laps(
+        result = bouts_from_typed_laps(
             intent.values, thresholds, splits, zones, paused=intent.paused, observed=intent.observed
         )
+        if sport_type != SportType.SWIM and result.structure == "continuous":
+            result.structure = "unread"
+        return result
     return detect_bouts(
         intent.values, thresholds, output=output, pressed=pressed or (), steps=steps, zones=zones,
         paused=intent.paused, observed=intent.observed,

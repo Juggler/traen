@@ -681,7 +681,8 @@ def test_rule_6b_needs_a_recovery_the_detector_would_show(rep, rest, status, sum
                   targets={"intensity": {"percent": percent, "of": "ftp"}}, **extra)
             for name, intent, (minutes, percent), extra in (
                 ("Rep", "work", rep, {}), ("Float", "recovery", rest, {"recovery": "easy_spin"}))]
-    ride = _run([_repeat(round(62 / (rep[0] + rest[0])), *step)], minutes=60.0, sport="bike", title="Reps", workout_type="threshold")
+    ride = _run([_repeat(round(62 / (rep[0] + rest[0])), *step)], minutes=60.0, sport="bike", title="Reps",
+                workout_type="threshold")
     assert _report(ride, minutes=74, km=None, intent=_STEADY_ON_POWER, summary_only=summary_only) is status
 
 

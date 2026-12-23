@@ -202,8 +202,7 @@ def classify_splits(
         )
     # A low split is a warm-up, cool-down or recovery only beside work: with no work split in
     # the activity there is nothing to warm up for, and each zoned split is "unclassified"
-    # (E-S155, the lap-side twin of E-S132). Never None: a swim whose laps carry no type
-    # reads its swim-speed stream instead (``bout_detector.detect_bouts``). A single easy lap
+    # (E-S155, the lap-side twin of E-S132). A single easy lap
     # was a "warmup" and ten easy laps a warm-up, eight blanks and a cool-down (D-5).
     some_work = not all(low.values())
     for i, split in enumerate(splits):

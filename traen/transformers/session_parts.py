@@ -22,10 +22,9 @@ the stored lap labels take their step's kind (:func:`label_laps`). Before, both 
 rule's guess for every lap,
 which near the first threshold flips with heart-rate drift alone, so an easy run with 1 km
 auto-laps read as intervals and its strides went missing (survey finding H2, 2026-11-23). The
-session label and the interval analysis do not read these parts: the bout detector keeps the
-zone labels it was given, and :func:`label_laps` runs after it. So on a stepped run (whose step
-laps the watch closes as ``manual``) the detector's lap path reads the zone labels, while the
-stored laps carry the step kinds; nothing recomputes from the stored labels.
+bout detector takes the steps and the pressed parts' bounds from here, never their types: which part
+is a rep it reads on the output (``rep_finder``). Only without an output, and on a swim, does it read
+the zone labels, so :func:`label_laps` runs after it.
 
 Without steps the stored lap labels stay the zone rule's: the threshold-test lap match
 (``threshold_state.candidates``), the battery review and the benchmarks read ``work`` laps,

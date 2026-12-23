@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
+
 from traen.analytics.adherence import adherence_to_dict, classify
 from traen.analytics.session_analysis.segments import build_structure
 from traen.analytics.session_analysis.subject import SessionSubject, no_stream_coverage
@@ -189,11 +191,11 @@ def _two_set_analysis() -> dict:
     return {"sets": sets}
 
 
-def _two_set_subject(*, planned: bool) -> SessionSubject:
+def _two_set_subject(*, planned: bool, before: tuple[dict, ...] = ()) -> SessionSubject:
     from tests.traen.adherence_fixtures import rep_structure
 
     analysis = _two_set_analysis()
-    plan = rep_structure((0.0, 0.0), (0.0, 0.0)) if planned else []
+    plan = [*before, *rep_structure((0.0, 0.0), (0.0, 0.0))] if planned else []
     adherence = (
         adherence_to_dict(classify(SportType.BIKE, plan, analysis, athlete_metrics={"ftp": 250.0}))
         if planned else None
@@ -228,3 +230,14 @@ def test_the_rest_between_two_detector_sets_is_a_recovery_without_a_plan():
     assert structure.alignment.basis == "bouts_only"
     recoveries = {s.id: (s.start_s, s.end_s) for s in structure.segments if s.kind == "recovery"}
     assert recoveries == {"recovery:1": (600, 780), "recovery:2": (1080, 1500), "recovery:3": (1800, 1980)}
+
+
+@pytest.mark.parametrize(("steps", "target_s"), [((180, 120), None), ((300,), 300)])
+def test_a_warm_up_of_several_steps_is_held_to_no_single_one(steps, target_s):
+    """The warm-up segment is everything before the first rep. Held to the plan's first warm-up step
+    alone, 3 min easy and 2 min steady done exactly read as five minutes against a target of three."""
+    before = tuple(_graded_step(f"Warm-up {i}", "warmup", seconds, 60) for i, seconds in enumerate(steps))
+    structure = build_structure(_two_set_subject(planned=True, before=before))
+    warm = next(s for s in structure.segments if s.kind == "warmup")
+    assert (warm.start_s, warm.end_s) == (0, 300)
+    assert (warm.target.duration_s if warm.target else None) == target_s

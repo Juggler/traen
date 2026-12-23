@@ -2,8 +2,8 @@
 intensity classifier kept.
 
 The defect: `classify_splits` labels a lap `work` only when its dominant zone
-sits above a generic work-intensity threshold, and `_detect_from_manual_splits`
-builds bouts from `work` laps only. On a graded protocol the LOW rungs are the
+sits above a generic work-intensity threshold, and the detector built its
+bouts from `work` laps only. On a graded protocol the LOW rungs are the
 prescribed work, so a perfectly executed eight-stage LT1 test reached the
 comparator as three bouts and came back `off_plan`, 18.8, "Completed 3/8
 planned reps", five missed and +67.6 % target deviation.
@@ -157,8 +157,7 @@ def _ride(stage_percents, *, warmup=True, cooldown=True, extra_warmup_laps=0) ->
 
 def _detected_from(splits: list[SplitResult]) -> dict:
     """`interval_analysis` as the production pipeline builds it: the detector's
-    work-only lap selection (`bout_detector._detect_from_manual_splits`), which
-    is exactly the truncation this issue is about."""
+    work-only lap selection, which is exactly the truncation this issue is about."""
     bouts = [
         {
             "order": i + 1,

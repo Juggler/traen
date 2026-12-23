@@ -99,7 +99,7 @@ def one(session, service, raw_id):
         try:
             plan = plan_of(session, activity)
         except Exception as exc:  # the plan is an extra here
-            plan = {"failed": type(exc).__name__}
+            plan = {"failed": failure_line("the plan", exc)}
     return {
         "key": raw.provider_activity_id, "raw_data": numbers(raw.raw_data), "detail_data": numbers(raw.detail_data),
         "fit": fit, "metrics": dict(metrics), "zone_sets": list(zone_sets), "stored": stored, "plan": plan,
@@ -143,14 +143,17 @@ def main() -> None:
     while todo and tries < 40:
         tries += 1
         try:
-            while todo:  # a short transaction per 25, so a dropped link costs little
+            lost = False
+            while todo and not lost:  # a short transaction per 25, so a dropped link costs little
                 with athlete_session(engine, athlete) as session:
                     service = SyncService(session)
                     for raw_id, _ in list(todo[:25]):
                         try:
                             row = one(session, service, raw_id)
-                        except sa.exc.OperationalError:
-                            raise
+                        except sa.exc.OperationalError as exc:
+                            print(failure_line("a batch, tried again", exc), flush=True)
+                            lost = True
+                            break
                         except Exception as exc:
                             failed += 1
                             print(failure_line("one recording", exc), flush=True)
@@ -163,6 +166,9 @@ def main() -> None:
                         session.expunge_all()
                 done = len(rows) - len(todo)
                 print(f"{done}/{len(rows)} after {time.monotonic() - started:.0f} s", flush=True)
+            if lost:
+                engine.dispose()
+                time.sleep(5)
         except Exception as exc:
             print(failure_line("a batch, tried again", exc), flush=True)
             engine.dispose()
