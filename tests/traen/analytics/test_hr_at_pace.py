@@ -269,6 +269,26 @@ def test_a_run_on_the_wrist_sensor_is_out_and_moves_no_figure():
     assert (reading.current.runs, reading.bpm) == (3, pytest.approx(0, abs=1e-9))
 
 
+def _strap(measured_s: int = 2100, speed_ratio: float = 1.0) -> dict:
+    return {"measured_s": measured_s, "timer_s": SECONDS, "avg": 140, "max": 150, "speed_ratio": speed_ratio}
+
+
+def test_a_run_its_strap_measured_most_of_is_read_at_the_speed_of_those_seconds():
+    """A slow start lost to a dry strap: the run's own speed is under the one its heart rate goes with (E-S287)."""
+    run = _run(0.78, 60 + K * 0.8 * THRESHOLD, strap_hr=_strap(speed_ratio=0.8 / 0.78))
+    reference = [_on_line(r, strap_hr=_strap()) for r in (0.75, 0.8, 0.85)]
+    assert _reading([run] * 3, reference).bpm == pytest.approx(0, abs=0.01)
+
+
+def test_runs_read_by_what_the_strap_measured_are_never_set_against_the_others():
+    """The older runs count a dry strap's low start, 3 bpm down in their average: no change in the athlete."""
+    now, before = ([_on_line(r, strap_hr=_strap()) for r in (0.75, 0.8, 0.85)] for _ in range(2))
+    older = [_on_line(r, -3) for r in (0.725, 0.75, 0.8, 0.85, 0.875)]
+    reading = _reading([*now, _on_line(0.8, -3)], [*before, *older])
+    assert (reading.current.runs, reading.reference.runs, reading.bpm) == (3, 3, pytest.approx(0, abs=1e-9))
+    assert _reading(now, older).bpm is None
+
+
 @pytest.mark.parametrize("change", [
     {"anomalies": [ATHLETE_FLAGGED]}, {"avg_hr": None}, {"distance_km": None}, {"sport": SportType.BIKE},
 ], ids=["flagged", "no-hr", "no-distance", "a-ride"])

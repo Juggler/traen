@@ -143,6 +143,7 @@ def _result_row(raw: RawActivity, tr: TransformerResult, anomalies: list | None)
         power_zone_distribution=tr.power_zone_distribution,
         hr_pace_decoupling=tr.hr_pace_decoupling,
         hr_source=tr.hr_source,
+        strap_hr=tr.strap_hr,
         conditions=tr.conditions,
         anomalies=anomalies,
         peak_power_5s=tr.peak_power_5s,

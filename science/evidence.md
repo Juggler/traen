@@ -3232,3 +3232,70 @@ The checked claims traen's rules rest on. The rules for this file and the source
   athlete's
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the bout detector (D306, post review)
 - **Used in:** `traen/transformers/garmin.py` (`DECOUPLING_MAX_CHANGE`); **Status:** current
+
+### E-S283: A wrist optical sensor reads a run right on average and can be far off for minutes
+- **Claim:** pooled over 44 articles the mean difference on a treadmill is -0.51 bpm (95 % CI -1.60 to 0.58), against -4.55
+  cycling and -7.26 in resistance work. Single watches spread: in 10 trained men four Garmin models read 0 to -3 bpm (SD 4
+  to 14) in an incremental run, 0 to -9 (SD 5 to 14) in intervals and 5 to 9 high in the cool-down; in 21 adults on a trail a
+  wrist watch erred by 13.5 % (bias 15.9 bpm) where a strap erred by 1.9 %. No source measured how often a wrist sensor
+  locks onto cadence. So a wrist reading is no stand-in for a strap that lost contact.
+- **Source:** [Zhang 2020](sources/zhang-2020-wrist-ppg-meta-analysis.md),
+  [Oropesa 2026](sources/oropesa-2026-optical-hr-monitors-running.md),
+  [Navalta 2020](sources/navalta-2020-trail-running-hr-validity.md); E-S62
+- **Strength:** meta-analysis (abstract; the mean difference only); studies (n = 10 and 21)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the strap-contact rule (D309, pre)
+- **Used in:** `traen/transformers/strap_hr.py`; **Status:** current
+
+### E-S284: No source says how long a chest strap takes to settle in a run
+- **Claim:** dry electrodes on 9 resting adults levelled off after about 3 to 5 minutes, and movement cut their signal (25
+  to 8 dB for fabric); vendors advise wetting the strap (E-S60). Neither gives a time for a strap in a run, nor how long a
+  lost contact takes to come back. The 30 seconds of good contact that establish it, the 60-second loss it holds through
+  and every other limit of the rule are traen's own, measured on one athlete's recordings.
+- **Source:** [Joutsen 2024](sources/joutsen-2024-dry-electrode-settling.md); E-S60
+- **Strength:** none for the rule's numbers; study (n = 9, at rest) for settling as such
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the strap-contact rule (D309, pre)
+- **Used in:** `traen/transformers/strap_hr.py` (`SETTLE_S`, `LONG_LOSS_S`); **Status:** current
+
+### E-S285: Stored beats that agree with their own stated rate are consistent, not proven right
+- **Claim:** Garmin's own merge of the beats a strap stored takes the mean of their stated rates and judges no beat.
+  Artefact filters hold an interval against its neighbours, with limits of 20 to 40 % by age. A strap that misses every
+  second beat passes a 15 % check against its own stated rate once that rate has followed (2 to 8 seconds), so
+  agreement needs a second measure: the live strap. One premature beat puts 2 of about 75 beats out in 30 seconds at
+  150 bpm, so a share of 90 % stands it (arithmetic).
+- **Source:** [Garmin FIT SDK](sources/garmin-nd-fit-sdk-hr-merge.md),
+  [Karlsson 2012](sources/karlsson-2012-rr-interval-filter.md)
+- **Strength:** method definitions; arithmetic
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the strap-contact rule (D309, pre)
+- **Used in:** `traen/transformers/strap_hr.py` (`BEAT_TOLERANCE`, `MIN_BEATS_AGREEING`, the match with the live strap);
+  **Status:** current
+
+### E-S286: A chest strap with contact reads heart rate within 1 bpm of ECG up to exhaustion
+- **Claim:** a Polar H10 against a 12-channel ECG in an incremental ride (25 adults, 11 women): bias under 1 bpm, and
+  under about 1.5 ms per RR interval. Five of the 25 files had over 5 % artefacts and were left out, so it holds for a
+  strap that has contact and says nothing of one that has not.
+- **Source:** [Schaffarczyk 2022](sources/schaffarczyk-2022-h10-exercise-validity.md); E-S61
+- **Strength:** study (lab, cycling)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the strap-contact rule (D309, pre)
+- **Used in:** `traen/transformers/strap_hr.py`; **Status:** current
+
+### E-S287: The average heart rate of part of a run is not the run's
+- **Claim:** with the start lost, the average of the rest reads 2 to 3 bpm high on an easy run and 5 to 7 on a progressive,
+  tempo or interval run at 80 % coverage, and 3 to 10 at 50 %; with the work lost it reads up to 17 low at 50 %. Set against
+  the whole run's speed, a run without its start reads 3.3 bpm high at a pace; against the speed of the same seconds
+  2.1; from minute 10 on, 0.2. The highest reading of a part is a lower bound of the run's.
+- **Source:** simulation: 85 bpm at the start, time constant 58 s (E-S63), drift 4 bpm × ln(minute / 5) from minute 5
+  (E-S265), 27 bpm per m/s
+- **Strength:** none (arithmetic on two studied parameters)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the strap-contact rule (D309, pre)
+- **Used in:** `traen/schemas/strap_hr.py` (no average under `MIN_HR_COVERAGE`), `traen/analytics/efficiency.py`
+  (`speed_beside_hr`), `traen/analytics/hr_at_pace.py` (one method on both sides); **Status:** current
+
+### E-S288: Decoupling needs four fifths of each half's heart rate
+- **Claim:** with one stretch lost at a half's edge, 80 % left moves the decoupling by about a tenth of itself when the drift
+  is linear and up to a fifth when most of it comes early; at 36 % left it moves by a third to a half or more, and
+  both halves losing an edge can double it.
+- **Source:** simulation: 140 bpm with 0.12 bpm a minute or 5 bpm × ln(minute / 10), 40 to 110 minutes of work after
+  minute 10 (E-S187, E-S265)
+- **Strength:** none (arithmetic)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the strap-contact rule (D309, pre)
+- **Used in:** `traen/transformers/garmin.py` (`_aerobic_decoupling`); **Status:** current

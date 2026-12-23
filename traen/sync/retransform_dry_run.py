@@ -388,6 +388,9 @@ class _Compared(NamedTuple):
     (``session_intent.structure``) and ``reps`` and ``sets`` (:func:`_interval_counts`)."""
 
     duration_minutes: int | None
+    avg_hr: int | None
+    max_hr: int | None
+    hr_load_score: float | None
     intensity_ratio: float | None
     hr_pace_decoupling: float | None
     structure: str | None
@@ -407,7 +410,7 @@ class _Compared(NamedTuple):
 COMPARED_FIELDS: tuple[str, ...] = _Compared._fields
 #: The compared fields the detail gives numbers for; the others it names only.
 _NUMERIC_FIELDS = frozenset({
-    "duration_minutes", "intensity_ratio", "hr_pace_decoupling", "reps", "sets",
+    "duration_minutes", "avg_hr", "max_hr", "hr_load_score", "intensity_ratio", "hr_pace_decoupling", "reps", "sets",
     "peak_power_5s", "peak_power_1min", "peak_power_5min", "peak_power_20min",
 })
 #: A re-derived raw with no stored row: every field compares against nothing.
@@ -434,6 +437,9 @@ def _compared(row: ActivityResult | TransformerResult, interval_counts: tuple[in
     reps, sets = interval_counts
     return _Compared(
         duration_minutes=row.duration_minutes,
+        avg_hr=row.avg_hr,
+        max_hr=row.max_hr,
+        hr_load_score=row.hr_load_score,
         intensity_ratio=row.intensity_ratio,
         hr_pace_decoupling=row.hr_pace_decoupling,
         structure=(row.session_intent or {}).get("structure"),

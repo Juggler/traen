@@ -28,6 +28,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from traen.enums import HrSource
+from traen.schemas.strap_hr import StrapHr
 from traen.schemas.validity import HrProvenance, ValidityState
 
 #: What each source licenses. Deliberately prose, deliberately no percentage —
@@ -69,13 +70,39 @@ _UNCLASSIFIED = (
 )
 
 
-def hr_provenance(source: HrSource | None, *, has_hr: bool) -> HrProvenance | None:
+#: What reads the seconds the strap rule discarded, and what does not.
+_STRAP_REST = (
+    "The rest (the watch's wrist sensor, or the strap on dry skin) was discarded, not repaired: it counts in no "
+    "average, maximum, lap, zone, drift or trend here. Garmin's own training effect still counts it."
+)
+
+
+def _strap_provenance(source: HrSource | None, strap: StrapHr, *, whole: bool) -> HrProvenance:
+    """A run whose recording says what its strap measured: the minutes, and with too few for a figure of the
+    ``whole`` run, the figures of those minutes, which stand nowhere else."""
+    if not strap.measured_s:
+        said = f"The chest strap measured none of the run's {round(strap.timer_s / 60)} min with good skin contact."
+    else:
+        said = (f"HR is the chest strap's, {strap.minutes}: the seconds it measured with good skin contact, live or "
+                "among the beats it stored itself.")
+        if not whole:
+            said += (f" Too few for an average of the run: over them it averaged {strap.avg} bpm and reached "
+                     f"{strap.max}.")
+    state = ValidityState.OBSERVED_TRUSTED if whole else ValidityState.OBSERVED_CAVEATED
+    return HrProvenance(source=source, state=state, statement=f"{said} {_STRAP_REST}")
+
+
+def hr_provenance(source: HrSource | None, *, has_hr: bool, strap: StrapHr | None = None) -> HrProvenance | None:
     """The provenance judgement for one activity, or None when there is no HR.
 
     An activity with no heart rate has no provenance question — a strength
     session without HR is not a provenance failure, and saying nothing is
-    cheaper than saying "not applicable" on every row.
+    cheaper than saying "not applicable" on every row. ``strap`` is what a run's
+    recording says its strap measured (``strap_hr_of``), and answers alone: a run
+    can hold measured minutes and no figure of the whole.
     """
+    if strap is not None:
+        return _strap_provenance(source, strap, whole=has_hr)
     if not has_hr:
         return None
     if source is None:

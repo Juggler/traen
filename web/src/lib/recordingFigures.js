@@ -22,7 +22,9 @@ export function figureGroups(rec, session = null) {
   const w = rec?.weather;
   const bike = rec?.sport === "bike";
   const ex = session?.execution;
-  const sensor = h.hr_provenance ? SENSOR[h.hr_provenance.source] ?? "sensor not identified" : null;
+  // A recording that says what its strap measured is a strap's; the highest of part of a run says which part.
+  const sensor = h.strap_hr ? (h.max_hr == null ? `strap, over ${whole(h.strap_hr.measured_s / 60)} min` : "strap")
+    : h.hr_provenance ? SENSOR[h.hr_provenance.source] ?? "sensor not identified" : null;
   const speed = h.moving_duration_s && h.distance_km ? (h.distance_km * 1000) / h.moving_duration_s : null;
   const from = w?.wind_direction ? ` ${w.wind_direction.toUpperCase()}` : w?.wind_direction_deg != null ? ` ${compass(w.wind_direction_deg)}` : "";
   const groups = [
@@ -38,7 +40,7 @@ export function figureGroups(rec, session = null) {
         : { label: "Fastest", value: h.max_speed_ms ? pace(h.max_speed_ms, rec?.sport) : null },
       { label: "Cadence", value: num(h.avg_cadence), unit: bike ? " rpm" : " spm" },
       { label: "Descent", value: h.elevation_loss_m >= FLAT_M ? whole(h.elevation_loss_m) : null, unit: " m" },
-      { label: "Max HR", value: h.max_hr, unit: " bpm", sub: sensor },
+      { label: "Max HR", value: h.max_hr ?? h.strap_hr?.max, unit: " bpm", sub: sensor },
       { label: "Decoupling", value: num(h.hr_pace_decoupling, 1), unit: " %", sub: DRIFT[rec?.session_intent?.decoupling_basis] ?? null },
       { label: "Breathing", value: num(h.avg_respiration), unit: " /min" },
     ] },

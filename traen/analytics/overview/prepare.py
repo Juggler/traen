@@ -19,7 +19,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from traen.analytics.duration_curve import RUN_MAX_CREDIBLE_SPEED_MS
-from traen.analytics.efficiency import _AEROBIC_IR_WINDOW
+from traen.analytics.efficiency import _AEROBIC_IR_WINDOW, speed_beside_hr
 from traen.analytics.load import DailyLoadPoint, compute_load_curve
 from traen.analytics.monotony import monotony_strain
 from traen.analytics.overview.collect import OverviewData
@@ -237,7 +237,7 @@ def aerobic_ef(data: OverviewData, prep: Prepared, a: Any) -> tuple[str, float] 
         if seconds:
             speed = a.distance_km * 1000.0 / seconds
             if _EF_RUN_BAND[0] <= speed / yard.threshold_speed <= _EF_RUN_BAND[1]:
-                return "run", speed * 60.0 / a.avg_hr
+                return "run", speed_beside_hr(a, speed) * 60.0 / a.avg_hr
     return None
 
 

@@ -133,6 +133,9 @@ class TransformerResult:
     # FIT-derived, so NOT a RICH_FIELD (those are read straight off `normalized`,
     # i.e. Garmin's JSON). None when there was no FIT to read.
     hr_source: HrSource | None = None
+    # What a run's chest strap measured of it (``schemas.strap_hr.StrapHr``, dumped), None where the recording says
+    # nothing of a strap. Beside it ``avg_hr`` and ``max_hr`` are the strap's, None below ``MIN_HR_COVERAGE``.
+    strap_hr: dict | None = None
     conditions: dict | None = None
     anomalies: list[str] | None = None
     splits: list[SplitResult] = field(default_factory=list)
@@ -260,8 +263,9 @@ class BaseTransformer(ABC):
             duration_minutes=normalized["duration_minutes"],
             title=normalized.get("title"),
             distance_km=normalized.get("distance_km"),
-            avg_hr=normalized.get("avg_hr"),
-            max_hr=normalized.get("max_hr"),
+            # The provider's, unless the recording's own seconds answered for it (None included).
+            avg_hr=computed.get("avg_hr", normalized.get("avg_hr")),
+            max_hr=computed.get("max_hr", normalized.get("max_hr")),
             avg_power=normalized.get("avg_power"),
             weighted_power=computed.get("weighted_power"),
             avg_pace=normalized.get("avg_pace"),
@@ -271,6 +275,7 @@ class BaseTransformer(ABC):
             power_zone_distribution=computed.get("power_zone_distribution"),
             hr_pace_decoupling=computed.get("hr_pace_decoupling"),
             hr_source=computed.get("hr_source"),
+            strap_hr=computed.get("strap_hr"),
             conditions=normalized.get("conditions"),
             anomalies=anomalies if anomalies else None,
             splits=computed.get("splits", []),

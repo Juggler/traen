@@ -34,6 +34,7 @@ CREATE TABLE activities (
     week_start TEXT, sport TEXT, sub_sport TEXT, indoor INTEGER, source TEXT, device TEXT, title TEXT,
     duration_min INTEGER, moving_min REAL, distance_km REAL, load REAL, load_basis TEXT, hr_load REAL,
     intensity_ratio REAL, data_tier TEXT, avg_hr_bpm INTEGER, max_hr_bpm INTEGER, hr_source TEXT,
+    hr_measured_min REAL,
     avg_power_w INTEGER, normalized_power_w INTEGER, max_power_w INTEGER, pace_s_per_km REAL,
     pace_s_per_100m REAL, avg_cadence_per_min REAL, elevation_gain_m REAL, decoupling_pct REAL,
     decoupling_basis TEXT, efficiency_factor REAL, ef_basis TEXT, rpe REAL, rpe_source TEXT,

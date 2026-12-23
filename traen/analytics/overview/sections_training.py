@@ -148,6 +148,12 @@ def monthly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overvie
         "or speed in m/min / avg HR (runs), with the number of sessions in brackets; other columns as in section 3"
     )
     months = recent_months(data.today, depth.months)
+    strapped = [prep.day_of[a.id] for a in data.activities if a.strap_hr is not None]
+    if strapped:
+        legend += (
+            f"; from {min(strapped):%Y-%m} a run's avg HR counts only what its chest strap measured well (before, a "
+            "dry strap's and the wrist's readings too), which moves ef_run by itself"
+        )
     # The columns this legend speaks for read rides and runs only (science post review of #669, Must 2).
     flagged = flagged_keys(data, prep, since=months[0][0], sports=("bike", "run")) if months else []
     if flagged:

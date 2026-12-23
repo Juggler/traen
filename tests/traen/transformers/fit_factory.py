@@ -14,7 +14,7 @@ reconciles that).
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, NamedTuple
@@ -773,3 +773,64 @@ def ride_with_an_auto_pause() -> CensusFit:
     listing = garmin_listing("road_biking", duration_s=timer, distance_m=distance, averageHR=149.0, maxHR=159.0,
                              avgPower=203.0, normPower=204.0)
     return CensusFit(encode_census_fit(messages), listing, float(timer), float(elapsed), distance)
+
+
+# ── a run whose watch says what its chest strap measured (``traen.transformers.strap_hr``) ───────────────────
+
+STRAP_RUN_SPEED = 3.0
+
+
+def stored_beats(beats: Sequence[tuple[float, float]]) -> list[Message]:
+    """The ``hr`` messages of ``beats``, ``(seconds after FIT_T0, the rate the strap states)`` each: the first with
+    the watch's time for it, then eight a message (a last group short of eight is left out, as a strap keeps it
+    until it is full)."""
+    ticks = [round((t + 5000) * 1024) for t, _ in beats]  # the strap's clock runs on its own start
+    first = beats[0][0]
+    messages: list[Message] = [("hr_anchor", {
+        "timestamp": FIT_T0 + timedelta(seconds=int(first // 1)), "fractional_timestamp": first % 1,
+        "filtered_bpm": beats[0][1], "event_timestamp": ticks[0] / 1024,
+    })]
+    for i in range(1, len(beats) - 7, 8):
+        packed: list[int] = []
+        for low, high in zip(ticks[i:i + 8:2], ticks[i + 1:i + 8:2], strict=True):
+            low, high = low & 0xFFF, high & 0xFFF
+            packed += [low & 0xFF, low >> 8 | (high & 0xF) << 4, high >> 4]
+        messages.append(("hr", {"filtered_bpm": [round(b) for _, b in beats[i:i + 8]], "event_timestamp_12": packed}))
+    return messages
+
+
+def run_with_strap_record(
+    *, timer_s: int, hr: Callable[[int], int | None], contact: Callable[[int], int | None],
+    strap: Callable[[int], int | None], beats: Sequence[tuple[float, float]] = (), sport: str = "running",
+    lap_s: int | None = None, skip: Collection[int] = (), speed: Callable[[int], float] = lambda t: STRAP_RUN_SPEED,
+) -> CensusFit:
+    """A watch run with a chest strap, one value of each a second: the recorded heart rate, the strap's contact and
+    the strap's own rate (None before it linked). ``skip`` are the seconds smart recording left out; ``lap_s`` cuts
+    the run into laps whose averages are the watch's own, over every second it recorded."""
+    messages = garmin_watch_header()
+    messages.insert(1, ("device_info", {
+        "timestamp": FIT_T0, "device_index": 1, "device_type": sim_fit.ANTPLUS_DEVICE_TYPE["heart_rate"],
+        "manufacturer": sim_fit.MANUFACTURER["garmin"], "product": 1, "source_type": sim_fit.SOURCE_TYPE["antplus"],
+    }))
+    for t in range(timer_s):
+        if t not in skip:
+            messages.append(fit_record(t, heart_rate=hr(t), enhanced_speed=speed(t), cadence=86,
+                                       strap_contact=contact(t), strap_heart_rate=strap(t)))
+    if beats:
+        messages += stored_beats(beats)
+    recorded = [value for t in range(timer_s) if (value := hr(t)) is not None]
+    distance = sum(speed(t) for t in range(timer_s))
+    for start in range(0, timer_s, lap_s or timer_s):
+        seconds = range(start, min(start + (lap_s or timer_s), timer_s))
+        lap = [value for t in seconds if (value := hr(t)) is not None]
+        messages.append(fit_lap(
+            start, len(seconds), total_distance=sum(speed(t) for t in seconds),
+            lap_trigger=sim_fit.LAP_TRIGGER["manual"],
+            avg_heart_rate=round(sum(lap) / len(lap)) if lap else None, max_heart_rate=max(lap, default=None),
+        ))
+    messages.append(fit_session(sport, timer_s=timer_s, elapsed_s=timer_s, distance_m=distance, sub_sport="street"))
+    listing = garmin_listing(
+        {"cycling": "road_biking"}.get(sport, sport), duration_s=timer_s, distance_m=distance,
+        averageHR=sum(recorded) / len(recorded), maxHR=float(max(recorded)), averageSpeed=distance / timer_s,
+    )
+    return CensusFit(encode_census_fit(messages), listing, float(timer_s), float(timer_s), distance)
