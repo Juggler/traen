@@ -42,12 +42,19 @@ def test_no_curve_before_the_first_long_all_out_effort():
 
 
 def test_weeks_off_the_bike_end_it_until_they_ride_again_for_as_long_or_go_all_out():
-    """A year off and one spin must not bring the old curve back; a ride without power counts as riding (E-S287)."""
+    """A year off and one spin must not bring the old curve back (E-S287)."""
     assert _now(TESTED, 128) and AbilityCurve(TESTED).on(_day(129), [REFERENCE]) == []
-    back = [*TESTED, *_easy(400), Ride(_day(415), {})]
+    back = [*TESTED, *_easy(400, 415)]
     assert AbilityCurve(back).on(_day(428), [REFERENCE]) == []
     assert _now(back, 429)
     assert _now([*back, _test(402, 210)], 403) == pytest.approx(230, abs=5)
+
+
+def test_a_month_of_rides_without_power_ends_it_too():
+    """They count as riding, so the old curve would otherwise come back with nothing said about today."""
+    unread = [Ride(_day(n), {}) for n in range(400, 440, 10)]
+    assert AbilityCurve([*TESTED, *unread]).on(_day(435), [REFERENCE]) == []
+    assert _now([*TESTED, *unread, *_easy(431)], 435)
 
 
 def test_only_the_days_before_count():
@@ -69,9 +76,13 @@ def test_a_ride_below_the_best_of_the_month_changes_nothing():
 
 
 def test_a_month_of_easy_riding_takes_a_third_of_its_fall():
-    held = _now([*TESTED, *_easy(120)], 135)
-    eased = _now([*TESTED, *_easy(120, watts=160)], 135)
+    held = _now([*TESTED, *_easy(120, 125, 130)], 135)
+    eased = _now([*TESTED, *_easy(120, 125, 130, watts=160)], 135)
     assert math.log(eased / held) == pytest.approx(math.log(160 / 200) / 3)
+
+
+def test_one_easy_spin_after_weeks_off_changes_nothing():
+    assert _now([*TESTED, *_easy(126, watts=120)], 127) == pytest.approx(_now(TESTED, 126))
 
 
 @pytest.mark.parametrize("said", ["all_out", "pushed"])
@@ -112,12 +123,40 @@ def test_a_better_effort_never_lowers_the_curve_the_next_day():
     assert _now([*rides, _test(320, before + 3)], 321) >= before
 
 
+@pytest.mark.parametrize("seconds", [600, 1800, 3000, 3600])
+def test_nor_does_one_at_another_long_duration(seconds):
+    rides = [*_easy(0, 5, 90, 100, watts=200), _test(10, 300), _test(110, 290), *_easy(290, 300, 310, 318, watts=150)]
+    better = _test(320, _now(rides, 320, seconds) + 1, seconds=seconds)
+    assert _now([*rides, better], 321) >= _now(rides, 320)
+
+
 def test_a_poor_test_with_a_sprint_in_the_warm_up_is_still_the_test():
     """Read as the ride's effort, the sprint would take the bad day out of the level and out of the record."""
     ride = Ride(_day(125), {5: 900, 60: 330, 300: 235, 600: 231, REFERENCE: 225}, all_out=True)
     curve = AbilityCurve([*TESTED, *_easy(120, 135), ride])
     assert (curve.judged[-1].day, curve.judged[-1].estimate.seconds) == (_day(125), REFERENCE)
     assert curve.on(_day(140), [REFERENCE])[0].watts < _now([*TESTED, *_easy(120, 135)], 140)
+
+
+def test_a_twenty_minute_test_with_five_hard_minutes_in_its_warm_up_is_the_test():
+    """The usual protocol; read as five minutes, a first test would give no curve at all (E-S288)."""
+    ride = Ride(_day(10), {300: 290, 600: 250, REFERENCE: 245}, all_out=True)
+    curve = AbilityCurve([*_easy(0, 5), ride, *_easy(20), _test(30, 250)])
+    assert curve.judged[-1].latest == pytest.approx(245)
+
+
+def test_a_short_duration_not_ridden_near_for_weeks_is_estimated_lower():
+    """Who has only ridden easy for a month comes in under an old five minutes; a best near it says nothing new."""
+    known = [*TESTED, _test(102, 330, seconds=300)]
+
+    def five(watts: float) -> float:
+        lately = [Ride(_day(n), {300: watts, REFERENCE: 200}) for n in (120, 125, 130)]
+        return _now([*known, *lately], 135, 300)
+
+    plain = _now([*known, *_easy(120, 125, 130)], 135, 300)
+    assert five(plain) == pytest.approx(plain, rel=0.01)
+    assert math.log(five(plain * 0.8) / plain) == pytest.approx(0.3 * math.log(0.8), abs=0.01)
+    assert five(plain * 0.6) == pytest.approx(five(plain * 0.5))
 
 
 @pytest.mark.parametrize("bests", [
@@ -184,7 +223,7 @@ def test_the_record_judges_each_effort_on_its_morning_against_the_effort_before(
         (_day(160), pytest.approx(252)), (_day(165), pytest.approx(500))]
     assert [j.inside for j in curve.judged][:4] == [True, True, True, False]
     assert not any(j.closer for j in curve.judged[:1])
-    assert curve.last_effort(_day(160)) == _day(155)
+    assert curve.last_effort(_day(160)) == (_day(155), 60)
 
 
 def test_the_shares_fall_with_duration_and_stay_near_a_trial_of_another_length():

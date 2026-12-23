@@ -209,7 +209,8 @@ def test_the_bike_card_draws_what_they_could_hold_now_with_its_range(efforts):
     assert now["20min"].value == 290 and now["20min"].low < 290 < now["20min"].high
     assert card.takeaway == (
         f"All-time 310 W, May 2026. All out for 20 min now: about 290 W, {now['20min'].low:.0f} to "
-        f"{now['20min'].high:.0f} four times in five. An estimate on trial; your last all-out effort was Fri 25 Sep.")
+        f"{now['20min'].high:.0f} four times in five. An estimate on trial; your last all-out effort was 20 min on "
+        "Fri 25 Sep.")
     run = option(snap, "perf.best_efforts", "run")
     assert run.plot.estimate == [] and "trial" not in run.takeaway
 
@@ -219,7 +220,7 @@ def test_the_bike_card_says_how_the_trial_goes(monkeypatch):
     for day, watts in ((dt.date(2026, 8, 20), 280.0), (dt.date(2026, 9, 10), 284.0), (dt.date(2026, 9, 25), 400.0)):
         _tested(day, watts)
     assert option(snapshot(), "perf.best_efforts", "bike").takeaway.endswith(
-        "Of 2 all-out efforts it held 1 in its range and was nearer than the effort before on 0.")
+        "All-out efforts since Tue 1 Sep inside its range: 1 of 2; nearer than the effort before: 0.")
 
 
 def test_the_estimate_ends_where_its_range_grows_too_wide(monkeypatch):
@@ -227,7 +228,7 @@ def test_the_estimate_ends_where_its_range_grows_too_wide(monkeypatch):
     widths = {5: 1.2, 30: 1.2, 60: 1.6, 180: 1.4, 300: 1.4, 720: 1.2, 1200: 1.1, 3600: 1.2}
     curve = SimpleNamespace(
         on=lambda _day, sizes: [Estimate(s, 200.0, 200.0, 200.0 * widths[s]) for s in sizes],
-        last_effort=lambda _day: dt.date(2026, 9, 25), judged=[])
+        last_effort=lambda _day: (dt.date(2026, 9, 25), 1200), judged=[])
     monkeypatch.setattr(progress, "power_curve", lambda _session: curve)
     points, _text = progress._estimate(None, dt.date(2026, 9, 30))
     assert [p.anchor for p in points] == ["3min", "5min", "12min", "20min", "60min"]

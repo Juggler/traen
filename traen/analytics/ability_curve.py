@@ -5,25 +5,28 @@ since other weights hardly did better (E-S285):
 
 - the latest all-out effort;
 - the average of the all-out efforts of the last :data:`OWN_YEARS` years;
-- the best 20 minutes of their other rides in the last :data:`RECENT_DAYS` days, times the athlete's own margin: the
-  median, over their all-out efforts, of how far each stood above the training before it.
+- the best 20 minutes of their other rides in the last :data:`RECENT_DAYS` days, or of the last :data:`RECENT_RIDES`
+  if those reach further back, times the athlete's own margin: the median, over their all-out efforts, of how far each
+  stood above the training before it.
 
 What an all-out effort, a race or a hard session held for 20 minutes is also a floor for :data:`RECENT_DAYS` days, or
 until an all-out effort started rested says otherwise. An all-out effort below the curve of its morning counts half,
-unless the athlete said they started it rested.
+unless the athlete said they started it rested. A long one at or above it never lowers it.
 
 No single ride lowers the level, a target that was hit least of all. Weeks of easier riding do, by a third of how far
 their best 20 minutes fell: the slow drift of a curve nothing has confirmed. Weeks without riding end the estimate,
-until a new long effort or as many days of riding again (E-S287).
+until a new long effort or as many days of riding again (E-S287); so do weeks without a power reading. How much they
+ride is not read: beside that best it told next to nothing more (E-S285).
 
 **An all-out ride counts once**, at the duration where it stands highest over the usual shape: the test, not the easy
-hour around it. Shorter than :data:`LONG_FROM` seconds it shapes its own end of the curve and never the level, since
-riders differ most there (E-S284).
+hour around it; a poor 20 minutes after five good ones is read as the five. Shorter than :data:`LONG_FROM` seconds it
+shapes its own end of the curve and never the level, since riders differ most there (E-S284).
 
 **The other durations** are the level times the usual share of 20-minute power (:data:`SHARES`), at the short end moved
-by the athlete's own efforts at the tested duration nearest it. The hour's share is not theirs yet: riders differ there
-too (E-S286),
-so the range widens on the way from the duration of the last long effort.
+by the athlete's own efforts at the tested duration nearest it, and by :data:`LATELY` of the way to the best they rode
+there in the last weeks: who has not been near an old five minutes for a month comes in under it (E-S285). The hour's
+share is not theirs yet: riders differ there too (E-S286), so the range widens on the way from the duration of the last
+long effort.
 
 **The range** is where a fresh all-out result should land four times in five. It widens with the days since the last
 effort, and narrows as the curve keeps being right.
@@ -39,6 +42,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 from bisect import bisect_left
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import fmean, median
@@ -48,11 +52,19 @@ REFERENCE = 1200
 LONG_FROM = 600
 #: What a ride was all out for is at least this long, seconds.
 SHORTEST_EFFORT = 60
+#: The usual 20-minute test has five hard minutes in its warm-up (E-S288): a long effort this close below a shorter one,
+#: log, is what the ride was for.
+NEAR = 0.03
 #: Usual power at a duration over 20-minute power; straight lines in log-log between (E-S283, E-S284).
 SHARES = ((5, 3.2), (15, 2.65), (30, 2.2), (60, 1.70), (120, 1.39), (180, 1.28), (300, 1.17), (600, 1.055),
           (REFERENCE, 1.0), (3600, 0.90))
 SHORTEST, LONGEST = SHARES[0][0], SHARES[-1][0]
 RECENT_DAYS = 28
+#: Lately is at least this many rides: one easy spin after three weeks off is not all there is to go on.
+RECENT_RIDES = 3
+#: How far the best of those days at a short duration moves the estimate there, as a share of the way to it (log), and
+#: how far below, log, says no more: they only rode easy (E-S285).
+LATELY, LATELY_FROM = 0.3, -0.35
 #: Judgement, not measured: how long an effort stays the athlete's own, and how many of their results outweigh the
 #: population's spread.
 OWN_YEARS = 3
@@ -138,7 +150,11 @@ def _stray(a: float, b: float) -> float:
 def _ridden_for(bests: Mapping[int, float]) -> int | None:
     """The duration an all-out ride was all out for, from its log bests: where it stands highest over the usual shape,
     of a minute or more, since many a test has a sprint in its warm-up."""
-    return max((s for s in bests if s >= SHORTEST_EFFORT), key=lambda s: bests[s] - share(s), default=None)
+    stands = {s: w - share(s) for s, w in bests.items() if s >= SHORTEST_EFFORT}
+    long = {s: height for s, height in stands.items() if s >= LONG_FROM}
+    if long and max(long.values()) >= max(stands.values()) - NEAR:
+        return max(long, key=long.__getitem__)
+    return max(stands, key=stands.__getitem__, default=None)
 
 
 class AbilityCurve:
@@ -146,6 +162,8 @@ class AbilityCurve:
 
     def __init__(self, rides: Sequence[Ride]) -> None:
         self._training: list[tuple[int, float]] = []
+        #: Every ride's bests under ``LONG_FROM``, by duration.
+        self._shorter: dict[int, list[tuple[int, float]]] = defaultdict(list)
         self._floors: list[tuple[int, float]] = []
         self._ridden: list[int] = []
         #: The days riding began: the first ride, and each after more than ``RECENT_DAYS`` without one.
@@ -169,6 +187,9 @@ class AbilityCurve:
                 self._floors.append((day, held))
             if held is not None and ride.day not in spent:
                 self._training.append((day, held))
+            for seconds, watts in bests.items():
+                if seconds < LONG_FROM:
+                    self._shorter[seconds].append((day, watts))
 
     def _enter(self, ride: Ride, bests: Mapping[int, float], level: float | None) -> None:
         day, seconds = ride.day.toordinal(), _ridden_for(bests)
@@ -188,14 +209,17 @@ class AbilityCurve:
             if seconds < LONG_FROM:
                 self._short.append(_Effort(day, seconds, counted - level, reached))
                 return
-        training = _best(self._training, day - RECENT_DAYS, day)
+            if gap >= 0:
+                # Better than expected never reads as worse: the level of its morning is a floor too.
+                self._floors.append((day, level))
+        training = _lately(self._training, day)
         self._long.append(_Effort(day, seconds, counted, reached, None if training is None else reached - training,
                                   miss, ride.rested))
 
-    def last_effort(self, day: dt.date) -> dt.date | None:
-        """The day of the latest all-out effort before ``day``."""
-        days = [e.day for e in (*self._long, *self._short) if e.day < day.toordinal()]
-        return dt.date.fromordinal(max(days)) if days else None
+    def last_effort(self, day: dt.date) -> tuple[dt.date, int] | None:
+        """The day of the latest all-out effort before ``day``, and its duration in seconds."""
+        known = [(e.day, e.seconds) for e in (*self._long, *self._short) if e.day < day.toordinal()]
+        return (dt.date.fromordinal(max(known)[0]), max(known)[1]) if known else None
 
     def _before(self, day: int) -> list[_Effort]:
         return [e for e in self._long if e.day < day]
@@ -216,7 +240,9 @@ class AbilityCurve:
         latest = efforts[-1].value
         parts = [latest, fmean([e.value for e in efforts if day - e.day <= 365 * OWN_YEARS] or [latest])]
         since = day - RECENT_DAYS
-        training, margins = _best(self._training, since, day), [e.margin for e in efforts if e.margin is not None]
+        if efforts[-1].day < since and _best(self._training, since, day) is None:
+            return None  # a month without a reading, and nothing all out in it
+        training, margins = _lately(self._training, day), [e.margin for e in efforts if e.margin is not None]
         if training is not None and margins:
             parts.append(training + median(margins))
         floor = _best(self._floors, max([since, *(e.day for e in efforts if e.rested)]), day)
@@ -234,6 +260,9 @@ class AbilityCurve:
             pull = common / (_stray(near, last.seconds) + SPREAD ** 2)
             middle += pull * fmean(e.value for e in known if e.seconds == near)
             off -= pull * common
+        lately = _lately(self._shorter.get(seconds, []), day)
+        if lately is not None:
+            middle += LATELY * max(lately - middle, LATELY_FROM)
         return middle, SPREAD ** 2 + SPREAD_PER_YEAR ** 2 * away + off
 
     def _reach(self, day: int) -> float:
@@ -260,3 +289,9 @@ class AbilityCurve:
 def _best(rows: Sequence[tuple[int, float]], first: int, before: int) -> float | None:
     """The highest value of the days from ``first`` until ``before``, itself left out; ``rows`` by day."""
     return max((w for _, w in rows[bisect_left(rows, (first,)):bisect_left(rows, (before,))]), default=None)
+
+
+def _lately(rows: Sequence[tuple[int, float]], day: int) -> float | None:
+    """The best of the last ``RECENT_DAYS`` days before ``day``, and of at least the last ``RECENT_RIDES`` rows."""
+    last = rows[max(bisect_left(rows, (day,)) - RECENT_RIDES, 0):bisect_left(rows, (day,))]
+    return _best(rows, min([day - RECENT_DAYS, *(d for d, _ in last)]), day)
