@@ -352,9 +352,9 @@ TABLES: tuple[Table, ...] = (
     Table(
         "peak_efforts", "table",
         "One row per best effort inside one activity: a ride's best average power over 5 s, 30 s, 1, 3, 5, "
-        "12, 20 and 60 min; a run's fastest time over 400 m, 800 m, 1 km, 1 mile, 3, 5 and 10 km. Efforts of "
-        "a recording with a sensor artefact or flagged by the athlete, of a run whose speed spiked, and "
-        "faster than the world record are left out.",
+        "12, 20 and 60 min; a run's fastest time over 400 m, 800 m, 1 km, 1 mile, 3, 5 and 10 km. A stop "
+        "counts as time: 0 W, no distance. Efforts of a recording with a sensor artefact or flagged by the "
+        "athlete, of a run whose speed spiked, and faster than the world record are left out.",
         "activity_key, kind, duration_s, distance_m",
         "activities by activity_key.",
         (
