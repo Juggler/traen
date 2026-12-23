@@ -47,8 +47,8 @@ def test_the_thresholds_line():
     assert RIDER.line(250.0) == pytest.approx(165.0)
 
 
-def test_drift_before_any_stretch_reads_as_its_sources():
-    model = fit([], DAY, RIDER, _days(5), min_sessions=0)
+def test_drift_in_log_time_before_any_stretch_reads_as_its_sources():
+    model = fit([], DAY, RIDER, _days(5), personal.Settings(drift="log"), min_sessions=0)
 
     def rise(first: Effort, later: Effort) -> float:
         return model.forecast(later).mean - model.forecast(first).mean
@@ -69,7 +69,9 @@ def test_no_forecast_reads_its_own_day_or_a_later_one():
 
 
 def test_the_slope_moves_toward_the_athletes_own_only_as_far_as_the_evidence():
-    few, many = (fit(_athlete(3, _days(n)), DAY, RIDER, _days(n)) for n in (4, 40))
+    fitted = personal.Settings(slope_spread=0.3, drift="log")
+    few, many = (fit(_athlete(3, _days(n)), DAY, RIDER, _days(n), fitted) for n in (4, 40))
+    assert fit(_athlete(3, _days(40)), DAY, RIDER, _days(40)).coef[1] == RIDER.slope()  # not fitted unless asked
     assert abs(few.coef[1] - RIDER.slope()) < 0.6 * (0.40 - RIDER.slope())
     assert many.coef[1] == pytest.approx(0.40, abs=0.03)
 
@@ -192,7 +194,7 @@ def test_the_options_are_read_against_the_starting_point():
     days = _days(40)
     rng = random.Random(3)
     table = backtest.choose([_row(d, 150.0 + rng.gauss(0, 3)) for d in days], days, days[0], days[-1])
-    start = next(t for t in table if t["settings"] == personal.Settings())
+    start = next(t for t in table if t["settings"] == backtest.GRID[0])
     assert len(table) == len(backtest.GRID) and start["less_the_start"]["mean"] == 0
     assert table[0]["score"] <= start["score"]
 

@@ -105,11 +105,12 @@ class Settings:
 
     window_days: int = 90
     #: How far the level may wander, bpm per square root of a day.
-    level_walk: float = 0.3
-    slope_spread: float = 0.3
+    level_walk: float = 0.6
+    #: How far a fitted slope may leave the thresholds', as a share of it; 0 keeps theirs.
+    slope_spread: float = 0.0
     rho: float = 0.7
     #: ``log`` or ``linear`` (the table's 2 % per 30 min): the shape drift takes on either clock.
-    drift: str = "log"
+    drift: str = "linear"
 
 
 @dataclass(frozen=True, slots=True)

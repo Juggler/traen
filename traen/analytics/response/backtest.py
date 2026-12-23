@@ -27,6 +27,11 @@ the table can be scored from July on only, and what came before can settle the m
   20 sessions a cell reads too few.
 - **Simpler rivals**: the thresholds' line with nothing fitted, and the same line with only its level moved. If the
   fitted slope does not beat the second, the second is what ships.
+
+**What the development period settled** (2026-12-23, before the scored period was read; 1,249 stretches of 369
+sessions): 90 days, a walk of 0.6 and linear drift, 18.72 against the starting point's 19.28 (-0.54, 95 % interval
+-0.98 to -0.12). A fitted slope did not beat the thresholds' own (bike -0.17, -0.77 to 0.45; run -0.05, -0.28 to
+0.20), so by the rule above the model under test moves the level alone, and the fitted slope is the rival.
 """
 
 from __future__ import annotations
@@ -47,7 +52,7 @@ from traen.rpe import zone_bands
 #: about the thresholds' slope, which that period does not have (it stays at the people's spread, E-S63). The walks
 #: over 0.6 were added when 0.6 came out best at the grid's edge, still on the development period alone.
 GRID: tuple[personal.Settings, ...] = tuple(
-    personal.Settings(window_days=window, level_walk=walk, drift=drift)
+    personal.Settings(window_days=window, level_walk=walk, slope_spread=0.3, drift=drift)
     for window in (90, 60)
     for walk in (0.3, 0.0, 0.15, 0.6, 1.0, 1.5)
     for drift in ("log", "linear")
@@ -205,11 +210,14 @@ def forward(
 
 
 def rivals(settings: personal.Settings) -> dict[str, tuple[personal.Settings, int]]:
-    """The fitted model and the two simpler ones, each with the sessions it asks for."""
+    """The model and what it is read against, each with the sessions it asks for."""
     return {
-        "personal line": (settings, personal.MIN_SESSIONS),
-        "level only": (replace(settings, slope_spread=1e-6), personal.MIN_SESSIONS),
+        "the model": (settings, personal.MIN_SESSIONS),
+        "slope fitted too": (replace(settings, slope_spread=0.3), personal.MIN_SESSIONS),
         "thresholds' line, nothing fitted": (replace(settings, window_days=0), 0),
+        "drift in log time": (replace(settings, drift="log"), personal.MIN_SESSIONS),
+        "a session's stretches nearly apart (rho 0.3)": (replace(settings, rho=0.3), personal.MIN_SESSIONS),
+        "a session's stretches as one (rho 1)": (replace(settings, rho=1.0), personal.MIN_SESSIONS),
     }
 
 

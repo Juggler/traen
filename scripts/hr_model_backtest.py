@@ -21,6 +21,7 @@ import os
 import statistics
 import sys
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -287,9 +288,9 @@ def _develop(path: Path) -> None:
     results = {name: backtest.forward(earlier, active, how, first, last, min_sessions=fewest)[0]
                for name, (how, fewest) in backtest.rivals(table[0]["settings"]).items()}
     for sport in ("bike", "run"):
-        ours = [s for s in results["personal line"] if s.row.sport == sport]
+        ours = [s for s in results["the model"] if s.row.sport == sport]
         for name, theirs in results.items():
-            _line(f"{sport}, the best option's personal line less {name}, output known",
+            _line(f"{sport}, the best option less {name}, output known",
                   backtest.between(ours, theirs, lambda s: s.by_output))
 
 
@@ -297,27 +298,36 @@ def _score(path: Path) -> None:
     rows, active, _ = _load(path)
     last = max(r.observed.day for r in rows)
     settings = personal.Settings()
-    results = {name: backtest.forward(rows, active, how, SCORED_FROM, last, min_sessions=fewest)
+    print(f"scored from {SCORED_FROM} to {last}: {settings}")
+    results = {name: backtest.forward(rows, active, how, SCORED_FROM, last, min_sessions=fewest)[0]
                for name, (how, fewest) in backtest.rivals(settings).items()}
-    scored, silent = results["personal line"]
+    for bpm in (-10, 10):
+        moved = [replace(r, anchors=r.anchors and replace(r.anchors, resting=r.anchors.resting + bpm)) for r in rows]
+        results[f"heart rate at no output {bpm:+d}"] = backtest.forward(moved, active, settings, SCORED_FROM, last)[0]
+    scored = results["the model"]
     keys = {(s.row.observed.session, s.row.observed.effort) for s in scored}
-    print(f"scored from {SCORED_FROM} to {last}: {len(scored)} stretches, {silent} without a range")
     sides = {"zone known": lambda s: s.by_zone, "zone known, table's width": lambda s: s.at_table_width,
              "output known": lambda s: s.by_output}
     for sport in ("bike", "run"):
+        due = [r for r in rows if r.sport == sport and r.anchors and r.observed.day >= SCORED_FROM]
+        under = sum(r.observed.effort.output <= r.anchors.output for r in due)
         mine = [s for s in scored if s.row.sport == sport]
         print(f"== {sport}: {json.dumps(backtest.verdict(mine, sport))}")
+        print(f"  {len(due)} stretches with thresholds, {len(due) - under} above threshold, "
+              f"{under - len(mine)} without a range, {len(mine)} scored")
         for name, side in sides.items():
             _line(name, backtest.compare(mine, side))
-        for name, (theirs, _) in results.items():
+        for name, theirs in results.items():
             shared = [s for s in theirs if s.row.sport == sport
                       and (s.row.observed.session, s.row.observed.effort) in keys]
             for what in ("zone known", "output known"):
-                _line(f"rival, {name}, {what}", backtest.compare(shared, sides[what]))
-                _line(f"  the personal line less it, {what}", backtest.between(mine, shared, sides[what]))
+                _line(f"{name}, {what}", backtest.compare(shared, sides[what]))
+                _line(f"  the model less it, {what}", backtest.between(mine, shared, sides[what]))
         cells: dict[tuple[str, str], list] = {}
         for s in mine:
-            for group in (("zone", s.zone), *s.row.groups):
+            day, share = s.row.observed.day, s.row.observed.effort.output / s.row.anchors.output
+            for group in (("zone", s.zone), ("share of threshold", _bin(share, (0.75, 0.9), "")),
+                          ("quarter", f"Q{(day.month + 2) // 3}"), *s.row.groups):
                 cells.setdefault(group, []).append(s)
         for (name, value), members in sorted(cells.items()):
             _line(f"{name} {value}, zone known", backtest.compare(members, sides["zone known"]))
