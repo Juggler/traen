@@ -3039,7 +3039,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/response/personal.py` (the slope's centre, `slope_k`); **Status:** current
 
 ### E-S264: Submaximal heart rate at a fixed output varies about 2-3 bpm between days in the laboratory, more at low intensity and in the field
-- **Claim:** SEM 1.1-1.4 % over 5 days (n = 44). 3 ± 1 bpm at 85-90 % HRmax, larger below (n = 38). Pooled typical
+- **Claim:** SEM 1.1-1.4 % over 5 days at about 90 % HRmax, the steadiest of four stages (n = 44). 3 ± 1 bpm at 85-90 % HRmax, larger below (n = 38). Pooled typical
   error 1.6 points of %HRmax (95 % CI 1.4-1.9; prediction interval 0.9-3.0), 95 % MDC 4.4 points. 2 bpm through a
   90-min run, the CV rising with time (n = 14). 3.2 % on a cycle ergometer (n = 4). A model of 270,707 consumer-watch
   runs had a per-workout median error of 6.1 bpm. An 80 % range of a single new bout is 2.56 sd wide: 5, 8, 10 and 13
@@ -3068,8 +3068,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** why `traen/analytics/response/personal.py` tried drift in log time; a straight line predicted the owner's
   rides better (D307); **Status:** current
 
-### E-S266: Without airflow, heart rate drifts about three times as much at 24 °C
-- **Claim:** at 62 % VO2max and 24 °C, HR rose 21.6 bpm from minute 10 to 70 with under 0.2 m/s of airflow and 7.6
+### E-S266: Without airflow, heart rate drifts about three times as much at 62 % of VO2max and 24 °C
+- **Claim:** HR rose 21.6 bpm from minute 10 to 70 with under 0.2 m/s of airflow and 7.6
   (not significant) with 4.3 m/s. At 43 % VO2max neither rise was significant. An indoor ride without a strong fan is
   not comparable with an outdoor one at the same power late in the session (inference).
 - **Source:** [Shaffrath & Adams 1984](sources/shaffrath-1984-airflow-drift.md)
@@ -3107,10 +3107,21 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S270: Heart rate at a fixed power is clearly higher at about 31 °C; between 21 and 30 °C no source read here measured it
 - **Claim:** cycling at about 70 % VO2max at 4, 11, 21 and 31 °C (0.7 m/s airflow), HR was significantly higher at 31
-  °C than in every other trial. In consumer-watch runs, heat and humidity raised modelled demand 3-6 % near 100 °F,
-  about 4.5-9 bpm at 150 bpm. traen's 30 °C mark stays a policy choice.
+  °C than in every other trial. In a model of consumer-watch runs, high temperatures raised HR by up to 10 %; heat and
+  humidity raised demand 3-6 % near 100 °F, about 4.5-9 bpm at 150 bpm. traen's 30 °C mark stays a policy choice.
 - **Source:** [Galloway & Maughan 1997](sources/galloway-1997-ambient-temperature-cycling.md), [Nazaret
   2023](sources/nazaret-2023-personal-hr-model.md)
 - **Strength:** study (8 men; abstracts); observational model
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
 - **Used in:** `scripts/hr_model_backtest.py` (no stretch at `HEAT_MARK_C` or hotter); **Status:** current
+
+### E-S271: Heart rate at the same power is higher outdoors than on an ergometer in the two studies read here
+- **Claim:** 7 trained cyclists held a mean 161 bpm over 55 km outdoors at 15 °C, 7-13 % above an equivalent 90 min on
+  an ergometer at 20-23 °C, the core temperature rising less outdoors. 7 cyclists had a higher HR outdoors in sun than
+  indoors at the same air temperature (30 °C or more, p = 0.05), at no different interval power. So a line fitted on
+  indoor rides is not shown to hold outdoors (inference); neither abstract reports easy riding at a measured power.
+- **Source:** [Brown & Banister 1985](sources/brown-1985-outdoor-lab-cycling.md), [O'Connor
+  2022](sources/oconnor-2022-solar-radiation-cycling.md)
+- **Strength:** studies (7 cyclists each; abstracts)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, post review)
+- **Used in:** the backtest's indoor and outdoor cells (`traen/analytics/response/backtest.py`); **Status:** current

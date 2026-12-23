@@ -14,4 +14,4 @@ At minute 30, HR 177 ± 11 bpm at MLSS +5 % against 166 ± 10 at MLSS.
 Rowing.
 
 ## Used by
-the threshold cap in model 1's decision row
+none (background to the threshold cap in WORKLOG D307)

@@ -7,7 +7,8 @@
 - **Read:** 2026-12-23, sport-science-reviewer, abstract
 
 ## Key findings
-5 consecutive days, same time of day: SEM 1.1-1.4 %; 5 ± 2 bpm at about 90 % HRmax, the lowest variation.
+5 consecutive days, same time of day, four 2-min running stages: the lowest variation was in the fourth, at about 90 %
+HRmax (5 ± 2 bpm, CV 1.1-1.4 %).
 
 ## Limits
 2-min stages; controlled conditions.
