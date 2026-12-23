@@ -166,6 +166,35 @@ def test_an_unplanned_activity_is_laid_out_as_a_done_session(page_factory, dashb
     assert page.evaluate(OVERFLOW) <= 1, "the activity scrolls sideways"
 
 
+@pytest.mark.parametrize("viewport", [pytest.param({"width": 1280, "height": 800}, id="1280"),
+                                      pytest.param({"width": 1920, "height": 1000}, id="1920")])
+def test_a_done_session_with_only_its_totals_gives_the_wide_side_to_the_record(page_factory, dashboard_url, shared_seed,
+                                                                               viewport):
+    """A club swim of which the watch kept the totals: its one figure had the wide card to itself, and the
+    questions, all there is to do on it, stood narrow beside it."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True)
+
+    def totals_only(route):
+        response = route.fetch()
+        view = response.json()
+        view["recording"].update(streams=None, parts=[], laps=[], zones={}, peaks=[])
+        view["execution"].update(sets=[], zones=[], adherence_verdict=None)
+        route.fulfill(response=response, json=view)
+
+    page = page_factory(viewport=viewport)
+    page.route("**/api/plan/sessions/*", totals_only)
+    sign_in(page, dashboard_url, DONE)
+    expect(page.locator("div.detail .main textarea")).to_be_visible(timeout=TIMEOUT)
+    page.wait_for_load_state("networkidle")
+    expect(page.locator("div.detail .chart")).to_have_count(0)
+    card, wide, record, figures, plan = page.evaluate(
+        _BOXES, [".detail .held", ".detail .main", ".detail .main > section", ".detail .more", ".detail .plan"])
+    _side_by_side(card, wide)
+    assert record["top"] == wide["top"] and figures["top"] >= record["bottom"], f"{record} {figures}"
+    # The questions' height opens no gap between the card and the plan under it, or beside it when very wide.
+    assert plan["top"] - card["bottom"] <= GAP_PX or abs(plan["top"] - card["top"]) <= 0.5, f"{card} {plan}"
+
+
 def test_a_recording_of_a_planned_session_opens_the_session(page_factory, dashboard_url, shared_seed):
     """One screen holds a done session: the activity's own address leads there, with Back where the athlete came
     from and not to the address that leads away again, and the list's row opens it."""
