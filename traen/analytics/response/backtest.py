@@ -52,17 +52,13 @@ import statistics
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 
-from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
 from traen.analytics.response import personal
 from traen.analytics.response.expected import expected_hr
-from traen.intensity_domains import DomainBand, band_at
+from traen.analytics.response.own_hr import band_of, placed
 from traen.plan.dates import iso_week_of
-from traen.rpe import zone_bands
 
 #: The zones of the first test (the module docstring).
 BOUNDED = {("bike", "Z2"), ("bike", "Z3"), ("run", "Z2"), ("run", "Z3")}
-#: How many outputs a zone is pooled from.
-_ZONE_POINTS = 5
 FEW_SESSIONS = 20
 
 
@@ -117,20 +113,6 @@ class Scored:
     by_output: Judged
 
 
-def band_of(sport: str, output: float, anchors: personal.Anchors) -> DomainBand:
-    return band_at(zone_bands(DEFAULT_REFERENCE_FOR_SPORT[sport], None), output / anchors.output)
-
-
-def placed(row: Row, anchors: personal.Anchors) -> personal.Observed | None:
-    """The stretch under ``anchors``, its effort told whether it sits in the mid domain, which its drift goes by; None
-    above threshold, where no line holds."""
-    output = row.observed.effort.output
-    if output > anchors.output:
-        return None
-    mid = band_of(row.sport, output, anchors).domain != "low"
-    return replace(row.observed, effort=replace(row.observed.effort, mid=mid))
-
-
 def _judge(range_: tuple[float, float], middle: float, hr: float) -> Judged:
     return Judged(low=round(range_[0]), high=round(range_[1]), middle=middle, hr=hr)
 
@@ -140,7 +122,7 @@ def score_day(rows: Sequence[Row], anchors: personal.Anchors, model: personal.Pe
     out = []
     for row in rows:
         hr, effort = row.observed.hr, row.observed.effort
-        band = band_of(row.sport, effort.output, anchors)
+        band = band_of(row.sport, effort.output, anchors.output)
         told = expected_hr(row.sport, band.name, anchors.lthr, row.seconds)
         if told is None:
             continue
@@ -148,13 +130,12 @@ def score_day(rows: Sequence[Row], anchors: personal.Anchors, model: personal.Pe
         held = model.forecast(effort)
         by_zone = same_width = alone = None
         if (row.sport, band.name) in BOUNDED and band.upper is not None:
-            step = (band.upper - band.lower) / _ZONE_POINTS
-            outputs = [(band.lower + (k + 0.5) * step) * anchors.output for k in range(_ZONE_POINTS)]
-            across = [model.forecast(replace(effort, output=x)) for x in outputs]
+            edges = band.lower * anchors.output, band.upper * anchors.output
+            across = personal.across_zone(model, effort, *edges)
             middle = statistics.fmean(f.mean for f in across)
             by_zone = _judge(personal.pooled(across), middle, hr)
             placeless = replace(effort, session_minutes=personal.SESSION_REFERENCE_MIN, indoor=False)
-            plain = [model.forecast(replace(placeless, output=x)) for x in outputs]
+            plain = personal.across_zone(model, placeless, *edges)
             alone = _judge(personal.pooled(plain), statistics.fmean(f.mean for f in plain), hr)
             half = (table.width or 0.0) / 2
             same_width = Judged(low=middle - half, high=middle + half, middle=middle, hr=hr)
@@ -177,7 +158,7 @@ def forward(
         for day, anchors in sorted(known.items(), key=lambda item: item[0]):
             oldest = day - dt.timedelta(days=settings.window_days)
             recent = [r for r in mine if oldest <= r.observed.day <= day]
-            under = [(r, o) for r in recent if (o := placed(r, anchors))]
+            under = [(r, o) for r in recent if (o := placed(sport, r.observed, anchors))]
             today = [replace(r, observed=o) for r, o in under if o.day == day]
             before = [o for _, o in under if o.day < day - dt.timedelta(days=ahead)]
             model = personal.fit(before, day, anchors, active_days, settings, min_sessions=min_sessions)

@@ -549,15 +549,29 @@ def _rpe_text(expectation: BoutExpectation) -> tuple[str, str] | None:
     return f"RPE under {r.high:g}", f"RPE under {r.high:g}"
 
 
+_TABLES_NOTE = (
+    "A prediction from population tables, not a target: it is not sent to your watch. "
+    "People differ, so read it as a guide"
+)
+#: The athlete's own range (WORKLOG D307): what it is for, what it rests on and how often it is meant to miss.
+_OWN_HR_NOTE = (
+    "The heart rate is an estimate from your own rides of the last 90 days, for riding indoors, and is judged from "
+    "minute 3. About 1 effort in 5 falls outside it. Anything else here is from population tables. Not a target: it is "
+    "not sent to your watch."
+)
+
+
 def expected_step_view(expectation: BoutExpectation | None) -> ExpectedStepView | None:
     """The expected line's text (session stimulus W2b), shown and spoken; None when there
     is nothing to show."""
     if expectation is None or expectation.empty:
         return None
     hr = said_hr = None
+    own = expectation.hr is not None and expectation.hr.basis == "own_rides_indoors"
     if expectation.hr is not None:
         shown, said = _bpm_span(expectation.hr.low_bpm, expectation.hr.drift_high_bpm)
-        hr, said_hr = f"HR {shown} bpm from min 3", f"heart rate {said} beats per minute, judged from minute 3"
+        when, told = ("if ridden indoors", " if ridden indoors") if own else ("from min 3", ", judged from minute 3")
+        hr, said_hr = f"HR {shown} bpm {when}", f"heart rate {said} beats per minute{told}"
     output = _output_text(expectation)
     rpe = _rpe_text(expectation)
     spoken = [p for p in (said_hr, output[1] if output else None, rpe[1] if rpe else None) if p]
@@ -566,6 +580,7 @@ def expected_step_view(expectation: BoutExpectation | None) -> ExpectedStepView 
         output=output[0] if output else None,
         rpe=rpe[0] if rpe else None,
         label="Expected, not a target: " + "; ".join(spoken),
+        note=_OWN_HR_NOTE if own else _TABLES_NOTE + ("; heart rate is judged from minute 3." if hr else "."),
     )
 
 

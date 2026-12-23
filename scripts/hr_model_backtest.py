@@ -26,12 +26,11 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 import sqlalchemy as sa  # noqa: E402
-from sqlalchemy.orm import undefer  # noqa: E402
 
 from scripts.census_db import CENSUS_DSN_ENV, athlete_session, census_athletes, failure_line, read_only_engine  # noqa: E402
 from traen.analytics.response import backtest, personal  # noqa: E402
 from traen.analytics.response.expected import HEAT_MARK_C  # noqa: E402
-from traen.analytics.response.steady import steady_stretches  # noqa: E402
+from traen.sync.own_hr import read_recordings, read_stretches  # noqa: E402
 
 #: Nights the resting heart rate's median is read over, and the fewest it needs (``wellness_view``'s band).
 RESTING_NIGHTS, RESTING_FEWEST = 28, 14
@@ -76,79 +75,29 @@ def _read(path: Path) -> None:
 
 def _listing(session) -> dict:
     """The rides and runs worth decoding, every training day, the resting heart rates, and what was left out."""
-    from traen.analytics.activity_history import provenance_by_raw_id
-    from traen.analytics.threshold_state.candidates import athlete_flagged
-    from traen.db.models import ActivityResult as A
     from traen.db.models import WellnessMetric, WellnessObservation, WellnessStatus
-    from traen.enums import HrSource, SportType
-    from traen.hr_quality.service import findings_by_raw
-    from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS
-    from traen.timezone import athlete_day
-    from traen.transformers.garmin import TRAIL_RUN_TYPE_KEYS
 
-    rows = session.execute(
-        sa.select(A.id, A.raw_activity_id, A.sport_type, A.started_at, A.duration_minutes, A.hr_source, A.anomalies,
-                  A.weather, A.avg_hr)
-        .where(A.sport_type.in_([SportType.RUN, SportType.BIKE, SportType.SWIM])).order_by(A.started_at)
-    ).all()
-    mine = [r for r in rows if r.sport_type is not SportType.SWIM and (r.duration_minutes or 0) >= 10 and r.avg_hr]
-    provenance = provenance_by_raw_id(session, [r.raw_activity_id for r in mine])
-    findings = findings_by_raw(session, [r.raw_activity_id for r in mine])
-    recordings, left_out = [], Counter()
-    for r in mine:
-        provider, type_key, located = provenance.get(r.raw_activity_id, ("manual", None, False))
-        sport, indoor = r.sport_type.value, type_key in NOT_OUTDOOR_TYPE_KEYS
-        why = ("self-report" if provider == "manual" else "wrist sensor" if r.hr_source is HrSource.WRIST_OPTICAL
-               else "flagged" if athlete_flagged(r.anomalies) else "trail run" if type_key in TRAIL_RUN_TYPE_KEYS
-               else "run without a position" if sport == "run" and (indoor or not located) else None)
-        if why:
-            left_out[f"{sport}: {why}"] += 1
-            continue
-        recordings.append({
-            "id": r.id, "sport": sport, "day": athlete_day(r.started_at), "indoor": indoor,
-            "sensor": r.hr_source.value if r.hr_source else "not recorded", "temp": (r.weather or {}).get("temp_c"),
-            "findings": [(f.start_s, f.end_s) for f in findings.get(r.raw_activity_id, [])],
-        })
+    recordings, active_days, left_out = read_recordings(session, tuple(FIELDS))
     resting = session.execute(
         sa.select(WellnessObservation.date, WellnessObservation.value)
         .where(WellnessObservation.metric == WellnessMetric.RESTING_HR,
                WellnessObservation.status == WellnessStatus.OBSERVED)
     ).all()
     return {
-        "recordings": recordings, "left_out": left_out,
-        "active_days": sorted({athlete_day(r.started_at).isoformat() for r in rows}),
+        "recordings": recordings, "left_out": left_out, "active_days": [day.isoformat() for day in active_days],
         "resting": {day.isoformat(): value for day, value in resting if value},
     }
 
 
-def _stretches(session, recordings: list[dict], left_out: Counter) -> list[dict]:
-    from traen.analytics.streams import read_stream
-    from traen.db.models import ActivityStream
-
-    streams = {
-        row.activity_result_id: row for row in session.execute(
-            sa.select(ActivityStream).where(ActivityStream.activity_result_id.in_([r["id"] for r in recordings]))
-            .options(undefer(ActivityStream.payload))
-        ).scalars()
-    }
+def _stretches(session, recordings: list, left_out: Counter) -> list[dict]:
     out = []
-    for number, r in enumerate(recordings):
-        row = streams.get(r["id"])
-        if row is None:
-            left_out[f"{r['sport']}: no stream"] += 1
-            continue
-        payload = read_stream(row, hr_source=None).payload
-        found = steady_stretches(r["sport"], payload.channels, payload.step_s)
-        if not found:
-            left_out[f"{r['sport']}: no steady stretch"] += 1
+    for r, found in read_stretches(session, recordings, left_out):
         hardest = 0.0
         for order, s in enumerate(found):
-            faulty = any(start < s.end_s and end > s.start_s for start, end in r["findings"])
-            left_out[f"{r['sport']} stretch: over a heart-rate finding"] += faulty
+            left_out[f"{r.sport} stretch: over a heart-rate finding"] += r.faulty(s)
             out.append({
-                "session": f"{r['day'].isoformat()}/{r['id'].hex[:8]}", "sport": r["sport"],
-                "day": r["day"].isoformat(),
-                "indoor": r["indoor"], "sensor": r["sensor"], "temp": r["temp"], "faulty": faulty, "hr": s.hr,
+                "session": r.session, "sport": r.sport, "day": r.day.isoformat(), "indoor": r.indoor,
+                "sensor": r.sensor or "not recorded", "temp": r.temp_c, "faulty": r.faulty(s), "hr": s.hr,
                 "output": s.output, "seconds": s.seconds, "session_minutes": s.active_minutes,
                 "bout_minutes": s.bout_minutes, "grade": s.grade, "first": order == 0,
                 "after_harder": hardest > 1.03 * s.output,

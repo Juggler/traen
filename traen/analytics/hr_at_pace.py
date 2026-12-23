@@ -61,6 +61,7 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.efficiency import resolve_effort, run_speed
 from traen.analytics.environment import resolve_activity_conditions
+from traen.analytics.response.personal import STANDING_ABOVE_RESTING, slope_k
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.db.models import ActivityResult
 from traen.db.session_report_models import SessionReport
@@ -80,9 +81,6 @@ SPEED_BAND = (0.70, 0.88)
 MIN_MINUTES = 30
 #: The fewest runs on a side for a figure.
 MIN_RUNS = 3
-#: bpm added to the resting HR for the HR standing ``k`` runs from: Vesterinen 2014's, as Nuuttila 2021 gives it
-#: (E-S219).
-STANDING_ABOVE_RESTING = 26
 #: The resolver fields ``k`` reads (``zones_view.transform_anchors``).
 LTHR_FIELD = "lthr_run"
 THRESHOLD_FIELD = "threshold_speed"
@@ -139,12 +137,6 @@ class HrAtPace:
     missing: str | None
     #: The current runs' median ``HR − k·v`` less the reference runs'; None when no figure stands.
     bpm: float | None
-
-
-def slope_k(lthr: float, resting_hr: float, threshold_speed: float) -> float:
-    """``k`` in bpm per m/s: from the HR standing (``resting_hr`` + :data:`STANDING_ABOVE_RESTING`) to ``lthr`` over
-    ``threshold_speed`` (the module docstring)."""
-    return (lthr - (resting_hr + STANDING_ABOVE_RESTING)) / threshold_speed
 
 
 def easy_ratio(a: ActivityResult, threshold_speed: float, provenance: tuple | None) -> float | None:
@@ -215,7 +207,7 @@ def hr_at_pace_from_rows(
                     missing=missing, bpm=bpm)
 
 
-def _resting_hr_median(session: Session, as_of: dt.date, ill: Collection[dt.date]) -> float | None:
+def resting_hr_median(session: Session, as_of: dt.date, ill: Collection[dt.date]) -> float | None:
     """The median resting HR of the 28 nights before ``as_of``, as the wellness view's band takes it
     (``daily_baselines``' ``chronic_median``, ``ill`` left out); None below its nights."""
     from traen.analytics.wellness_view import METRIC_CFG, context_days, daily_baselines, fetch_wellness_observations
@@ -258,7 +250,7 @@ def read_hr_at_pace(session: Session, *, as_of: dt.date) -> HrAtPace | None:
     reference = [a for day, a in runs if day < split and day not in ill]
     return hr_at_pace_from_rows(current, reference, as_of=as_of, threshold_speed=threshold.value,
                                 lthr=lthr.value if lthr is not None else None,
-                                resting_hr=_resting_hr_median(session, as_of, ill),
+                                resting_hr=resting_hr_median(session, as_of, ill),
                                 provenance=provenance_by_raw_id(session, raw_ids),
                                 reports=reports_by_raw_id(session, raw_ids))
 

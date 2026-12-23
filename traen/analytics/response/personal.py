@@ -3,7 +3,7 @@
 One line per sport, ``HR = level + slope * (output - centre) + drift``, linear up to about the second threshold
 (E-S262). The level and the drift are fitted to the athlete; the slope is not:
 
-- **slope**: ``hr_at_pace.slope_k``'s, from the resting heart rate + 26 at no output to the LTHR at threshold (E-S219;
+- **slope**: :func:`slope_k`'s, from the resting heart rate + 26 at no output to the LTHR at threshold (E-S219;
   on a ride the 26 is a heuristic carried over, E-S263). A slope fitted as well
   (:attr:`Settings.slope_spread` above 0) was not measurably better (:mod:`.backtest`).
 - **level**: starts at that line's heart rate, +/- :attr:`Settings.level_sd`, and moves toward what the stretches show
@@ -28,11 +28,12 @@ from __future__ import annotations
 import datetime as dt
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from statistics import NormalDist
 
-from traen.analytics.hr_at_pace import STANDING_ABOVE_RESTING, slope_k
-
+#: bpm added to the resting heart rate for the heart rate standing, where the slope starts: Vesterinen 2014's, as
+#: Nuuttila 2021 gives it (E-S219).
+STANDING_ABOVE_RESTING = 26
 #: The minutes the line is read at, where the drift terms are zero: about where an LTHR test reads its heart rate.
 SESSION_REFERENCE_MIN = 30.0
 BOUT_REFERENCE_MIN = 20.0
@@ -56,6 +57,12 @@ BREAK_DAYS = 14
 MIN_SESSIONS = 3
 #: The share of outcomes the range is meant to hold: about one steady bout in five falls outside with nothing wrong.
 RANGE_SHARE = 0.80
+
+
+def slope_k(lthr: float, resting_hr: float, threshold_output: float) -> float:
+    """bpm per m/s or watt: from the heart rate standing (``resting_hr`` + :data:`STANDING_ABOVE_RESTING`) to
+    ``lthr`` over the threshold output. ``hr_at_pace`` reads easy runs with it too."""
+    return (lthr - (resting_hr + STANDING_ABOVE_RESTING)) / threshold_output
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +150,12 @@ class PersonalHr:
     sessions: int
     stretches: int
 
+    def ahead(self, days: int, settings: Settings = Settings()) -> PersonalHr:
+        """The same line read ``days`` after the day it is for: the level has wandered on, so the range is wider."""
+        (level, *rest), *rows = self.cov
+        level += days * settings.level_walk**2 / RESIDUAL_SD**2
+        return replace(self, cov=((level, *rest), *rows))
+
     def forecast(self, effort: Effort) -> Forecast:
         x = _terms(effort, self.centre)
         mean = sum(a * b for a, b in zip(self.coef, x, strict=True))
@@ -176,6 +189,17 @@ def pooled(forecasts: Sequence[Forecast], share: float = RANGE_SHARE) -> tuple[f
         return (low + high) / 2
 
     return quantile(0.5 - share / 2), quantile(0.5 + share / 2)
+
+
+#: How many outputs a zone is pooled from.
+ZONE_POINTS = 5
+
+
+def across_zone(line: PersonalHr, effort: Effort, lower: float, upper: float) -> list[Forecast]:
+    """The forecasts at :data:`ZONE_POINTS` outputs spread evenly over ``lower`` to ``upper``, everything else of
+    ``effort`` kept: :func:`pooled`, the range of a bout known only by its zone."""
+    step = (upper - lower) / ZONE_POINTS
+    return [line.forecast(replace(effort, output=lower + (k + 0.5) * step)) for k in range(ZONE_POINTS)]
 
 
 def _since_break(active_days: Sequence[dt.date], day: dt.date) -> dt.date | None:

@@ -1,7 +1,8 @@
 """The expected response's shapes (session stimulus W2b).
 
-Every value here is a **prediction** from population tables, never a target: it is not
-exported to a device, and an authored target always outranks it. After the session the
+Every value here is a **prediction**, from population tables or, for one heart-rate range, the
+athlete's own rides (:mod:`.own_hr`), never a target: it is not exported to a device, and an
+authored target always outranks it. After the session the
 observed side is compared with it (:class:`HrVsExpected`) as an observation, never a
 verdict on the athlete.
 """
@@ -22,10 +23,11 @@ __all__ = [
 
 _CFG = ConfigDict(extra="forbid", frozen=True)
 
-#: Which published correspondence an expected HR range came from: Coggan's own
-#: %-of-threshold-HR column beside his power levels (bikes), or Friel's run pace and HR
-#: zones, which share their numbers by design (runs). The doc's W2 item 3, V-A5.
-HrBasis = Literal["coggan_fthr", "friel_shared_zones"]
+#: Where an expected HR range came from: a published correspondence, Coggan's own
+#: %-of-threshold-HR column beside his power levels (bikes) or Friel's run pace and HR
+#: zones, which share their numbers by design (runs; the doc's W2 item 3, V-A5); or the
+#: athlete's own last 90 days, for a ride indoors (:mod:`.own_hr`, WORKLOG D307).
+HrBasis = Literal["coggan_fthr", "friel_shared_zones", "own_rides_indoors"]
 
 #: Why a work bout carries no expected HR (the doc's W2 item 3 rule, in order).
 HrWithheld = Literal[
@@ -40,8 +42,8 @@ HrWithheld = Literal[
 
 class ExpectedHr(BaseModel):
     """The expected heart rate of one steady power- or pace-authored bout: a bpm range,
-    judged on the mean from minute 3 of the bout, its upper bound widened beyond minute
-    10 by the temperate drift allowance."""
+    judged on the mean from minute 3 of the bout. A table's upper bound widens beyond minute
+    10 by the temperate drift allowance; the athlete's own range holds its drift already."""
 
     model_config = _CFG
     #: The authored zone the range belongs to, in the bout's own system ("Z2").
@@ -50,7 +52,7 @@ class ExpectedHr(BaseModel):
     low_bpm: int | None = None
     high_bpm: int | None = None
     #: The upper bound at the end of the bout, with the drift allowance (equal to
-    #: ``high_bpm`` for a bout of 10 min or less).
+    #: ``high_bpm`` for a bout of 10 min or less, and for the athlete's own range).
     drift_high_bpm: int | None = None
     lthr_bpm: float
     basis: HrBasis

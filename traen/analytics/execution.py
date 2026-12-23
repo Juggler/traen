@@ -385,7 +385,8 @@ def _hr_vs_expected(
             )
         else:
             score = score_hr(
-                expected, hr[0] if hr else None, hr[1] if hr else 1, float(start), float(end), temp_c=temp
+                expected, hr[0] if hr else None, hr[1] if hr else 1, float(start), float(end), temp_c=temp,
+                indoor=bool((activity.conditions or {}).get("indoor")),
             )
         scores.append(score)
         out[i] = out[i].model_copy(update={"hr_vs_expected": score})

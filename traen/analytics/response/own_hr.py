@@ -1,0 +1,151 @@
+"""The athlete's own heart-rate range on a planned zone 2 ride, from the line the hourly sync fits (WORKLOG D307).
+
+:mod:`.personal` is the line, :mod:`.backtest` how it was judged against the table, ``traen.sync.own_hr`` the job that
+fits and stores it. A plan write reads the stored one with its anchors (``zones_view.anchor_reader``) and records the
+range on the revision it cuts (:mod:`traen.analytics.prediction`), so a refit moves no range already recorded.
+
+**Where a range is given**, and nowhere else: what the backtest showed.
+
+- A steady ride in :data:`ZONE`, its range **for riding indoors**: outdoors was read on nine stretches of four rides
+  and there the line read low, so a ride outdoors is not compared with it (:func:`.expected.score_hr`).
+- The bout known by its zone alone, at its planned place in the session: the zone's outputs pooled, as it was scored.
+  A bout written at a percent of FTP is read by its zone too: how close a ride keeps to its target was not tested.
+- No longer than :data:`LONGEST_BOUT_S`, over by :data:`LATEST_END_S` of the session and planned no more than
+  :data:`FURTHEST_AHEAD_DAYS` ahead: beyond these nothing was tested. A sync that stopped fitting falls silent so too.
+- On a usable FTP and LTHR, as every expected heart rate.
+- For an athlete whose own rides it has held: :func:`replayed` forecasts each of the last months' indoor rides from
+  the ones before it, and :func:`read_own_hr` returns a line only when that share passes ``expected.coverage_passes``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
+
+import structlog
+from pydantic import BaseModel, ConfigDict, ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
+from traen.analytics.response import personal
+from traen.analytics.response.expected import SCORED_FROM_SECONDS, coverage_passes
+from traen.analytics.response.models import ExpectedHr
+from traen.intensity_domains import DomainBand, band_at
+from traen.rpe import zone_bands
+
+logger = structlog.get_logger(__name__)
+
+SPORT, ZONE = "bike", "Z2"
+#: The longest bout and the latest end the backtest held in the zone (106 min, minute 135), rounded down.
+LONGEST_BOUT_S = 105 * 60.0
+LATEST_END_S = 135 * 60.0
+#: The furthest ahead of its newest day the line was tested.
+FURTHEST_AHEAD_DAYS = 14
+
+
+class OwnHr(BaseModel):
+    """One athlete's stored line, and how it has held on their own indoor rides in the zone."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    #: The day the line is for: every stretch before it counts.
+    fitted_for: dt.date
+    line: personal.PersonalHr
+    #: The stretches it was replayed on, from how many rides, and how many its range held.
+    judged: int
+    judged_rides: int
+    held: int
+
+    @property
+    def passes(self) -> bool:
+        return coverage_passes(self.held / self.judged if self.judged else None, self.judged, self.judged_rides)
+
+    def expected(
+        self, band: DomainBand, seconds: float, *, start_s: float, day: dt.date, ftp: float, lthr: float
+    ) -> ExpectedHr | None:
+        """The range of a ride's steady bout of ``seconds`` in ``band``, ``start_s`` into a session on ``day``; None
+        where none is given (the module docstring)."""
+        ahead = max(0, (day - self.fitted_for).days)
+        if (
+            band.name != ZONE or band.upper is None or ahead > FURTHEST_AHEAD_DAYS
+            or seconds > LONGEST_BOUT_S or start_s + seconds > LATEST_END_S
+        ):
+            return None
+        middle = (seconds + SCORED_FROM_SECONDS) / 2
+        effort = personal.Effort(output=0.0, session_minutes=(start_s + middle) / 60, bout_minutes=middle / 60,
+                                 mid=band.domain != "low", indoor=True)
+        low, high = _zone_range(self.line.ahead(ahead), effort, band, ftp)
+        return ExpectedHr(zone=band.name, low_bpm=low, high_bpm=high, drift_high_bpm=high, lthr_bpm=float(lthr),
+                          basis="own_rides_indoors", seconds=float(seconds))
+
+
+def _zone_range(line: personal.PersonalHr, effort: personal.Effort, band: DomainBand, output: float) -> tuple[int, int]:
+    low, high = personal.pooled(personal.across_zone(line, effort, band.lower * output, band.upper * output))
+    return round(low), round(high)
+
+
+def band_of(sport: str, output: float, threshold: float, zone_sets: Mapping | None = None) -> DomainBand:
+    return band_at(zone_bands(DEFAULT_REFERENCE_FOR_SPORT[sport], zone_sets), output / threshold)
+
+
+def placed(
+    sport: str, observed: personal.Observed, anchors: personal.Anchors, zone_sets: Mapping | None = None
+) -> personal.Observed | None:
+    """The stretch under ``anchors``, its effort told whether it sits in the mid domain, which its drift goes by; None
+    above threshold, where no line holds."""
+    output = observed.effort.output
+    if output > anchors.output:
+        return None
+    mid = band_of(sport, output, anchors.output, zone_sets).domain != "low"
+    return replace(observed, effort=replace(observed.effort, mid=mid))
+
+
+def fit_own_hr(
+    rides: Sequence[personal.Observed], day: dt.date, anchors: personal.Anchors, active_days: Collection[dt.date],
+    *, replay_from: dt.date, zone_sets: Mapping | None = None,
+) -> OwnHr | None:
+    """The line for ``day`` from the steady stretches of ``rides``, with its replay from ``replay_from`` on; None where
+    :func:`personal.fit` gives none."""
+    under = [o for ride in rides if (o := placed(SPORT, ride, anchors, zone_sets))]
+    line = personal.fit(under, day, anchors, active_days)
+    if line is None:
+        return None
+    judged = replayed(under, anchors, active_days, first=replay_from, last=day, zone_sets=zone_sets)
+    return OwnHr(fitted_for=day, line=line, judged=len(judged), judged_rides=len({ride for ride, _ in judged}),
+                 held=sum(held for _, held in judged))
+
+
+def replayed(
+    rides: Sequence[personal.Observed], anchors: personal.Anchors, active_days: Collection[dt.date], *,
+    first: dt.date, last: dt.date, zone_sets: Mapping | None = None,
+) -> list[tuple[str, bool]]:
+    """Each indoor stretch in the zone from ``first`` to before ``last``, forecast from the days before its own: its
+    ride, and whether the range held it. Forward in time but for the thresholds, which are today's throughout: the
+    question is whether the line as it is drawn now fits the athlete (the backtest read each day's own)."""
+    out = []
+    due = [o for o in rides if first <= o.day < last and o.effort.indoor
+           and band_of(SPORT, o.effort.output, anchors.output, zone_sets).name == ZONE]
+    for day in sorted({o.day for o in due}):
+        line = personal.fit(rides, day, anchors, active_days)
+        for o in (o for o in due if o.day == day and line is not None):
+            band = band_of(SPORT, o.effort.output, anchors.output, zone_sets)
+            low, high = _zone_range(line, o.effort, band, anchors.output)
+            out.append((o.session, low <= o.hr <= high))
+    return out
+
+
+def read_own_hr(session: Session) -> OwnHr | None:
+    """The athlete's stored line when it has held on their own rides (:attr:`OwnHr.passes`), else None. A row an
+    older build stored in another shape reads as none until the next sync writes it again."""
+    from traen.db.own_hr_models import OwnHrLine
+
+    fitted = session.execute(select(OwnHrLine.fitted)).scalar_one_or_none()
+    if fitted is None:
+        return None
+    try:
+        own = OwnHr.model_validate(fitted)
+    except ValidationError:
+        logger.warning("own_hr.unreadable")
+        return None
+    return own if own.passes else None

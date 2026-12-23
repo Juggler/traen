@@ -54,6 +54,17 @@ class RestingHrUsed(BaseModel):
     observed_on: dt.date | None = None
 
 
+class OwnHrUsed(BaseModel):
+    """The athlete's own heart-rate line a bout's expected HR was read from (``own_hr.OwnHr``): the day it was fitted
+    for, on how many rides, and how many of the stretches it was replayed on it held."""
+
+    model_config = _CFG
+    fitted_for: dt.date
+    rides: int
+    judged: int
+    held: int
+
+
 class PredictionInputs(BaseModel):
     """Enough to reproduce the prediction: what it was computed from."""
 
@@ -71,6 +82,8 @@ class PredictionInputs(BaseModel):
     #: a swim.
     instrument: Literal["pace", "power", "hr"] | None = None
     resting_hr: RestingHrUsed | None = None
+    #: Only where a bout's expected HR is the athlete's own range. The line's coefficients are not kept: the range is.
+    own_hr: OwnHrUsed | None = None
 
 
 class PlannedAnalysis(BaseModel):

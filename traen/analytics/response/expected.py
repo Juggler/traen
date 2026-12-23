@@ -4,7 +4,8 @@ V-A1 to V-A6).
 A planned bout names one authored measure (the authoring contract's one-measure rule,
 W2a). This module translates it into what the other measures are **expected** to read —
 population predictions with wide individual error, shown beside the prescription as a
-secondary line and never exported to a device:
+secondary line and never exported to a device. One is the athlete's own: the heart rate of a
+steady zone 2 ride indoors (:mod:`.own_hr`), where the table is not enabled:
 
 - **expected HR** (a bpm range) for a steady power- or pace-authored work bout of at
   least 6 min at or below threshold, with a usable LTHR for the sport, for a sport and
@@ -45,7 +46,7 @@ Every table and constant is plain frozen data, so W2c can hash it.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 
 from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
@@ -255,6 +256,10 @@ def expected_hr(
 
 # ── one planned bout ─────────────────────────────────────────────────────────
 
+#: The athlete's own range of a steady bout, by its zone's band and its seconds (``own_hr.OwnHr.expected``, bound to
+#: the session's day and the bout's start); None where it gives none.
+OwnRange = Callable[[DomainBand, float], ExpectedHr | None]
+
 
 def _target(bout: PlannedBout) -> IntensityTarget | None:
     modes = (bout.intensity_zone, bout.intensity_percent, bout.intensity_offset)
@@ -348,11 +353,13 @@ def expect_bout(
     zone_sets: Mapping | None = None,
     *,
     enabled: frozenset[tuple[str, str]] | None = None,
+    own: OwnRange | None = None,
 ) -> BoutExpectation | None:
     """What one planned WORK bout is expected to cost; None for any other bout, or when
     nothing can be said. ``profile`` is the athlete's usable anchors (the targeting
     dictionary: a provisional LTHR is never in it) and ``zone_sets`` the current zone sets,
-    both in resolver form; ``enabled`` defaults to :data:`EXPECTED_HR_ENABLED`."""
+    both in resolver form; ``enabled`` defaults to :data:`EXPECTED_HR_ENABLED`. ``own`` is asked for
+    a steady bout the table is not enabled for, and only a plan write passes one."""
     if bout.intent != "work":
         return None
     zone_sets = zone_sets or {}
@@ -398,11 +405,12 @@ def expect_bout(
                 withheld = "above_threshold"
             elif lthr is None:
                 withheld = "no_lthr"
-            elif (sport, band.name) not in allowed:
-                withheld = "not_enabled"
-            else:
+            elif (sport, band.name) in allowed:
                 hr = expected_hr(sport, band.name, lthr, seconds, zone_sets)
                 withheld = None if hr is not None else "above_threshold"
+            else:
+                hr = own(band, seconds) if own is not None else None
+                withheld = None if hr is not None else "not_enabled"
 
     expectation = BoutExpectation(hr=hr, output=output, rpe=rpe, hr_withheld=withheld)
     return None if expectation.empty else expectation
@@ -438,13 +446,18 @@ def score_hr(
     end_s: float,
     *,
     temp_c: float | None = None,
+    indoor: bool = False,
 ) -> HrVsExpected:
     """``hr_vs_expected`` for one executed steady bout (``start_s``..``end_s`` into the
-    activity), against its expected range, the drift allowance read at the executed
-    bout's length. Heat marks it conditions-affected instead of scoring it."""
+    activity), against its expected range, a table's drift allowance read at the executed
+    bout's length. Heat marks it conditions-affected instead of scoring it, and the athlete's
+    own range, which is for riding indoors, is not compared with a ride outdoors."""
     seconds = end_s - start_s
-    high = round(drift_high(expected.high_bpm, seconds)) if expected.high_bpm is not None else None
+    own = expected.basis == "own_rides_indoors"
+    high = expected.high_bpm if own or expected.high_bpm is None else round(drift_high(expected.high_bpm, seconds))
     base = {"expected_low_bpm": expected.low_bpm, "expected_high_bpm": high, "zone": expected.zone}
+    if own and not indoor:
+        return HrVsExpected(verdict="not_comparable", reason="the expected range is for riding indoors", **base)
     if hr is None:
         return HrVsExpected(verdict="not_comparable", reason="no HR stream", **base)
     if seconds < MIN_STEADY_SECONDS:
