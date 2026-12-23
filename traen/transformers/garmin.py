@@ -1860,17 +1860,19 @@ def _session_bouts(
     laps. So are a run's or ride's when it recorded no output and the watch stated no steps: laps
     pressed and typed on heart rate can show reps, and never that the session was steady."""
     zones = _band_zones(zone_sets, thresholds.sport, thresholds.metric)
-    typed = bouts_from_typed_laps(
-        intent.values, thresholds, splits, zones, paused=intent.paused, observed=intent.observed
-    )
+    pressed = parts_from_pressed_laps(splits) if sport_type in PART_SPORTS else None
+    typed = None
+    if sport_type == SportType.SWIM or (output is None and pressed and not steps):
+        typed = bouts_from_typed_laps(
+            intent.values, thresholds, splits, zones, paused=intent.paused, observed=intent.observed
+        )
     if sport_type == SportType.SWIM:
         return typed
-    pressed = parts_from_pressed_laps(splits) if sport_type in PART_SPORTS else None
     result = detect_bouts(
         intent.values, thresholds, output=output, pressed=pressed or (), steps=steps, zones=zones,
         paused=intent.paused, observed=intent.observed,
     )
-    if output is None and pressed and not steps and typed.structure != "continuous":
+    if typed is not None and typed.structure != "continuous":
         result.work_bouts, result.structure = typed.work_bouts, typed.structure
     return result
 
