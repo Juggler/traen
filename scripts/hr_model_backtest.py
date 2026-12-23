@@ -280,8 +280,17 @@ def _develop(path: Path) -> None:
     print("development stretches:", json.dumps(Counter(r.sport for r in earlier)), "with a stand-in threshold:",
           json.dumps(Counter(r.sport for r in earlier if r.anchors)))
     first = min(r.observed.day for r in earlier)
-    for t in backtest.choose(earlier, active, first, SCORED_FROM - dt.timedelta(days=1)):
+    last = SCORED_FROM - dt.timedelta(days=1)
+    table = backtest.choose(earlier, active, first, last)
+    for t in table:
         print(t["score"], t["settings"], json.dumps(t["sports"]), "less the start:", json.dumps(t["less_the_start"]))
+    results = {name: backtest.forward(earlier, active, how, first, last, min_sessions=fewest)[0]
+               for name, (how, fewest) in backtest.rivals(table[0]["settings"]).items()}
+    for sport in ("bike", "run"):
+        ours = [s for s in results["personal line"] if s.row.sport == sport]
+        for name, theirs in results.items():
+            _line(f"{sport}, the best option's personal line less {name}, output known",
+                  backtest.between(ours, theirs, lambda s: s.by_output))
 
 
 def _score(path: Path) -> None:

@@ -44,11 +44,12 @@ from traen.intensity_domains import DomainBand, band_at
 from traen.rpe import zone_bands
 
 #: The development period's options. The first is the starting point. The slope's spread is not among them: it is
-#: about the thresholds' slope, which that period does not have (it stays at the people's spread, E-S63).
+#: about the thresholds' slope, which that period does not have (it stays at the people's spread, E-S63). The walks
+#: over 0.6 were added when 0.6 came out best at the grid's edge, still on the development period alone.
 GRID: tuple[personal.Settings, ...] = tuple(
     personal.Settings(window_days=window, level_walk=walk, drift=drift)
     for window in (90, 60)
-    for walk in (0.3, 0.0, 0.15, 0.6)
+    for walk in (0.3, 0.0, 0.15, 0.6, 1.0, 1.5)
     for drift in ("log", "linear")
 )
 #: The stand-in for the thresholds: the median of so many sessions' hardest steady stretch, the hardest sessions of the
