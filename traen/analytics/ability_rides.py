@@ -1,7 +1,7 @@
 """The athlete's rides as the power curve reads them (``ability_curve``): the one place the estimate meets the store.
 
 A ride brings its stored best efforts and what the athlete said of its hardest part (``SessionReport``). Recordings
-with a sensor artefact or flagged by the athlete bring nothing, as in ``duration_curve``. A ride the athlete called
+with a sensor artefact or flagged by the athlete bring no power, as in ``duration_curve``. A ride the athlete called
 all out is also read at :data:`ALL_OUT_DURATIONS` from its stored stream, since the stored best efforts jump from 20
 to 60 minutes and a 50-minute climb would otherwise count as its best 20 minutes. A stop counts as time (D308).
 """
@@ -37,23 +37,26 @@ def best_means(power: list[float | None], step_s: int, durations: tuple[int, ...
 
 
 def read_rides(session: Session) -> list[Ride]:
-    """Every ride with power of the athlete in scope."""
+    """Every ride of the athlete in scope, in the order they were ridden; one without usable power brings its day."""
     said = {report.raw_activity_id: report for report in session.execute(
-        select(SessionReport.raw_activity_id, SessionReport.effort_label, SessionReport.fresh)
-        .where(SessionReport.raw_activity_id.is_not(None), SessionReport.effort_label.is_not(None)))}
-    rides: dict[uuid.UUID, tuple[dt.date, uuid.UUID]] = {}
-    bests: dict[uuid.UUID, dict[int, float]] = {}
-    for row in session.execute(
-        select(ActivityResult.id, ActivityResult.raw_activity_id, ActivityResult.started_at, ActivityResult.anomalies,
-               PeakEffort.duration_seconds, PeakEffort.value)
-        .join(PeakEffort, PeakEffort.activity_result_id == ActivityResult.id)
-        .where(ActivityResult.sport_type == SportType.BIKE, PeakEffort.effort_type == "power",
-               PeakEffort.duration_seconds.is_not(None))
+        select(SessionReport.raw_activity_id, SessionReport.effort_label, SessionReport.fresh,
+               SessionReport.minutes_in_reserve).where(SessionReport.raw_activity_id.is_not(None)))}
+    # Nothing left says all out under any label (``EffortLabel``).
+    spent = {raw for raw, r in said.items() if r.effort_label == "all_out" or r.minutes_in_reserve == 0}
+    pushed = {raw for raw, r in said.items() if r.effort_label in ("race", "hard")}
+    rows = session.execute(
+        select(ActivityResult.id, ActivityResult.raw_activity_id, ActivityResult.started_at, ActivityResult.anomalies)
+        .where(ActivityResult.sport_type == SportType.BIKE).order_by(ActivityResult.started_at, ActivityResult.id)
+    ).all()
+    usable = {row.id for row in rows if not BLOCKING_ANOMALIES.intersection(row.anomalies or [])}
+    bests: dict[uuid.UUID, dict[int, float]] = {row.id: {} for row in rows}
+    for key, seconds, watts in session.execute(
+        select(PeakEffort.activity_result_id, PeakEffort.duration_seconds, PeakEffort.value)
+        .where(PeakEffort.effort_type == "power", PeakEffort.duration_seconds.is_not(None))
     ):
-        if not BLOCKING_ANOMALIES.intersection(row.anomalies or []):
-            rides[row.id] = (athlete_day(row.started_at), row.raw_activity_id)
-            bests.setdefault(row.id, {})[row.duration_seconds] = row.value
-    all_out = [key for key, (_day, raw) in rides.items() if raw in said and said[raw].effort_label == "all_out"]
+        if key in usable:
+            bests[key][seconds] = watts
+    all_out = [row.id for row in rows if row.id in usable and row.raw_activity_id in spent]
     for stream in session.scalars(
         select(ActivityStream).where(ActivityStream.activity_result_id.in_(all_out))
         .options(undefer(ActivityStream.payload))
@@ -63,7 +66,8 @@ def read_rides(session: Session) -> list[Ride]:
         if power:
             longer = best_means(power, payload.step_s, ALL_OUT_DURATIONS)
             bests[stream.activity_result_id] = longer | bests[stream.activity_result_id]
-    return [Ride(day, bests[key], *(said[raw][1:] if raw in said else ())) for key, (day, raw) in rides.items()]
+    return [Ride(athlete_day(row.started_at), bests[row.id], raw in spent, raw in pushed,
+                 raw in said and said[raw].fresh is True) for row in rows for raw in [row.raw_activity_id]]
 
 
 def power_curve(session: Session) -> AbilityCurve:

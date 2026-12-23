@@ -39,7 +39,14 @@ from traen.db.errors import log_swallowed
 from traen.db.models import ActivityResult, RawActivity
 from traen.pages.dashboard._card import chip_view, nothing_yet
 from traen.pages.dashboard._range import RANGE_WORDS, offered, range_row, with_ranges
-from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE, anchor_words, day_label, measure_parts, no_data
+from traen.pages.dashboard._text import (
+    THRESHOLDS_UNREADABLE,
+    anchor_words,
+    day_label,
+    day_span,
+    measure_parts,
+    no_data,
+)
 from traen.pages.dashboard.stats_context import StatsContext
 from traen.schemas.dashboard import (
     BestCurvePlot,
@@ -237,17 +244,25 @@ def _estimate(session: Session, today: dt.date) -> tuple[list[EstimatePoint], st
     now = {e.seconds: e for e in curve.on(curve_day(today), _BIKE_SECONDS.values())}
     if not now:
         return [], ""
-    lead = now[_BIKE_SECONDS[_LEAD_ANCHOR["bike"]]]
+    lead, last = now[_BIKE_SECONDS[_LEAD_ANCHOR["bike"]]], curve.last_effort(curve_day(today))
     text = (f" All out for {anchor_words(_LEAD_ANCHOR['bike'])} now: about {lead.watts:.0f} W, {lead.low:.0f} to "
-            f"{lead.high:.0f}, an estimate on trial")
+            f"{lead.high:.0f} four times in five. An estimate on trial; your last all-out effort was "
+            f"{day_span(last, last, today=today)}.")
     judged = [j for j in curve.judged if TRIAL_FROM < j.day <= today]
     if judged:
-        text += (f", inside its range on {sum(j.inside for j in judged)} of {len(judged)} all-out efforts "
-                 f"and nearer than the effort before on {sum(j.closer for j in judged)}")
+        text += (f" Of {len(judged)} all-out efforts it held {sum(j.inside for j in judged)} in its range and was "
+                 f"nearer than the effort before on {sum(j.closer for j in judged)}.")
+    # The line is drawn unbroken, so it ends where the range first grows too wide on either side of the lead.
+    order = list(_BIKE_SECONDS.items())
+    middle = [anchor for anchor, _s in order].index(_LEAD_ANCHOR["bike"])
+    known = [e.high <= WIDEST_RANGE * e.low for _a, s in order for e in [now[s]]]
+    first = next((i + 1 for i in range(middle, -1, -1) if not known[i]), 0)
+    end = next((i for i in range(middle, len(order)) if not known[i]), len(order))
     return [
-        EstimatePoint(anchor=anchor, x=seconds, value=round(e.watts), low=round(e.low), high=round(e.high))
-        for anchor, seconds in _BIKE_SECONDS.items() if (e := now[seconds]).high <= WIDEST_RANGE * e.low
-    ], text + "."
+        EstimatePoint(anchor=anchor, x=seconds, value=round(now[seconds].watts), low=round(now[seconds].low),
+                      high=round(now[seconds].high))
+        for anchor, seconds in order[first:end]
+    ], text
 
 
 def _best_efforts(session: Session, ctx: StatsContext) -> ViewPayload:

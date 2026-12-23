@@ -9,11 +9,11 @@
 
 ## Key findings
 - Two 20-min time trials: 342 ± 36 W and 344 ± 33 W, typical error of the mean (TEM, the abstract's term) 4.6 W (about 1.3 %), ICC 0.99.
-- 4-min time trials: TEM 8.1 W, ICC 0.98; critical power from the 4- and 20-min trials: TEM 6.5 W.
+- 4-min time trials: 417 ± 45 W and 412 ± 49 W, TEM 8.1 W, ICC 0.98, R² 0.95 with 60-min power; critical power from the 4- and 20-min trials: TEM 6.5 W.
 - 20-min against 60-min power (309 ± 26 W): R² 0.92.
 
 ## Limits
 n = 8, all male and well trained, laboratory; the time between trials is not in the abstract.
 
 ## Used by
-E-S139, E-S283
+E-S139, E-S283, E-S284

@@ -40,18 +40,26 @@ def test_an_all_out_ride_is_read_at_the_durations_between_twenty_minutes_and_an_
         _ride(s, DAY, {1200: 250.0, 3600: 225.0}, said={"effort_label": "all_out", "fresh": True}, power=climb)
         _ride(s, DAY + dt.timedelta(1), {1200: 250.0}, said={"session_rpe": 9}, power=climb)
     rides = _rides()
-    assert rides[DAY].effort == "all_out" and rides[DAY].fresh is True
+    assert rides[DAY].all_out and rides[DAY].rested
     assert rides[DAY].bests == {600: 250.0, 900: 250.0, 1200: 250.0, 1800: 250.0, 2400: 250.0, 3000: 250.0, 3600: 225.0}
     other = rides[DAY + dt.timedelta(1)]
-    assert (other.effort, other.bests) == (None, {1200: 250.0})
+    assert (other.all_out, other.bests) == (False, {1200: 250.0})
 
 
-def test_a_recording_with_an_artefact_or_flagged_brings_nothing():
+def test_a_race_with_nothing_left_was_all_out_and_a_hard_ride_with_minutes_left_was_not():
+    with open_session() as s:
+        _ride(s, DAY, {1200: 250.0}, said={"effort_label": "race", "minutes_in_reserve": 0})
+        _ride(s, DAY + dt.timedelta(1), {1200: 250.0}, said={"effort_label": "hard", "minutes_in_reserve": 5})
+    assert [(r.all_out, r.pushed) for r in _rides().values()] == [(True, True), (False, True)]
+
+
+def test_a_recording_with_an_artefact_or_flagged_brings_its_day_and_no_power():
     with open_session() as s:
         _ride(s, DAY, {1200: 200.0}, anomalies=["power_spikes"])
         _ride(s, DAY + dt.timedelta(1), {1200: 200.0}, anomalies=[ATHLETE_FLAGGED])
         _ride(s, DAY + dt.timedelta(2), {1200: 200.0}, anomalies=["hr_dropouts"])
-    assert list(_rides()) == [DAY + dt.timedelta(2)]
+        _ride(s, DAY + dt.timedelta(3), {})
+    assert [r.bests for r in _rides().values()] == [{}, {}, {1200: 200.0}, {}]
 
 
 def test_a_stop_counts_as_time_with_no_power():

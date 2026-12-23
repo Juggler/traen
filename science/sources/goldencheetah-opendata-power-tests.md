@@ -2,46 +2,55 @@
 
 - **Citation:** GoldenCheetah, the OpenData project. https://huggingface.co/datasets/GoldenCheetah/opendata-test
   (revision 351f8bcb, 2026-11-26).
-- **Type:** public data set (CC0), analysed by traen; not a published study
-- **Population:** 6,515 anonymous users of GoldenCheetah, 2.6 million activities; no level, sex or age read. 1.3 million
-  rides with power between 2006 and 2020 were used
+- **Type:** public data set (CC0), analysed by traen (`scripts/power_curve_backtest.py`); not a published study
+- **Population:** anonymous users of GoldenCheetah, 2.6 million activities; no level, sex or age read. Rides with power
+  between 2006 and 2020 were used
 - **Access:** open (CC0); **File:** none
 - **Read:** 2026-12-23, by the build (D309), the per-activity best powers and heart rates
 
 ## How it was read
-- **An all-out effort is inferred**, since nobody labelled one: the ride's best 20 min with heart rate above 88 % of the
-  rider's top, evenly paced (best 10 min under 1.05 and best 5 min under 1.12 of it), and the best 30 min under 0.92 of
-  it, so the rider stopped there. Other durations alike.
-- **Forward in time only:** each effort is predicted from the days before it; the first 90 days, and an effort within
-  5 days of the last, are not scored. Two efforts more than about 40 % apart are taken as an error in the data.
-- Riders with two or more such efforts were split at random, half A and half B. Weights were compared on A; the numbers
-  below are B's.
+- **An all-out effort is inferred**, since nobody labelled one: even, near the rider's top heart rate, and the rider
+  stopped after it (the limits: `EFFORT` in the script).
+- **Forward in time only:** the rule reads each rider's rides in order and predicts each effort on its morning. A rider's
+  first 90 days, an effort within 5 days of the last, and two more than about 40 % apart are not scored.
+- Riders with two or more such efforts were split at random. The rule was chosen on half A; the numbers are half B's.
 
-## Key findings (half B: 3,466 efforts of 20 min, 768 riders)
-- **Mean miss 5.85 %, the latest effort's 6.67 %.** Over the bootstrap of riders the gain was 0.83 points (95 % 0.65 to
-  1.00; run before the last rule, the floor, which moved nothing measurable). After 90 days or more without an effort:
-  6.94 against 8.32 % (n = 1,187).
-- It is not nearer more often: 49 % of the efforts. The gain is in the large misses.
-- 82.6 % of the results fell in the 80 % range (79.9 % after 90 days or more); mean half width 9.9 %.
-- After an easy month (best 20 min under 90 % of the half year's best): 6.80 against 7.36 %, reading 1.8 % low; under
-  80 %: 7.91 against 8.23 %.
-- On A (3,705 efforts): equal parts 5.92 %; one part halved or doubled 5.86 to 6.27; without the average 6.40, without
-  training 6.42; a look-back of 28 to 120 days for training 5.98 to 6.12 (before a low effort counted half).
-- Half the latest effort and half the best 20 min of 28 days times the rider's margin: 6.32 against 6.65 % (7,006
-  efforts, 1,485 riders), but no better than the latest effort after an easy month, where it reads 2.6 % low.
-- **Running** (20-min pace, the same rule): 6.07 against 6.31 %, a gain of 0.32 points (95 % -0.23 to 0.87): not shown
-  to help.
+## Key findings (half B, 1,679 riders)
+| Effort | n | The curve missed by | The effort before by | In the 80 % range |
+|---|---|---|---|---|
+| 1 min | 4,892 | 10.6 % | 11.2 % | 76 % |
+| 3 min | 3,449 | 8.1 % | 8.6 % | 84 % |
+| 5 min | 4,171 | 8.0 % | 9.0 % | 82 % |
+| 10 min | 6,779 | 7.1 % | 8.1 % | 81 % |
+| 20 min | 3,576 | 6.6 % | 8.0 % | 84 % |
+| 30 min | 4,561 | 6.7 % | 7.4 % | 82 % |
+| 60 min | 2,221 | 7.5 % | 8.3 % | 81 % |
+| 10 min and longer | 17,137 | 6.95 % | 7.90 % | 82 % |
+| of them, 90 days or more since the last | 2,726 | 8.6 % | 10.1 % | 78 % |
+| of them, after an easy month | 4,596 | 7.6 % | 8.5 % | 79 % |
+
+- The gain at 10 min and longer: 0.95 points (95 % 0.85 to 1.04, bootstrap over riders). Nearer than the effort before
+  in 52 %: the gain is in the large misses. The curve reads 2.1 % high on average, the effort before 0.3 % low.
+- An easy month: the best 20 min of 28 days under 90 % of the half year's.
+- **The three parts** (20-min efforts of half A, 3,705): equal parts 5.92 %; one halved or doubled 5.86 to 6.27; without
+  the average 6.40, without training 6.42. A look-back of 28 to 120 days for training: 5.98 to 6.12.
+- **Choices with little in them** (half A, 10 min and longer): an effort below the curve counted in full 6.87 %, counted
+  half 6.85; every ride over the curve a floor 7.09, only an all-out one 6.85.
+- **Training that may only raise the level** (20-min efforts of half A, 3,523): 5.99 against 5.81 %, reading 2.8 % high
+  after an easy month against 0.1.
+- **Running** (20-min pace, an earlier form of the rule, half B): 6.07 against 6.31 %, a gain of 0.32 points (95 % -0.23
+  to 0.87): not shown to help.
 - **Shape**, power over 20-min power, the median rider. Inferred efforts within 60 days: 10 min 1.03, 5 min 1.13, 3 min
   1.21, 1 min 1.46, 30 min 0.93, 60 min 0.88. A season's bests: 10 min 1.06, 5 min 1.18, 3 min 1.27, 2 min 1.38, 1 min
   1.70, 30 s 2.21, 15 s 2.77, 5 s 3.36, 60 min 0.87 (few ride an hour all out).
-- **Between riders** the spread of that shape (log) is about 0.05 per square root of log duration for the inferred
-  efforts of 1 to 60 min, about 0.10 for a season's bests under 10 min.
+- **Between riders** the spread of that shape (log) per square root of log duration: about 0.05 for the inferred efforts
+  of 1 to 60 min, about 0.10 for a season's bests under 10 min.
 
 ## Limits
-Efforts are inferred, so some are not maximal and a true one can be missed: a miss here is part prediction, part label,
-and the latest effort carries the same error. Meters are uncalibrated and unnamed; indoor and outdoor rides are mixed.
-Users of an analysis program, not a sample of cyclists. Rider weights and the rule were chosen on this same data set
-(half A, and earlier tries on parts of the whole), so half B is held out by rider, not a fresh data set.
+Efforts are inferred, so some are not maximal and a true one can be missed. A noisy result counts in full against the
+effort before and by a third against an average of three, so part of the gain is noise averaged away. Meters are
+uncalibrated and unnamed; indoor and outdoor rides are mixed. Users of an analysis program, not a sample of cyclists.
+Half B is held out by rider, not a fresh data set: earlier forms of the rule were scored on parts of it.
 
 ## Used by
 E-S284, E-S285

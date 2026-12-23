@@ -6,6 +6,7 @@ personal bests read the duration curve with its plausibility filter.
 from __future__ import annotations
 
 import datetime as dt
+from types import SimpleNamespace
 
 import pytest
 import time_machine
@@ -29,6 +30,7 @@ from tests.traen.pages.dashboard.stats_seed import (
     snapshot,
     week,
 )
+from traen.analytics.ability_curve import Estimate
 from traen.db.models import ActivityResult, AnchorId, AnchorSport, PeakEffort, RawActivity, WellnessMetric
 from traen.db.session import open_session
 from traen.db.session_report_models import SessionReport
@@ -205,8 +207,9 @@ def test_the_bike_card_draws_what_they_could_hold_now_with_its_range(efforts):
     now = {p.anchor: p for p in card.plot.estimate}
     assert list(now) == ["3min", "5min", "12min", "20min", "60min"]  # shorter, the range says too little yet
     assert now["20min"].value == 290 and now["20min"].low < 290 < now["20min"].high
-    assert card.takeaway == (f"All-time 310 W, May 2026. All out for 20 min now: about 290 W, "
-                             f"{now['20min'].low:.0f} to {now['20min'].high:.0f}, an estimate on trial.")
+    assert card.takeaway == (
+        f"All-time 310 W, May 2026. All out for 20 min now: about 290 W, {now['20min'].low:.0f} to "
+        f"{now['20min'].high:.0f} four times in five. An estimate on trial; your last all-out effort was Fri 25 Sep.")
     run = option(snap, "perf.best_efforts", "run")
     assert run.plot.estimate == [] and "trial" not in run.takeaway
 
@@ -216,7 +219,18 @@ def test_the_bike_card_says_how_the_trial_goes(monkeypatch):
     for day, watts in ((dt.date(2026, 8, 20), 280.0), (dt.date(2026, 9, 10), 284.0), (dt.date(2026, 9, 25), 400.0)):
         _tested(day, watts)
     assert option(snapshot(), "perf.best_efforts", "bike").takeaway.endswith(
-        "an estimate on trial, inside its range on 1 of 2 all-out efforts and nearer than the effort before on 0.")
+        "Of 2 all-out efforts it held 1 in its range and was nearer than the effort before on 0.")
+
+
+def test_the_estimate_ends_where_its_range_grows_too_wide(monkeypatch):
+    """The chart joins its points: past a duration left out it would draw a line nobody worked out."""
+    widths = {5: 1.2, 30: 1.2, 60: 1.6, 180: 1.4, 300: 1.4, 720: 1.2, 1200: 1.1, 3600: 1.2}
+    curve = SimpleNamespace(
+        on=lambda _day, sizes: [Estimate(s, 200.0, 200.0, 200.0 * widths[s]) for s in sizes],
+        last_effort=lambda _day: dt.date(2026, 9, 25), judged=[])
+    monkeypatch.setattr(progress, "power_curve", lambda _session: curve)
+    points, _text = progress._estimate(None, dt.date(2026, 9, 30))
+    assert [p.anchor for p in points] == ["3min", "5min", "12min", "20min", "60min"]
 
 
 def test_best_efforts_with_nothing_yet_is_one_option_with_no_plot():
