@@ -1,21 +1,23 @@
 """The athlete's own heart rate at an output: an estimate with a range, moved by their recent steady stretches.
 
 One line per sport, ``HR = level + slope * (output - centre) + drift``, linear up to about the second threshold
-(E-S262). Only the level is the athlete's own:
+(E-S262). The level and the drift are fitted to the athlete; the slope is not:
 
 - **slope**: ``hr_at_pace.slope_k``'s, from the resting heart rate + 26 at no output to the LTHR at threshold (E-S219;
   on a ride the 26 is a heuristic carried over, E-S263). A slope fitted as well
-  (:attr:`Settings.slope_spread` above 0) predicted no better on 375 sessions (WORKLOG D307).
-- **level**: starts at that line's heart rate, +/- :data:`LEVEL_SD`, and moves toward what the stretches show in
-  proportion to how many there are. It walks from day to day (:attr:`Settings.level_walk`), so recent sessions count
-  more and the range widens with days since the last one (E-S267).
-- **drift**: a straight line in time, on the session's minutes below the mid domain and on the bout's own in it. The
-  sources read it as front-loaded (E-S265); drawn that way it predicted worse on rides and no better on runs.
+  (:attr:`Settings.slope_spread` above 0) was not measurably better (:mod:`.backtest`).
+- **level**: starts at that line's heart rate, +/- :attr:`Settings.level_sd`, and moves toward what the stretches show
+  in proportion to how many there are. It walks from day to day (:attr:`Settings.level_walk`), so recent sessions
+  count more and the range widens with days since the last one (E-S267).
+- **drift**: a straight line in time from 0.1 bpm a minute, on the session's minutes below the mid domain and on the
+  bout's own in it. The sources read it as front-loaded (E-S265); drawn that way, at their 4 to 8 bpm per e-fold, it
+  predicted worse on rides (:mod:`.backtest`), which says this drift is smaller, not that it is straight.
 
 The spread around the line is estimated with it, from :data:`RESIDUAL_SD` counted as :data:`RESIDUAL_DOF` sessions
 (E-S264), so a range is a Student-t's, never narrower than :data:`FLOOR_SD` allows. A session's stretches share its
 day, so ``n`` of them count as ``n / (1 + (n - 1) * rho)``. No range before :data:`MIN_SESSIONS` sessions since the
-last break of :data:`BREAK_DAYS` days without a run, ride or swim (E-S219: 14 days off moved it 11 bpm).
+last gap of :data:`BREAK_DAYS` days between sessions of any kind (E-S219: 14 days off moved it 11 bpm; the gap is one
+day shorter, on the safe side).
 
 An estimate beside a prescription: never a target, a threshold, a zone or a statement about readiness. How it was
 judged, and where it did not beat the table: :mod:`.backtest`.
@@ -31,13 +33,12 @@ from statistics import NormalDist
 
 from traen.analytics.hr_at_pace import STANDING_ABOVE_RESTING, slope_k
 
-#: The level's spread before any stretch, bpm (heuristic, wide on purpose).
-LEVEL_SD = 12.0
 #: The minutes the line is read at, where the drift terms are zero: about where an LTHR test reads its heart rate.
 SESSION_REFERENCE_MIN = 30.0
 BOUT_REFERENCE_MIN = 20.0
-#: Drift in bpm over one reference length, and its spread: 0.1 bpm a minute, the table's own 2 % per 30 minutes
-#: (E-S225). On the session's minutes below the mid domain, on the bout's in it, and what indoors adds.
+#: Drift in bpm over one reference length, and its spread: 0.1 bpm a minute, the table's own 2 % per 30 minutes, a
+#: little over E-S225's 7.5 bpm from minute 20 to 120. On the session's minutes below the mid domain, on the bout's in
+#: it, and what indoors adds.
 DRIFT_SESSION = (3.0, 2.0)
 DRIFT_BOUT = (2.0, 2.0)
 DRIFT_INDOOR = (0.0, 2.0)
@@ -50,7 +51,7 @@ RESIDUAL_DOF = 5.0
 FLOOR_SD = 3.0
 #: The centre of the line, as a share of the threshold output.
 CENTRE = 0.80
-#: Days without a run, ride or swim after which the earlier stretches no longer count.
+#: Days from one run, ride or swim to the next after which the earlier stretches no longer count.
 BREAK_DAYS = 14
 MIN_SESSIONS = 3
 #: The share of outcomes the range is meant to hold: about one steady bout in five falls outside with nothing wrong.
@@ -100,6 +101,8 @@ class Settings:
     """What the backtest's development period chose; frozen before the scored period was read."""
 
     window_days: int = 90
+    #: The level's spread before any stretch, bpm (heuristic, wide on purpose); 0 keeps the thresholds' level.
+    level_sd: float = 12.0
     #: How far the level may wander, bpm per square root of a day.
     level_walk: float = 0.6
     #: How far a fitted slope may leave the thresholds', as a share of it; 0 keeps theirs.
@@ -191,7 +194,8 @@ def fit(
     settings: Settings = Settings(), *, min_sessions: int = MIN_SESSIONS,
 ) -> PersonalHr | None:
     """The line for a session on ``day``, from the stretches of earlier days alone; None where the thresholds imply
-    no rising line, or with too few sessions since a break. ``active_days`` are the days with a run, ride or swim."""
+    no rising line, or with too few sessions since a break. ``active_days`` are the days with a run, ride or swim, in
+    any sport: weeks of running with no ride are no break for the ride's line, whose range widens instead."""
     if anchors.slope() <= 0:
         return None
     since = _since_break(active_days, day)
@@ -208,7 +212,7 @@ def fit(
     unit = RESIDUAL_SD**2
     drifts = (DRIFT_SESSION, DRIFT_BOUT, DRIFT_INDOOR)
     coef = [anchors.line(centre), slope, *(mean for mean, _ in drifts)]
-    spreads = (LEVEL_SD, settings.slope_spread * slope, *(sd for _, sd in drifts))
+    spreads = (settings.level_sd, settings.slope_spread * slope, *(sd for _, sd in drifts))
     size = len(coef)
     cov = [[spreads[i] ** 2 / unit if i == j else 0.0 for j in range(size)] for i in range(size)]
     walk = settings.level_walk**2 / unit

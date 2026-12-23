@@ -277,10 +277,12 @@ def _score(path: Path, first: dt.date) -> None:
     print(f"scored from {first} to {last}: {settings}")
     results = {name: backtest.forward(rows, active, how, first, last, min_sessions=fewest)[0]
                for name, (how, fewest) in backtest.rivals(settings).items()}
+    for days in (7, 14):
+        results[f"the model {days} days ahead"] = backtest.forward(rows, active, settings, first, last, ahead=days)[0]
     scored = results["the model"]
     keys = {(s.row.observed.session, s.row.observed.effort) for s in scored}
     sides = {"zone known": lambda s: s.by_zone, "zone known, table's width": lambda s: s.at_table_width,
-             "output known": lambda s: s.by_output}
+             "zone and length alone": lambda s: s.by_zone_alone, "output known": lambda s: s.by_output}
     for sport in ("bike", "run"):
         due = [r for r in rows if r.sport == sport and r.anchors and r.observed.day >= first]
         under = sum(r.observed.effort.output <= r.anchors.output for r in due)
@@ -298,10 +300,17 @@ def _score(path: Path, first: dt.date) -> None:
                 _line(f"  the model less it, {what}", backtest.between(mine, shared, sides[what]))
         cells: dict[tuple[str, str], list] = {}
         for s in mine:
-            day, share = s.row.observed.day, s.row.observed.effort.output / s.row.anchors.output
-            for group in (("zone", s.zone), ("share of threshold", _bin(share, (0.75, 0.9), "")),
-                          ("quarter", f"Q{(day.month + 2) // 3}"), *s.row.groups):
+            day, effort = s.row.observed.day, s.row.observed.effort
+            last_day = max((r.observed.day for r in rows if r.sport == sport and r.observed.day < day), default=day)
+            for group in (("zone", s.zone), (f"zone {s.zone}", "indoor" if effort.indoor else "outdoor"),
+                          ("quarter", f"Q{(day.month + 2) // 3}"),
+                          ("days since the sport's last stretch", _bin((day - last_day).days, (4, 8, 15), " days")),
+                          *s.row.groups):
                 cells.setdefault(group, []).append(s)
+        for zone in sorted({s.zone for s in mine}):
+            held = [s.row for s in mine if s.zone == zone]
+            print(f"  longest in {zone}: {max(r.seconds for r in held) / 60:.0f} min, ending no later than minute "
+                  f"{max(r.observed.effort.session_minutes + r.seconds / 120 for r in held):.0f}")
         for (name, value), members in sorted(cells.items()):
             _line(f"{name} {value}, zone known", backtest.compare(members, sides["zone known"]))
             _line(f"{name} {value}, output known", backtest.compare(members, sides["output known"]))

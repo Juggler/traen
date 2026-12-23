@@ -5,7 +5,8 @@ A stretch is steady while the output's rolling :data:`SMOOTH_S` mean keeps its l
 never from the detected bouts or the laps, so a change of either leaves the model's rows as they were. The longest
 stretch of the recording is taken first, then the longest of what is left on each side; one of at least
 ``expected.MIN_STEADY_SECONDS`` is a row, its heart rate and output the means from ``expected.SCORED_FROM_SECONDS``
-to its end (V-A1), the portion the expected range is judged on.
+to its end (V-A1), the portion the expected range is judged on. A coast's 0 W is a reading and counts in the output;
+a pause is None and ends the stretch (``traen.schemas.streams``).
 
 A run's speed is read as its flat equivalent: the speed times Minetti's cost of running at the stretch's net grade
 over the cost on the level (E-S163). A net 2 % moves the cost by 10 to 11 %, about 7-8 bpm at an easy pace, more
@@ -41,7 +42,7 @@ class Stretch:
     #: The mean heart rate and output of the scored portion; a run's output is its flat-equivalent speed.
     hr: float
     output: float
-    #: Minutes of recorded movement before the middle of the scored portion: pauses are not drift (E-S226).
+    #: Recorded minutes before the middle of the scored portion: pauses are not drift (E-S226), a coast is.
     active_minutes: float
     #: The run's net grade over the scored portion (rise over run); None on a ride.
     grade: float | None = None
@@ -113,9 +114,9 @@ def steady_stretches(
     size = max(1, SMOOTH_S // step_s)
     means = _rolling(output, hr, size)
     need = int(MIN_STEADY_SECONDS) // step_s - size  # rolling windows past the first in a six-minute stretch
-    moving = [0]
+    recorded = [0]
     for value in output:
-        moving.append(moving[-1] + (1 if value is not None and value > 0 else 0))
+        recorded.append(recorded[-1] + (value is not None))
     found: list[Stretch] = []
     spans = [(0, len(means) - 1)]
     while spans:
@@ -125,7 +126,7 @@ def steady_stretches(
             continue
         i, j = _trimmed(output, best[0], best[1] + size, SPREAD[sport])
         spans += [(first, i - size), (j, last)]
-        stretch = _row(sport, channels, output, hr, step_s, i, j, moving) if j - i >= need + size else None
+        stretch = _row(sport, channels, output, hr, step_s, i, j, recorded) if j - i >= need + size else None
         if stretch is not None:
             found.append(stretch)
     return sorted(found, key=lambda s: s.start_s)
@@ -146,28 +147,35 @@ def _trimmed(output, i: int, j: int, spread: float) -> tuple[int, int]:
     return i, j
 
 
-def _row(sport, channels, output, hr, step_s, i, j, moving) -> Stretch | None:
-    """The stretch over the bins ``i..j``; None where its scored portion cannot be read."""
+def _row(sport, channels, output, hr, step_s, i, j, recorded) -> Stretch | None:
+    """The stretch over the bins ``i..j``, each with an output; None where its scored portion cannot be read."""
     start, end = i * step_s, j * step_s
-    beat, level = scored_mean(hr, step_s, start, end), scored_mean(output, step_s, start, end)
-    if beat is None or level is None:
+    beat = scored_mean(hr, step_s, start, end)
+    if beat is None:
         return None
     first = i + int(SCORED_FROM_SECONDS) // step_s
+    level = sum(output[first:j]) / (j - first)
     grade = None
     if sport == "run":
-        grade = _net_grade(channels, first, j - 1)
+        grade = _net_grade(channels, first, j, int(SMOOTH_S) // step_s)
         if grade is None or abs(grade) > MAX_NET_GRADE:
             return None
         level *= running_cost(grade) / running_cost(0.0)
-    middle = (moving[first] + moving[j]) / 2.0
+    middle = (recorded[first] + recorded[j]) / 2.0
     return Stretch(start_s=start, end_s=end, hr=beat, output=level, active_minutes=middle * step_s / 60.0, grade=grade)
 
 
-def _net_grade(channels, first: int, last: int) -> float | None:
+def _net_grade(channels, first: int, end: int, within: int) -> float | None:
+    """Rise over run between the means of the readings in the first and the last ``within`` bins of ``first..end``."""
     altitude, distance = channels.get("altitude"), channels.get("distance")
     if not altitude or not distance:
         return None
-    ends = [(altitude[k], distance[k]) for k in (first, last)]
-    if any(a is None or d is None for a, d in ends) or ends[1][1] - ends[0][1] <= 0:
-        return None
-    return (ends[1][0] - ends[0][0]) / (ends[1][1] - ends[0][1])
+    ends = []
+    for k in (first, end - within):
+        held = [(a, d) for a, d in zip(altitude[k : k + within], distance[k : k + within], strict=True)
+                if a is not None and d is not None]
+        if not held:
+            return None
+        ends.append((sum(a for a, _ in held) / len(held), sum(d for _, d in held) / len(held)))
+    (low, start), (high, stop) = ends
+    return (high - low) / (stop - start) if stop > start else None

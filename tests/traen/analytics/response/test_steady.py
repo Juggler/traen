@@ -61,3 +61,22 @@ def test_a_run_reads_its_flat_equivalent_and_none_without_altitude():
     assert climb.output == pytest.approx(3.0 * 1.113, abs=0.01)
     assert steady_stretches("run", {"speed": speed, "hr": hr}, 5) == []
     assert steady_stretches("run", {"speed": speed, "hr": hr, **_flat(speed, grade=0.05)}, 5) == []
+
+
+def test_a_coast_counts_in_the_power_held_and_in_the_minutes():
+    """50 s at 220 W and 10 s at nothing is 183 W held, not 220; every recorded minute is a minute of the ride."""
+    power = ([220.0] * 10 + [0.0] * 2) * 30
+    (s,) = steady_stretches("bike", {"power": power, "hr": [140.0] * len(power)}, 5)
+    assert s.output == pytest.approx(183.3, abs=2.0)
+    assert s.active_minutes == pytest.approx(16.5, abs=0.2)
+    rolling = [0.0] * 360 + [200.0] * 120
+    (s,) = steady_stretches("bike", {"power": rolling, "hr": [120.0] * len(rolling)}, 5)
+    assert s.active_minutes == pytest.approx(36.5, abs=0.1)
+
+
+def test_a_missing_altitude_at_an_edge_costs_no_run():
+    speed = [3.0] * 144
+    channels = {"speed": speed, "hr": [140.0] * 144, **_flat(speed, grade=0.02)}
+    channels["altitude"][36] = channels["altitude"][-1] = None
+    (s,) = steady_stretches("run", channels, 5)
+    assert s.grade == pytest.approx(0.02, abs=0.001)

@@ -50,7 +50,7 @@ def test_the_thresholds_line():
 
 
 def test_drift_before_any_stretch_is_a_tenth_of_a_beat_a_minute():
-    """E-S225: about 7.5 bpm from minute 20 to 120 with fluid."""
+    """The table's 2 % per 30 minutes; E-S225's 7.5 bpm from minute 20 to 120 lies within the prior's spread."""
     model = fit([], DAY, RIDER, _days(5), min_sessions=0)
 
     def rise(first: Effort, later: Effort) -> float:
@@ -77,6 +77,27 @@ def test_the_slope_moves_toward_the_athletes_own_only_as_far_as_the_evidence():
     assert fit(_athlete(3, _days(40)), DAY, RIDER, _days(40)).coef[1] == RIDER.slope()  # not fitted unless asked
     assert few.cov[1][1] > 3 * many.cov[1][1]
     assert many.coef[1] == pytest.approx(0.40, abs=0.03)
+
+
+def test_the_drift_moves_with_the_athlete_and_the_slope_does_not():
+    level = [Observed(session=f"{d}", day=d, effort=replace(_easy(minutes=m), indoor=True), hr=140.0)
+             for d in _days(30) for m in (15.0, 45.0, 75.0)]
+    model = fit(level, DAY, RIDER, _days(30))
+    assert model.coef[1] == RIDER.slope() and model.coef[2] + model.coef[4] < 1.0  # 3.0 before any stretch
+
+
+def test_the_gap_that_ends_a_line_is_fourteen_days():
+    history = _athlete(10, _days(20))
+    last = history[-1].day
+    assert fit(history, last + dt.timedelta(days=13), RIDER, _days(20)) is not None
+    assert fit(history, last + dt.timedelta(days=14), RIDER, _days(20)) is None
+
+
+def test_the_range_is_never_narrower_than_the_laboratorys():
+    """E-S264: 80 % of a 3 bpm spread is 7.7 bpm."""
+    same = [Observed(session=f"{d}", day=d, effort=_easy(), hr=140.0) for d in _days(45)]
+    low, high = fit(same, DAY, RIDER, _days(45)).forecast(_easy()).range()
+    assert high - low == pytest.approx(7.7, abs=0.3)
 
 
 def test_a_break_silences_the_range_until_three_sessions_and_forgets_what_came_before():
@@ -176,6 +197,13 @@ def test_a_stretch_from_before_the_thresholds_is_history_and_is_not_scored():
     scored, silent = backtest.forward(rows, days, personal.Settings(), days[0], days[-1])
     assert [s.row.observed.day for s in scored] == days[10:] and silent == 0
     assert scored[0].by_output.middle > RIDER.line(165.0) + 5  # the ten before the thresholds moved the first one
+
+
+def test_a_forecast_days_ahead_reads_nothing_of_the_days_between():
+    days = _days(20)
+    rows = [_row(d, 150.0) for d in days[:-5]] + [_row(d, 190.0) for d in days[-5:]]
+    scored, _ = backtest.forward(rows, days, personal.Settings(), days[-1], days[-1], ahead=8)
+    assert scored[0].by_output.middle == pytest.approx(150.0, abs=2.0)
 
 
 def test_a_stretch_above_threshold_is_neither_history_nor_scored():

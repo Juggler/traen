@@ -1,6 +1,8 @@
 """The personal heart-rate model against the population table, forward in time (``scripts/hr_model_backtest.py``).
 
-**The protocol** (WORKLOG D307), written before any recording was read, with the science pre-review's musts:
+**The protocol** (WORKLOG D307) was written before any recording was read, with the science pre-review's musts, and
+changed once on the counts alone, before any accuracy was seen: no day before July 2026 has both thresholds, so the
+scored period opens there.
 
 - **Forward only.** A session is forecast from the stretches of earlier days (:func:`personal.fit`) and the thresholds
   at its own ``scoring_horizon`` (E-S185); both sides read the same thresholds. Stale thresholds are read too, each
@@ -8,17 +10,20 @@
   before the first thresholds counts as history and is not itself scored.
 - **The same bouts for both**: steady stretches (:mod:`.steady`) at or below 1.00 of the day's threshold output,
   heart rate not from the wrist sensor, the recording not flagged and no stored heart-rate finding over the stretch,
-  under 30 C. What each rule leaves out is counted.
-- **The first test, the fair one: both know only the bout's zone.** The table answers per zone; the model answers
-  with the zone's outputs pooled. It is read in the zones the table bounds on both sides and that end below threshold
-  (bike Z2 and Z3, run Z2 and Z3).
+  under 30 C. What these leave out is counted, but not a run's climbs or its stretches without altitude. The zones are
+  the ones traen serves, the same for every athlete.
+- **The first test: neither knows the output, only its zone.** The table answers per zone and widens with the bout's
+  length; the model answers with the zone's outputs pooled, and also knows the bout's place in the session and
+  whether it is indoors, as a plan does ("zone and length alone" reads it without them). It is read in the zones the
+  table bounds on both sides and that end below threshold (bike Z2 and Z3, run Z2 and Z3).
 - **The second test: the model also knows the output held.** What a score after the session would read.
 - **Passing**, per sport, on the first test: the interval score (E-S269; lower is better) is lower than the
   table's with a 95 % interval, bootstrapped by session, that excludes no difference; **and** the owner's own bar: with
   its range set to the table's width, bout by bout, the model covers more than the table (so at the table's
   coverage it is narrower); **and** at its own width it holds at least ``expected.COVERAGE_BAR`` of the bouts. Under
   20 sessions a cell reads too few.
-- **Simpler and fuller rivals**: the thresholds' line with nothing fitted, and the model with its slope fitted too.
+- **Rivals**: the model with its slope fitted too, with the thresholds' level kept (only drift and spread fitted), and
+  the thresholds' line with nothing fitted.
 
 The settings (:class:`personal.Settings`) were chosen on the days before the scored period, which have no thresholds
 and read a stand-in made of still earlier stretches; the scored period, July to December 2026, was read once, with
@@ -89,10 +94,11 @@ class Scored:
     row: Row
     zone: str
     table: Judged
-    #: The model knowing the zone alone (None outside :data:`BOUNDED`), the same at the table's width, and the
-    #: model knowing the output held.
+    #: The model knowing the zone (None outside :data:`BOUNDED`), and the same at the table's width.
     by_zone: Judged | None
     at_table_width: Judged | None
+    #: ``by_zone`` with the bout's place in the session and the place it was done left out.
+    by_zone_alone: Judged | None
     by_output: Judged
 
 
@@ -125,26 +131,29 @@ def score_day(rows: Sequence[Row], anchors: personal.Anchors, model: personal.Pe
             continue
         table = Judged(low=told.low_bpm, high=told.drift_high_bpm, middle=None, hr=hr)
         held = model.forecast(effort)
-        by_zone = same_width = None
+        by_zone = same_width = alone = None
         if (row.sport, band.name) in BOUNDED and band.upper is not None:
             step = (band.upper - band.lower) / _ZONE_POINTS
-            across = [model.forecast(replace(effort, output=(band.lower + (k + 0.5) * step) * anchors.output))
-                      for k in range(_ZONE_POINTS)]
+            outputs = [(band.lower + (k + 0.5) * step) * anchors.output for k in range(_ZONE_POINTS)]
+            across = [model.forecast(replace(effort, output=x)) for x in outputs]
             middle = statistics.fmean(f.mean for f in across)
             by_zone = _judge(personal.pooled(across), middle, hr)
+            placeless = replace(effort, session_minutes=personal.SESSION_REFERENCE_MIN, indoor=False)
+            plain = [model.forecast(replace(placeless, output=x)) for x in outputs]
+            alone = _judge(personal.pooled(plain), statistics.fmean(f.mean for f in plain), hr)
             half = (table.width or 0.0) / 2
             same_width = Judged(low=middle - half, high=middle + half, middle=middle, hr=hr)
         out.append(Scored(row=row, zone=band.name, table=table, by_zone=by_zone, at_table_width=same_width,
-                          by_output=_judge(held.range(), held.mean, hr)))
+                          by_zone_alone=alone, by_output=_judge(held.range(), held.mean, hr)))
     return out
 
 
 def forward(
     rows: Sequence[Row], active_days: Sequence[dt.date], settings: personal.Settings,
-    first: dt.date, last: dt.date, *, min_sessions: int = personal.MIN_SESSIONS,
+    first: dt.date, last: dt.date, *, min_sessions: int = personal.MIN_SESSIONS, ahead: int = 0,
 ) -> tuple[list[Scored], int]:
-    """Every stretch from ``first`` to ``last`` with thresholds, judged on what was known before its day, and how many
-    of them had no range."""
+    """Every stretch from ``first`` to ``last`` with thresholds, judged on what was known before its day (``ahead``:
+    so many days before it, the thresholds still the day's own), and how many of them had no range."""
     scored: list[Scored] = []
     silent = 0
     for sport in sorted({r.sport for r in rows}):
@@ -155,7 +164,8 @@ def forward(
             recent = [r for r in mine if oldest <= r.observed.day <= day]
             under = [(r, o) for r in recent if (o := placed(r, anchors))]
             today = [replace(r, observed=o) for r, o in under if o.day == day]
-            model = personal.fit([o for _, o in under], day, anchors, active_days, settings, min_sessions=min_sessions)
+            before = [o for _, o in under if o.day < day - dt.timedelta(days=ahead)]
+            model = personal.fit(before, day, anchors, active_days, settings, min_sessions=min_sessions)
             if model is None:
                 silent += len(today)
                 continue
@@ -168,19 +178,27 @@ def rivals(settings: personal.Settings) -> dict[str, tuple[personal.Settings, in
     return {
         "the model": (settings, personal.MIN_SESSIONS),
         "slope fitted too": (replace(settings, slope_spread=0.3), personal.MIN_SESSIONS),
+        "thresholds' level kept": (replace(settings, level_sd=0.0, level_walk=0.0), personal.MIN_SESSIONS),
         "thresholds' line, nothing fitted": (replace(settings, window_days=0), 0),
     }
 
 
-def by_session(items: Iterable[tuple[str, float]]) -> list[list[float]]:
-    groups: dict[str, list[float]] = {}
-    for session, value in items:
-        groups.setdefault(session, []).append(value)
-    return list(groups.values())
+def change(items: Iterable[tuple[personal.Observed, float]]) -> dict:
+    """The mean of ``items`` with its 95 % interval over whole sessions, and over whole weeks: sessions of one week
+    share a level and their thresholds."""
+    held = [(o.session, "{}-{}".format(*o.day.isocalendar()[:2]), value) for o, value in items]
+    out: dict = {"mean": round(statistics.fmean(v for *_, v in held), 2)}
+    for name, at in (("", 0), ("_by_week", 1)):
+        groups: dict[str, list[float]] = {}
+        for row in held:
+            groups.setdefault(row[at], []).append(row[2])
+        low, high = interval(list(groups.values()))
+        out |= {f"low{name}": round(low, 2), f"high{name}": round(high, 2)}
+    return out
 
 
 def interval(groups: Sequence[Sequence[float]], *, draws: int = 2000, seed: int = 7) -> tuple[float, float]:
-    """The 95 % interval of the mean over whole sessions drawn again with replacement."""
+    """The 95 % interval of the mean over whole groups drawn again with replacement."""
     rng = random.Random(seed)
     sums = [(sum(g), len(g)) for g in groups]
     means = []
@@ -214,26 +232,20 @@ def compare(scored: Sequence[Scored], side: Callable[[Scored], Judged | None]) -
                  "table": _side([s.table for s, _ in pairs]), "model": _side([j for _, j in pairs])}
     closed = [(s, j) for s, j in pairs if s.table.score is not None and j.score is not None]
     if closed:
-        gaps = by_session((s.row.observed.session, j.score - s.table.score) for s, j in closed)
-        low, high = interval(gaps)
-        change = statistics.fmean(v for g in gaps for v in g)
-        out["score_change"] = {"mean": round(change, 2), "low": round(low, 2), "high": round(high, 2)}
+        out["score_change"] = change((s.row.observed, j.score - s.table.score) for s, j in closed)
     return out
 
 
 def between(ours: Sequence[Scored], theirs: Sequence[Scored], side: Callable[[Scored], Judged | None]) -> dict | None:
     """``ours``' interval score less ``theirs``' on the bouts both gave a range for, with its 95 % interval."""
     other = {(s.row.observed.session, s.row.observed.effort): side(s) for s in theirs}
-    gaps = by_session(
-        (s.row.observed.session, mine.score - held.score) for s in ours
+    gaps = [
+        (s.row.observed, mine.score - held.score) for s in ours
         if (mine := side(s)) is not None and (held := other.get((s.row.observed.session, s.row.observed.effort)))
-    )
+    ]
     if not gaps:
         return None
-    low, high = interval(gaps)
-    mean = statistics.fmean(v for g in gaps for v in g)
-    return {"bouts": sum(map(len, gaps)), "sessions": len(gaps), "mean": round(mean, 2), "low": round(low, 2),
-            "high": round(high, 2)}
+    return {"bouts": len(gaps), "sessions": len({o.session for o, _ in gaps}), **change(gaps)}
 
 
 def verdict(scored: Sequence[Scored], sport: str) -> dict:
