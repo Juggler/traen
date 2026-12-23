@@ -29,6 +29,12 @@ class SessionReportError(Refused):
     code = "SESSION_REPORT_ERROR"
 
 
+class ReportContradicts(SessionReportError):
+    """A record was refused: it would say two things at once (an all-out part with minutes left)."""
+
+    code = "REPORT_CONTRADICTS"
+
+
 # ── resolution ───────────────────────────────────────────────────────────────
 
 
@@ -136,6 +142,9 @@ def report_view(activity_key: str, report: SessionReport, duration_minutes: int 
         session_rpe=report.session_rpe,
         feel=report.feel,
         notes=report.notes,
+        effort_label=report.effort_label,
+        fresh=report.fresh,
+        minutes_in_reserve=report.minutes_in_reserve,
         fuelling=build_fuelling(report, duration_minutes),
         source=report.source,
         updated_by=report.updated_by,

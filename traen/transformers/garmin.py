@@ -7,6 +7,7 @@ import statistics
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timezone
+from itertools import accumulate, groupby
 
 from pydantic import BaseModel, ConfigDict, SkipValidation
 
@@ -650,16 +651,26 @@ def _peak_series(power: list[int | None]) -> list[tuple[int, list[int]]]:
     return stretches
 
 
+#: The longest pause in a recording beside which Garmin's own peak power may stand in
+#: (``_peak_power_columns``). How Garmin times its windows over a pause is unstated; across one this
+#: short (a double press, the file's rounding) it moves a five-minute mean by under 2 %. An engineering bound.
+SUMMARY_PEAK_PAUSE_S = 5
+
+
+def _longest_pause_s(records: list[FitRecord]) -> int:
+    return max((sum(1 for _ in run) for paused, run in groupby(records, key=lambda r: r.is_pause) if paused), default=0)
+
+
 def _peak_powers(power: list[int | None]) -> dict[str, PeakWindow | None]:
     """The best rolling power per window (``compute_peak_powers``) over ``power``, one
-    value per timer second, None where the meter gave no reading.
+    value per second of the clock, 0 W through a pause, None where the meter gave no reading.
 
     A window is positional and never joins two efforts across a gap: removing missing
     values would turn non-contiguous samples into fake continuous peaks. A gap up to
     ``PEAK_SERIES_BREAK_S`` stays in place as 0 W, as before. A longer one (WP1's missing
     hole, a dead meter) breaks the series, and no window spans it: read as 0 W, a 13 min
     hole pulled every window across it toward zero and stored a 60 min "best" a fifth
-    of which was the hole. ``start_index`` stays in active-record seconds, and of tied windows
+    of which was the hole. ``start_index`` counts seconds of ``power``, and of tied windows
     the earliest wins, as within one scan.
     """
     best: dict[str, PeakWindow | None] = dict.fromkeys(POWER_WINDOWS)
@@ -1322,8 +1333,6 @@ class _StreamSeries(BaseModel):
     #: That heart rate per timer second, the stream TRIMP's input; [] without a reading.
     hr_stream: SkipValidation[list[int | None]]
     valid_power: SkipValidation[list[float]]
-    #: Power per timer second, None where the meter gave no reading; [] without a reading.
-    active_power: SkipValidation[list[float | None]]
 
 
 class _Load(BaseModel):
@@ -1530,7 +1539,7 @@ def _from_stream(
     interval_summary = _stream_title(
         sport_type, normalized, fit_data, splits, steps, zone_sets, session_intent
     )
-    peak_powers, peak_efforts = _peak_efforts(sport_type, series.active_records, series.active_power)
+    peak_powers, peak_efforts = _peak_efforts(sport_type, fit_data.records)
     peaks = _peak_power_columns(peak_powers, normalized, fit_data, series.active_records)
     _set_split_zones(splits, fit_data, sport_type, anchors.lthr, anchors.ftp, hr_zones, power_zones)
     all_splits = _with_pool_lengths(splits, fit_data)
@@ -1579,16 +1588,13 @@ def _stream_series(fit_data: FitData) -> _StreamSeries:
     # readings alone (`valid_power`): a second without one — a dropout, or WP1's
     # missing hole — leaves the 30 s rolling window, as pause-fill always has,
     # instead of reading as 0 W, which took a hole's share off NP and the load
-    # and fired np_below_avg. A recorded 0 W (coasting) stays. The peak windows
-    # read this positional series (`_peak_powers` says how).
-    active_power = [r.power for r in active_records] if valid_power else []
+    # and fired np_below_avg. A recorded 0 W (coasting) stays.
     return _StreamSeries(
         active_records=active_records,
         active_hr=active_hr,
         valid_hr=valid_hr,
         hr_stream=hr_stream,
         valid_power=valid_power,
-        active_power=active_power,
     )
 
 
@@ -1963,54 +1969,46 @@ def _stream_title(
 
 
 def _peak_efforts(
-    sport_type: SportType, active_records: list[FitRecord], active_power: list
+    sport_type: SportType, records: list[FitRecord]
 ) -> tuple[dict[str, PeakWindow | None], list[dict]]:
-    """``(the best power windows, every peak effort)``: a run's paces, then the power windows, each with its offset."""
-    # Peak powers. Each entry carries the window's start offset in
-    # active-record seconds — where the effort sat inside the activity,
-    # which is unrecoverable once the stream is gone and is what makes
-    # two peaks comparable (the capability ledger's prior work).
-    peak_powers: dict[str, PeakWindow | None] = {k: None for k in POWER_WINDOWS}
-    peak_efforts: list[dict] = []
-    if active_power:
-        peak_powers = _peak_powers(active_power)
+    """``(the best power windows, every peak effort)``: a run's paces, then the power windows, each
+    with its offset. A pause counts as time, with 0 W and no distance (``peak_calculator``), and never
+    makes a window: a ride holds one no longer than its timer, and 0 W is no effort. A file
+    that states no elapsed time reads every gap as a pause (``fit_parser``), so its bests would read slow;
+    none of the 1,616 recordings the rule was measured on is one."""
+    powers: dict[str, PeakWindow | None] = dict.fromkeys(POWER_WINDOWS)
+    # The timer seconds before each record, and the whole timer last. Where the effort sat inside the
+    # activity is unrecoverable once the stream is gone, and is what makes two peaks comparable.
+    timer_s = list(accumulate((not r.is_pause for r in records), initial=0))
+    for key, peak in _peak_powers([0 if r.is_pause else r.power for r in records]).items():
+        if peak and peak.value > 0 and timer_s[-1] >= POWER_WINDOWS[key]:
+            powers[key] = peak
+    paces: dict[str, PeakWindow | None] = {}
+    if sport_type == SportType.RUN:
+        # Distance is the sum of the speed channel, one record per second.
+        cum_dist = accumulate(0.0 if r.is_pause else r.speed or 0.0 for r in records)
+        paces = compute_peak_paces([{"distance_accum": d} for d in cum_dist])
+    efforts = [
+        _peak_effort("pace", peak, timer_s[peak.start_index], distance_meters=PACE_DISTANCES[key])
+        for key, peak in paces.items() if peak
+    ] + [
+        _peak_effort("power", peak, timer_s[peak.start_index], duration_seconds=POWER_WINDOWS[key])
+        for key, peak in powers.items() if peak
+    ]
+    return powers, efforts
 
-    # Peak paces (running only)
-    if sport_type in (SportType.RUN,):
-        cum_dist = 0.0
-        records_with_dist: list[dict] = []
-        for rec in active_records:
-            if rec.speed is not None:
-                cum_dist += rec.speed  # m/s, 1 record per second
-            records_with_dist.append({"speed": rec.speed or 0, "distance_accum": cum_dist})
-        paces = compute_peak_paces(records_with_dist)
-        for dist_key, peak in paces.items():
-            if peak is not None:
-                dist_m = PACE_DISTANCES[dist_key]
-                peak_efforts.append(
-                    {
-                        "effort_type": "pace",
-                        "distance_meters": dist_m,
-                        "duration_seconds": None,
-                        "value": peak.value,
-                        "start_offset_s": peak.start_index,
-                    }
-                )
 
-    # Power peaks to peak_efforts
-    for key, peak in peak_powers.items():
-        if peak is not None:
-            dur_s = POWER_WINDOWS[key]
-            peak_efforts.append(
-                {
-                    "effort_type": "power",
-                    "duration_seconds": dur_s,
-                    "distance_meters": None,
-                    "value": float(peak.value),
-                    "start_offset_s": peak.start_index,
-                }
-            )
-    return peak_powers, peak_efforts
+def _peak_effort(
+    effort_type: str, peak: PeakWindow, start_offset_s: int, *,
+    distance_meters: float | None = None, duration_seconds: int | None = None,
+) -> dict:
+    return {
+        "effort_type": effort_type,
+        "distance_meters": distance_meters,
+        "duration_seconds": duration_seconds,
+        "value": float(peak.value),
+        "start_offset_s": start_offset_s,
+    }
 
 
 def _peak_power_columns(
@@ -2028,9 +2026,11 @@ def _peak_power_columns(
     # understates the short windows, so the four summary columns take
     # the larger of the stream peak and Garmin's `maxAvgPower_N`.
     # `peak_efforts` stay stream-derived — they carry the start offset
-    # only the stream knows, and a summary value has none.
+    # only the stream knows, and a summary value has none. Not on a paused
+    # recording: Garmin's own window may leave the pause out (D308).
     interpolated_share = fit_data.interpolated_seconds / len(active_records) if active_records else 0.0
-    if interpolated_share >= MATERIAL_INTERPOLATION_FRACTION:
+    unpaused = _longest_pause_s(fit_data.records) <= SUMMARY_PEAK_PAUSE_S
+    if unpaused and interpolated_share >= MATERIAL_INTERPOLATION_FRACTION:
         for key in ("peak_power_5s", "peak_power_1min", "peak_power_5min", "peak_power_20min"):
             summary_peak = normalized.get(key)
             if summary_peak is not None and (columns[key] is None or summary_peak > columns[key]):
