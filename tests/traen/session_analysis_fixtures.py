@@ -304,15 +304,13 @@ def five_by_five_interval_analysis(
         })
     recoveries = [
         {"order": i + 1, "start_sec": start, "end_sec": end, "duration_sec": end - start,
-         "hr_peak": 165, "hrr30": 18, "hrr60": 28, "hr_nadir": 125, "recovered_fraction": 0.6,
+         "hr_peak": 165, "hrr30": 18, "hrr60": 28, "recovered_fraction": 0.6,
          "avg_speed": 7.0, "avg_power": REST_W, "work_sec": 300, "recovery_sec": end - start}
         for i, (start, end) in enumerate(rests)
     ]
     return {"sets": [{
         "set_order": 1, "bouts": bouts, "recoveries": recoveries,
-        "aggregates": {"rep_count": 5, "dominant_band": "near_threshold", "repeatability_cv": 0.7,
-                       "fade_pct": -1.6, "interval_pace_stdev": None, "pre_hr_creep_slope": 0.0,
-                       "pre_hr_creep_total": 0, "efficiency_decline_pct": None, "hrr_slope": None,
+        "aggregates": {"rep_count": 5, "dominant_band": "near_threshold", "fade_pct": -1.6,
                        "time_above_90_hrmax_sec": None},
     }]}
 

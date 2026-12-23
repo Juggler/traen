@@ -91,14 +91,8 @@
      {
       "aggregates": {
        "dominant_band": "above_threshold",
-       "efficiency_decline_pct": "0.5",
        "fade_pct": "0.0",
-       "hrr_slope": "0.0",
-       "interval_pace_stdev": "0.0",
-       "pre_hr_creep_slope": "-1.4",
-       "pre_hr_creep_total": -7,
        "rep_count": 5,
-       "repeatability_cv": "0.0",
        "time_above_90_hrmax_sec": null
       },
       "bouts": [
@@ -113,7 +107,6 @@
         "delta_hr": 45,
         "distance_m": "2016.0",
         "duration_sec": 240,
-        "efficiency_index": "2.142",
         "end_hr": 144,
         "end_sec": 840,
         "max_hr": 147,
@@ -129,10 +122,7 @@
          "output_source": "power",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 600,
-        "step_length_proxy": null,
-        "torque_proxy": "32.6"
+        "start_sec": 600
        },
        {
         "avg_cadence": 88,
@@ -145,7 +135,6 @@
         "delta_hr": 52,
         "distance_m": "2016.0",
         "duration_sec": 240,
-        "efficiency_index": "2.1537",
         "end_hr": 144,
         "end_sec": 1260,
         "max_hr": 147,
@@ -161,10 +150,7 @@
          "output_source": "power",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1020,
-        "step_length_proxy": null,
-        "torque_proxy": "32.6"
+        "start_sec": 1020
        },
        {
         "avg_cadence": 88,
@@ -177,7 +163,6 @@
         "delta_hr": 52,
         "distance_m": "2016.0",
         "duration_sec": 240,
-        "efficiency_index": "2.1537",
         "end_hr": 144,
         "end_sec": 1680,
         "max_hr": 147,
@@ -193,10 +178,7 @@
          "output_source": "power",
          "output_valid": true
         },
-        "split_index_pct": "-0.0",
-        "start_sec": 1440,
-        "step_length_proxy": null,
-        "torque_proxy": "32.6"
+        "start_sec": 1440
        },
        {
         "avg_cadence": 88,
@@ -209,7 +191,6 @@
         "delta_hr": 52,
         "distance_m": "2016.0",
         "duration_sec": 240,
-        "efficiency_index": "2.1536",
         "end_hr": 144,
         "end_sec": 2100,
         "max_hr": 147,
@@ -225,10 +206,7 @@
          "output_source": "power",
          "output_valid": true
         },
-        "split_index_pct": "-0.0",
-        "start_sec": 1860,
-        "step_length_proxy": null,
-        "torque_proxy": "32.6"
+        "start_sec": 1860
        },
        {
         "avg_cadence": 88,
@@ -241,7 +219,6 @@
         "delta_hr": 52,
         "distance_m": "2016.0",
         "duration_sec": 240,
-        "efficiency_index": "2.1535",
         "end_hr": 144,
         "end_sec": 2520,
         "max_hr": 147,
@@ -257,10 +234,7 @@
          "output_source": "power",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 2280,
-        "step_length_proxy": null,
-        "torque_proxy": "32.6"
+        "start_sec": 2280
        }
       ],
       "recoveries": [
@@ -269,7 +243,6 @@
         "avg_speed": "8.4",
         "duration_sec": 180,
         "end_sec": 1020,
-        "hr_nadir": 91,
         "hr_peak": 145,
         "hrr30": 23,
         "hrr60": 37,
@@ -284,7 +257,6 @@
         "avg_speed": "8.4",
         "duration_sec": 180,
         "end_sec": 1440,
-        "hr_nadir": 91,
         "hr_peak": 145,
         "hrr30": 23,
         "hrr60": 37,
@@ -299,7 +271,6 @@
         "avg_speed": "8.4",
         "duration_sec": 180,
         "end_sec": 1860,
-        "hr_nadir": 91,
         "hr_peak": 145,
         "hrr30": 23,
         "hrr60": 37,
@@ -314,7 +285,6 @@
         "avg_speed": "8.4",
         "duration_sec": 180,
         "end_sec": 2280,
-        "hr_nadir": 91,
         "hr_peak": 145,
         "hrr30": 23,
         "hrr60": 37,
@@ -1303,14 +1273,8 @@
      {
       "aggregates": {
        "dominant_band": "above_threshold",
-       "efficiency_decline_pct": null,
        "fade_pct": "0.0",
-       "hrr_slope": "0.0",
-       "interval_pace_stdev": "0.0",
-       "pre_hr_creep_slope": null,
-       "pre_hr_creep_total": null,
        "rep_count": 4,
-       "repeatability_cv": "0.0",
        "time_above_90_hrmax_sec": null
       },
       "bouts": [
@@ -1325,7 +1289,6 @@
         "delta_hr": null,
         "distance_m": "92.0",
         "duration_sec": 20,
-        "efficiency_index": null,
         "end_hr": null,
         "end_sec": 1220,
         "max_hr": 156,
@@ -1341,10 +1304,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": null,
-        "start_sec": 1200,
-        "step_length_proxy": null,
-        "torque_proxy": null
+        "start_sec": 1200
        },
        {
         "avg_cadence": 184,
@@ -1357,7 +1317,6 @@
         "delta_hr": null,
         "distance_m": "92.0",
         "duration_sec": 20,
-        "efficiency_index": null,
         "end_hr": null,
         "end_sec": 1300,
         "max_hr": 156,
@@ -1373,10 +1332,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": null,
-        "start_sec": 1280,
-        "step_length_proxy": null,
-        "torque_proxy": null
+        "start_sec": 1280
        },
        {
         "avg_cadence": 184,
@@ -1389,7 +1345,6 @@
         "delta_hr": null,
         "distance_m": "92.0",
         "duration_sec": 20,
-        "efficiency_index": null,
         "end_hr": null,
         "end_sec": 1380,
         "max_hr": 156,
@@ -1405,10 +1360,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": null,
-        "start_sec": 1360,
-        "step_length_proxy": null,
-        "torque_proxy": null
+        "start_sec": 1360
        },
        {
         "avg_cadence": 184,
@@ -1421,7 +1373,6 @@
         "delta_hr": null,
         "distance_m": "92.0",
         "duration_sec": 20,
-        "efficiency_index": null,
         "end_hr": null,
         "end_sec": 1460,
         "max_hr": 156,
@@ -1437,10 +1388,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": null,
-        "start_sec": 1440,
-        "step_length_proxy": null,
-        "torque_proxy": null
+        "start_sec": 1440
        }
       ],
       "recoveries": [
@@ -1449,7 +1397,6 @@
         "avg_speed": "2.5",
         "duration_sec": 60,
         "end_sec": 1280,
-        "hr_nadir": 150,
         "hr_peak": 156,
         "hrr30": 6,
         "hrr60": null,
@@ -1464,7 +1411,6 @@
         "avg_speed": "2.5",
         "duration_sec": 60,
         "end_sec": 1360,
-        "hr_nadir": 150,
         "hr_peak": 156,
         "hrr30": 6,
         "hrr60": null,
@@ -1479,7 +1425,6 @@
         "avg_speed": "2.5",
         "duration_sec": 60,
         "end_sec": 1440,
-        "hr_nadir": 150,
         "hr_peak": 156,
         "hrr30": 6,
         "hrr60": null,
@@ -2193,14 +2138,8 @@
      {
       "aggregates": {
        "dominant_band": "near_threshold",
-       "efficiency_decline_pct": null,
        "fade_pct": "0.0",
-       "hrr_slope": "0.0",
-       "interval_pace_stdev": "0.0",
-       "pre_hr_creep_slope": "0.16",
-       "pre_hr_creep_total": 3,
        "rep_count": 10,
-       "repeatability_cv": "0.0",
        "time_above_90_hrmax_sec": null
       },
       "bouts": [
@@ -2215,7 +2154,6 @@
         "delta_hr": 34,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 700,
         "max_hr": 172,
@@ -2231,10 +2169,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 600,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 600
        },
        {
         "avg_cadence": 184,
@@ -2247,7 +2182,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 890,
         "max_hr": 172,
@@ -2263,10 +2197,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 790,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 790
        },
        {
         "avg_cadence": 184,
@@ -2279,7 +2210,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 1080,
         "max_hr": 172,
@@ -2295,10 +2225,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 980,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 980
        },
        {
         "avg_cadence": 184,
@@ -2311,7 +2238,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 1270,
         "max_hr": 172,
@@ -2327,10 +2253,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1170,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 1170
        },
        {
         "avg_cadence": 184,
@@ -2343,7 +2266,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 1460,
         "max_hr": 172,
@@ -2359,10 +2281,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1360,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 1360
        },
        {
         "avg_cadence": 184,
@@ -2375,7 +2294,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 1650,
         "max_hr": 172,
@@ -2391,10 +2309,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1550,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 1550
        },
        {
         "avg_cadence": 184,
@@ -2407,7 +2322,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 1840,
         "max_hr": 172,
@@ -2423,10 +2337,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1740,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 1740
        },
        {
         "avg_cadence": 184,
@@ -2439,7 +2350,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 2030,
         "max_hr": 172,
@@ -2455,10 +2365,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 1930,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 1930
        },
        {
         "avg_cadence": 184,
@@ -2471,7 +2378,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 2220,
         "max_hr": 172,
@@ -2487,10 +2393,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 2120,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 2120
        },
        {
         "avg_cadence": 184,
@@ -2503,7 +2406,6 @@
         "delta_hr": 31,
         "distance_m": "400.0",
         "duration_sec": 100,
-        "efficiency_index": null,
         "end_hr": 171,
         "end_sec": 2410,
         "max_hr": 172,
@@ -2519,10 +2421,7 @@
          "output_source": "speed",
          "output_valid": true
         },
-        "split_index_pct": "0.0",
-        "start_sec": 2310,
-        "step_length_proxy": "1.304",
-        "torque_proxy": null
+        "start_sec": 2310
        }
       ],
       "recoveries": [
@@ -2531,7 +2430,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 790,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2546,7 +2444,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 980,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2561,7 +2458,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 1170,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2576,7 +2472,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 1360,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2591,7 +2486,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 1550,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2606,7 +2500,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 1740,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2621,7 +2514,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 1930,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2636,7 +2528,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 2120,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,
@@ -2651,7 +2542,6 @@
         "avg_speed": "0.0",
         "duration_sec": 90,
         "end_sec": 2310,
-        "hr_nadir": 139,
         "hr_peak": 172,
         "hrr30": 14,
         "hrr60": 24,

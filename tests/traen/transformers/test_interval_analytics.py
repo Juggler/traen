@@ -11,7 +11,6 @@ from traen.transformers.fit_parser import FitRecord
 from traen.transformers.interval_analytics import (
     BoutAnalysis,
     BoutQuality,
-    RecoveryAnalysis,
     Streams,
     _assess_bout_quality,
     _comparable_sets,
@@ -20,7 +19,6 @@ from traen.transformers.interval_analytics import (
     _compute_recovery_metrics,
     _compute_set_aggregates,
     _extract_streams,
-    _rolling_min,
     _window_mean,
     compute_interval_analytics,
 )
@@ -449,10 +447,6 @@ class TestBoutMetrics:
         assert bout.end_hr == 155
         assert bout.delta_hr == 0
         assert bout.cv_output == pytest.approx(0.0, abs=0.1)
-        assert bout.split_index_pct == pytest.approx(0.0, abs=0.1)
-        assert bout.efficiency_index == pytest.approx(4.0 / 155, abs=0.001)
-        assert bout.step_length_proxy == pytest.approx(60 * 4.0 / 180, abs=0.001)
-        assert bout.torque_proxy is None
 
     def test_cycling_bout_with_power(self):
         """120s steady cycling with power=250, hr=155, cadence=90."""
@@ -461,12 +455,6 @@ class TestBoutMetrics:
         bout = _compute_bout_metrics(streams, start=50, end=170, order=1, sport_type=SportType.BIKE, quality=quality)
 
         assert bout.avg_power == 250
-        assert bout.efficiency_index == pytest.approx(250 / 155, abs=0.01)
-        import math
-
-        expected_torque = 250 / (2 * math.pi * 90 / 60)
-        assert bout.torque_proxy == pytest.approx(expected_torque, abs=0.5)
-        assert bout.step_length_proxy is None
 
     def test_short_bout_no_hr_metrics(self):
         """25s bout — pre_hr, end_hr, delta_hr all None. avg_speed still computed."""
@@ -511,30 +499,6 @@ class TestBoutMetrics:
         assert bout.cv_output is not None
         assert bout.cv_output > 0
 
-    def test_split_index_with_fade(self):
-        """First 60s at speed=4.5, second 60s at 3.5 → split_index_pct < -10."""
-        total = 300
-        start, end = 50, 170
-        speed = [4.5 if i < start + 60 else 3.5 for i in range(total)]
-        streams = Streams(
-            hr=[155] * total,
-            power=[None] * total,
-            speed=speed,
-            cadence=[180] * total,
-            altitude=[100.0] * total,
-        )
-        quality = _make_quality(output_source="speed", output_confidence="high")
-        bout = _compute_bout_metrics(streams, start=start, end=end, order=1, sport_type=SportType.RUN, quality=quality)
-        assert bout.split_index_pct is not None
-        assert bout.split_index_pct < -10
-
-    def test_efficiency_index_requires_120s(self):
-        """90s bout → efficiency_index is None."""
-        streams = _make_padded_streams(total=300, start=50, end=140, hr=155, speed=4.0, cadence=180)
-        quality = _make_quality(output_source="speed", output_confidence="high")
-        bout = _compute_bout_metrics(streams, start=50, end=140, order=1, sport_type=SportType.RUN, quality=quality)
-        assert bout.efficiency_index is None
-
     def test_cardiac_cost_drift_requires_240s(self):
         """200s bout → cardiac_cost_drift_pct is None."""
         streams = _make_padded_streams(total=400, start=50, end=250, hr=155, speed=4.0, cadence=180)
@@ -554,48 +518,12 @@ class TestBoutMetrics:
         quality = _make_quality(output_source="none", output_confidence="none", output_valid=False)
         bout = _compute_bout_metrics(streams, start=50, end=170, order=1, sport_type=SportType.RUN, quality=quality)
         assert bout.cv_output is None
-        assert bout.split_index_pct is None
-        assert bout.efficiency_index is None
         assert bout.avg_speed is None
 
 
 # ---------------------------------------------------------------------------
-# _rolling_min and _compute_recovery_metrics
+# _compute_recovery_metrics
 # ---------------------------------------------------------------------------
-
-
-class TestRollingMin:
-    def test_all_valid_constant(self):
-        data = [100] * 10
-        result = _rolling_min(data, window=5)
-        assert result == 100
-
-    def test_declining(self):
-        # min window mean should be at the end
-        data = [10, 9, 8, 7, 6, 5]
-        result = _rolling_min(data, window=3)
-        # window means: [9, 8, 7, 6] → min is 6
-        assert result == 6
-
-    def test_with_nones_sufficient_valid(self):
-        # 3 out of 5 = 60% → valid
-        data = [100, None, 100, None, 100]
-        result = _rolling_min(data, window=5)
-        assert result == 100
-
-    def test_with_nones_insufficient_valid(self):
-        # 2 out of 5 = 40% → invalid window
-        data = [100, None, None, None, 100]
-        result = _rolling_min(data, window=5)
-        assert result is None
-
-    def test_empty_data_returns_none(self):
-        assert _rolling_min([], window=5) is None
-
-    def test_data_shorter_than_window(self):
-        data = [100, 90]
-        result = _rolling_min(data, window=5)
-        assert result is None
 
 
 class TestRecoveryMetrics:
@@ -636,7 +564,6 @@ class TestRecoveryMetrics:
         assert rec.hr_peak is not None
         assert rec.hrr30 is not None
         assert rec.hrr60 is not None
-        assert rec.hr_nadir is not None
         assert rec.avg_speed == pytest.approx(4.0, abs=0.01)
         assert rec.work_sec == 60
         assert rec.recovery_sec == 90
@@ -766,122 +693,26 @@ class TestSetGrouping:
 
 
 # ---------------------------------------------------------------------------
-# _linear_slope and _compute_set_aggregates
+# _compute_set_aggregates
 # ---------------------------------------------------------------------------
 
 
-def _make_bout_analysis(
-    order, avg_output=250.0, pre_hr=140, efficiency_index=1.6, domain="near_threshold", output_source="power"
-):
+def _bout_at(power: int | None) -> BoutAnalysis:
     return BoutAnalysis(
-        order=order,
-        start_sec=0,
-        end_sec=120,
-        duration_sec=120,
-        distance_m=None,
-        quality=BoutQuality(
-            hr_valid=True,
-            output_valid=True,
-            output_source=output_source,
-            output_confidence="high",
-            avg_grade_pct=0.0,
-            grade_variable=False,
-        ),
-        avg_speed=avg_output if output_source == "speed" else None,
-        avg_power=int(avg_output) if output_source == "power" and avg_output else None,
-        pre_hr=pre_hr,
-        efficiency_index=efficiency_index,
+        order=1, start_sec=0, end_sec=120, duration_sec=120, distance_m=None, avg_power=power,
+        quality=BoutQuality(hr_valid=True, output_valid=True, output_source="power", output_confidence="high",
+                            avg_grade_pct=0.0, grade_variable=False),
     )
 
 
-def _make_recovery_analysis(order, hrr30=30):
-    return RecoveryAnalysis(
-        order=order,
-        start_sec=0,
-        end_sec=60,
-        duration_sec=60,
-        hrr30=hrr30,
-        work_sec=120,
-        recovery_sec=60,
-    )
-
-
-class TestSetAggregates:
-    def test_basic_aggregates_4_bouts(self):
-        """4 identical bouts → cv ≈ 0, fade ≈ 0, pre_hr_creep_total = 0."""
-        bouts = [_make_bout_analysis(i, avg_output=250.0, pre_hr=140) for i in range(1, 5)]
-        recoveries = [_make_recovery_analysis(i) for i in range(1, 4)]
-        result = _compute_set_aggregates(bouts, recoveries, "near_threshold")
-
-        assert result.rep_count == 4
-        assert result.dominant_band == "near_threshold"
-        assert result.repeatability_cv is not None
-        assert result.repeatability_cv == pytest.approx(0.0, abs=0.1)
-        assert result.fade_pct is not None
-        assert result.fade_pct == pytest.approx(0.0, abs=0.1)
-        assert result.pre_hr_creep_total == 0
-        assert result.time_above_90_hrmax_sec is None  # filled by caller
-
-    def test_fade_detected(self):
-        """4 bouts with declining output (260 → 230) → fade_pct ≈ -11.5."""
-        outputs = [260.0, 250.0, 240.0, 230.0]
-        bouts = [_make_bout_analysis(i + 1, avg_output=outputs[i]) for i in range(4)]
-        recoveries = [_make_recovery_analysis(i) for i in range(1, 4)]
-        result = _compute_set_aggregates(bouts, recoveries, "near_threshold")
-
-        assert result.fade_pct is not None
-        # (230 - 260) / 260 * 100 = -11.538...
-        assert result.fade_pct == pytest.approx(-11.5, abs=0.2)
-
-    def test_pre_hr_creep(self):
-        """4 bouts with rising pre_hr (140 → 155) → creep_total=15, slope > 0."""
-        pre_hrs = [140, 145, 150, 155]
-        bouts = [_make_bout_analysis(i + 1, pre_hr=pre_hrs[i]) for i in range(4)]
-        recoveries = [_make_recovery_analysis(i) for i in range(1, 4)]
-        result = _compute_set_aggregates(bouts, recoveries, "near_threshold")
-
-        assert result.pre_hr_creep_total == 15
-        assert result.pre_hr_creep_slope is not None
-        assert result.pre_hr_creep_slope > 0
-
-    def test_efficiency_decline(self):
-        """4 bouts with declining EI (1.8 → 1.5) → efficiency_decline_pct < -10."""
-        eis = [1.8, 1.7, 1.6, 1.5]
-        bouts = [_make_bout_analysis(i + 1, efficiency_index=eis[i]) for i in range(4)]
-        recoveries = [_make_recovery_analysis(i) for i in range(1, 4)]
-        result = _compute_set_aggregates(bouts, recoveries, "near_threshold")
-
-        assert result.efficiency_decline_pct is not None
-        assert result.efficiency_decline_pct < -10
-
-    def test_hrr_slope_worsening(self):
-        """3 recoveries with declining hrr30 (35, 30, 25) → hrr_slope < 0."""
-        bouts = [_make_bout_analysis(i) for i in range(1, 5)]
-        hrr30s = [35, 30, 25]
-        recoveries = [_make_recovery_analysis(i + 1, hrr30=hrr30s[i]) for i in range(3)]
-        result = _compute_set_aggregates(bouts, recoveries, "near_threshold")
-
-        assert result.hrr_slope is not None
-        assert result.hrr_slope < 0
-
-    def test_two_bouts_limited_aggregates(self):
-        """2 bouts → fade works, repeatability_cv is None, pre_hr_creep_slope is None."""
-        bouts = [_make_bout_analysis(1, avg_output=260.0), _make_bout_analysis(2, avg_output=250.0)]
-        recoveries = [_make_recovery_analysis(1)]
-        result = _compute_set_aggregates(bouts, recoveries, "near_threshold")
-
-        assert result.rep_count == 2
-        assert result.fade_pct is not None  # needs only 2
-        assert result.repeatability_cv is None  # needs 3
-        assert result.pre_hr_creep_slope is None  # needs 3
-
-    def test_no_hrmax(self):
-        """hrmax=None → time_above_90_hrmax_sec is None."""
-        bouts = [_make_bout_analysis(i) for i in range(1, 5)]
-        recoveries = [_make_recovery_analysis(i) for i in range(1, 4)]
-        result = _compute_set_aggregates(bouts, recoveries, "near_threshold")
-
-        assert result.time_above_90_hrmax_sec is None
+@pytest.mark.parametrize(("powers", "fade"), [
+    ([250, 250, 250, 250], 0.0), ([260, 250, 240, 230], -11.5), ([260, 250], -3.8),
+    ([260, None], None), ([0, 250], None),
+])
+def test_a_sets_fade_is_its_last_rep_against_its_first(powers, fade):
+    result = _compute_set_aggregates([_bout_at(power) for power in powers], "near_threshold")
+    assert (result.rep_count, result.dominant_band, result.fade_pct) == (len(powers), "near_threshold", fade)
+    assert result.time_above_90_hrmax_sec is None  # the caller's, who holds the stream
 
 
 # ---------------------------------------------------------------------------
@@ -1024,7 +855,6 @@ class TestComputeIntervalAnalytics:
         assert b.quality.output_source == "power"
         assert b.quality.output_confidence == "high"
         assert b.avg_power is not None
-        assert b.torque_proxy is not None
 
     def test_swim_returns_none(self):
         """Swimming → returns None (v1 excluded)."""
@@ -1197,7 +1027,6 @@ class TestComputeIntervalAnalytics:
         assert rec.hr_peak == 175
         assert rec.hrr30 is None, "the whole HRR30 window is paused: unknown, not 175"
         assert rec.hrr60 == 45
-        assert rec.hr_nadir == 130
         assert rec.avg_speed == pytest.approx(2.5)
 
 
