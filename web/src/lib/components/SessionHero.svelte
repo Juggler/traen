@@ -149,5 +149,6 @@
                     column-gap: var(--space-3); padding-top: var(--space-3); }
   .recorded .figs :global(.fig) { max-width: none; margin: var(--space-2) 0 0; }
   .details { font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
+  .details::first-letter { text-transform: uppercase; }
   .pad { margin: 0; padding: 0 var(--space-5); }
 </style>
