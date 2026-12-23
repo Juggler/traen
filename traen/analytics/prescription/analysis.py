@@ -117,7 +117,7 @@ from traen.rpe import authored_rpe, shown_rpe
 from traen.schemas.interval_adherence import PlannedBout
 from traen.schemas.plan_vocabulary import ComputedClass, workout_type_intent
 from traen.transformers.base import SplitResult
-from traen.transformers.bout_detector import BoutDetectorResult, detect_bouts
+from traen.transformers.bout_detector import BoutDetectorResult, bouts_from_typed_laps
 from traen.transformers.domain_classifier import (
     BAND_WEIGHTS,
     band_to_product_label,
@@ -312,8 +312,7 @@ def _render(bouts: list[_Bout], sport: str, profile: dict, zone_sets: dict) -> t
             )
         )
         stream.extend([value] * seconds)
-    result = detect_bouts(stream, thresholds, splits, SportType(sport), zones=zones)
-    return result, len(stream)
+    return bouts_from_typed_laps(stream, thresholds, splits, zones), len(stream)
 
 
 def _short_work_reading(result: BoutDetectorResult) -> ShortWork | None:

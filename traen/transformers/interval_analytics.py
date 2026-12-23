@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from traen.enums import SportType
+from traen.transformers.rep_finder import Level, rep_sets, same_length
 
 if TYPE_CHECKING:
     from traen.transformers.bout_detector import BoutDetectorResult, WatchStep, WorkBout
@@ -750,32 +751,11 @@ def _compute_bout_metrics(
 # ---------------------------------------------------------------------------
 
 
-def _apply_splits(bouts: list[WorkBout], split_points: set[int]) -> list[list[WorkBout]]:
-    """Split bouts into groups at the given gap indices.
-
-    split_points are indices into the gaps between bouts (0 = gap between bout 0 and 1).
-    """
-    if not split_points:
-        return [list(bouts)]
-    groups: list[list[WorkBout]] = []
-    current: list[WorkBout] = []
-    for i, bout in enumerate(bouts):
-        current.append(bout)
-        # Gap index i means the gap after bout[i] (between bout i and bout i+1)
-        if i in split_points and i < len(bouts) - 1:
-            groups.append(current)
-            current = []
-    if current:
-        groups.append(current)
-    return groups
-
-
 def _watch_sets(bouts: list[WorkBout], steps: list[WatchStep]) -> list[list[WorkBout]]:
     """The sets the watch ran (WP15): consecutive active steps with nothing but recovery or rest
     steps between them are one set, and a warm-up, cool-down or other step between two active
-    steps ends it. ``bouts`` are the active steps' bouts (``bout_detector.bouts_from_watch_steps``),
-    found by their start; the heuristics of :func:`_group_into_sets` (band shifts, length
-    changes) do not split what the watch ran as one repeat."""
+    steps ends it. ``bouts`` are the active steps' bouts (``bout_detector.detect_bouts``),
+    found by their start; :func:`_comparable_sets` does not split what the watch ran as one repeat."""
     by_start = {bout.start_sec: bout for bout in bouts}
     groups: list[list[WorkBout]] = []
     current: list[WorkBout] = []
@@ -792,99 +772,23 @@ def _watch_sets(bouts: list[WorkBout], steps: list[WatchStep]) -> list[list[Work
     return groups
 
 
-def _merge_singletons(sets: list[list[WorkBout]]) -> list[list[WorkBout]]:
-    """Merge any 1-bout sets into the nearest neighbor.
-
-    Forward pass: merge singletons into the previous set.
-    Then if the first set is still a singleton, merge it into the second set.
-    """
-    if len(sets) <= 1:
-        return sets
-
-    # Forward pass: if a set has 1 bout, absorb it into the previous set
-    result: list[list[WorkBout]] = [sets[0]]
-    for s in sets[1:]:
-        if len(s) == 1:
-            result[-1] = result[-1] + s
+def _comparable_sets(bouts: list[WorkBout], output: list[float | None]) -> list[list[WorkBout]]:
+    """Consecutive bouts in sets of comparable reps (``rep_finder.rep_sets``: alike in length and
+    output, no long rest between them). A lone bout as long as its neighbours joins them although
+    its output differs: one faded or all-out rep belongs to its set."""
+    levels = []
+    for bout in bouts:
+        values = [v for v in output[bout.start_sec:bout.end_sec] if v is not None]
+        mean = statistics.fmean(values) if values else bout.avg_intensity
+        levels.append(Level(bout.start_sec, bout.end_sec, mean, len(values)))
+    sets: list[list[Level]] = []
+    for group in rep_sets(levels):
+        if sets and 1 in (len(group), len(sets[-1])) and same_length(sets[-1][-1], group[0]):
+            sets[-1] = sets[-1] + group
         else:
-            result.append(s)
-
-    # If the first set is still a singleton and there's a next set, push it forward
-    if len(result) >= 2 and len(result[0]) == 1:
-        result[1] = result[0] + result[1]
-        result = result[1:]
-
-    return result
-
-
-def _group_into_sets(bouts: list[WorkBout]) -> list[list[WorkBout]]:
-    """Group consecutive work bouts into comparable sets.
-
-    Split rules (applied sequentially):
-    1. Long recovery gap: if recovery between bout N and N+1 >= 3x median recovery
-       duration of all gaps, split there.
-    2. Band shift: if bout N+1 has a different dominant_band than the majority
-       of the current set so far, split there.
-    3. Large duration change: within each set from rules 1-2, if a bout's duration
-       differs from the set's median duration by > 50%, split there.
-
-    A split that would create a 1-bout set is not applied (merged into neighbor).
-    If <= 2 bouts total, return them as one set.
-    """
-    if len(bouts) <= 2:
-        return [list(bouts)]
-
-    split_points: set[int] = set()
-
-    # Compute recovery gaps: gap[i] = start of bout[i+1] - end of bout[i]
-    gaps = [bouts[i + 1].start_sec - bouts[i].end_sec for i in range(len(bouts) - 1)]
-
-    # Rule 1: Long recovery gap >= 3 * median gap
-    if gaps:
-        median_gap = statistics.median(gaps)
-        threshold = 3 * median_gap
-        for i, gap in enumerate(gaps):
-            if gap >= threshold:
-                split_points.add(i)
-
-    # Rule 2: intensity-band shift — track the majority band of the current group.
-    current_group_bands: list[str] = [bouts[0].dominant_band]
-    for i in range(1, len(bouts)):
-        # Skip if already splitting here (from rule 1)
-        if i - 1 in split_points:
-            current_group_bands = [bouts[i].dominant_band]
-            continue
-        majority_band = most_common_band(current_group_bands)
-        if bouts[i].dominant_band != majority_band:
-            split_points.add(i - 1)
-            current_group_bands = [bouts[i].dominant_band]
-        else:
-            current_group_bands.append(bouts[i].dominant_band)
-
-    # Apply rules 1 & 2 splits to get preliminary groups
-    preliminary = _apply_splits(bouts, split_points)
-
-    # Rule 3: Large duration change within each group (>50% from running sub-group median)
-    # Walk through each group; when a new bout's duration differs from the current
-    # sub-group's median by > 50%, emit the current sub-group and start a new one.
-    final_groups: list[list[WorkBout]] = []
-    for group in preliminary:
-        if len(group) <= 2:
-            final_groups.append(group)
-            continue
-        sub: list[WorkBout] = [group[0]]
-        for j in range(1, len(group)):
-            sub_med = statistics.median(b.duration_seconds for b in sub)
-            new_dur = group[j].duration_seconds
-            if sub_med > 0 and abs(new_dur - sub_med) / sub_med > 0.5:
-                final_groups.append(sub)
-                sub = [group[j]]
-            else:
-                sub.append(group[j])
-        if sub:
-            final_groups.append(sub)
-
-    return _merge_singletons(final_groups)
+            sets.append(group)
+    by_start = {bout.start_sec: bout for bout in bouts}
+    return [[by_start[level.start] for level in group] for group in sets]
 
 
 # ---------------------------------------------------------------------------
@@ -1001,26 +905,16 @@ def compute_interval_analytics(
     statement of the session's structure, so none of the gates below applies to them: every
     active step is a bout whatever its length (four 20 s strides stay four bouts), the sets are
     the watch's (:func:`_watch_sets`), and the analysis exists whatever the structure, its
-    ``watch_steps`` holding every step. Otherwise it returns None if:
-    - Sport is not RUN or BIKE
-    - Session structure is continuous or stochastic
-    - Fewer than 2 work bouts >= 30s
+    ``watch_steps`` holding every step. Otherwise it returns None for a session without reps
+    (``continuous``, ``stochastic``, ``unread``), and always for a sport other than a run or a ride.
     """
     if sport_type not in (SportType.RUN, SportType.BIKE):
         return None
 
     steps = bout_result.watch_steps
-    if steps:
-        work_bouts = list(bout_result.work_bouts)
-    else:
-        if bout_result.structure in ("continuous", "stochastic"):
-            return None
-
-        # Filter micro-bouts (< 30s) — they're surges/noise, not intervals
-        _MIN_BOUT_DURATION = 30
-        work_bouts = [b for b in bout_result.work_bouts if b.duration_seconds >= _MIN_BOUT_DURATION]
-        if len(work_bouts) < 2:
-            return None
+    work_bouts = list(bout_result.work_bouts)
+    if not steps and (len(work_bouts) < 2 or bout_result.structure in ("continuous", "stochastic", "unread")):
+        return None
 
     streams = _extract_streams(records)
     ftp = athlete_metrics.get("ftp")
@@ -1046,8 +940,8 @@ def compute_interval_analytics(
         output_source = "speed" if has_speed else "none"
         output_stream = streams.speed if has_speed else [None] * len(records)
 
-    # Group bouts into sets: as the watch ran them when it stated its steps, else by the heuristics.
-    bout_groups = _watch_sets(work_bouts, steps) if steps else _group_into_sets(work_bouts)
+    # Sets as the watch ran them when it stated its steps, else the comparable reps together.
+    bout_groups = _watch_sets(work_bouts, steps) if steps else _comparable_sets(work_bouts, output_stream)
 
     interval_sets: list[IntervalSet] = []
     for set_idx, group in enumerate(bout_groups):
