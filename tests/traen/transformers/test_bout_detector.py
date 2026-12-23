@@ -510,6 +510,20 @@ class TestLabelReading:
         assert (len(result.work_bouts), result.structure) == (10, "micro_intervals")
         assert classify_session(result, total_duration_s=3800).primary == "endurance"
 
+    def test_heart_rate_does_not_label_reps_it_cannot_follow(self):
+        """Ten 30 s reps with 60 s easy on a day with a heart-rate threshold only: inside a rep heart rate
+        is the recovery's, so the label reads the stretches; reps of 3 min are read as they are."""
+        hr = _thresholds(145, 170, "heart_rate", "run")
+        for rep, rest, inside, read in ((30, 60, 138, 600), (180, 60, 172, 1800)):
+            stream = _blocks((600, 130), *([(rep, inside), (rest, 160)] * 10), (300, 130))
+            speed = _blocks((600, 2.6), *([(rep, 5.0), (rest, 2.4)] * 10), (300, 2.6))
+            steps = [WatchStep("warmup", 0, 600, 600)]
+            for start in range(600, 600 + 10 * (rep + rest), rep + rest):
+                steps += [WatchStep("active", start, start + rep, rep),
+                          WatchStep("recovery", start + rep, start + rep + rest, rest)]
+            result = _detect(stream, hr, output=speed, steps=steps)
+            assert (len(result.work_bouts), result.label_reading().seconds) == (10, read)
+
     def test_an_easy_session_reads_every_second(self):
         reading = _detect([150] * 3600).label_reading()
         assert (reading.seconds, reading.band_seconds["easy"]) == (3600, 3600)

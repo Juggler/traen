@@ -47,8 +47,32 @@ export function fuellingPlanLabel(plan) {
   ].filter(Boolean).join(" · ");
 }
 
+/** Whether the card asks about the session's hardest part: a run's or a ride's, the two sports whose best
+ *  efforts traen reads. */
+export const hardestPartOffered = (sport) => sport === "run" || sport === "bike";
+
+/** The hardest part's answers, easiest first, by the word the server stores (`EffortLabel`). */
+export const EFFORT_LABELS = { normal: "Normal", hard: "Hard", race: "Race", all_out: "All out" };
+/** The minutes offered for how much longer it could have been held; the last means that or more. */
+export const RESERVE_MINUTES = [0, 1, 2, 5, 10, 20, 30, 60];
+
+/** The hardest part as one line, "Hardest part: hard, fresh, 5 more minutes in you"; "" when nothing of it was
+ *  answered. Their Claude may have recorded any one answer alone. */
+export function hardestPartLine({ effort_label: label, fresh, minutes_in_reserve: minutes }) {
+  const said = [];
+  if (label) said.push(EFFORT_LABELS[label].toLowerCase());
+  if (fresh === true || fresh === false) said.push(fresh ? "fresh" : "not fresh");
+  if (minutes !== "" && minutes != null && label !== "all_out") {
+    const more = minutes === 1 ? "minute" : "minutes";
+    said.push(minutes === 0 ? "nothing left" : minutes === RESERVE_MINUTES.at(-1) ? `${minutes} ${more} or more in you`
+              : `${minutes} more ${more} in you`);
+  }
+  return said.length ? `Hardest part: ${said.join(", ")}` : "";
+}
+
 export const emptyReportDraft = () => ({
   session_rpe: "", feel: "", notes: "",
+  effort_label: "", fresh: "", minutes_in_reserve: "",
   carbs_g: "", fluid_ml: "", sodium_mg: "", gi_severity: "", gi_note: "",
 });
 
@@ -86,6 +110,9 @@ export function hydrateReportDraft(draft, stored) {
   draft.session_rpe = stored.session_rpe ?? "";
   draft.feel = stored.feel ?? "";
   draft.notes = stored.notes ?? "";
+  draft.effort_label = stored.effort_label ?? "";
+  draft.fresh = stored.fresh ?? "";
+  draft.minutes_in_reserve = stored.minutes_in_reserve ?? "";
   const f = stored.fuelling ?? {};
   for (const name of FUELLING_FIELDS) draft[name] = f[name] ?? "";
   // `!= null`, not truthiness: a recorded 0 must still open the panel, or the
@@ -106,13 +133,20 @@ const str = (v) => (v === "" || v === null || v === undefined ? null : String(v)
  * Fuelling keys are OMITTED when the card does not offer fuelling — omitted, not
  * null. The patch is tri-state on the server, so sending nulls for a half the
  * athlete was never shown would clear whatever a longer earlier version of the
- * same session recorded. */
-export function reportPayload(draft, { fuellingOffered = false } = {}) {
+ * same session recorded. The hardest part's three go out only once the athlete has answered one here
+ * (`hardestEdited`): most open the card for a rating or a note, and an answer their Claude recorded meanwhile
+ * must survive that save. */
+export function reportPayload(draft, { fuellingOffered = false, hardestEdited = false } = {}) {
   const body = {
     session_rpe: num(draft.session_rpe),
     feel: num(draft.feel),
     notes: str(draft.notes),
   };
+  if (hardestEdited) {
+    body.effort_label = str(draft.effort_label);
+    body.fresh = draft.fresh === "" ? null : draft.fresh;
+    body.minutes_in_reserve = num(draft.minutes_in_reserve);
+  }
   if (fuellingOffered) {
     body.carbs_g = num(draft.carbs_g);
     body.fluid_ml = num(draft.fluid_ml);

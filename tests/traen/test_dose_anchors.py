@@ -121,7 +121,7 @@ def test_an_hr_at_pace_read_that_raises_answers_its_own_line_and_the_state_stand
     def broken(session, as_of, ill):
         raise ValueError("a stored title the log must not hold")
 
-    monkeypatch.setattr(hr_at_pace, "_resting_hr_median", broken)
+    monkeypatch.setattr(hr_at_pace, "resting_hr_median", broken)
     with capture_logs() as logs:
         state = dose.read_state(db_session, today=TODAY, brief=True)
     assert hr_at_pace.UNREADABLE == "easy runs HR at pace could not be read"

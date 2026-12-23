@@ -52,6 +52,10 @@ PER_TOOL_CAPS: dict[str, int] = {
     # `on_session` costs about 195 characters of schema, and without it a long-run question could
     # only be asked daily. 1,174 measured; the cap is the round number above it.
     "create_check_in": 1_200,
+    # The hardest part's label (D308): `effort_label` with its four words, `fresh` and
+    # `minutes_in_reserve` cost 192 characters of schema on a definition that stood at 990, and the
+    # sentence that says what they are about 162. 1,344 measured.
+    "record_session_report": 1_400,
 }
 
 

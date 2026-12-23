@@ -1,6 +1,6 @@
 <script>
-  // One scale of numbered answers, the same on every screen: the check-in's 0 to 10 (Inbox) and the
-  // post-session record's effort and feel (ReportFields). Each answer is at least 44 x 44 px (WCAG
+  // One scale of answers, the same on every screen: the check-in's 0 to 10 (Inbox) and the
+  // post-session record's effort and feel (ReportFields) and its hardest part (HardestPart). Each answer is at least 44 x 44 px (WCAG
   // 2.5.5) on a grid of six columns of at most 64 px, so an answer is one size wherever it is asked:
   // the check-in's 0 to 5 then 6 to 10 (the owner, 2026-12-02), and with `perRow` 5 effort's 1 to 5
   // then 6 to 10, feel's 1 to 5 in the same columns. A chosen answer is marked by the accent's edge
@@ -11,16 +11,17 @@
   // yet loaded); `busy` draws it held while an answer is sent, still focusable (UX-014), and the parent ignores a
   // tap meanwhile. `words` puts
   // a word under some answers (feel's Poor, Okay, Great), each centred under its answer; `nameOf`
-  // names an answer for a screen reader.
+  // names an answer for a screen reader. An answer that is a word (`textOf`) stands `wide`: four to
+  // a row, with room for it.
   let { values, chosen = null, label, perRow = 6, disabled = false, busy = false, words = null, nameOf = null,
-        onpick } = $props();
+        textOf = (n) => n, wide = false, onpick } = $props();
 </script>
 
-<div class="scale" class:five={perRow === 5} role="group" aria-label={label}>
+<div class="scale" class:five={perRow === 5} class:wide role="group" aria-label={label}>
   {#each values as n (n)}
     <button type="button" class="sbtn tnum" class:selected={chosen === n} aria-pressed={chosen === n}
             aria-disabled={busy ? "true" : undefined} aria-label={nameOf?.(n)} {disabled}
-            onclick={() => onpick?.(n)}>{n}</button>
+            onclick={() => onpick?.(n)}>{textOf(n)}</button>
   {/each}
 </div>
 {#if words}
@@ -34,6 +35,7 @@
      close to 4 px, so a 375 px phone still gives each answer 45 px. */
   .scale { display: grid; grid-template-columns: repeat(6, minmax(0, 64px)); gap: var(--space-2); }
   @media (max-width: 383px) { .scale { column-gap: var(--space-1); } }
+  .wide { grid-template-columns: repeat(4, minmax(0, 88px)); }
   /* Five a row: the sixth answer starts the next row, in the first column. */
   .five > :nth-child(5n + 1) { grid-column: 1; }
   .sbtn { min-width: 0; min-height: 44px; padding: 0; border: 1.5px solid var(--border-control); border-radius: var(--r-input);

@@ -756,13 +756,14 @@ class ExpectedStepView(BaseModel):
     """A work step's "expected" line (session stimulus W2b): what the step is predicted to
     cost beside its authored target — never a target, never exported to a device. Each
     part is display text the server writes; ``label`` is the whole line as a screen
-    reader says it, led by "Expected, not a target"."""
+    reader says it, led by "Expected, not a target"; ``note`` says where it comes from."""
 
     model_config = ConfigDict(extra="forbid")
-    hr: str | None = None              # "HR 128–142 bpm from min 3"
+    hr: str | None = None              # "HR 128–142 bpm from min 3", "HR 121–140 bpm if ridden indoors"
     output: str | None = None          # "≈ 190–250 W", "≈ 5:10–5:40 /km"
     rpe: str | None = None             # "RPE 4–5"
     label: str
+    note: str
 
 
 class IntensityTargetView(BaseModel):

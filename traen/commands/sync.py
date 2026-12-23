@@ -61,6 +61,7 @@ def sync(
     from traen.db.context import require_explicit_athlete
     from traen.db.locks import athlete_batch
     from traen.pages.rebuild import rebuild_pages
+    from traen.sync.own_hr import refresh_own_hr
 
     if bool(athlete) == all_athletes:
         raise typer.BadParameter("pass exactly one of --athlete <subject> or --all")
@@ -85,7 +86,8 @@ def sync(
                 typer.echo(f"{name}: not a provisioned user — skipping", err=True)
                 failures += 1
                 continue
-            # The athlete's batch: the pull, then their opened pages rebuilt here, on this
+            # The athlete's batch: the pull, their own heart-rate line fitted on what it brought
+            # (traen.sync.own_hr), then their opened pages rebuilt here, on this
             # machine, while the web's rebuilder waits (traen.pages.rebuild). A failed pull may
             # still have written, so the rebuild runs either way; a page already current is skipped.
             with athlete_batch(athlete_id):
@@ -95,6 +97,7 @@ def sync(
                     # No rebuild over a pull still writing: the web's page rebuilder takes that
                     # pull's writes once no batch holds the athlete (traen/app/page_rebuilder.py).
                     continue
+                refresh_own_hr(athlete_id)
                 rebuild_pages(athlete_id, "sync")
             if result is None:
                 failures += 1

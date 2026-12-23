@@ -44,13 +44,15 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from typing import get_args
 
-from sqlalchemy import CheckConstraint, Float, ForeignKey, Integer, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Integer, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.orm.attributes import flag_modified
 
 from traen.db.base import Base, TimestampMixin, UTCDateTime, UUIDPrimaryKeyMixin
 from traen.db.identity import AthleteScopedMixin
+from traen.enums import EffortLabel
 
 #: Where a record came from. Not a trust tier — every source is the athlete
 #: (``chat`` and ``routine`` are older rows from the deleted in-app agents, the
@@ -112,6 +114,21 @@ class SessionReport(AthleteScopedMixin, UUIDPrimaryKeyMixin, TimestampMixin, Bas
     feel: Mapped[int | None] = mapped_column(Integer, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # ── the hardest part: what a best effort in the recording is worth (D308) ─
+    #
+    # A recording shows what was held, never whether more was there: a 20-minute best is a
+    # maximum, a floor under one or nothing at all, and only the athlete knows which. Three
+    # answers about the session's hardest part, asked for a run or a ride. Nothing reads them
+    # as a rating of the whole session (``session_rpe``) and no load or threshold moves on them.
+    #: How hard the hardest part was: ``traen.enums.EffortLabel`` says what each word claims.
+    effort_label: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Whether they were rested when that part began. A failed rep says nothing of fitness on tired legs.
+    fresh: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    #: How many more minutes they could have held it, 0 for none: the estimated time limit
+    #: (E-S280), judged in ratios, so the form offers 0, 1, 2, 5, 10, 20, 30 and 60. Never above 0
+    #: beside ``all_out`` (``put_session_report`` keeps the two apart).
+    minutes_in_reserve: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
     # ── the fuelling block: rendered only behind the duration trigger ────────
     #
     # An execution record of a training dose, NOT a diet record. Intake DURING
@@ -157,6 +174,14 @@ class SessionReport(AthleteScopedMixin, UUIDPrimaryKeyMixin, TimestampMixin, Bas
         CheckConstraint(
             "feel IS NULL OR (feel BETWEEN 1 AND 5)",
             name="ck_session_report_feel_range",
+        ),
+        CheckConstraint(
+            "effort_label IS NULL OR effort_label IN ('" + "', '".join(get_args(EffortLabel)) + "')",
+            name="ck_session_report_effort_label",
+        ),
+        CheckConstraint(
+            "minutes_in_reserve IS NULL OR (minutes_in_reserve BETWEEN 0 AND 600)",
+            name="ck_session_report_minutes_in_reserve_range",
         ),
         CheckConstraint(
             "gi_severity IS NULL OR (gi_severity BETWEEN 0 AND 10)",

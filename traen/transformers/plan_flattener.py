@@ -38,8 +38,8 @@ class _State:
     bouts: list[PlannedBout] = field(default_factory=list)
     next_set_id: int = 1
     next_order: int = 0
-    #: ``id(segment dict)`` -> the order of its first flattened bout.
-    first_order: dict[int, int] = field(default_factory=dict)
+    #: ``id(segment dict)`` -> the orders of its flattened bouts, one per repetition.
+    segment_orders: dict[int, list[int]] = field(default_factory=dict)
 
 
 def flatten_plan(sport: SportType, session_structure: list[dict[str, Any]]) -> list[PlannedBout]:
@@ -48,15 +48,15 @@ def flatten_plan(sport: SportType, session_structure: list[dict[str, Any]]) -> l
     return state.bouts
 
 
-def segment_orders(sport: SportType, session_structure: list[dict[str, Any]]) -> dict[int, int]:
-    """``id(segment)`` -> the flattened order of that segment's first bout, for every
+def segment_orders(sport: SportType, session_structure: list[dict[str, Any]]) -> dict[int, list[int]]:
+    """``id(segment)`` -> the flattened orders of that segment's bouts, one per repetition, for every
     segment dict in ``session_structure`` (these very objects): where a reader that walks
     the authored structure, showing a repeat's children once, finds what was recorded per
     flattened bout (the session view's expected line reads a prediction record keyed on
     these orders). The walk is :func:`flatten_plan`'s own, so the two cannot disagree."""
     state = _State()
     _walk(sport, session_structure, state, current_set_id=None, in_progression=False)
-    return state.first_order
+    return state.segment_orders
 
 
 def send_off_shares(step: dict[str, Any]) -> dict[int, float]:
@@ -123,7 +123,7 @@ def _walk(
             _walk(sport, children, state, current_set_id, in_progression)
 
         elif type_ == "segment":
-            state.first_order.setdefault(id(step), state.next_order)
+            state.segment_orders.setdefault(id(step), []).append(state.next_order)
             recovery_seconds, recovery_style = _peek_recovery(steps, i)
             bout = _build_bout(
                 sport=sport,

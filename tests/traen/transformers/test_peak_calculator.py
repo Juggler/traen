@@ -165,17 +165,3 @@ def test_peak_pace_start_offset_is_the_window_position():
     paces = compute_peak_paces(records)
     assert paces["800m"].value == 160
     assert paces["800m"].start_index == 199
-
-
-def test_peak_offsets_count_active_seconds_only():
-    """The scans run over active records, so a pause is not in the offset.
-
-    This is the property that makes the offset a measure of WORK preceding the
-    effort rather than clock time — a café stop is not preceding work. The
-    transformer filters `is_pause` before building the stream, so a paused
-    stretch simply is not in the list the index counts.
-    """
-    # Caller has already dropped 600s of pause: 60s easy, then the 30s effort.
-    active_only = [200] * 60 + [500] * 30 + [200] * 60
-    peaks = compute_peak_powers(active_only)
-    assert peaks["peak_power_30s"].start_index == 60

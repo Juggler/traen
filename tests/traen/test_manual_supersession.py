@@ -680,7 +680,23 @@ def test_a_merge_carries_every_field_a_record_holds():
         "detached_from_key", "detached_from_session", "detached_at",
     }
     columns = {column.key for column in SessionReport.__table__.columns}
-    assert set(session_reports._RECORD_FIELDS) == columns - bookkeeping
+    assert {*session_reports._RECORD_FIELDS, *session_reports._HARDEST_PART} == columns - bookkeeping
+
+
+def test_a_merge_takes_the_hardest_part_from_one_record():
+    """D308: the label's record gives all three answers, a later record's lone answer none, and with no
+    label anywhere the latest answer stands."""
+    def record(day, **said):
+        return SessionReport(updated_at=dt.datetime(2026, 10, day, tzinfo=dt.UTC), source="dashboard", **said)
+
+    def merged(target, *sources):
+        session_reports._merge_records(target, list(sources))
+        return target.effort_label, target.fresh, target.minutes_in_reserve
+
+    hard = {"effort_label": "hard", "fresh": False, "minutes_in_reserve": 20}
+    assert merged(record(13, **hard), record(14, effort_label="all_out")) == ("all_out", None, None)
+    assert merged(record(13, **hard), record(14, fresh=True)) == ("hard", False, 20)
+    assert merged(record(13, fresh=False), record(14, minutes_in_reserve=5)) == (None, None, 5)
 
 
 def test_two_records_merge_field_by_field_the_latest_write_winning(athlete):

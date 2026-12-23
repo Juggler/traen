@@ -188,7 +188,7 @@ PROVISIONAL_LTHR_TOP_SESSIONS = 3
 # nothing when there is one and changes nothing when there is not.
 PROVISIONAL_LTHR_PREFER_PAIRED_SENSOR = True
 # A top-3 spread wider than the minimal detectable change of exercise HR
-# (MDC95 +/- 4.4 % of HRmax ~ 8 bpm; Shushan, Sports Med Open 2023; E-S13: cited, not read at source) says the
+# (MDC95 +/- 4.4 % of HRmax ~ 8 bpm; Shushan, Sports Med Open 2023; E-S264) says the
 # three hardest sessions do not agree on a number — flagged, never refused.
 PROVISIONAL_LTHR_UNSTABLE_SPREAD_BPM = 8.0
 # HR at MLSS/LT2 lands at ~83-94 % of HRmax across the studies above (E-S13: cited, not read at source); a best

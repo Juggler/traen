@@ -21,7 +21,8 @@ some 4 400. Built from the model, the compact form cannot name a field the model
 one it has: each field's JSON type, ``null`` beside it where the model takes None, the required
 fields required, and the object closed as the model is. The bounds and vocabularies stay the
 model's, which checks them before the tool runs (a set's ``status`` and units, the fuelling
-quantities), except the report's ratings, whose scales a caller could confuse (feel on 1-10).
+quantities), except the report's ratings, whose scales a caller could confuse (feel on 1-10),
+and its effort label, whose words a caller cannot guess.
 What a set means is the authoring contract's (``read_authoring_contract``).
 
 A set field the caller leaves unset may be sent as null, which the set model reads as
@@ -48,13 +49,16 @@ from traen.schemas.strength import StrengthSetActual
 #: could put on the wrong scale (feel on 1-10). The fuelling quantities and the texts keep
 #: their bounds in the model, which refuses a value past one as before.
 _RATINGS = frozenset({"session_rpe", "feel", "gi_severity"})
+#: The report's field with a closed vocabulary, published with its words.
+_WORDED = frozenset({"effort_label"})
 
 
 def _published_object(model: type[BaseModel], *, bounded: frozenset[str] = frozenset()) -> dict:
     """``model`` as ``/mcp`` publishes it, compactly (the module docstring says why): an object of
     its fields, required and closed as the model is, a nested model the same way. Each field is
     its JSON type, with ``null`` beside it where the model takes None (on the report, an explicit
-    null clears the field). Bounds are published for the fields named in ``bounded`` only."""
+    null clears the field). Bounds, and a vocabulary, are published for the fields named in
+    ``bounded`` only."""
     full = model.model_json_schema()
     return _compact_object(full, full.get("$defs", {}), bounded)
 
@@ -80,12 +84,14 @@ def _compact_field(name: str, prop: dict, defs: dict, bounded: frozenset[str]) -
     published = {"type": [value["type"], "null"] if nullable else value["type"]}
     if name in bounded:
         published |= {bound: value[bound] for bound in ("minimum", "maximum") if bound in value}
+        if "enum" in value:
+            published["enum"] = [*value["enum"], None] if nullable else value["enum"]
     return published
 
 
 #: ``record_session_report``'s report as ``/mcp`` publishes it: a closed object of the patch's
-#: fields, every one nullable (null clears it), the ratings with their scales.
-_REPORT_SCHEMA = _published_object(SessionReportPatch, bounded=_RATINGS)
+#: fields, every one nullable (null clears it), the ratings with their scales and the effort label with its words.
+_REPORT_SCHEMA = _published_object(SessionReportPatch, bounded=_RATINGS | _WORDED)
 
 #: ``log_activity``'s strength sets as ``/mcp`` publishes them: an array of closed set objects,
 #: each field typed and the model's required ones required. A set's vocabularies and bounds
@@ -224,7 +230,8 @@ def log_activity(
 # DURING the session; nothing scores it. `report` is a `SessionReportPatch`: a field left out
 # is untouched, an explicit null clears it, and an empty object writes nothing. The schema
 # carries the fields, their types and the ratings' scales (session_rpe 1-10, feel 1-5,
-# gi_severity 0-10); the units are in the names (carbs_g, fluid_ml, sodium_mg).
+# gi_severity 0-10); the units are in the names (carbs_g, fluid_ml, sodium_mg). The effort label, fresh and the
+# reserve say what a best effort in the recording is worth (D308): asked of the athlete, never read off the data.
 def record_session_report(
     activity_key: Annotated[str, Field(description="From recent_activities or week_review.")],
     report: Annotated[
@@ -233,8 +240,10 @@ def record_session_report(
     ],
 ) -> dict:
     """Record only what the athlete said of an activity; their RPE outranks the watch's
-    and the plan's estimate, but a swim's load ignores RPE. Fuelling: session totals, not
-    per hour."""
+    and the plan's estimate, but a swim's load ignores RPE. effort_label, fresh (rested when
+    it began) and minutes_in_reserve (how much longer they could have held it) are about
+    its hardest part; all_out: nothing was left, in a race too. Fuelling: session totals,
+    not per hour."""
     from traen.interactions.session_report_write import put_session_report
 
     # The tool's contract hands the patch over validated, with the fields the caller named;

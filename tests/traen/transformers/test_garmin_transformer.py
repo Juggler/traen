@@ -1787,6 +1787,63 @@ def test_pace_peak_carries_its_start_offset(transformer, sample_garmin_run, athl
     assert peak["start_offset_s"] >= 999
 
 
+def _paused_reps(make, *, reps: int, rep_s: int, pause_s: int, **channel):
+    """``reps`` efforts of ``rep_s`` seconds with the watch stopped for ``pause_s`` between them."""
+    fit_data = make(duration_s=reps * rep_s, **channel)
+    pause = [replace(fit_data.records[0], power=0, speed=0.0, is_pause=True)] * pause_s
+    records = []
+    for rep in range(reps):
+        records += (pause if rep else []) + fit_data.records[rep * rep_s : (rep + 1) * rep_s]
+    fit_data.records = records
+    return fit_data
+
+
+def test_reps_with_a_paused_rest_are_timed_with_their_rests(transformer, sample_garmin_run, athlete_metrics):
+    """Reps with the watch stopped on every rest once read as one long best, 5 km in 1250 s (D308)."""
+    fit_data = _paused_reps(make_run_fit_data, reps=6, rep_s=260, pause_s=90, distance_m=6240.0, speeds=[4.0])
+
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
+
+    assert _peak(result, effort_type="pace", distance_meters=1000.0)["value"] == 250
+    assert _peak(result, effort_type="pace", distance_meters=5000.0)["value"] == 1250 + 4 * 90
+
+
+def test_a_stop_costs_a_run_its_time_and_never_its_best(transformer, sample_garmin_run, athlete_metrics):
+    """A 10 km with one stop at a light is still a 10 km, the stop in its time."""
+    fit_data = _paused_reps(make_run_fit_data, reps=2, rep_s=1300, pause_s=40, distance_m=10400.0, speeds=[4.0])
+
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
+
+    assert _peak(result, effort_type="pace", distance_meters=10000.0)["value"] == 2500 + 40
+
+
+def test_a_power_window_reads_a_pause_as_no_power(transformer, sample_garmin_bike, athlete_metrics):
+    """Two 10-minute efforts with a paused rest are no 20-minute effort at their power, and the second
+    one's offset counts the timer, not the rest."""
+    fit_data = _paused_reps(make_bike_fit_data, reps=2, rep_s=600, pause_s=300, avg_power=280, power_variance=0)
+    for record in fit_data.records[900:]:
+        record.power = 300
+
+    result = transformer.transform(sample_garmin_bike, athlete_metrics, fit_data)
+
+    assert result.peak_power_20min == round((300 * 280 + 600 * 300) / 1200)
+    five = _peak(result, effort_type="power", duration_seconds=300)
+    assert (five["value"], five["start_offset_s"]) == (300.0, 600)
+
+
+def test_a_pause_never_makes_a_power_window(transformer, sample_garmin_bike, athlete_metrics):
+    """A 40-minute ride with a long stop holds no 60-minute best, nor does a stop after the meter died."""
+    stopped = _paused_reps(make_bike_fit_data, reps=2, rep_s=1200, pause_s=1500, avg_power=250, power_variance=0)
+    result = transformer.transform(sample_garmin_bike, athlete_metrics, stopped)
+    assert {e["duration_seconds"] for e in result.peak_efforts} == {5, 30, 60, 180, 300, 720, 1200}
+
+    dead_meter = _paused_reps(make_bike_fit_data, reps=2, rep_s=1300, pause_s=1300, avg_power=250, power_variance=0)
+    for record in dead_meter.records[600:]:
+        record.power = 0 if record.is_pause else None
+    result = transformer.transform(sample_garmin_bike, athlete_metrics, dead_meter)
+    assert (result.peak_power_5min, result.peak_power_20min) == (250, None)
+
+
 def test_no_stream_produces_no_peak_efforts_and_therefore_no_offsets(transformer, sample_garmin_run, athlete_metrics):
     """Absent must stay absent: a summary-only sync fabricates no position.
 
@@ -2153,6 +2210,18 @@ def test_smart_recording_peaks_fall_back_to_the_larger_garmin_summary_value(
     assert result.peak_power_5min == 200  # the stream stands where it is the larger
     assert result.peak_power_20min == 200  # no summary value: the stream
     assert _peak(result, effort_type="power", duration_seconds=5)["value"] == 200.0
+
+
+def test_a_paused_recording_never_takes_garmins_own_peak(transformer, sample_garmin_bike, athlete_metrics):
+    """Garmin's maxAvgPower_N may leave out the pause the stream's windows count (D308)."""
+    fit_data = _smart_recorded(
+        _paused_reps(make_bike_fit_data, reps=2, rep_s=900, pause_s=60, avg_power=200, power_variance=0)
+    )
+
+    result = transformer.transform({**sample_garmin_bike, "maxAvgPower_1200": 260.0}, athlete_metrics, fit_data)
+
+    assert result.peak_power_5min == 200
+    assert result.peak_power_20min == round(200 * 1140 / 1200)
 
 
 def test_one_hz_recording_keeps_the_stream_peaks_over_a_higher_summary_value(

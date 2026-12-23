@@ -858,8 +858,8 @@
     "effort_type": "power",
     "recorded_at": "2026-10-14T08:00:00",
     "sport_type": "bike",
-    "start_offset_s": 3,
-    "value": "203.0"
+    "start_offset_s": 4,
+    "value": "183.0"
    },
    {
     "duration_seconds": 180,
@@ -874,7 +874,7 @@
     "effort_type": "power",
     "recorded_at": "2026-10-14T08:00:00",
     "sport_type": "bike",
-    "start_offset_s": 578,
+    "start_offset_s": 5,
     "value": "203.0"
    },
    {
@@ -898,7 +898,7 @@
     "effort_type": "power",
     "recorded_at": "2026-10-14T08:00:00",
     "sport_type": "bike",
-    "start_offset_s": 548,
+    "start_offset_s": 3,
     "value": "203.0"
    },
    {
@@ -907,7 +907,7 @@
     "recorded_at": "2026-10-14T08:00:00",
     "sport_type": "bike",
     "start_offset_s": 0,
-    "value": "203.0"
+    "value": "170.0"
    }
   ],
   "row": {
@@ -933,7 +933,7 @@
    "load_score": "20.6",
    "max_hr": 159,
    "peak_power_1min": 203,
-   "peak_power_20min": 203,
+   "peak_power_20min": 183,
    "peak_power_5min": 203,
    "peak_power_5s": 204,
    "power_zone_distribution": {

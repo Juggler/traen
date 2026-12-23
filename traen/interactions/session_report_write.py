@@ -19,7 +19,13 @@ from traen.db.models import RawActivity
 from traen.db.scoped import bound_lock_wait
 from traen.db.session_report_models import SessionReport
 from traen.interactions.input_log import APP, note_input
-from traen.interactions.session_report import SessionReportError, build_view, raw_for_key, report_for_raw
+from traen.interactions.session_report import (
+    ReportContradicts,
+    SessionReportError,
+    build_view,
+    raw_for_key,
+    report_for_raw,
+)
 from traen.schemas.session_report import SessionReportPatch, SessionReportView
 
 #: The record's word fields: the three a self-report's payload also holds (and a recording's
@@ -46,6 +52,17 @@ def _blank_patch_clears_the_manual_raw(raw: RawActivity, patch: SessionReportPat
     log = ManualActivityLog.model_validate(raw.raw_data)
     held = {"session_rpe": log.rpe, "feel": log.feel, "notes": log.notes}
     return any(held[name] is not None for name in patch.model_fields_set if name in held)
+
+
+def _all_out_leaves_nothing(report: SessionReport, assignments: dict) -> dict:
+    """``assignments``, with a stored reserve cleared when this write says ``all_out``: the later word
+    wins. One that names a reserve above 0 on an all-out part says two things at once, and is refused."""
+    left = {"effort_label": report.effort_label, "minutes_in_reserve": report.minutes_in_reserve} | assignments
+    if left["effort_label"] != "all_out" or not left["minutes_in_reserve"]:
+        return assignments
+    if assignments.get("minutes_in_reserve"):
+        raise ReportContradicts("all_out means nothing was left: give another effort_label, or no minutes_in_reserve")
+    return assignments | {"minutes_in_reserve": None}
 
 
 def put_session_report(
@@ -152,7 +169,7 @@ def put_session_report(
     elif patch.is_empty():
         return build_view(db, raw, report)
 
-    assignments = patch.assignments()
+    assignments = _all_out_leaves_nothing(report, patch.assignments())
     changed = created or bool(carried) or any(getattr(report, name) != value for name, value in assignments.items())
     if changed:
         # Only a write that changes something names its writer: a stamp alone would move

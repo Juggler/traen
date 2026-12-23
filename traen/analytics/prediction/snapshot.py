@@ -21,6 +21,7 @@ from typing import Any, NamedTuple
 from pydantic import BaseModel, ConfigDict, Field
 
 from traen.analytics.forecast.models import EXECUTED_INSTRUMENT_KEY, ExecutedInstrument
+from traen.analytics.response.own_hr import OwnHr
 from traen.timezone import athlete_today
 
 _CFG = ConfigDict(extra="forbid", frozen=True)
@@ -56,6 +57,9 @@ class AnchorSnapshot(BaseModel):
     zone_sets: dict[tuple[str, str], list[dict[str, Any]]] = Field(default_factory=dict)
     #: What the executed side would score a run or a ride with, and the resting HR (W3c).
     instrument: ExecutedInstrument = Field(default_factory=lambda: ExecutedInstrument(run="hr", bike="hr"))
+    #: The athlete's own heart-rate line (WORKLOG D307), for a prediction alone; None when there is
+    #: none to use, and on every read but a plan write's (``zones_view.anchor_reader``).
+    own_hr: OwnHr | None = None
     #: Table name -> content hash, as this process applies them.
     tables: dict[str, str] = Field(default_factory=dict)
     #: The commit of the build that read it, handed in by the adapter that built the

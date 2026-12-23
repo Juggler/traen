@@ -498,7 +498,8 @@ def test_no_fuelling_block_when_nothing_was_recorded(engine):
 @pytest.mark.parametrize(
     "column,value",
     [("session_rpe", 0), ("session_rpe", 11), ("feel", 0), ("feel", 6),
-     ("gi_severity", -1), ("gi_severity", 11), ("carbs_g", -1.0)],
+     ("gi_severity", -1), ("gi_severity", 11), ("carbs_g", -1.0),
+     ("effort_label", "easy"), ("minutes_in_reserve", -1), ("minutes_in_reserve", 601)],
 )
 def test_every_check_rejects_its_violation_at_the_database(engine, column, value):
     """Bounds live in Pydantic AND in the schema; the second is what makes the

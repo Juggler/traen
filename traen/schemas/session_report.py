@@ -19,6 +19,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from traen.enums import EffortLabel
+
 
 class SessionReportPatch(BaseModel):
     """A partial write. Absent fields are untouched; explicit nulls clear.
@@ -48,6 +50,17 @@ class SessionReportPatch(BaseModel):
         description="Overall session wellbeing, 1 (poor) to 5 (great). Not an effort rating.",
     )
     notes: str | None = Field(default=None, max_length=2000)
+
+    # ── the session's hardest part (D308): what a best effort in it is worth ──
+    effort_label: EffortLabel | None = Field(
+        default=None,
+        description="How hard the hardest part was: all_out (nothing left), race or hard (not all out), or normal.",
+    )
+    fresh: bool | None = Field(default=None, description="Whether they were rested when that part began.")
+    minutes_in_reserve: int | None = Field(
+        default=None, ge=0, le=600,
+        description="How many more minutes they could have held the hardest part; 0 is none.",
+    )
 
     # ── fuelling: an execution record of a training dose, not a diet record ──
     carbs_g: float | None = Field(
@@ -149,6 +162,9 @@ class SessionReportView(BaseModel):
     session_rpe: int | None = None
     feel: int | None = None
     notes: str | None = None
+    effort_label: EffortLabel | None = None
+    fresh: bool | None = None
+    minutes_in_reserve: int | None = None
     fuelling: SessionFuelling | None = None
     #: Who entered the record; never rewritten by a later write (G2).
     source: Literal["dashboard", "chat", "routine", "mcp"]

@@ -290,22 +290,22 @@ def test_the_legend_says_the_basis_both_ways_and_the_planned_easy_column(week):
 
 
 def test_the_findings_are_read_in_one_query_for_the_week(week, monkeypatch):
-    from traen.hr_quality import service
+    from traen.analytics import hr_findings
 
     calls = []
-    original = service.findings_by_raw
-    monkeypatch.setattr(service, "findings_by_raw", lambda *a, **k: calls.append(1) or original(*a, **k))
+    original = hr_findings.findings_by_raw
+    monkeypatch.setattr(hr_findings, "findings_by_raw", lambda *a, **k: calls.append(1) or original(*a, **k))
     _review()
     assert len(calls) == 1
 
 
 def test_a_findings_read_that_raises_costs_the_findings_alone(week, monkeypatch):
-    from traen.hr_quality import service
+    from traen.analytics import hr_findings
 
     def raises(*args, **kwargs):
         raise ValueError("made-up failure")
 
-    monkeypatch.setattr(service, "findings_by_raw", raises)
+    monkeypatch.setattr(hr_findings, "findings_by_raw", raises)
     view = _review()
     easy = _activity(view, EASY_KEY)
     assert "hr_finding" not in easy and easy["time_in_zone"] == "hr low 40 · mid 8 min"
