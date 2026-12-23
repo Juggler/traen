@@ -24,8 +24,9 @@ def _easy(output: float = 162.5, minutes: float = 30.0) -> Effort:
 
 
 def _athlete(seed: int, days: list[dt.date], *, slope: float = 0.40, offset: float = 6.0, per_session: int = 2,
-             between: float = 4.0, within: float = 2.0) -> list[Observed]:
-    """An athlete whose line is not the thresholds': a different slope and level, a day's own shift, and noise."""
+             between: float = 4.0, within: float = 2.0, front_loaded: bool = False) -> list[Observed]:
+    """An athlete whose line is not the thresholds': a different slope and level, a day's own shift, and noise.
+    ``front_loaded`` drifts as E-S265's sources do, not as the model draws it."""
     rng = random.Random(seed)
     out = []
     for day in days:
@@ -34,7 +35,8 @@ def _athlete(seed: int, days: list[dt.date], *, slope: float = 0.40, offset: flo
             output, minutes = rng.uniform(130, 225), 12.0 + 25.0 * k + rng.uniform(0, 10)
             mid = output >= 0.75 * RIDER.output
             effort = Effort(output=output, session_minutes=minutes, bout_minutes=rng.uniform(5, 15), mid=mid)
-            drift = 9.0 * math.log(effort.bout_minutes / 20) if mid else 3.5 * math.log(minutes / 30)
+            bpm, clock = (9.0, effort.bout_minutes / 20) if mid else (3.5, minutes / 30)
+            drift = bpm * math.log(clock) if front_loaded else bpm / 3 * (clock - 1)
             hr = 165.0 + offset + slope * (output - 250.0) + drift + shift + rng.gauss(0, within)
             out.append(Observed(session=f"{day}", day=day, effort=effort, hr=hr))
     return out
@@ -47,16 +49,17 @@ def test_the_thresholds_line():
     assert RIDER.line(250.0) == pytest.approx(165.0)
 
 
-def test_drift_in_log_time_before_any_stretch_reads_as_its_sources():
-    model = fit([], DAY, RIDER, _days(5), personal.Settings(drift="log"), min_sessions=0)
+def test_drift_before_any_stretch_is_a_tenth_of_a_beat_a_minute():
+    """E-S225: about 7.5 bpm from minute 20 to 120 with fluid."""
+    model = fit([], DAY, RIDER, _days(5), min_sessions=0)
 
     def rise(first: Effort, later: Effort) -> float:
         return model.forecast(later).mean - model.forecast(first).mean
 
-    assert 2.5 <= rise(_easy(minutes=15), _easy(minutes=30)) <= 4  # Zanini 2025: 3 to 4
-    assert 6 <= rise(_easy(minutes=20), _easy(minutes=120)) <= 9  # Hamilton 1991 with fluid: 7.5
+    assert rise(_easy(minutes=20), _easy(minutes=120)) == pytest.approx(10.0)
     hard = Effort(output=215.0, session_minutes=30.0, bout_minutes=5.0, mid=True)
-    assert rise(hard, replace(hard, bout_minutes=30.0)) > 10  # Teso 2022: 14 at 70 % of VO2max
+    assert rise(hard, replace(hard, bout_minutes=25.0)) == pytest.approx(2.0)  # on the bout's own clock
+    assert rise(hard, replace(hard, session_minutes=90.0)) == 0
     assert model.forecast(_easy(minutes=120)).mean == model.forecast(_easy(minutes=400)).mean
 
 
@@ -69,10 +72,10 @@ def test_no_forecast_reads_its_own_day_or_a_later_one():
 
 
 def test_the_slope_moves_toward_the_athletes_own_only_as_far_as_the_evidence():
-    fitted = personal.Settings(slope_spread=0.3, drift="log")
+    fitted = personal.Settings(slope_spread=0.3)
     few, many = (fit(_athlete(3, _days(n)), DAY, RIDER, _days(n), fitted) for n in (4, 40))
     assert fit(_athlete(3, _days(40)), DAY, RIDER, _days(40)).coef[1] == RIDER.slope()  # not fitted unless asked
-    assert abs(few.coef[1] - RIDER.slope()) < 0.6 * (0.40 - RIDER.slope())
+    assert few.cov[1][1] > 3 * many.cov[1][1]
     assert many.coef[1] == pytest.approx(0.40, abs=0.03)
 
 
@@ -125,12 +128,13 @@ def test_outputs_pooled_over_a_zone_are_wider_than_one_of_them():
 
 @pytest.mark.parametrize("minutes", [(0, 1000), (30, 1000)])
 def test_the_range_holds_four_in_five(minutes):
-    """Forty made-up athletes, each forecast forward for forty days: the range says 80 % and holds 77 to 85."""
+    """Forty made-up athletes, each forecast forward for forty days: the range says 80 % and holds 77 to 85, though
+    neither their slopes nor their drift are the model's."""
     held = []
     for seed in range(40):
         rng = random.Random(seed)
         days = _days(65)
-        history = _athlete(seed, days, slope=rng.gauss(0.356, 0.10), offset=rng.gauss(0, 8))
+        history = _athlete(seed, days, slope=rng.gauss(0.356, 0.10), offset=rng.gauss(0, 8), front_loaded=True)
         for day in days[-20:]:
             model = fit(history, day, RIDER, days)
             for o in (o for o in history if o.day == day and minutes[0] <= o.effort.session_minutes < minutes[1]):
@@ -144,8 +148,7 @@ def test_the_range_holds_four_in_five(minutes):
 
 def _row(day: dt.date, hr: float, output: float = 165.0, anchors: Anchors | None = RIDER) -> backtest.Row:
     observed = Observed(session=f"{day}", day=day, effort=_easy(output), hr=hr)
-    return backtest.Row(sport="bike", observed=observed, seconds=1200, resting=RIDER.resting, anchors=anchors,
-                        fresh=True)
+    return backtest.Row(sport="bike", observed=observed, seconds=1200, anchors=anchors)
 
 
 def test_the_interval_score():
@@ -179,24 +182,6 @@ def test_a_stretch_above_threshold_is_neither_history_nor_scored():
     days = _days(12)
     rows = [_row(d, 190.0, output=1.01 * RIDER.output) for d in days[:-1]] + [_row(days[-1], 150.0)]
     assert backtest.forward(rows, days, personal.Settings(), days[0], days[-1]) == ([], 1)
-
-
-def test_the_stand_in_threshold_reads_earlier_sessions_alone():
-    days = _days(20)
-    rows = [_row(d, 100.0 + k, output=150.0 + k, anchors=None) for k, d in enumerate(days)]
-    stood = backtest.stood_in(rows)
-    assert stood[5].anchors is None and stood[6].anchors == Anchors(lthr=104.0, output=154.0, resting=RIDER.resting)
-    rows[7:] = [_row(d, 180.0, output=300.0, anchors=None) for d in days[7:]]
-    assert backtest.stood_in(rows)[6].anchors == stood[6].anchors
-
-
-def test_the_options_are_read_against_the_starting_point():
-    days = _days(40)
-    rng = random.Random(3)
-    table = backtest.choose([_row(d, 150.0 + rng.gauss(0, 3)) for d in days], days, days[0], days[-1])
-    start = next(t for t in table if t["settings"] == backtest.GRID[0])
-    assert len(table) == len(backtest.GRID) and start["less_the_start"]["mean"] == 0
-    assert table[0]["score"] <= start["score"]
 
 
 def test_the_sessions_are_drawn_whole():

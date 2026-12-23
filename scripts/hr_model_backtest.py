@@ -2,14 +2,13 @@
 protocol).
 
     python scripts/hr_model_backtest.py read /outside/git/history.json       # production, read-only: counts only
-    python scripts/hr_model_backtest.py counts /outside/git/history.json     # the same counts from the file
-    python scripts/hr_model_backtest.py develop /outside/git/history.json    # choose the settings, no database
-    python scripts/hr_model_backtest.py score /outside/git/history.json      # the scored period, once
+    python scripts/hr_model_backtest.py score /outside/git/history.json 2026-12-24    # from a day on, no database
 
 ``read`` opens ``scripts.census_db``'s read-only connection (``TRAEN_CENSUS_DSN``, else the operator's secret), reads
 the athlete with the most recordings and writes each steady stretch with its day's thresholds to a file that must lie
-outside the repository: numbers and days, no title, note or place. The others read that file alone. Every command
-prints counts and averages, never a threshold or a day's figure.
+outside the repository: numbers and days, no title, note or place. ``score`` reads that file alone. Both print counts
+and averages, never a threshold or a day's figure. A period is scored once: days a setting was chosen on, or that were
+scored before (to 2026-12-23), show nothing new.
 """
 
 from __future__ import annotations
@@ -21,7 +20,6 @@ import os
 import statistics
 import sys
 from collections import Counter
-from dataclasses import replace
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -35,9 +33,6 @@ from traen.analytics.response import backtest, personal  # noqa: E402
 from traen.analytics.response.expected import HEAT_MARK_C  # noqa: E402
 from traen.analytics.response.steady import steady_stretches  # noqa: E402
 
-#: The scored period opens here, where the first thresholds do (the counts of 2026-12-23; no accuracy had been read):
-#: nothing later is read by ``develop``.
-SCORED_FROM = dt.date(2026, 7, 1)
 #: Nights the resting heart rate's median is read over, and the fewest it needs (``wellness_view``'s band).
 RESTING_NIGHTS, RESTING_FEWEST = 28, 14
 FIELDS = {"bike": ("lthr_bike", "ftp"), "run": ("lthr_run", "threshold_speed")}
@@ -209,8 +204,8 @@ def _load(path: Path) -> tuple[list[backtest.Row], list[dt.date], Counter]:
         effort = personal.Effort(output=s["output"], session_minutes=s["session_minutes"],
                                  bout_minutes=s["bout_minutes"], indoor=s["indoor"])
         observed = personal.Observed(session=s["session"], day=day, effort=effort, hr=s["hr"])
-        rows.append(backtest.Row(sport=s["sport"], observed=observed, seconds=s["seconds"], resting=rest,
-                                 anchors=anchors, fresh=_fresh(lthr, output), groups=_groups(s, lthr, output, active)))
+        rows.append(backtest.Row(sport=s["sport"], observed=observed, seconds=s["seconds"], anchors=anchors,
+                                 groups=_groups(s, lthr, output, active)))
     return rows, active, dropped
 
 
@@ -274,42 +269,20 @@ def _line(name: str, result: dict | None) -> None:
     print(f"  {name}: {json.dumps(result)}")
 
 
-def _develop(path: Path) -> None:
+def _score(path: Path, first: dt.date) -> None:
     rows, active, dropped = _load(path)
-    earlier = backtest.stood_in([r for r in rows if r.observed.day < SCORED_FROM])
-    print("left out or history alone, both periods:", json.dumps(dropped, sort_keys=True))
-    print("development stretches:", json.dumps(Counter(r.sport for r in earlier)), "with a stand-in threshold:",
-          json.dumps(Counter(r.sport for r in earlier if r.anchors)))
-    first = min(r.observed.day for r in earlier)
-    last = SCORED_FROM - dt.timedelta(days=1)
-    table = backtest.choose(earlier, active, first, last)
-    for t in table:
-        print(t["score"], t["settings"], json.dumps(t["sports"]), "less the start:", json.dumps(t["less_the_start"]))
-    results = {name: backtest.forward(earlier, active, how, first, last, min_sessions=fewest)[0]
-               for name, (how, fewest) in backtest.rivals(table[0]["settings"]).items()}
-    for sport in ("bike", "run"):
-        ours = [s for s in results["the model"] if s.row.sport == sport]
-        for name, theirs in results.items():
-            _line(f"{sport}, the best option less {name}, output known",
-                  backtest.between(ours, theirs, lambda s: s.by_output))
-
-
-def _score(path: Path) -> None:
-    rows, active, _ = _load(path)
+    print("left out or history alone:", json.dumps(dropped, sort_keys=True))
     last = max(r.observed.day for r in rows)
     settings = personal.Settings()
-    print(f"scored from {SCORED_FROM} to {last}: {settings}")
-    results = {name: backtest.forward(rows, active, how, SCORED_FROM, last, min_sessions=fewest)[0]
+    print(f"scored from {first} to {last}: {settings}")
+    results = {name: backtest.forward(rows, active, how, first, last, min_sessions=fewest)[0]
                for name, (how, fewest) in backtest.rivals(settings).items()}
-    for bpm in (-10, 10):
-        moved = [replace(r, anchors=r.anchors and replace(r.anchors, resting=r.anchors.resting + bpm)) for r in rows]
-        results[f"heart rate at no output {bpm:+d}"] = backtest.forward(moved, active, settings, SCORED_FROM, last)[0]
     scored = results["the model"]
     keys = {(s.row.observed.session, s.row.observed.effort) for s in scored}
     sides = {"zone known": lambda s: s.by_zone, "zone known, table's width": lambda s: s.at_table_width,
              "output known": lambda s: s.by_output}
     for sport in ("bike", "run"):
-        due = [r for r in rows if r.sport == sport and r.anchors and r.observed.day >= SCORED_FROM]
+        due = [r for r in rows if r.sport == sport and r.anchors and r.observed.day >= first]
         under = sum(r.observed.effort.output <= r.anchors.output for r in due)
         mine = [s for s in scored if s.row.sport == sport]
         print(f"== {sport}: {json.dumps(backtest.verdict(mine, sport))}")
@@ -336,12 +309,16 @@ def _score(path: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("read", "counts", "develop", "score"))
+    parser.add_argument("command", choices=("read", "score"))
     parser.add_argument("history", type=Path)
+    parser.add_argument("first", type=dt.date.fromisoformat, nargs="?", help="score: the first day scored")
     args = parser.parse_args()
-    run = {"read": _read, "counts": lambda path: _counts(json.loads(path.read_text(encoding="utf-8"))),
-           "develop": _develop, "score": _score}
-    run[args.command](args.history)
+    if args.command == "read":
+        _read(args.history)
+    elif args.first is None:
+        parser.error("score needs the first day to score")
+    else:
+        _score(args.history, args.first)
 
 
 if __name__ == "__main__":

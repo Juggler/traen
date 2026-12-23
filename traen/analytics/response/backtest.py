@@ -1,18 +1,11 @@
 """The personal heart-rate model against the population table, forward in time (``scripts/hr_model_backtest.py``).
 
-**The protocol, written before any recording was read** (2026-12-23, WORKLOG D307; the science pre-review's musts),
-and changed once, on the counts alone and before any accuracy was seen: no day before July 2026 has both thresholds, so
-the table can be scored from July on only, and what came before can settle the model's settings and nothing else.
+**The protocol** (WORKLOG D307), written before any recording was read, with the science pre-review's musts:
 
 - **Forward only.** A session is forecast from the stretches of earlier days (:func:`personal.fit`) and the thresholds
   at its own ``scoring_horizon`` (E-S185); both sides read the same thresholds. Stale thresholds are read too, each
-  row saying so, since the model is meant for the days the table's are stale.
-- **Two periods.** Every choice (:data:`GRID`) is made on the days before the scored period, which is read once, with
-  the chosen settings. Those days have no thresholds, so they read a stand-in made of still earlier stretches
-  (:func:`stood_in`); it is never read in the scored period. The starting settings stay unless another's interval
-  score is lower with a 95 % interval that excludes no difference.
-- **One reading of the past.** The fit places every earlier stretch by the thresholds of the day it is for, so a
-  stretch from before the thresholds counts as history and is not itself scored.
+  row saying so. The fit places every earlier stretch by the thresholds of the day it is for, so a stretch from
+  before the first thresholds counts as history and is not itself scored.
 - **The same bouts for both**: steady stretches (:mod:`.steady`) at or below 1.00 of the day's threshold output,
   heart rate not from the wrist sensor, the recording not flagged and no stored heart-rate finding over the stretch,
   under 30 C. What each rule leaves out is counted.
@@ -25,13 +18,11 @@ the table can be scored from July on only, and what came before can settle the m
   its range set to the table's width, bout by bout, the model covers more than the table (so at the table's
   coverage it is narrower); **and** at its own width it holds at least ``expected.COVERAGE_BAR`` of the bouts. Under
   20 sessions a cell reads too few.
-- **Simpler rivals**: the thresholds' line with nothing fitted, and the same line with only its level moved. If the
-  fitted slope does not beat the second, the second is what ships.
+- **Simpler and fuller rivals**: the thresholds' line with nothing fitted, and the model with its slope fitted too.
 
-**What the development period settled** (2026-12-23, before the scored period was read; 1,249 stretches of 369
-sessions): 90 days, a walk of 0.6 and linear drift, 18.72 against the starting point's 19.28 (-0.54, 95 % interval
--0.98 to -0.12). A fitted slope did not beat the thresholds' own (bike -0.17, -0.77 to 0.45; run -0.05, -0.28 to
-0.20), so by the rule above the model under test moves the level alone, and the fitted slope is the rival.
+The settings (:class:`personal.Settings`) were chosen on the days before the scored period, which have no thresholds
+and read a stand-in made of still earlier stretches; the scored period, July to December 2026, was read once, with
+them frozen. **Rides passed and runs did not.** A run's next test needs sessions later than 2026-12-23.
 """
 
 from __future__ import annotations
@@ -48,18 +39,6 @@ from traen.analytics.response.expected import expected_hr
 from traen.intensity_domains import DomainBand, band_at
 from traen.rpe import zone_bands
 
-#: The development period's options. The first is the starting point. The slope's spread is not among them: it is
-#: about the thresholds' slope, which that period does not have (it stays at the people's spread, E-S63). The walks
-#: over 0.6 were added when 0.6 came out best at the grid's edge, still on the development period alone.
-GRID: tuple[personal.Settings, ...] = tuple(
-    personal.Settings(window_days=window, level_walk=walk, slope_spread=0.3, drift=drift)
-    for window in (90, 60)
-    for walk in (0.3, 0.0, 0.15, 0.6, 1.0, 1.5)
-    for drift in ("log", "linear")
-)
-#: The stand-in for the thresholds: the median of so many sessions' hardest steady stretch, the hardest sessions of the
-#: days before, with at least so many sessions to pick from.
-STAND_IN_DAYS, STAND_IN_BEST, STAND_IN_FEWEST = 90, 3, 6
 #: The zones of the first test (the module docstring).
 BOUNDED = {("bike", "Z2"), ("bike", "Z3"), ("run", "Z2"), ("run", "Z3")}
 #: How many outputs a zone is pooled from.
@@ -75,11 +54,7 @@ class Row:
     sport: str
     observed: personal.Observed
     seconds: int
-    #: The median resting heart rate of the nights before.
-    resting: float | None
     anchors: personal.Anchors | None
-    #: The day's LTHR and threshold output were both ones the app stands behind (not stale, not provisional).
-    fresh: bool
     groups: tuple[tuple[str, str], ...] = ()
 
 
@@ -133,27 +108,6 @@ def placed(row: Row, anchors: personal.Anchors) -> personal.Observed | None:
         return None
     mid = band_of(row.sport, output, anchors).domain != "low"
     return replace(row.observed, effort=replace(row.observed.effort, mid=mid))
-
-
-def stood_in(rows: Sequence[Row]) -> list[Row]:
-    """``rows`` with a threshold made of the sport's own stretches of the days before each, for the development period:
-    the output and the heart rate of the hardest steady stretch in the hardest sessions."""
-    out = []
-    for row in rows:
-        day, best = row.observed.day, {}
-        for r in rows:
-            o = r.observed
-            if r.sport == row.sport and dt.timedelta(0) < day - o.day <= dt.timedelta(days=STAND_IN_DAYS) and (
-                o.session not in best or o.effort.output > best[o.session].effort.output
-            ):
-                best[o.session] = o
-        hardest = sorted(best.values(), key=lambda o: -o.effort.output)[:STAND_IN_BEST]
-        anchors = None if len(best) < STAND_IN_FEWEST or row.resting is None else personal.Anchors(
-            lthr=statistics.median(o.hr for o in hardest), output=statistics.median(o.effort.output for o in hardest),
-            resting=row.resting,
-        )
-        out.append(replace(row, anchors=anchors, fresh=False))
-    return out
 
 
 def _judge(range_: tuple[float, float], middle: float, hr: float) -> Judged:
@@ -210,14 +164,11 @@ def forward(
 
 
 def rivals(settings: personal.Settings) -> dict[str, tuple[personal.Settings, int]]:
-    """The model and what it is read against, each with the sessions it asks for."""
+    """The model and what it is read against beside the table, each with the sessions it asks for."""
     return {
         "the model": (settings, personal.MIN_SESSIONS),
         "slope fitted too": (replace(settings, slope_spread=0.3), personal.MIN_SESSIONS),
         "thresholds' line, nothing fitted": (replace(settings, window_days=0), 0),
-        "drift in log time": (replace(settings, drift="log"), personal.MIN_SESSIONS),
-        "a session's stretches nearly apart (rho 0.3)": (replace(settings, rho=0.3), personal.MIN_SESSIONS),
-        "a session's stretches as one (rho 1)": (replace(settings, rho=1.0), personal.MIN_SESSIONS),
     }
 
 
@@ -298,23 +249,3 @@ def verdict(scored: Sequence[Scored], sport: str) -> dict:
         "holds_the_bar": fair["model"]["coverage"] >= 0.70,
     }
     return {"passes": all(parts.values()), **parts}
-
-
-def choose(rows: Sequence[Row], active_days: Sequence[dt.date], first: dt.date, last: dt.date) -> list[dict]:
-    """The options by their mean interval score on the development period, the output known, best first; each
-    sport weighs the same, an option is read on the bouts every option gave a range for, and its score less the
-    starting point's has its 95 % interval."""
-    results = [(s, forward(rows, active_days, s, first, last)[0]) for s in GRID]
-    keys = [{(x.row.observed.session, x.row.observed.effort) for x in scored} for _, scored in results]
-    common = set.intersection(*keys) if keys else set()
-    kept = [[x for x in scored if (x.row.observed.session, x.row.observed.effort) in common] for _, scored in results]
-    table = []
-    for (settings, _), mine in zip(results, kept, strict=True):
-        sports = {}
-        for sport in sorted({x.row.sport for x in mine}):
-            judged = [x.by_output for x in mine if x.row.sport == sport]
-            sports[sport] = {"bouts": len(judged), **_side(judged)}
-        mean = statistics.fmean(v["score"] for v in sports.values()) if sports else float("inf")
-        table.append({"settings": settings, "score": round(mean, 3), "sports": sports,
-                      "less_the_start": between(mine, kept[0], lambda x: x.by_output)})
-    return sorted(table, key=lambda t: t["score"])

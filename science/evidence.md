@@ -3065,7 +3065,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   [Barsumyan 2026](sources/barsumyan-2026-cadence-drift.md); E-S225; arithmetic
 - **Strength:** studies; arithmetic (the log form and its coefficients)
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
-- **Used in:** `traen/analytics/response/personal.py` (`DRIFT_EASY`, `DRIFT_MID`, the log form); **Status:** current
+- **Used in:** why `traen/analytics/response/personal.py` tried drift in log time; a straight line predicted the owner's
+  rides better (D307); **Status:** current
 
 ### E-S266: Without airflow, heart rate drifts about three times as much at 24 °C
 - **Claim:** at 62 % VO2max and 24 °C, HR rose 21.6 bpm from minute 10 to 70 with under 0.2 m/s of airflow and 7.6
@@ -3074,7 +3075,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Shaffrath & Adams 1984](sources/shaffrath-1984-airflow-drift.md)
 - **Strength:** study (8 moderately trained men; abstract)
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
-- **Used in:** `traen/analytics/response/personal.py` (`DRIFT_INDOOR`); **Status:** current
+- **Used in:** `traen/analytics/response/personal.py` (why `DRIFT_INDOOR` has a term of its own); **Status:** current
 
 ### E-S267: Heart rate at a fixed output moves within 2-3 weeks of a change in training
 - **Claim:** submaximal HR fell within the first 2-3 weeks of each of two training loads, then held until the load

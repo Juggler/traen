@@ -1,26 +1,24 @@
-"""The athlete's own heart rate at an output: an estimate with a range, fitted to their recent steady stretches.
+"""The athlete's own heart rate at an output: an estimate with a range, moved by their recent steady stretches.
 
-One line per sport, ``HR = level + slope * (output - centre) + drift``, linear up to about the second threshold on a
-line that is the athlete's own (E-S262). It starts from what the thresholds imply and moves toward what the stretches
-show, in proportion to how many there are:
+One line per sport, ``HR = level + slope * (output - centre) + drift``, linear up to about the second threshold
+(E-S262). Only the level is the athlete's own:
 
-- **slope**: centred on ``hr_at_pace.slope_k``'s line, from the resting heart rate + 26 at no output to the LTHR at
-  threshold (E-S219; on a ride the 26 is a heuristic carried over, E-S263), with a spread of
-  :attr:`Settings.slope_spread` of itself: a line through a few stretches takes up whatever else moved with their
-  output, so the thresholds' slope holds until many disagree with it.
-- **level**: the same line's heart rate at the centre, +/- :data:`LEVEL_SD`. It walks from day to day
-  (:attr:`Settings.level_walk`), so recent sessions count more and the range widens with days since the last one
-  (E-S267).
-- **drift**: front-loaded, so it goes with the logarithm of time (E-S265): on the session's minutes below the mid
-  domain, on the bout's own minutes in it, and an extra term indoors, where there is less airflow (E-S266).
+- **slope**: ``hr_at_pace.slope_k``'s, from the resting heart rate + 26 at no output to the LTHR at threshold (E-S219;
+  on a ride the 26 is a heuristic carried over, E-S263). A slope fitted as well
+  (:attr:`Settings.slope_spread` above 0) predicted no better on 375 sessions (WORKLOG D307).
+- **level**: starts at that line's heart rate, +/- :data:`LEVEL_SD`, and moves toward what the stretches show in
+  proportion to how many there are. It walks from day to day (:attr:`Settings.level_walk`), so recent sessions count
+  more and the range widens with days since the last one (E-S267).
+- **drift**: a straight line in time, on the session's minutes below the mid domain and on the bout's own in it. The
+  sources read it as front-loaded (E-S265); drawn that way it predicted worse on rides and no better on runs.
 
 The spread around the line is estimated with it, from :data:`RESIDUAL_SD` counted as :data:`RESIDUAL_DOF` sessions
 (E-S264), so a range is a Student-t's, never narrower than :data:`FLOOR_SD` allows. A session's stretches share its
 day, so ``n`` of them count as ``n / (1 + (n - 1) * rho)``. No range before :data:`MIN_SESSIONS` sessions since the
 last break of :data:`BREAK_DAYS` days without a run, ride or swim (E-S219: 14 days off moved it 11 bpm).
 
-An estimate beside a prescription: never a target, a threshold, a zone or a statement about readiness. The numbers
-marked heuristic were set before the backtest (:mod:`.backtest`) read a recording.
+An estimate beside a prescription: never a target, a threshold, a zone or a statement about readiness. How it was
+judged, and where it did not beat the table: :mod:`.backtest`.
 """
 
 from __future__ import annotations
@@ -35,16 +33,14 @@ from traen.analytics.hr_at_pace import STANDING_ABOVE_RESTING, slope_k
 
 #: The level's spread before any stretch, bpm (heuristic, wide on purpose).
 LEVEL_SD = 12.0
-#: Drift in bpm per e-fold of minutes, and its spread: below the mid domain, in it, and what indoors adds
-#: (heuristics fitted to E-S265 and E-S266's sources).
-DRIFT_EASY = (4.0, 2.0)
-DRIFT_MID = (8.0, 3.0)
-DRIFT_INDOOR = (3.0, 4.0)
-#: The rival shape, the table's own: 0.1 bpm a minute on every clock, as bpm per reference length.
-DRIFT_LINEAR = ((3.0, 2.0), (2.0, 2.0), (0.0, 2.0))
 #: The minutes the line is read at, where the drift terms are zero: about where an LTHR test reads its heart rate.
 SESSION_REFERENCE_MIN = 30.0
 BOUT_REFERENCE_MIN = 20.0
+#: Drift in bpm over one reference length, and its spread: 0.1 bpm a minute, the table's own 2 % per 30 minutes
+#: (E-S225). On the session's minutes below the mid domain, on the bout's in it, and what indoors adds.
+DRIFT_SESSION = (3.0, 2.0)
+DRIFT_BOUT = (2.0, 2.0)
+DRIFT_INDOOR = (0.0, 2.0)
 #: Drift is read from this minute on, and as at this one beyond it (no source past two hours at a fixed output).
 DRIFT_MINUTES = (5.0, 120.0)
 #: The spread around the line before any stretch, bpm, and how many sessions it counts as (heuristic; E-S264).
@@ -109,8 +105,6 @@ class Settings:
     #: How far a fitted slope may leave the thresholds', as a share of it; 0 keeps theirs.
     slope_spread: float = 0.0
     rho: float = 0.7
-    #: ``log`` or ``linear`` (the table's 2 % per 30 min): the shape drift takes on either clock.
-    drift: str = "linear"
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,19 +139,17 @@ class PersonalHr:
     dof: float
     sessions: int
     stretches: int
-    drift: str
 
     def forecast(self, effort: Effort) -> Forecast:
-        x = _terms(effort, self.centre, self.drift)
+        x = _terms(effort, self.centre)
         mean = sum(a * b for a, b in zip(self.coef, x, strict=True))
         spread = 1.0 + sum(x[i] * self.cov[i][j] * x[j] for i in range(len(x)) for j in range(len(x)))
         return Forecast(mean=mean, sd=max(FLOOR_SD, math.sqrt(self.variance * spread)), dof=self.dof)
 
 
-def _terms(effort: Effort, centre: float, drift: str) -> tuple[float, ...]:
+def _terms(effort: Effort, centre: float) -> tuple[float, ...]:
     def since(minutes: float, reference: float) -> float:
-        at = min(max(minutes, DRIFT_MINUTES[0]), DRIFT_MINUTES[1])
-        return math.log(at / reference) if drift == "log" else (at - reference) / reference
+        return min(max(minutes, DRIFT_MINUTES[0]), DRIFT_MINUTES[1]) / reference - 1.0
 
     session = since(effort.session_minutes, SESSION_REFERENCE_MIN)
     bout = since(effort.bout_minutes, BOUT_REFERENCE_MIN)
@@ -214,7 +206,7 @@ def fit(
     centre = CENTRE * anchors.output
     slope = anchors.slope()
     unit = RESIDUAL_SD**2
-    drifts = (DRIFT_EASY, DRIFT_MID, DRIFT_INDOOR) if settings.drift == "log" else DRIFT_LINEAR
+    drifts = (DRIFT_SESSION, DRIFT_BOUT, DRIFT_INDOOR)
     coef = [anchors.line(centre), slope, *(mean for mean, _ in drifts)]
     spreads = (LEVEL_SD, settings.slope_spread * slope, *(sd for _, sd in drifts))
     size = len(coef)
@@ -225,7 +217,7 @@ def fit(
     for o in sorted(rows, key=lambda o: (o.day, o.session, o.effort.session_minutes)):
         cov[0][0] += walk * (o.day - at).days
         at = o.day
-        x = _terms(o.effort, centre, settings.drift)
+        x = _terms(o.effort, centre)
         shared = 1.0 + (counts[o.session] - 1) * settings.rho
         px = [sum(cov[i][j] * x[j] for j in range(size)) for i in range(size)]
         spread = shared + sum(x[i] * px[i] for i in range(size))
@@ -239,5 +231,5 @@ def fit(
     cov[0][0] += walk * (day - at).days
     return PersonalHr(
         centre=centre, coef=tuple(coef), cov=tuple(tuple(r) for r in cov), variance=total / dof, dof=dof,
-        sessions=len(counts), stretches=len(rows), drift=settings.drift,
+        sessions=len(counts), stretches=len(rows),
     )

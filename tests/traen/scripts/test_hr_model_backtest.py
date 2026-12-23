@@ -1,5 +1,5 @@
 """The personal heart-rate model's backtest script, end to end on a made-up athlete: ``read`` over the census's
-read-only connection to a file outside the repository, then ``develop`` and ``score`` from that file alone."""
+read-only connection to a file outside the repository, then ``score`` from that file alone."""
 
 import datetime as dt
 import json
@@ -19,7 +19,8 @@ from traen.db.tenancy import provision_user
 from traen.enums import HrSource, SportType
 from traen.schemas.streams import StreamPayload, encode_stream
 
-FIRST = script.SCORED_FROM - dt.timedelta(days=60)
+FIRST = dt.date(2030, 3, 1)
+SCORED_FROM = FIRST + dt.timedelta(days=60)
 
 
 def _ride(s, day: dt.date, hr: float, **fields) -> None:
@@ -47,23 +48,21 @@ def rider(monkeypatch):
     monkeypatch.setenv("TRAEN_CENSUS_DSN", os.environ["DATABASE_URL"])
 
 
-def _run(monkeypatch, capsys, command: str, path) -> str:
-    monkeypatch.setattr("sys.argv", ["hr_model_backtest.py", command, str(path)])
+def _run(monkeypatch, capsys, *args) -> str:
+    monkeypatch.setattr("sys.argv", ["hr_model_backtest.py", *map(str, args)])
     script.main()
     return capsys.readouterr().out
 
 
-def test_the_three_commands_on_a_made_up_rider(rider, monkeypatch, capsys, tmp_path):
+def test_both_commands_on_a_made_up_rider(rider, monkeypatch, capsys, tmp_path):
     path = tmp_path / "history.json"
     counts = _run(monkeypatch, capsys, "read", path)
     assert '"bike: wrist sensor": 1' in counts and "hr-backtest" not in counts
     history = json.loads(path.read_text())
     assert len(history["stretches"]) == 40 and {s["hr"] < 160 for s in history["stretches"]} == {True}
 
-    chosen = _run(monkeypatch, capsys, "develop", path)
-    assert '"bike": 20' in chosen and "Settings(" in chosen  # the scored period's twenty are not read
-
-    report = _run(monkeypatch, capsys, "score", path)
+    report = _run(monkeypatch, capsys, "score", path, SCORED_FROM)
+    assert "20 stretches with thresholds" in report  # the twenty before the first scored day are history
     bike = next(line for line in report.splitlines() if line.startswith("== bike"))
     assert '"passes": true' in bike  # 142 at 0.64 of FTP is over the table's 110 to 134
 
