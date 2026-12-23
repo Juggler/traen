@@ -10,7 +10,7 @@ readers behind it, and the deploy can be run again.
 revision.
 
 Revision ID: e41b7c9d2a60
-Revises: d5e2b8c41a07
+Revises: a7d4c1e98b35
 Create Date: 2026-12-23
 """
 
@@ -21,7 +21,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "e41b7c9d2a60"
-down_revision = "d5e2b8c41a07"
+down_revision = "a7d4c1e98b35"
 branch_labels = None
 depends_on = None
 

@@ -185,6 +185,7 @@ def register_models() -> None:
     import traen.db.interactions_models  # noqa: F401  (register the interactive-layer tables)
     import traen.db.models  # noqa: F401  (register the Garmin-mirror tables)
     import traen.db.notification_models  # noqa: F401  (register the push-notification tables)
+    import traen.db.own_hr_models  # noqa: F401  (register the athlete's own heart-rate line)
     import traen.db.page_cache_models  # noqa: F401  (register the page cache and data versions)
     import traen.db.plan_item_models  # noqa: F401  (register the item store, fenced)
     import traen.db.session_report_models  # noqa: F401  (register the post-session record)

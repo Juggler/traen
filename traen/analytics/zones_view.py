@@ -862,11 +862,16 @@ def anchor_reader(engine: Engine, *, build: str | None = None) -> Callable[[], A
     bike or swim session, and derives those sessions' minutes (W3e), effective intensity
     (W1b) and prediction records (W2c) from what it returns. The write cannot build this itself: see
     ``traen.coach.write.AnchorReader``. Each adapter that writes passes ``build``
-    (``traen.build_info.build_commit()``), the commit a prediction record names.
+    (``traen.build_info.build_commit()``), the commit a prediction record names. It also carries
+    the athlete's own heart-rate line, which a record's expected heart rate reads and nothing else.
     """
+    from traen.analytics.response.own_hr import read_own_hr
 
     def _read() -> AnchorSnapshot:
         with session_scope(engine) as db:
-            return anchor_snapshot(db, as_of=athlete_today(), build=build, same_day="always")
+            snapshot = anchor_snapshot(db, as_of=athlete_today(), build=build, same_day="always")
+            own = {"own_hr": read_own_hr(db)}
+            same_day = snapshot.same_day and snapshot.same_day.model_copy(update=own)
+            return snapshot.model_copy(update={**own, "same_day": same_day})
 
     return _read

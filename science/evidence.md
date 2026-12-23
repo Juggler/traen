@@ -156,7 +156,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
     read at source, supports the DEHYDRATION half only, with its own range and time course (no difference at
     20 min, about +10-17 bpm at 100-180 min); it reports no heat-against-temperate comparison, and the 6-16 figure
     is not in it. The heat half stays unread at source.
-  - 8 bpm MDC (Shushan 2023: unverifiable, no such source found; E-S135 gives an MDC of about 15 bpm in untrained adults).
+  - 8 bpm MDC (Shushan 2023). Corrected 2026-12-23: the paper is PMID 36964427 and gives a 95 % MDC of 4.4 points of
+    %HRmax, about 8 bpm (E-S264; team sports). E-S135 gives about 15 bpm in untrained adults.
   - LT2 HR at 83-94 % of HRmax (hence the 0.82 floor).
 - **Source:** [Vobejda et al. 2023](sources/vobejda-2023-constant-power-threshold.md) (direction only); the others are cited in code, not read
 - **Strength:** none
@@ -3015,6 +3016,117 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-15, by sport-science-reviewer, for plan_audit's send-off timing (post review)
 - **Used in:** why `traen/analytics/audit/distribution.py` does not count a send-off with no pace anchor as clean
   zone minutes; **Status:** current
+
+### E-S262: Heart rate is linear in power up to about the second threshold, on a line that is the athlete's own
+- **Claim:** linear in all 53 male cyclists tested, with the %Wmax-%HRmax relation to be determined individually. In
+  26 elite cyclists %HRR = 1.003 × %VO2R + 0.76. In 24 professionals linear to a deflection that coincided with the
+  ventilatory threshold, curvilinear above.
+- **Source:** [Arts & Kuipers 1994](sources/arts-1994-power-vo2-hr-cyclists.md), [Lounana
+  2007](sources/lounana-2007-hrr-vo2r-elite-cyclists.md), [Grazzi 2008](sources/grazzi-2008-vo2-hr-deflection.md)
+- **Strength:** studies (incremental tests; abstracts)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
+- **Used in:** `traen/analytics/response/personal.py` (one line in output, at or below threshold); **Status:** current
+
+### E-S263: No source gives a cyclist's heart rate at unloaded pedalling from a nocturnal resting heart rate
+- **Claim:** 2 min of unloaded cycling raised HR 8 ± 1.8 bpm over rest in 18 sedentary men. Minute-5 HR at four loads
+  in 31 men (26 W 89, 96 W 112, 187 W 138, 212 W 144 bpm) extrapolates to about 82 bpm at 0 W; resting HR was not
+  reported. traen's resting + 26 on the bike is Vesterinen's standing value for runners (E-S219) carried over: a
+  heuristic. Moving it by ±10 bpm moves the line about 3.5 bpm at 0.65 FTP and 0 at FTP (LTHR 165, resting 50).
+- **Source:** [Ba 2015](sources/ba-2015-unloaded-cycling.md), [Teso
+  2025](sources/teso-2025-hr-slow-component-model.md); arithmetic; E-S219
+- **Strength:** none for the +26; studies for the inputs
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
+- **Used in:** `traen/analytics/response/personal.py` (the slope's centre, `slope_k`); **Status:** current
+
+### E-S264: Submaximal heart rate at a fixed output varies about 2-3 bpm between days in the laboratory, more at low intensity and in the field
+- **Claim:** SEM 1.1-1.4 % over 5 days at about 90 % HRmax, the steadiest of four stages (n = 44). 3 ± 1 bpm at 85-90 % HRmax, larger below (n = 38). Pooled typical
+  error 1.6 points of %HRmax (95 % CI 1.4-1.9; prediction interval 0.9-3.0), 95 % MDC 4.4 points. 2 bpm through a
+  90-min run, the CV rising with time (n = 14). 3.2 % on a cycle ergometer (n = 4). A model of 270,707 consumer-watch
+  runs had a per-workout median error of 6.1 bpm. An 80 % range of a single new bout is 2.56 sd wide: 5, 8, 10 and 13
+  bpm at sd 2, 3, 4 and 5.
+- **Source:** [Lamberts 2004](sources/lamberts-2004-submaximal-hr-variation.md), [Lamberts
+  2009](sources/lamberts-2009-hr-variation-by-intensity.md), [Shushan 2023](sources/shushan-2023-smft-exercise-hr.md),
+  [Zanini 2025](sources/zanini-2025-90min-run-reliability.md), [Becque
+  1993](sources/becque-1993-cycling-hr-reliability.md), [Nazaret 2023](sources/nazaret-2023-personal-hr-model.md);
+  arithmetic; E-S219
+- **Strength:** meta-analysis (team sports); studies
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
+- **Used in:** `traen/analytics/response/personal.py` (`RESIDUAL_SD`, `FLOOR_SD`); **Status:** current
+
+### E-S265: Heart-rate drift is front-loaded and grows with intensity
+- **Claim:** over 30 min of cycling HR rose 0.11, 0.25, 0.42, 0.57 and 0.70 bpm/min at 40, 50, 60, 70 and 80 % VO2max
+  (18 postmenopausal women). From minute 5 to 9 about 0.55, 1.35 and 2.2 bpm/min in the moderate, heavy and severe
+  domains (men). In a 90-min run HR was 155, 159, 161, 162, 163 and 165 bpm at 15-min steps, closer to a log curve
+  than a line (rms 0.4 against 0.8 bpm). Per e-fold of elapsed minutes the sources give about 3-5 bpm for easy to
+  moderate work with fluid or airflow and 8-10 for harder work. A 60-min ride at 75 % FTP with a fan drifted 2.09 ±
+  2.29 % half to half.
+- **Source:** [Teso 2022](sources/teso-2022-hr-slow-component-women.md), [Teso
+  2025](sources/teso-2025-hr-slow-component-model.md), [Zanini 2025](sources/zanini-2025-90min-run-reliability.md),
+  [Barsumyan 2026](sources/barsumyan-2026-cadence-drift.md); E-S225; arithmetic
+- **Strength:** studies; arithmetic (the log form and its coefficients)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
+- **Used in:** why `traen/analytics/response/personal.py` tried drift in log time; a straight line predicted the owner's
+  rides better (D307); **Status:** current
+
+### E-S266: Without airflow, heart rate drifts about three times as much at 62 % of VO2max and 24 °C
+- **Claim:** HR rose 21.6 bpm from minute 10 to 70 with under 0.2 m/s of airflow and 7.6
+  (not significant) with 4.3 m/s. At 43 % VO2max neither rise was significant. An indoor ride without a strong fan is
+  not comparable with an outdoor one at the same power late in the session (inference).
+- **Source:** [Shaffrath & Adams 1984](sources/shaffrath-1984-airflow-drift.md)
+- **Strength:** study (8 moderately trained men; abstract)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
+- **Used in:** `traen/analytics/response/personal.py` (why `DRIFT_INDOOR` has a term of its own); **Status:** current
+
+### E-S267: Heart rate at a fixed output moves within 2-3 weeks of a change in training
+- **Claim:** submaximal HR fell within the first 2-3 weeks of each of two training loads, then held until the load
+  rose; VO2max rose with a half-time of 10-11 days. 14 days off raised it 11 bpm in runners (E-S219). So one
+  unweighted level over 60-90 days can mix two states. No source sets a window or half-life for this use.
+- **Source:** [Hickson 1981](sources/hickson-1981-time-course-hr.md), [Houmard
+  1992](sources/houmard-1992-detraining-runners.md)
+- **Strength:** studies (9 participants; 12 runners; abstracts); none for any window
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
+- **Used in:** `traen/analytics/response/personal.py` (the level's walk, `BREAK_DAYS`); **Status:** current
+
+### E-S268: A 2 % net grade changes running cost by about 10-11 %, about 7-8 bpm at easy pace
+- **Claim:** E-S163's polynomial gives a cost per metre of 1.113 and 0.897 times level at +2 % and −2 %, 1.055 and
+  0.947 at ±1 %, and 1.027 and 0.973 at ±0.5 %. At 0.75 of threshold speed, with 89 bpm between standing and
+  threshold, that is about +8/−7, ±3.6 and ±1.8 bpm.
+- **Source:** [Minetti 2002](sources/minetti-2002-energy-cost-slopes.md); E-S163; arithmetic
+- **Strength:** lab study; arithmetic
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
+- **Used in:** `traen/analytics/response/steady.py` (`running_cost`, `MAX_NET_GRADE`); **Status:** current
+
+### E-S269: Range forecasts are compared by an interval score, which rewards narrowness and penalises misses
+- **Claim:** for a central (1 − α) range [l, u] and an outcome x the score is (u − l) + (2/α)(l − x) if x is below l,
+  + (2/α)(x − u) if above; lower is better, and it is proper. Coverage and width read separately can be traded against
+  each other.
+- **Source:** [Gneiting & Raftery 2007](sources/gneiting-2007-proper-scoring-rules.md)
+- **Strength:** method definition (statistics)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
+- **Used in:** `traen/analytics/response/backtest.py` (`Judged.score`); **Status:** current
+
+### E-S270: Heart rate at a fixed power is clearly higher at about 31 °C; between 21 and 30 °C no source read here measured it
+- **Claim:** cycling at about 70 % VO2max at 4, 11, 21 and 31 °C (0.7 m/s airflow), HR was significantly higher at 31
+  °C than in every other trial. In a model of consumer-watch runs, high temperatures raised HR by up to 10 %; heat and
+  humidity raised demand 3-6 % near 100 °F, about 4.5-9 bpm at 150 bpm. traen's 30 °C mark stays a policy choice.
+- **Source:** [Galloway & Maughan 1997](sources/galloway-1997-ambient-temperature-cycling.md), [Nazaret
+  2023](sources/nazaret-2023-personal-hr-model.md)
+- **Strength:** study (8 men; abstracts); observational model
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
+- **Used in:** `scripts/hr_model_backtest.py` and `traen/sync/own_hr.py` (no stretch at `HEAT_MARK_C` or hotter;
+  outdoors in effect, since a ride indoors carries no temperature); **Status:** current
+
+### E-S271: Heart rate at the same power is higher outdoors than on an ergometer in the two studies read here
+- **Claim:** 7 trained cyclists held a mean 161 bpm over 55 km outdoors at 15 °C, 7-13 % above an equivalent 90 min on
+  an ergometer at 20-23 °C, the core temperature rising less outdoors. 7 cyclists had a higher HR outdoors in sun than
+  indoors at the same air temperature (30 °C or more, p = 0.05), at no different interval power. So a line fitted on
+  indoor rides is not shown to hold outdoors (inference); neither abstract reports easy riding at a measured power.
+- **Source:** [Brown & Banister 1985](sources/brown-1985-outdoor-lab-cycling.md), [O'Connor
+  2022](sources/oconnor-2022-solar-radiation-cycling.md)
+- **Strength:** studies (7 cyclists each; abstracts)
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, post review)
+- **Used in:** the backtest's indoor and outdoor cells (`traen/analytics/response/backtest.py`), and no comparison
+  outdoors (`own_hr.why_not_compared`); **Status:** current
 
 ### E-S280: An athlete's estimate of how much longer they could hold an effort steps by doublings; one SD is about a factor of three in cyclists, and in runners it did not predict the time held
 - **Claim:** the estimated time limit (ETL) scale asks how long the current intensity could still be held; its rating

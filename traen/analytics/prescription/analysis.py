@@ -266,6 +266,12 @@ def _resolve(bout: PlannedBout, sport: str, profile: dict, zone_sets: dict) -> _
     )
 
 
+def reads_easy(bout: PlannedBout, sport: str, profile: dict, zone_sets: dict) -> bool:
+    """Whether all of ``bout`` sits in the low domain, read on whatever it is written in: a power, a heart rate, an
+    RPE."""
+    return all(b.band.domain == "low" for b in _resolved(bout, sport, profile, zone_sets))
+
+
 def _render_value(b: _Bout, render_key: ZoneSchemaKey, render_bands, render_lower: float, profile: dict) -> float:
     """The bout's sample value in the rendered system: its own fraction on its own anchor;
     on another anchor, a value in the band of its own zone's label (below the rendered

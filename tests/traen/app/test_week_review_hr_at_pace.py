@@ -113,7 +113,7 @@ def test_a_read_that_raises_costs_that_line_alone(athlete, monkeypatch, read, er
     flags and totals (the code review's finding 1, 2026-12-10)."""
     _runs(athlete, [*REFERENCE, (dt.date(2026, 11, 20), 0.75, 3), (dt.date(2026, 12, 1), 0.8, 3),
                     (dt.date(2026, 12, 5), 0.85, 3)])
-    monkeypatch.setattr(hr_at_pace, "_resting_hr_median", read)
+    monkeypatch.setattr(hr_at_pace, "resting_hr_median", read)
     with capture_logs() as logs:
         review = mcp_call(SUBJECT, "week_review", {"iso_week": "2026-W49"}, clock=CLOCK)
     assert review["efficiency"]["hr_at_pace"] == hr_at_pace.UNREADABLE == "easy runs HR at pace could not be read"
