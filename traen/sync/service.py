@@ -33,7 +33,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, undefer
 
 from traen.analytics.ability_curve import AbilityCurve
-from traen.analytics.ability_rides import read_rides, settled_ftp
+from traen.analytics.ability_outings import read_outings, settled_ftp
 from traen.analytics.commitment_match import attribute_activities
 from traen.analytics.sync_health import last_sync
 from traen.analytics.wellness_view import observed_resting_hr
@@ -753,7 +753,7 @@ class SyncService:
         if self._power_curve is None:
             try:
                 with self._db.begin_nested():
-                    self._power_curve = AbilityCurve(read_rides(self._db))
+                    self._power_curve = AbilityCurve(read_outings(self._db))
             except Exception as exc:  # noqa: BLE001 - an estimate never costs a ride its transform
                 error, sqlstate = error_fields(exc)
                 logger.error("power_curve.unread", error_type=error, sqlstate=sqlstate)

@@ -7,29 +7,30 @@ import math
 
 import pytest
 
-from traen.analytics.ability_curve import REFERENCE, AbilityCurve, Ride, share
+from traen.analytics.ability_curve import BIKE, RUN, AbilityCurve, Outing
 
 START = dt.date(2030, 1, 1)
+REFERENCE, share = BIKE.reference, BIKE.share
 
 
 def _day(n: int) -> dt.date:
     return START + dt.timedelta(days=n)
 
 
-def _ride(n: int, watts: float, *, seconds: int = REFERENCE, **said) -> Ride:
-    return Ride(_day(n), {seconds: watts}, **said)
+def _ride(n: int, watts: float, *, seconds: int = REFERENCE, **said) -> Outing:
+    return Outing(_day(n), {seconds: watts}, **said)
 
 
-def _test(n: int, watts: float, *, seconds: int = REFERENCE, rested: bool = False) -> Ride:
-    return Ride(_day(n), {seconds: watts}, all_out=True, rested=rested)
+def _test(n: int, watts: float, *, seconds: int = REFERENCE, rested: bool = False) -> Outing:
+    return Outing(_day(n), {seconds: watts}, all_out=True, rested=rested)
 
 
-def _easy(*days: int, watts: float = 200.0) -> list[Ride]:
+def _easy(*days: int, watts: float = 200.0) -> list[Outing]:
     return [_ride(n, watts) for n in days]
 
 
-def _now(rides: list[Ride], n: int, seconds: int = REFERENCE) -> float:
-    return AbilityCurve(rides).on(_day(n), [seconds])[0].watts
+def _now(rides: list[Outing], n: int, seconds: int = REFERENCE) -> float:
+    return AbilityCurve(rides).on(_day(n), [seconds])[0].value
 
 
 #: Two tests a quarter apart, each 25 % above the training of the four weeks before it, and riding in between.
@@ -52,7 +53,7 @@ def test_weeks_off_the_bike_end_it_until_they_ride_again_for_as_long_or_go_all_o
 
 def test_a_month_of_rides_without_power_ends_it_too():
     """They count as riding, so the old curve would otherwise come back with nothing said about today."""
-    unread = [Ride(_day(n), {}) for n in range(400, 440, 10)]
+    unread = [Outing(_day(n), {}) for n in range(400, 440, 10)]
     assert AbilityCurve([*TESTED, *unread]).on(_day(435), [REFERENCE]) == []
     assert _now([*TESTED, *unread, *_easy(431)], 435)
     for short in (_test(125, 300, seconds=300), _ride(125, 260, seconds=600)):
@@ -101,9 +102,16 @@ def test_after_a_break_nothing_from_before_it_is_training():
     assert [e.margin is None for e in curve._long] == [False, False, True]
 
 
+def test_an_all_out_run_after_weeks_without_five_kilometres_gives_no_margin():
+    """Its height over a best of two months before, faded, would add those weeks to every later estimate."""
+    short = [Outing(_day(n), {1500: 4.2}) for n in range(10, 80, 10)]
+    easy, best = [Outing(_day(n), {5000: 4.0}) for n in (0, 5, 90)], Outing(_day(80), {5000: 5.0}, all_out=True)
+    assert AbilityCurve([*easy, *short, best], RUN).on(_day(95), [5000])[0].value == pytest.approx(5.0)
+
+
 @pytest.mark.parametrize("said", ["all_out", "pushed"])
 def test_a_pushed_ride_is_a_floor_for_four_weeks(said):
-    rides = [*TESTED, *_easy(120), Ride(_day(125), {REFERENCE: 340}, **{said: True}), *_easy(140)]
+    rides = [*TESTED, *_easy(120), Outing(_day(125), {REFERENCE: 340}, **{said: True}), *_easy(140)]
     assert _now(rides, 126) == pytest.approx(340)
     assert _now(rides, 125 + 29) < 340
 
@@ -115,8 +123,8 @@ def test_calling_a_ride_hard_never_lowers_the_curve(watts):
 
 
 def test_a_floor_is_watts_held_for_twenty_minutes_never_an_hour_scaled_up():
-    ride = Ride(_day(105), {REFERENCE: 252, 3600: 252}, pushed=True)
-    held = Ride(_day(105), {REFERENCE: 252}, pushed=True)
+    ride = Outing(_day(105), {REFERENCE: 252, 3600: 252}, pushed=True)
+    held = Outing(_day(105), {REFERENCE: 252}, pushed=True)
     assert _now([*TESTED, ride], 106) == _now([*TESTED, held], 106)
 
 
@@ -149,15 +157,15 @@ def test_nor_does_one_as_good_as_expected_at_another_long_duration(seconds, over
 
 def test_a_poor_test_with_a_sprint_in_the_warm_up_is_still_the_test():
     """Read as the ride's effort, the sprint would take the bad day out of the level and out of the record."""
-    ride = Ride(_day(125), {5: 900, 60: 330, 300: 235, 600: 231, REFERENCE: 225}, all_out=True)
+    ride = Outing(_day(125), {5: 900, 60: 330, 300: 235, 600: 231, REFERENCE: 225}, all_out=True)
     curve = AbilityCurve([*TESTED, *_easy(120, 135), ride])
-    assert (curve.judged[-1].day, curve.judged[-1].estimate.seconds) == (_day(125), REFERENCE)
-    assert curve.on(_day(140), [REFERENCE])[0].watts < _now([*TESTED, *_easy(120, 135)], 140)
+    assert (curve.judged[-1].day, curve.judged[-1].estimate.size) == (_day(125), REFERENCE)
+    assert curve.on(_day(140), [REFERENCE])[0].value < _now([*TESTED, *_easy(120, 135)], 140)
 
 
 def test_a_twenty_minute_test_with_five_hard_minutes_in_its_warm_up_is_the_test():
     """The usual protocol; read as five minutes, a first test would give no curve at all (E-S294)."""
-    ride = Ride(_day(10), {300: 290, 600: 250, REFERENCE: 245}, all_out=True)
+    ride = Outing(_day(10), {300: 290, 600: 250, REFERENCE: 245}, all_out=True)
     curve = AbilityCurve([*_easy(0, 5), ride, *_easy(20), _test(30, 250)])
     assert curve.judged[-1].latest == pytest.approx(245)
 
@@ -167,7 +175,7 @@ def test_a_short_duration_not_ridden_near_for_weeks_is_estimated_lower():
     known = [*TESTED, _test(102, 330, seconds=300)]
 
     def five(watts: float) -> float:
-        return _now([*known, *(Ride(_day(n), {300: watts, REFERENCE: 200}) for n in (120, 135, 150, 165))], 175, 300)
+        return _now([*known, *(Outing(_day(n), {300: watts, REFERENCE: 200}) for n in (120, 135, 150, 165))], 175, 300)
 
     plain = _now([*known, *_easy(120, 135, 150, 165)], 103, 300)
     assert five(plain) == pytest.approx(plain, rel=0.02)
@@ -177,8 +185,8 @@ def test_a_short_duration_not_ridden_near_for_weeks_is_estimated_lower():
 def test_the_curve_never_rises_with_duration():
     """A poor five minutes and easy riding since pulled the short end under what the level says of ten."""
     rides = [*TESTED, _test(102, 262, seconds=300, rested=True),
-             *(Ride(_day(n), {300: 200, REFERENCE: 190}) for n in (104, 108, 112, 118, 124, 128, 131))]
-    watts = [e.watts for e in AbilityCurve(rides).on(_day(132), [60, 180, 300, 599, 720, REFERENCE, 3600])]
+             *(Outing(_day(n), {300: 200, REFERENCE: 190}) for n in (104, 108, 112, 118, 124, 128, 131))]
+    watts = [e.value for e in AbilityCurve(rides).on(_day(132), [60, 180, 300, 599, 720, REFERENCE, 3600])]
     assert watts == sorted(watts, reverse=True)
 
 
@@ -188,7 +196,7 @@ def test_the_curve_never_rises_with_duration():
     {60: 370, 300: 330, 600: 285, REFERENCE: 230},  # a ramp test
 ])
 def test_a_short_effort_or_a_ramp_starts_no_level(bests):
-    assert AbilityCurve([*_easy(0, 5), Ride(_day(10), bests, all_out=True)]).on(_day(11), [REFERENCE]) == []
+    assert AbilityCurve([*_easy(0, 5), Outing(_day(10), bests, all_out=True)]).on(_day(11), [REFERENCE]) == []
 
 
 def test_a_short_effort_shapes_its_own_end_only():
@@ -203,9 +211,9 @@ def test_a_short_effort_shapes_its_own_end_only():
 
 def test_nothing_shorter_than_a_minute_is_estimated():
     """Scaled from an all-out minute, 5 and 30 seconds read far above any sprint ridden (production, 12-24)."""
-    rides = [*TESTED, _test(125, 600, seconds=60), Ride(_day(126), {5: 700, 30: 500, REFERENCE: 180})]
+    rides = [*TESTED, _test(125, 600, seconds=60), Outing(_day(126), {5: 700, 30: 500, REFERENCE: 180})]
     now = AbilityCurve(rides).on(_day(127), [5, 30, 60, REFERENCE, 3600, 7200])
-    assert [e.seconds for e in now] == [60, REFERENCE, 3600]
+    assert [e.size for e in now] == [60, REFERENCE, 3600]
 
 
 def test_a_lower_short_effort_softens_the_one_before_and_never_replaces_it():
@@ -216,7 +224,7 @@ def test_a_lower_short_effort_softens_the_one_before_and_never_replaces_it():
 
 def test_an_effort_far_from_the_usual_shape_is_read_at_its_own_duration():
     climb = 250 * math.exp(share(3000))
-    ride = Ride(_day(20), {600: climb * 1.02, REFERENCE: climb * 1.01, 3000: climb}, all_out=True)
+    ride = Outing(_day(20), {600: climb * 1.02, REFERENCE: climb * 1.01, 3000: climb}, all_out=True)
     assert _now([*_easy(0, 5, 12), ride], 40) == pytest.approx(250, rel=0.001)
 
 
@@ -234,7 +242,7 @@ def test_two_efforts_on_a_day_count_in_the_order_ridden():
 def test_the_range_widens_with_time_and_away_from_what_was_tested_and_narrows_with_a_good_record():
     def width(rides, n, seconds=REFERENCE):
         e = AbilityCurve(rides).on(_day(n), [seconds])[0]
-        assert e.low < e.watts < e.high
+        assert e.low < e.value < e.high
         return math.log(e.high / e.low)
 
     kept = [*TESTED, *_easy(*range(120, 420, 20))]
@@ -260,6 +268,29 @@ def test_the_shares_fall_with_duration_and_stay_near_a_trial_of_another_length()
     assert shares == sorted(shares, reverse=True) and share(REFERENCE) == 0
     # Four minutes over twenty in MacInnis 2019, on the group's means.
     assert math.exp(share(240)) == pytest.approx(414.5 / 343, rel=0.02)
+
+
+def test_a_run_goes_by_the_same_rule_at_its_own_sizes():
+    """Twelve minutes all out reach no 5 km: the 3 km in them stands for one at the usual shape (E-S296)."""
+    easy = [Outing(_day(n), {3000: 3.6, 5000: 3.5}) for n in (0, 5, 12, 40, 60, 80, 90)]
+    cooper = Outing(_day(20), {800: 4.4, 3000: 4.2}, all_out=True)
+    curve = AbilityCurve([*easy, cooper], RUN)
+    now = {e.size: e.value for e in curve.on(_day(95), [400, 800, 3000, 5000, 21097.5, 42195])}
+    assert list(now) == [800, 3000, 5000, 21097.5]
+    assert now[5000] == pytest.approx(4.2 / 1.03) and now[21097.5] == pytest.approx(4.2 / 1.03 * 0.93)
+    assert curve.last_effort(_day(95)) == (_day(20), 3000)
+
+
+def test_the_running_shares_are_near_the_usual_race_formula():
+    """Riegel's exponent of 1.06; under a mile runners stand a little higher than it says (E-S296)."""
+    for metres, near in ((800, 0.025), (1000, 0.015), (1500, 0.01), (3000, 0.01), (10000, 0.01), (21097.5, 0.015)):
+        assert math.exp(RUN.share(metres)) == pytest.approx((metres / 5000) ** -0.06, rel=near)
+
+
+def test_a_runs_range_widens_away_from_the_distance_last_run():
+    runs = [*(Outing(_day(n), {5000: 4.0}) for n in (0, 5, 12)), Outing(_day(20), {5000: 5.0}, all_out=True)]
+    mile, five, half = (math.log(e.high / e.low) for e in AbilityCurve(runs, RUN).on(_day(21), [1609, 5000, 21097.5]))
+    assert mile > 1.2 * five and half > 1.1 * five
 
 
 # ── looking back (D311) ──────────────────────────────────────────────────────

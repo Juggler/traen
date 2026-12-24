@@ -31,6 +31,7 @@ from tests.traen.pages.dashboard.stats_seed import (
     week,
 )
 from traen.analytics.ability_curve import Estimate
+from traen.clock_text import clock_text
 from traen.db.models import ActivityResult, AnchorId, AnchorSport, PeakEffort, RawActivity, WellnessMetric
 from traen.db.session import open_session
 from traen.db.session_report_models import SessionReport
@@ -193,13 +194,17 @@ def test_no_recent_effort_at_the_anchor_has_no_number():
 def _tested(day: dt.date, watts: float) -> None:
     """A ride the athlete called all out: 20 minutes at ``watts``."""
     _seed_peaks("bike", day=day, peaks=[(1200, watts), (5, watts * 3)])
+    _call_all_out("bike", day)
+
+
+def _call_all_out(sport: str, day: dt.date) -> None:
     with open_session() as s:
-        raw = s.scalars(select(RawActivity.id).where(RawActivity.provider_activity_id == f"peaks-bike-{day}")).one()
+        raw = s.scalars(select(RawActivity.id).where(RawActivity.provider_activity_id == f"peaks-{sport}-{day}")).one()
         s.add(SessionReport(raw_activity_id=raw, source="dashboard", effort_label="all_out"))
 
 
 def test_the_bike_card_draws_what_they_could_hold_now_with_its_range(efforts):
-    """An estimate on trial (D310): none before an effort is called all out, and never on a run."""
+    """An estimate on trial (D310): none before an effort is called all out, and a ride says nothing of a run."""
     assert option(efforts, "perf.best_efforts", "bike").plot.estimate == []
     _tested(dt.date(2026, 9, 25), 290.0)
     snap = snapshot()
@@ -208,10 +213,24 @@ def test_the_bike_card_draws_what_they_could_hold_now_with_its_range(efforts):
     assert list(now) == ["3min", "5min", "12min", "20min", "60min"]  # shorter, the range says too little yet
     assert now["20min"].value == 290 and now["20min"].low < 290 < now["20min"].high
     assert card.takeaway == (
-        f"All-time 310 W, May 2026. Estimate on trial: 20 min all out now about 290 W (80% range "
+        f"All-time 310 W, May 2026. Estimate on trial: 20 min all out about 290 W (80% range "
         f"{now['20min'].low:.0f} to {now['20min'].high:.0f}). Last all-out effort: 20 min, Fri 25 Sep.")
     run = option(snap, "perf.best_efforts", "run")
     assert run.plot.estimate == [] and "trial" not in run.takeaway
+
+
+def test_the_run_card_draws_a_pace_and_says_the_time(efforts):
+    """D312: 3 km in 11:15 stands for 5 km in 19:19 at the usual shape."""
+    _seed_peaks("run", day=dt.date(2026, 9, 25), peaks=[(400, 80.0), (3000, 675.0)])
+    _call_all_out("run", dt.date(2026, 9, 25))
+    card = option(snapshot(), "perf.best_efforts", "run")
+    now = {p.anchor: p for p in card.plot.estimate}
+    assert list(now) == ["800m", "1km", "1mile", "3km", "5km", "10km", "21.1km"]
+    assert now["5km"].value == pytest.approx(3000 / 675 / 1.03, abs=0.001)
+    fast, slow = (clock_text(5000 / v) for v in (now["5km"].high, now["5km"].low))
+    assert card.takeaway == (
+        f"All-time 4:00 /km, Sep 2026. Estimate on trial: 5 km all out about 19:19 (80% range {fast} to {slow}). "
+        "Last all-out effort: 3 km, Fri 25 Sep.")
 
 
 def test_the_bike_card_says_how_the_trial_goes(monkeypatch):
@@ -222,14 +241,19 @@ def test_the_bike_card_says_how_the_trial_goes(monkeypatch):
         "In range on 1 of 2 all-out efforts since Thu 10 Sep.")
 
 
+def test_an_effort_is_named_as_the_rest_of_the_card_names_it():
+    assert [progress._effort_words("run", m) for m in (800.0, 1609.0, 2400.0, 21097.5)] == [
+        "800 m", "1 mile", "2.4 km", "half marathon"]
+
+
 def test_the_estimate_ends_where_its_range_grows_too_wide(monkeypatch):
     """The chart joins its points: past a duration left out it would draw a line nobody worked out."""
     widths = {60: 1.2, 180: 1.6, 300: 1.4, 720: 1.2, 1200: 1.1, 3600: 1.2}
     curve = SimpleNamespace(
         on=lambda _day, sizes: [Estimate(s, 200.0, 200.0, 200.0 * widths[s]) for s in sizes if s in widths],
         last_effort=lambda _day: (dt.date(2026, 9, 25), 1200), judged=[])
-    monkeypatch.setattr(progress, "power_curve", lambda _session: curve)
-    points, _text = progress._estimate(None, dt.date(2026, 9, 30))
+    monkeypatch.setattr(progress, "ability_curve", lambda _session, _sport: curve)
+    points, _text = progress._estimate(None, "bike", dt.date(2026, 9, 30))
     assert [p.anchor for p in points] == ["5min", "12min", "20min", "60min"]
 
 

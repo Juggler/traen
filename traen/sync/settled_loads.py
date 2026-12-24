@@ -1,6 +1,6 @@
 """Keep past rides' loads on the power curve as it now reads them (WORKLOG D311): the hourly sync's last reading.
 
-A ride between two all-out efforts is costed on the FTP the curve settled for its day (``ability_rides.settled_ftp``).
+A ride between two all-out efforts is costed on the FTP the curve settled for its day (``ability_outings.settled_ftp``).
 The transform does that for the ride it is given (``transformers.garmin``), but one all-out effort, label, flag or
 merged report moves the rides around it too, and nothing else would transform those again. Only the load and its basis
 hang on the curve, so they are written here in place, by the transform's own formula, and a retransform changes nothing
@@ -16,7 +16,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from traen.analytics.ability_curve import AbilityCurve
-from traen.analytics.ability_rides import read_rides, settled_ftp
+from traen.analytics.ability_outings import read_outings, settled_ftp
 from traen.db.context import use_athlete
 from traen.db.errors import error_fields
 from traen.db.models import ActivityResult, RawActivity
@@ -31,7 +31,7 @@ logger = structlog.get_logger(__name__)
 def settle(session: Session) -> int:
     """Write the load of every ride the curve reads otherwise than it is stored, and say how many there were. A ride it
     no longer settles (an all-out label taken back) is queued once for the next transform, which scores it as before."""
-    curve = AbilityCurve(read_rides(session))
+    curve = AbilityCurve(read_outings(session))
     moved, unsettled = [], []
     for ride in session.execute(
         select(ActivityResult.id, ActivityResult.raw_activity_id, ActivityResult.started_at,
