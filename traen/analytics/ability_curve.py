@@ -1,4 +1,7 @@
-"""The power curve: what the athlete could hold all out on a day, 5 seconds to 60 minutes on the bike, with a range.
+"""The power curve: what the athlete could hold all out on a day, 1 to 60 minutes on the bike, with a range.
+
+Nothing shorter than a minute: no such effort has been scored, and scaled from a longer one it read far above any sprint
+ridden (production, 12-24).
 
 **The level**, stated as 20-minute power, is the geometric mean of three things known before that day, in equal parts
 since other weights hardly did better (E-S291):
@@ -23,10 +26,10 @@ hour around it; a poor 20 minutes after five good ones is read as the five. Shor
 shapes its own end of the curve and never the level, since riders differ most there (E-S290).
 
 **The other durations** are the level times the usual share of 20-minute power (:data:`SHARES`), at the short end moved
-by the athlete's own efforts at the tested duration nearest it and, from a minute up, by :data:`LATELY` of the way to
-the best they rode there lately: who has not been near an old five minutes for a month comes in under it (E-S291). The
-hour's share is not theirs yet: riders differ there too (E-S292), so the range widens on the way from the duration of
-the last long effort.
+by the athlete's own efforts at the tested duration nearest it and by :data:`LATELY` of the way to the best they rode
+there lately: who has not been near an old five minutes for a month comes in under it (E-S291). The hour's share is
+not theirs yet: riders differ there too (E-S292), so the range widens on the way from the duration of the last long
+effort.
 
 **The range** is where a fresh all-out result should land four times in five. It widens with the days since the last
 effort, and narrows as the curve keeps being right.
@@ -50,14 +53,11 @@ from statistics import fmean, median
 #: The duration the level is stated at, seconds, and the shortest effort that moves it.
 REFERENCE = 1200
 LONG_FROM = 600
-#: What a ride was all out for is at least this long, seconds.
-SHORTEST_EFFORT = 60
 #: The usual 20-minute test has five hard minutes in its warm-up (E-S294): a long effort this close below a shorter one,
 #: log, is what the ride was for.
 NEAR = 0.03
 #: Usual power at a duration over 20-minute power; straight lines in log-log between (E-S289, E-S290).
-SHARES = ((5, 3.2), (15, 2.65), (30, 2.2), (60, 1.70), (120, 1.39), (180, 1.28), (300, 1.17), (600, 1.055),
-          (REFERENCE, 1.0), (3600, 0.90))
+SHARES = ((60, 1.70), (120, 1.39), (180, 1.28), (300, 1.17), (600, 1.055), (REFERENCE, 1.0), (3600, 0.90))
 SHORTEST, LONGEST = SHARES[0][0], SHARES[-1][0]
 RECENT_DAYS = 28
 #: What an older best loses for each day past those, log. Judgement: slow enough that nothing falls off a cliff, and
@@ -145,8 +145,8 @@ def _stray(a: float, b: float) -> float:
 
 def _ridden_for(bests: Mapping[int, float]) -> int | None:
     """The duration an all-out ride was all out for, from its log bests: where it stands highest over the usual shape,
-    of a minute or more, since many a test has a sprint in its warm-up."""
-    stands = {s: w - share(s) for s, w in bests.items() if s >= SHORTEST_EFFORT}
+    a sprint in the warm-up not among them."""
+    stands = {s: w - share(s) for s, w in bests.items()}
     long = {s: height for s, height in stands.items() if s >= LONG_FROM}
     if long and max(long.values()) >= max(stands.values()) - NEAR:
         return max(long, key=long.__getitem__)
@@ -158,7 +158,7 @@ class AbilityCurve:
 
     def __init__(self, rides: Sequence[Ride]) -> None:
         self._training: list[tuple[int, float]] = []
-        #: Every ride's bests from a minute up to ``LONG_FROM``, by duration.
+        #: Every ride's bests under ``LONG_FROM``, by duration.
         self._shorter: dict[int, list[tuple[int, float]]] = defaultdict(list)
         self._floors: list[tuple[int, float]] = []
         #: The days with a power reading.
@@ -188,7 +188,7 @@ class AbilityCurve:
             if held is not None and ride.day not in spent:
                 self._training.append((day, held))
             for seconds, watts in bests.items():
-                if SHORTEST_EFFORT <= seconds < LONG_FROM:
+                if seconds < LONG_FROM:
                     self._shorter[seconds].append((day, watts))
 
     def _enter(self, ride: Ride, bests: Mapping[int, float], level: float | None) -> None:
@@ -281,13 +281,13 @@ class AbilityCurve:
         return own * (Z80 + (Z80 ** 3 + Z80) / (4 * weight))
 
     def on(self, day: dt.date, seconds: Iterable[int]) -> list[Estimate]:
-        """The curve on ``day``; empty where there is nothing to go on."""
+        """The curve on ``day`` at those of ``seconds`` it covers; empty where there is nothing to go on."""
         n = day.toordinal()
         level = self._level(n)
         if level is None:
             return []
         reach, out = self._reach(n), []
-        for size in seconds:
+        for size in (s for s in seconds if SHORTEST <= s <= LONGEST):
             middle, variance = self._at(n, size, level)
             half = reach * math.sqrt(variance)
             out.append(Estimate(size, math.exp(middle), math.exp(middle - half), math.exp(middle + half)))

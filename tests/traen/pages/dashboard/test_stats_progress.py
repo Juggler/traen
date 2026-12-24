@@ -224,13 +224,13 @@ def test_the_bike_card_says_how_the_trial_goes(monkeypatch):
 
 def test_the_estimate_ends_where_its_range_grows_too_wide(monkeypatch):
     """The chart joins its points: past a duration left out it would draw a line nobody worked out."""
-    widths = {5: 1.2, 30: 1.2, 60: 1.6, 180: 1.4, 300: 1.4, 720: 1.2, 1200: 1.1, 3600: 1.2}
+    widths = {60: 1.2, 180: 1.6, 300: 1.4, 720: 1.2, 1200: 1.1, 3600: 1.2}
     curve = SimpleNamespace(
-        on=lambda _day, sizes: [Estimate(s, 200.0, 200.0, 200.0 * widths[s]) for s in sizes],
+        on=lambda _day, sizes: [Estimate(s, 200.0, 200.0, 200.0 * widths[s]) for s in sizes if s in widths],
         last_effort=lambda _day: (dt.date(2026, 9, 25), 1200), judged=[])
     monkeypatch.setattr(progress, "power_curve", lambda _session: curve)
     points, _text = progress._estimate(None, dt.date(2026, 9, 30))
-    assert [p.anchor for p in points] == ["3min", "5min", "12min", "20min", "60min"]
+    assert [p.anchor for p in points] == ["5min", "12min", "20min", "60min"]
 
 
 def test_best_efforts_with_nothing_yet_is_one_option_with_no_plot():

@@ -196,9 +196,16 @@ def test_a_short_effort_shapes_its_own_end_only():
     plain = [*TESTED, *_easy(120)]
     assert _now(rides, 126) == pytest.approx(_now(plain, 126))
     assert _now(rides, 126, 3600) == pytest.approx(_now(plain, 126, 3600))
-    lift = {s: _now(rides, 126, s) / _now(plain, 126, s) for s in (30, 60, 300)}
+    lift = {s: _now(rides, 126, s) / _now(plain, 126, s) for s in (60, 300)}
     assert 1.1 < lift[60] < 1.2
     assert 1 < lift[300] < lift[60]
+
+
+def test_nothing_shorter_than_a_minute_is_estimated():
+    """Scaled from an all-out minute, 5 and 30 seconds read far above any sprint ridden (production, 12-24)."""
+    rides = [*TESTED, _test(125, 600, seconds=60), Ride(_day(126), {5: 700, 30: 500, REFERENCE: 180})]
+    now = AbilityCurve(rides).on(_day(127), [5, 30, 60, REFERENCE, 3600, 7200])
+    assert [e.seconds for e in now] == [60, REFERENCE, 3600]
 
 
 def test_a_lower_short_effort_softens_the_one_before_and_never_replaces_it():
@@ -232,7 +239,7 @@ def test_the_range_widens_with_time_and_away_from_what_was_tested_and_narrows_wi
 
     kept = [*TESTED, *_easy(*range(120, 420, 20))]
     assert width(kept, 110) < width(kept, 400)
-    assert width(kept, 110) < width(kept, 110, 3600) < width(kept, 110, 5)
+    assert width(kept, 110) < width(kept, 110, 3600) < width(kept, 110, 60)
     assert width([*kept, *[_test(n, 250) for n in (130, 170, 210, 250)]], 400) < width(kept, 400)
     climbed = [*kept, _test(130, 250 * math.exp(share(3000)), seconds=3000)]
     assert width(climbed, 135, 3000) < width(climbed, 135)
@@ -249,7 +256,7 @@ def test_the_record_judges_each_effort_on_its_morning_against_the_effort_before(
 
 
 def test_the_shares_fall_with_duration_and_stay_near_a_trial_of_another_length():
-    shares = [share(s) for s in (5, 20, 60, 240, 600, 1200, 2400, 3600)]
+    shares = [share(s) for s in (60, 240, 600, 1200, 2400, 3600)]
     assert shares == sorted(shares, reverse=True) and share(REFERENCE) == 0
     # Four minutes over twenty in MacInnis 2019, on the group's means.
     assert math.exp(share(240)) == pytest.approx(414.5 / 343, rel=0.02)

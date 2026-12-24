@@ -3325,7 +3325,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** own analysis of open data; cohorts and one small study (abstracts). A season's best is no test: in
   professionals 1-min bests differ from a trial even with races in
 - **Checked:** 2026-12-23, by the build (D310) and sport-science-reviewer, post review
-- **Used in:** `traen/analytics/ability_curve.py` (`SHARES`, `WALK_LONG`, `WALK_SHORT`); **Status:** current
+- **Used in:** `traen/analytics/ability_curve.py` (`SHARES` from 1 min up, `WALK_LONG`, `WALK_SHORT`); **Status:** current
 
 ### E-S291: The latest all-out effort, their average and the last month's training, in equal parts, predict the next one better than the latest alone
 - **Claim:** on 18,894 inferred all-out efforts of 10 to 60 min by 1,628 cyclists the mean miss was 7.34 % against
