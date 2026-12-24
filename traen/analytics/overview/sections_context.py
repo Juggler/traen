@@ -16,6 +16,7 @@ from traen.analytics.overview.models import OverviewDepth, OverviewSection
 from traen.analytics.overview.prepare import (
     TEST_TITLE,
     Prepared,
+    has_hr,
     imported_note,
     kind_of,
     moving_seconds,
@@ -214,12 +215,16 @@ def coverage(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overvi
     window_start = data.today - dt.timedelta(days=89)
     recent = [a for a in acts if prep.day_of[a.id] >= window_start]
     if recent:
-        sources = Counter((a.hr_source.value if a.hr_source else "unclassified") for a in recent if a.avg_hr)
-        no_hr = Counter(sport_of(a) for a in recent if not a.avg_hr and sport_of(a) in ("run", "bike", "swim"))
+        measured = [a for a in recent if has_hr(a)]
+        sources = Counter((a.hr_source.value if a.hr_source else "unclassified") for a in measured)
+        no_hr = Counter(sport_of(a) for a in recent if not has_hr(a) and sport_of(a) in ("run", "bike", "swim"))
+        part = [a for a in measured if not a.avg_hr]
         lines.append(
             "HR source, last 90 d (activities with HR): "
             + (", ".join(f"{k} {v}" for k, v in _ranked(sources)) or "none")
             + ("; without HR: " + ", ".join(f"{k} {v}" for k, v in _ranked(no_hr)) if no_hr else "")
+            + (f"; its chest strap measured too little of {len(part)} of them for an average, so avg_hr and max_hr are "
+               "blank" if part else "")
         )
         no_power = sum(1 for a in recent if sport_of(a) == "bike" and not a.avg_power)
         if no_power:

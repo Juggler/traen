@@ -1233,8 +1233,8 @@ def _peak_rolling_mean(values: list[float | None], *, step_s: int) -> float | No
 
 
 #: The provisional LTHR's pool, as light metadata: every session long enough, with an
-#: average HR and a stored stream (`activity_streams.activity_result_id` is unique, so the
-#: join adds no duplicate rows).
+#: average HR (a run its strap measured too little of has none, `StrapHr`) and a stored
+#: stream (`activity_streams.activity_result_id` is unique, so the join adds no duplicate rows).
 _POOL = (
     select(
         ActivityResult.id,

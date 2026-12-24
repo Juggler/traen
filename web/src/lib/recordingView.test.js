@@ -37,6 +37,26 @@ describe("the card's figures", () => {
       { metric: "load", planned: null, planned_label: null }] } })).toBe("Planned 45 min, 8 km");
   });
 
+  // The strap measured part of the run and the rest was discarded: the average is of its own minutes and says so.
+  it("says how much of a run its strap measured, and never shows part of it as the run's", () => {
+    const run = (strap_hr, over = {}) => ({ sport: "run", duration_min: 61, headline: { duration_s: 3660, strap_hr, ...over } });
+    const part = run({ measured_s: 1680, timer_s: 3660, avg: 141, max: 152 });
+    expect(figures(part)).toContainEqual(["Avg HR, 28 min", "141 bpm"]);
+    expect(doneWhere(part)).toEqual(["Heart rate from 28 of 61 min"]);
+    const most = run({ measured_s: 2940, timer_s: 3660, avg: 141, max: 152 }, { avg_hr: 141, max_hr: 152 });
+    expect(figures(most)).toContainEqual(["Avg HR", "141 bpm"]);
+    expect(doneWhere(most)).toEqual(["Heart rate from 49 of 61 min"]);
+    expect(doneWhere({ ...most, weather: { temp_c: 4 } })[1]).toBe("heart rate from 49 of 61 min");
+    expect(doneWhere(run({ measured_s: 3650, timer_s: 3660, avg: 141, max: 152 }, { avg_hr: 141 }))).toEqual([]);
+    expect(doneWhere(run({ measured_s: 0, timer_s: 3660, avg: null, max: null }))).toEqual(["No heart rate the strap measured well"]);
+    const seconds = run({ measured_s: 12, timer_s: 3660, avg: 141, max: 152 });
+    expect(doneWhere(seconds)).toEqual(["No heart rate the strap measured well"]);
+    expect(figures(seconds).flat().join()).not.toMatch(/HR/);
+    const max = (rec) => figureGroups(rec).flatMap((g) => g.stats).find((i) => i.label === "Max HR");
+    expect(max(part)).toMatchObject({ value: 152, sub: "strap, over 28 min" });
+    expect(max(most)).toMatchObject({ value: 152, sub: "strap" });
+  });
+
   // The card joined the plan's day to the recording's clock: a session done a day late read as done on
   // its planned day, at a time nothing was recorded.
   it("dates a session by its recording, and names the planned day where that was another", () => {

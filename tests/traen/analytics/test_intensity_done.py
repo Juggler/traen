@@ -104,6 +104,14 @@ def test_unzoned_minutes_are_counted_and_strength_is_not_read():
     assert "strength" not in rows
 
 
+def test_the_minutes_a_strap_did_not_measure_are_unzoned():
+    """A run whose strap measured 28 of 60 minutes: its zones hold those, and the rest is counted, not lost."""
+    run = _a(hr={"Z2": 28})
+    run.strap_hr = {"measured_s": 1680, "timer_s": 3600, "avg": 140, "max": 150, "speed_ratio": 1.0}
+    row = _one(run)["run"]
+    assert row.domains == {"hr": {"low": 28, "mid": 0, "high": 0}} and row.unzoned == 32
+
+
 def test_an_ftp_change_inside_the_window_names_both_anchors(db_session):
     """Each ride is zoned on its own day's FTP (E-S185): both are named, newest first, with value, date and band;
     the run's April LTHR, past its 182 fresh days, reads aging (the transform admits it as fresh: not printed)."""

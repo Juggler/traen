@@ -81,6 +81,7 @@ from traen.db.models import ActivityResult
 from traen.db.session_report_models import SessionReport
 from traen.rpe import expected_session_rpe
 from traen.schemas.session_report import InternalLoad
+from traen.schemas.strap_hr import strap_hr_of
 from traen.transformers.domain_classifier import (
     DECOUPLING_BASIS_POWER_HR,
     DECOUPLING_BASIS_SPEED_HR,
@@ -290,10 +291,19 @@ def run_speed(a: ActivityResult) -> float | None:
     return (a.distance_km * 1000.0) / seconds
 
 
+def speed_beside_hr(a: ActivityResult, speed: float) -> float:
+    """A run's average ``speed`` over the seconds its average HR was measured in: itself, but for a run the strap
+    measured part of (``StrapHr.speed_ratio``). HR of one stretch over the speed of the whole run is no pair: with a
+    slow start lost to a dry strap it reads the run as less efficient than it was (E-S287)."""
+    strap = strap_hr_of(a.strap_hr)
+    return speed if strap is None or strap.speed_ratio is None else speed * strap.speed_ratio
+
+
 def efficiency_factor(a: ActivityResult) -> float | None:
     """Sport-specific EF for one activity; None when not derivable.
 
-    Bike: weighted power / avg HR. Run: raw speed (m/s, :func:`run_speed`) / avg HR. Other
+    Bike: weighted power / avg HR. Run: raw speed (m/s, :func:`run_speed`) / avg HR, both over the
+    seconds the HR was measured in (:func:`speed_beside_hr`). Other
     sports: None (swim HR is unreliable in water; strength has no continuous output).
     """
     if not a.avg_hr or a.avg_hr <= 0:
@@ -305,7 +315,7 @@ def efficiency_factor(a: ActivityResult) -> float | None:
         return a.weighted_power / a.avg_hr
     if sport == "run":
         speed_mps = run_speed(a)
-        return None if speed_mps is None else speed_mps / a.avg_hr
+        return None if speed_mps is None else speed_beside_hr(a, speed_mps) / a.avg_hr
     return None
 
 
@@ -319,7 +329,7 @@ def trend_efficiency_factor(a: ActivityResult) -> tuple[float, bool] | None:
     Bikes are :func:`efficiency_factor` unchanged.
     """
     if a.sport_type.value == "run" and a.avg_grade_adjusted_speed_ms and a.avg_hr and a.avg_hr > 0:
-        return a.avg_grade_adjusted_speed_ms / a.avg_hr, True
+        return speed_beside_hr(a, a.avg_grade_adjusted_speed_ms) / a.avg_hr, True
     ef = efficiency_factor(a)
     return None if ef is None else (ef, False)
 
@@ -831,7 +841,8 @@ class EfficiencySummary(BaseModel):
                     "side's, over the same sessions. NOT implemented: the EF itself "
                     "is whole-session (warm-up and cool-down are not excluded from it), and the "
                     "two sides are not matched on duration, pace or temperature — the medians and the "
-                    "temperature fields report, nothing adjusts"
+                    "temperature fields report, nothing adjusts. A run whose recording says what its chest strap "
+                    "measured well (from July 2026) is read over those seconds, an older one over all"
                 ),
                 "rpe_delta": "reported minus expected-for-intensity RPE; + = overreach side, − = headroom side",
                 "temp_c_median": (

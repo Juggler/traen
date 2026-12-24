@@ -119,6 +119,7 @@ from traen.plan.loader import load_all_weeks
 from traen.plan.match_source import planned_session_to_dict
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS, ConditionsState
 from traen.schemas.plan_vocabulary import EFFECTIVE_INTENSITY_FIELD
+from traen.schemas.strap_hr import strap_hr_of
 from traen.schemas.strength import StrengthSetActual, StrengthSetComparison, valid_actuals
 from traen.shoes.store import run_shoes, shoe_totals
 from traen.timezone import athlete_day, athlete_local, athlete_today, athlete_zone, zone_label
@@ -403,6 +404,7 @@ def _activity_rows(
             "avg_hr_bpm": a.avg_hr,
             "max_hr_bpm": a.max_hr,
             "hr_source": a.hr_source.value if a.hr_source is not None else None,
+            "hr_measured_min": _r(strap.measured_s / 60) if (strap := strap_hr_of(a.strap_hr)) is not None else None,
             "avg_power_w": a.avg_power,
             "normalized_power_w": a.weighted_power,
             "max_power_w": a.max_power_activity,

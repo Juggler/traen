@@ -16,6 +16,7 @@ from traen.db.models import ActivityResult
 from traen.enums import HrLoadModel, LoadBasis, SportType
 from traen.intensity_domains import DOMAIN_TABLE, SCHEMA_FOR_STREAM
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS
+from traen.schemas.strap_hr import StrapHr
 from traen.schemas.streams import StreamPayload
 from traen.swim_load import swim_clock_seconds, swim_load
 from traen.transformers.base import (
@@ -851,7 +852,7 @@ def _aerobic_decoupling(
     halves: list[tuple[float, float]] = []
     for half in (work[:mid], work[mid:]):
         pairs = [(r.hr, value) for r in half if r.hr and (value := output(r)) is not None]
-        if len(pairs) < DECOUPLING_MIN_PAIRS_PER_HALF:
+        if len(pairs) < DECOUPLING_MIN_PAIRS_PER_HALF or sum(1 for r in half if r.hr) < MIN_HR_COVERAGE * len(half):
             return None
         halves.append(
             (sum(hr for hr, _ in pairs) / len(pairs), sum(value for _, value in pairs) / len(pairs))
@@ -1139,6 +1140,10 @@ def _records_to_split(segment: list, order: int, sport_type: SportType) -> Split
     powers = [r.power for r in records if r.power is not None]
     cadences = [r.cadence for r in records if r.cadence is not None]
     speeds = [r.speed for r in records if r.speed is not None]
+
+    # Beside seconds the strap rule discarded, too few readings are no average of the split (E-S287).
+    if any(r.hr_discarded for r in records) and len(hrs) < MIN_HR_COVERAGE * len(records):
+        hrs = []
 
     duration_s = len(records)
     distance_m = sum(speeds) if speeds else None  # speed m/s * 1s per record
@@ -1509,7 +1514,7 @@ def _from_stream(
     """The fields a FIT with records derives: its streams, laps and lengths, and the label read off them."""
     series = _stream_series(fit_data)
     power_spikes_detected = _power_spikes_detected(series.valid_power, anchors.ftp)
-    hr_dropouts_detected = _hr_dropouts_detected(series.active_hr, series.valid_hr)
+    hr_dropouts_detected = _hr_dropouts_detected(series.active_records)
     weighted_power = _stream_weighted_power(normalized, series.valid_power)
     load = _stream_load(sport_type, normalized, athlete_metrics, anchors, series, weighted_power)
     # The flat per-hour fallback scores what no rung did before anything reads the load, as on the
@@ -1540,6 +1545,10 @@ def _from_stream(
         intent = _intent_stream(fit_data, (thresholds or output).metric)
         bout_result = _session_bouts(intent, thresholds, output, splits, steps, zone_sets, sport_type)
         session_intent = _unanchored_intent(bout_result.structure)
+    if fit_data.strap_hr_only and thresholds is not None and thresholds.metric == "heart_rate" and (
+        (hr_coverage(series.hr_stream, _duration_seconds(normalized)) or 0) < MIN_HR_COVERAGE
+    ):
+        thresholds = None  # part of a run is no reading of it: an easy start alone would label it recovery (E-S287)
     if thresholds:
         # Aerobic decoupling — only now, because it needs the detector's
         # two answers: was this ONE continuous effort, and where does its
@@ -1595,7 +1604,31 @@ def _from_stream(
         # FIT stream present → always full
         "data_tier": "full",
     }
+    if fit_data.strap_hr_only:
+        measured = _strap_hr(series, _duration_seconds(normalized))
+        whole = measured.measured_s >= MIN_HR_COVERAGE * measured.timer_s
+        fields |= {
+            "strap_hr": measured.model_dump(),
+            # In place of the summary's, which count every second the watch recorded.
+            "avg_hr": measured.avg if whole else None,
+            "max_hr": measured.max if whole else None,
+        }
     return fields
+
+
+def _strap_hr(series: _StreamSeries, summary_timer_s: float) -> StrapHr:
+    """What the strap measured of a run whose heart rate is its alone (``FitData.strap_hr_only``)."""
+    # Of the moving seconds alone, as the speed it multiplies is (`efficiency.run_speed`).
+    moving = [(speed, _observed_hr(r)) for r in series.active_records if (speed := _record_speed(r)) is not None]
+    beside = [speed for speed, hr in moving if hr is not None]
+    ratio = (sum(beside) / len(beside)) / (sum(speed for speed, _ in moving) / len(moving)) if beside else None
+    return StrapHr(
+        measured_s=len(series.valid_hr),
+        timer_s=round(session_timer_s(series.active_hr, summary_timer_s)),
+        avg=round(sum(series.valid_hr) / len(series.valid_hr)) if series.valid_hr else None,
+        max=max(series.valid_hr, default=None),
+        speed_ratio=round(ratio, 4) if ratio is not None else None,
+    )
 
 
 def _stream_series(fit_data: FitData) -> _StreamSeries:
@@ -1633,19 +1666,25 @@ def _power_spikes_detected(valid_power: list, ftp: float | int | None) -> bool:
     return False
 
 
-def _hr_dropouts_detected(active_hr: list, valid_hr: list) -> bool:
-    """Whether a strap that read lost the heart rate for more than 30 consecutive timer seconds."""
+def _hr_dropouts_detected(active_records: list[FitRecord]) -> bool:
+    """Whether a sensor that read lost the heart rate for more than 30 consecutive timer seconds.
+
+    It is the device's own gaps that count: a second the strap rule discarded was read, and a run that lost a dry
+    start to the rule is still threshold evidence where its strap measured well (``candidates``' provisional LTHR
+    leaves a run with dropouts out)."""
     # Check for HR dropouts (>30 consecutive missing). A dropout needs a strap that
     # read: a ride with no HR reading at all (Zwift without one) has no HR to drop.
     max_gap = 0
     current_gap = 0
-    for hr in active_hr:
-        if hr is None:
+    any_read = False
+    for record in active_records:
+        if _observed_hr(record) is None and not record.hr_discarded:
             current_gap += 1
             max_gap = max(max_gap, current_gap)
         else:
             current_gap = 0
-    return bool(valid_hr) and max_gap > 30
+            any_read = True
+    return any_read and max_gap > 30
 
 
 def _stream_weighted_power(normalized: dict, valid_power: list) -> int | None:
@@ -1713,7 +1752,9 @@ def _stream_load(
         _apply_run_load(ladder, _run_pace_load(normalized, avg_speed, threshold_speed), hr_load)
         intensity_ratio, intensity_ratio_basis = _whole_session_intensity_ratio(
             sport_type, output=avg_speed, output_basis=RATIO_BASIS_SPEED, output_threshold=threshold_speed,
-            avg_hr=avg_hr_stream, lthr=lthr,
+            # A run the strap measured part of has no average of its own to rate it by (E-S287).
+            avg_hr=avg_hr_stream if (hr_coverage(series.hr_stream, summary_timer_s) or 0) >= MIN_HR_COVERAGE else None,
+            lthr=lthr,
         )
     elif sport_type == SportType.BIKE:
         if wp and ftp and ftp > 0:
@@ -1783,7 +1824,10 @@ def _lap_splits(fit_data: FitData, sport_type: SportType, zone_sets: list | None
     if fit_data.laps:
         stream_t0 = fit_data.records[0].timestamp if fit_data.records else None
         splits = _build_splits_from_laps(fit_data.laps, sport_type, stream_t0=stream_t0)
-        _recorded_lap_hr(splits, fit_data.records)
+        if fit_data.strap_hr_only:
+            _strap_lap_hr(splits, fit_data.records)
+        else:
+            _recorded_lap_hr(splits, fit_data.records)
     else:
         splits = _build_fallback_splits(fit_data.records, sport_type)
 
@@ -1795,6 +1839,30 @@ def _lap_splits(fit_data: FitData, sport_type: SportType, zone_sets: list | None
     return splits
 
 
+def _lap_beats(splits: list[SplitResult], records: list[FitRecord]) -> list[list[int]] | None:
+    """Each lap's heart-rate readings over its timer seconds, [] where they cover less than ``MIN_HR_COVERAGE`` of
+    them. A lap is placed by its stream offset, to the next lap's (``_set_split_zones``' window); None when any lap
+    states none, or without a record."""
+    if not records or not splits or any(split.stream_offset_s is None for split in splits):
+        return None
+    out = []
+    for i, split in enumerate(splits):
+        end = splits[i + 1].stream_offset_s if i + 1 < len(splits) else len(records)
+        timer = [r for r in records[split.stream_offset_s:end] if not r.is_pause]
+        beats = [hr for r in timer if (hr := _observed_hr(r)) is not None]
+        out.append(beats if beats and len(beats) / len(timer) >= MIN_HR_COVERAGE else [])
+    return out
+
+
+def _strap_lap_hr(splits: list[SplitResult], records: list[FitRecord]) -> None:
+    """Each lap's average and maximum from the seconds the strap measured well (``FitData.strap_hr_only``), in place,
+    or None where they are too few of it: the watch's own lap figure counts the discarded seconds, possible or not."""
+    laps = _lap_beats(splits, records) or [[] for _ in splits]
+    for split, beats in zip(splits, laps, strict=True):
+        split.avg_hr = round(sum(beats) / len(beats)) if beats else None
+        split.max_hr = max(beats, default=None)
+
+
 def _recorded_lap_hr(splits: list[SplitResult], records: list[FitRecord]) -> None:
     """A lap whose own average heart rate its recorded seconds rule out takes theirs, in place.
 
@@ -1802,20 +1870,10 @@ def _recorded_lap_hr(splits: list[SplitResult], records: list[FitRecord]) -> Non
     stream its records do not carry, or counted a missing second as 0 bpm (``_beat_rate``: 0 is no
     reading). Then the lap's average and maximum are the recorded ones, over its timer seconds'
     readings alone, when they cover at least ``MIN_HR_COVERAGE`` of the lap; otherwise, and
-    whenever the lap's own figure is possible, it stands. A lap is placed by its stream offset, to
-    the next lap's (``_set_split_zones``' window); without every offset none is read.
+    whenever the lap's own figure is possible, it stands (:func:`_lap_beats`).
     """
-    if not records or not splits or any(split.stream_offset_s is None for split in splits):
-        return
-    for i, split in enumerate(splits):
-        if split.avg_hr is None:
-            continue
-        end = splits[i + 1].stream_offset_s if i + 1 < len(splits) else len(records)
-        timer = [r for r in records[split.stream_offset_s:end] if not r.is_pause]
-        beats = [hr for r in timer if (hr := _observed_hr(r)) is not None]
-        if not beats or len(beats) / len(timer) < MIN_HR_COVERAGE:
-            continue
-        if min(beats) <= split.avg_hr <= max(beats):
+    for split, beats in zip(splits, _lap_beats(splits, records) or (), strict=False):
+        if split.avg_hr is None or not beats or min(beats) <= split.avg_hr <= max(beats):
             continue
         split.avg_hr = round(sum(beats) / len(beats))
         split.max_hr = max(beats)
@@ -2508,7 +2566,9 @@ class GarminTransformer(BaseTransformer):
     def flag(self, normalized: dict, computed: dict) -> list[str]:
         anomalies = []
 
-        if normalized.get("avg_hr") is None:
+        # A run the strap measured part of has a heart rate, with its minutes beside it (`strap_hr`).
+        strap = computed.get("strap_hr")
+        if (strap["measured_s"] == 0) if strap is not None else normalized.get("avg_hr") is None:
             anomalies.append("missing_hr_data")
 
         # A type key the map does not hold: scored by its Garmin parent's sport, or as

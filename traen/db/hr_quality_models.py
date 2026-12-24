@@ -4,7 +4,8 @@ One athlete-scoped table (row-level security forced, with the page-version trigg
 ``activity_flags``, by the provider's activity (``provider`` + ``provider_activity_id``) with no foreign key to
 a row, so a retransform (which re-mints every result row) and a resync that drops and brings back a raw both
 find its findings again. The rule that writes it is ``traen.hr_quality``; this module only stores. A finding is
-the detector's output, rewritten by nothing.
+the detector's output, rewritten by nothing (a run whose heart rate the transform has since discarded in part keeps only
+what the detector raises on the rest).
 
 The correction layer that answered a finding and its evaluation job were removed on the owner's word of
 2026-11-29 (``wiki/decisions.md`` D197); migration ``8f11c162d9eb`` dropped its ``corrections`` table.

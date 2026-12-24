@@ -25,6 +25,7 @@ from fitparse.records import DataMessage, DevFieldDefinition
 
 from traen.db.errors import safe_text
 from traen.enums import HrSource
+from traen.transformers.strap_hr import StoredBeats, StrapSecond, keep_strap_hr, strap_second
 
 logger = structlog.get_logger(__name__)
 
@@ -117,6 +118,9 @@ class FitRecord:
     # FIT ``fractional_cadence`` (0.5 resolution) — folded into ``cadence`` by
     # the step-sport normalisation and otherwise unused.
     fractional_cadence: float | None = None
+    # True for a second whose recorded heart rate the strap rule took away (``strap_hr``):
+    # ``hr`` is None, and the device did read something, so it is no dropout of the sensor's.
+    hr_discarded: bool = False
 
 
 @dataclass
@@ -276,6 +280,10 @@ class FitData:
 
     ``splits`` are the file's ``split`` messages in file order, every kind of them;
     :func:`watch_steps` says which are the watch's steps. Empty when the file has none.
+
+    ``strap_hr_only``: the records' heart rate is what the chest strap measured well and nothing
+    else (``strap_hr``), so the watch's own averages and maxima, over every second, no longer
+    describe it.
     """
 
     records: list[FitRecord]
@@ -288,6 +296,7 @@ class FitData:
     lengths: list[FitLength] = field(default_factory=list)
     clock_jump_s: int = 0
     splits: list[FitSplit] = field(default_factory=list)
+    strap_hr_only: bool = False
 
 
 def watch_steps(fit: FitData) -> list[FitSplit]:
@@ -621,6 +630,9 @@ def parse_fit(fit_bytes: bytes) -> FitData:
     device_infos: list[FitDeviceInfo] = []
     splits: list[FitSplit] = []
     timer_events: list[TimerEvent] = []
+    # What each record says of the chest strap, beside `records`, and the beats the strap stored.
+    strap: list[StrapSecond] = []
+    stored_beats = StoredBeats()
     creator_manufacturer = None
 
     for message in fit_file.get_messages():
@@ -657,6 +669,10 @@ def parse_fit(fit_bytes: bytes) -> FitData:
                     fractional_cadence=values.get("fractional_cadence"),
                 )
             )
+            strap.append(strap_second(values))
+
+        elif msg_type == "hr":
+            stored_beats.add(message)
 
         elif msg_type == "lap":
             values = {f.name: f.value for f in message.fields}
@@ -758,6 +774,11 @@ def parse_fit(fit_bytes: bytes) -> FitData:
                 )
             )
 
+    # On the watch's own clock, which the stored beats are timed on, and before any second is filled in.
+    strap_hr_only = (
+        len(sessions) == 1 and sessions[0].sport == "running" and keep_strap_hr(records, strap, stored_beats)
+    )
+
     # The pause budget is the whole file's: every leg's elapsed minus timer.
     # The main leg's alone would leave the other legs' pauses to be
     # interpolated as if the athlete had kept moving. Only the share inside the
@@ -829,6 +850,7 @@ def parse_fit(fit_bytes: bytes) -> FitData:
         lengths=lengths,
         clock_jump_s=clock_jump_s,
         splits=splits,
+        strap_hr_only=strap_hr_only,
     )
 
 
@@ -1059,11 +1081,13 @@ def _missing_sample(rec: FitRecord, offset: int) -> FitRecord:
 
 
 def _interpolated_sample(rec: FitRecord, next_rec: FitRecord, offset: int, delta_s: int) -> FitRecord:
-    """A smart-recording second: the straight line between the two samples around it."""
+    """A smart-recording second: the straight line between the two samples around it. Its heart rate needs
+    both: beside a discarded one it is discarded too, never the other's value carried over."""
     fraction = offset / delta_s
+    hr_discarded = rec.hr_discarded or next_rec.hr_discarded
     return FitRecord(
         timestamp=rec.timestamp + timedelta(seconds=offset),
-        hr=_interpolate_int(rec.hr, next_rec.hr, fraction),
+        hr=None if hr_discarded else _interpolate_int(rec.hr, next_rec.hr, fraction),
         power=_interpolate_int(rec.power, next_rec.power, fraction),
         speed=_interpolate(rec.speed, next_rec.speed, fraction),
         cadence=_interpolate_int(rec.cadence, next_rec.cadence, fraction),
@@ -1075,6 +1099,7 @@ def _interpolated_sample(rec: FitRecord, next_rec: FitRecord, offset: int, delta
         vertical_ratio=_interpolate(rec.vertical_ratio, next_rec.vertical_ratio, fraction),
         step_length=_interpolate(rec.step_length, next_rec.step_length, fraction),
         is_interpolated=True,
+        hr_discarded=hr_discarded,
     )
 
 

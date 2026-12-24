@@ -7,6 +7,7 @@ import { outcomeSummary, planDistance } from "./sessionView.js";
 import { bare, fmtNum, kmh, pace, paceUnit, tempC, whole } from "./units.js";
 import { isExecuted } from "./status.js";
 import { verdictWords } from "./weekView.js";
+import { capitalised } from "./words.js";
 
 /** Under this many metres a course is flat: its climbing, its descent and its profile say nothing. */
 export const FLAT_M = 10;
@@ -36,17 +37,28 @@ export function doneFigures(rec) {
     bike && h.avg_power != null ? { caption: "Avg power", value: h.avg_power, unit: "W" }
       : bike ? { caption: "Avg speed", value: speed && kmh(speed), unit: "km/h" }
         : { caption: "Avg pace", value: metres && paced, unit: paceUnit(rec.sport) },
-    { caption: "Avg HR", value: h.avg_hr, unit: "bpm" },
+    h.avg_hr == null && Math.round((h.strap_hr?.measured_s ?? 0) / 60) ? { caption: `Avg HR, ${whole(h.strap_hr.measured_s / 60)} min`, value: h.strap_hr.avg, unit: "bpm" }
+      : { caption: "Avg HR", value: h.avg_hr, unit: "bpm" },
     { caption: rec.estimated_load ? "Load, estimated" : "Load", value: h.load_score != null ? whole(h.load_score) : null },
     climb,
   ].filter((f) => f?.value);
 }
 
-/** Where it was done and in what weather, the card's small print. */
+/** How much of a run its chest strap measured, "heart rate from 48 of 61 min"; null where it measured it all
+ *  and where the recording does not say. The rest was discarded, so the trace has gaps and the figures leave it out. */
+export function strapMinutes(rec) {
+  const strap = rec?.headline?.strap_hr;
+  if (!strap) return null;
+  const [measured, all] = [strap.measured_s, strap.timer_s].map((s) => Math.round(s / 60));
+  return measured === all ? null : measured ? `heart rate from ${measured} of ${all} min` : "no heart rate the strap measured well";
+}
+
+/** Where it was done and in what weather, and how much of its heart rate counts: the card's small print. */
 export function doneWhere(rec) {
   const w = rec?.weather;
   return [rec?.headline?.location_name,
-    w?.temp_c != null ? [tempC(w.temp_c), w.description?.toLowerCase()].filter(Boolean).join(", ") : null].filter(Boolean);
+    w?.temp_c != null ? [tempC(w.temp_c), w.description?.toLowerCase()].filter(Boolean).join(", ") : null,
+    strapMinutes(rec)].filter(Boolean).map((part, i) => (i ? part : capitalised(part)));
 }
 
 /** When it was done, on the card's date line: "Sat 3 Oct, 07:05". The recording's own day, never the

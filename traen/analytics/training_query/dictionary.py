@@ -143,10 +143,15 @@ TABLES: tuple[Table, ...] = (
                "power).", TRAEN),
             _c("data_tier", "TEXT", None, "; ".join(f"{tier}: {meaning}" for tier, meaning in DATA_TIERS.items())
                + ".", TRAEN, ", ".join(DATA_TIERS)),
-            _c("avg_hr_bpm", "INTEGER", "bpm", "Average heart rate.", DEVICE),
-            _c("max_hr_bpm", "INTEGER", "bpm", "Highest heart rate.", DEVICE),
+            _c("avg_hr_bpm", "INTEGER", "bpm", "Average heart rate; NULL when the strap measured under 80 % of a "
+               "run (hr_measured_min).", DEVICE),
+            _c("max_hr_bpm", "INTEGER", "bpm", "Highest heart rate; NULL as avg_hr_bpm.", DEVICE),
             _c("hr_source", "TEXT", None, "Where the heart rate came from.", DEVICE,
                "paired_sensor, wrist_optical, unknown"),
+            _c("hr_measured_min", "REAL", "min", "Runs whose recording says when the chest strap measured well: "
+               "those minutes, all that the run's heart-rate figures rest on. NULL where it does not say (every run "
+               "before July 2026): there every reading counts, a dry strap's and the wrist's too, so an average can "
+               "be a few bpm off one that leaves them out.", TRAEN),
             _c("avg_power_w", "INTEGER", "W", "Average power.", DEVICE),
             _c("normalized_power_w", "INTEGER", "W", "Normalized (weighted) power.", TRAEN),
             _c("max_power_w", "INTEGER", "W", "Highest power.", DEVICE),

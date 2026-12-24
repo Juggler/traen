@@ -155,7 +155,8 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 #   or modified as every screen shows it, detail or not (D297).
 # - Each run, ride and swim carries, only when present, its own time in zone on its one basis
 #   (as the per-sport column prints it), the athlete's rpe and feel (`efficiency.resolve_effort`:
-#   the record, a self-report's log, the watch), `hr_sensor: wrist` for wrist optical HR and
+#   the record, a self-report's log, the watch), `hr_sensor` (`wrist` for wrist optical HR; the
+#   minutes a run's strap measured, when too few for an average) and
 #   `hr_finding`, the HR detector's stored findings with their minutes
 #   (`traen.coach.week_sports.session_facts`, D245). Facts, no verdict (E-S187).
 # - efficiency: EF against a trailing 8-week baseline over steady aerobic sessions only

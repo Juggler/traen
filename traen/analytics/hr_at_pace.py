@@ -28,8 +28,12 @@ worse than k did (E-S219).
   :data:`MIN_MINUTES` minutes or longer, with an average HR and a speed (``efficiency.run_speed``, the run EF's raw
   speed), its recording not flagged as a glitch (``athlete_flagged``) and its HR not the watch's wrist sensor's
   (``hr_source``: in activity its error is about 10 bpm and leans high, and it can lock onto cadence, E-S62; a run of
-  unknown sensor stays), at :data:`SPEED_BAND` of the threshold speed above, both ends in; with no threshold speed, no
-  reading.
+  unknown sensor stays; a run the strap measured too little of has no average HR, and one it measured most of is read
+  at its speed over those seconds, ``efficiency.speed_beside_hr``), at :data:`SPEED_BAND` of the threshold speed
+  above, both ends in; with no threshold speed, no reading.
+- **One method**: where any of these runs' recordings says what the strap measured (``ActivityResult.strap_hr``), only
+  such runs are read, on both sides. Their HR leaves out what a dry strap or the wrist read, which moves an average by
+  as much as the figure says (E-S287), with no change in the athlete.
 - **The windows**: the :data:`CURRENT_DAYS` days to the reading's day against the :data:`REFERENCE_DAYS` before
   them, which share none; a heuristic (E-S219). A reference run on a day inside a recorded illness is left out
   (``traen.plan.items_read.illness_window``, the days every wellness reference leaves out, E-S200; Nuuttila 2021 left
@@ -59,7 +63,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from traen.analytics.efficiency import resolve_effort, run_speed
+from traen.analytics.efficiency import resolve_effort, run_speed, speed_beside_hr
 from traen.analytics.environment import resolve_activity_conditions
 from traen.analytics.response.personal import STANDING_ABOVE_RESTING, slope_k
 from traen.analytics.threshold_state.candidates import athlete_flagged
@@ -102,7 +106,8 @@ LOCATED = frozenset({ConditionsState.OBSERVED, ConditionsState.NOT_RETURNED})
 DEFINITION = (
     f"easy runs: outdoor with GPS, not trail, >= {MIN_MINUTES} min, {SPEED_BAND[0]:.2f}-{SPEED_BAND[1]:.2f} of "
     "threshold speed (the threshold_pace in force on the reading's last day, for both sides), HR not from the wrist "
-    "sensor; reference runs on recorded ill days left out. Each run's HR less k x its speed (m/s), k = (LTHR - "
+    "sensor; reference runs on recorded ill days left out; once a run's recording says what its chest strap measured "
+    "well, only such runs, on both sides. Each run's HR less k x its speed (m/s), k = (LTHR - "
     f"(28-night median resting HR + {STANDING_ABOVE_RESTING})) / threshold speed, on the reading's last day; the "
     f"figure is the newer runs' median of it minus the older runs', the {CURRENT_DAYS} days to the week's end (today "
     f"while it runs) against the {REFERENCE_DAYS} before, beside each side's runs, median RPE/feel (feel 1 very weak "
@@ -192,6 +197,8 @@ def hr_at_pace_from_rows(
         return [(a, ratio) for a, ratio in picked if ratio is not None]
 
     now, before = easy(current), easy(reference)
+    if any(a.strap_hr is not None for a, _ in (*now, *before)):
+        now, before = ([(a, ratio) for a, ratio in runs if a.strap_hr is not None] for runs in (now, before))
     missing = NO_LTHR if lthr is None else NO_RESTING_HR if resting_hr is None else None
     k = slope_k(lthr, resting_hr, threshold_speed) if missing is None else None
     if k is not None and k <= 0:
@@ -200,7 +207,8 @@ def hr_at_pace_from_rows(
     if k is not None and len(now) >= MIN_RUNS and len(before) >= MIN_RUNS:
 
         def level(runs: list[tuple[ActivityResult, float]]) -> float:
-            return statistics.median(a.avg_hr - k * ratio * threshold_speed for a, ratio in runs)
+            return statistics.median(
+                a.avg_hr - k * speed_beside_hr(a, ratio * threshold_speed) for a, ratio in runs)
 
         bpm = level(now) - level(before)
     return HrAtPace(as_of=as_of, current=_side(now, reports), reference=_side(before, reports), k=k,

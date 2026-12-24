@@ -5,10 +5,11 @@ handed traen's sync the bytes a device would have uploaded; it moved here when t
 was deleted with the in-app agents (2026-10-29), because ``fit_factory`` builds its census-shaped
 FIT bytes with it. Not a test module: it defines no ``test_*`` function. traen reads a FIT file
 in exactly one place,
-``traen.transformers.fit_parser.parse_fit``, and through it exactly seven messages: ``file_id``,
-``device_info``, ``record``, ``lap``, ``length``, ``session`` and ``split`` (global 312, the
+``traen.transformers.fit_parser.parse_fit``, and through it exactly eight messages: ``file_id``,
+``device_info``, ``record``, ``lap``, ``length``, ``session``, ``hr`` (the beats a chest strap
+stored itself) and ``split`` (global 312, the
 watch's own steps, WP15; fitparse's profile predates it, so it decodes as ``unknown_312``). This
-module writes those seven and nothing else, in the protocol's binary layout:
+module writes those eight, a timer ``event`` and nothing else, in the protocol's binary layout:
 
 - a 14-byte file header: protocol 1.0, the profile version, the size of the data section,
   ``.FIT``, and the header's own CRC;
@@ -63,6 +64,7 @@ UINT32 = BaseType(0x86, "I", 0xFFFFFFFF)
 UINT8Z = BaseType(0x0A, "B", 0x00)
 UINT16Z = BaseType(0x8B, "H", 0x0000)
 UINT32Z = BaseType(0x8C, "I", 0x00000000)
+BYTE = BaseType(0x0D, "B", 0xFF)
 
 #: The "z" types reserve 0 as invalid; every other type reserves its own extreme value.
 _ZERO_INVALID = frozenset({UINT8Z.number, UINT16Z.number, UINT32Z.number})
@@ -70,13 +72,15 @@ _ZERO_INVALID = frozenset({UINT8Z.number, UINT16Z.number, UINT32Z.number})
 
 class Field(NamedTuple):
     """One profile field. ``raw = round((physical + offset) * scale)``; ``timestamp`` marks a
-    FIT ``date_time``, written as seconds since :data:`FIT_EPOCH` from an aware datetime."""
+    FIT ``date_time``, written as seconds since :data:`FIT_EPOCH` from an aware datetime; a ``count``
+    above 1 is an array, passed as that many values."""
 
     number: int
     base: BaseType
     scale: float = 1.0
     offset: float = 0.0
     timestamp: bool = False
+    count: int = 1
 
 
 class MessageType(NamedTuple):
@@ -88,7 +92,7 @@ def _ts(number: int) -> Field:
     return Field(number, UINT32, timestamp=True)
 
 
-#: The seven messages ``parse_fit`` reads, with the fields the simulation writes. Names are the
+#: The messages ``parse_fit`` reads, with the fields the simulation writes. Names are the
 #: decoder's names, so a value written as ``avg_heart_rate`` is read back as ``avg_heart_rate``.
 PROFILE: dict[str, MessageType] = {
     "file_id": MessageType(0, {
@@ -117,6 +121,21 @@ PROFILE: dict[str, MessageType] = {
         "fractional_cadence": Field(53, UINT8, scale=128),
         "enhanced_speed": Field(73, UINT32, scale=1000),
         "enhanced_altitude": Field(78, UINT32, scale=5, offset=500),
+        # Undocumented: the decoder hands them back as ``unknown_134`` and ``unknown_144``.
+        "strap_contact": Field(134, UINT8),
+        "strap_heart_rate": Field(144, UINT8),
+    }),
+    # A beat the strap stored, with the watch's time for it; then eight at a time, each beat's low 12
+    # bits of event time packed two in three bytes. One FIT message (132) in the two shapes it takes.
+    "hr_anchor": MessageType(132, {
+        "timestamp": _ts(253),
+        "fractional_timestamp": Field(0, UINT16, scale=32768),
+        "filtered_bpm": Field(6, UINT8),
+        "event_timestamp": Field(9, UINT32, scale=1024),
+    }),
+    "hr": MessageType(132, {
+        "filtered_bpm": Field(6, UINT8, count=8),
+        "event_timestamp_12": Field(10, BYTE, count=12),
     }),
     "lap": MessageType(19, {
         "timestamp": _ts(253),
@@ -290,6 +309,8 @@ def _raw(message: str, name: str, field: Field, value: Any) -> int:
             raise ValueError(f"{message}.{name} needs a number, got {value!r}")
         raw = round((value + field.offset) * field.scale)
     low, high = _valid_range(field.base)
+    if field.base is BYTE:  # an array of bytes is invalid only when every one of them is 0xFF
+        high = 0xFF
     if not low <= raw <= high:
         raise ValueError(f"{message}.{name} = {value!r} does not fit its FIT field (raw {raw} outside {low}..{high})")
     return raw
@@ -320,15 +341,21 @@ def encode_fit(messages: Sequence[tuple[str, Mapping[str, Any]]]) -> bytes:
             if not present:
                 raise ValueError(f"every {name} message is empty; there is nothing to define")
             local = len(layouts)
-            codec = struct.Struct("<B" + "".join(message_type.fields[f].base.code for f in present))
+            codec = struct.Struct("<B" + "".join(
+                message_type.fields[f].base.code * message_type.fields[f].count for f in present))
             layouts[name] = (local, present, codec)
             body += struct.pack("<BBBHB", 0x40 | local, 0, 0, message_type.number, len(present))
             for field_name in present:
                 field = message_type.fields[field_name]
-                body += struct.pack("<BBB", field.number, struct.calcsize("<" + field.base.code), field.base.number)
+                size = field.count * struct.calcsize("<" + field.base.code)
+                body += struct.pack("<BBB", field.number, size, field.base.number)
         local, present, codec = layouts[name]
         fields = PROFILE[name].fields
-        body += codec.pack(local, *(_raw(name, f, fields[f], values.get(f)) for f in present))
+        body += codec.pack(local, *(
+            _raw(name, f, fields[f], value)
+            for f in present
+            for value in (values[f] if fields[f].count > 1 else (values.get(f),))
+        ))
 
     header = struct.pack("<BBHI4s", 14, PROTOCOL_VERSION, PROFILE_VERSION, len(body), b".FIT")
     header += struct.pack("<H", crc16(header))

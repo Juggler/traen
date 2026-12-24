@@ -28,6 +28,7 @@ from traen.schemas.activity_detail import (
     RecordedPart,
     RunningDynamics,
 )
+from traen.schemas.strap_hr import strap_hr_of
 from traen.timezone import athlete_day, athlete_local
 from traen.transformers.base import lap_splits, length_splits
 
@@ -180,7 +181,8 @@ def _headline(a: "ActivityResult", read: "StreamRead | None") -> ActivityHeadlin
         elevation_gain_m=a.elevation_gain_m, elevation_loss_m=a.elevation_loss_m,
         avg_cadence=a.avg_cadence,
         location_name=a.location_name,
-        hr_provenance=hr_provenance(a.hr_source, has_hr=a.avg_hr is not None),
+        hr_provenance=hr_provenance(a.hr_source, has_hr=a.avg_hr is not None, strap=strap_hr_of(a.strap_hr)),
+        strap_hr=strap_hr_of(a.strap_hr),
         hr_dropout=hr_dropout(
             channels.get("hr"), has_hr=a.avg_hr is not None, power=channels.get("power"),
             speed=channels.get("speed"), step_s=read.payload.step_s,
