@@ -199,7 +199,7 @@ def _tested(day: dt.date, watts: float) -> None:
 
 
 def test_the_bike_card_draws_what_they_could_hold_now_with_its_range(efforts):
-    """An estimate on trial (D309): none before an effort is called all out, and never on a run."""
+    """An estimate on trial (D310): none before an effort is called all out, and never on a run."""
     assert option(efforts, "perf.best_efforts", "bike").plot.estimate == []
     _tested(dt.date(2026, 9, 25), 290.0)
     snap = snapshot()

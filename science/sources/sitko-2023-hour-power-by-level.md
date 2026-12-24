@@ -5,7 +5,7 @@
 - **Type:** lab study
 - **Population:** 120 cyclists, recreationally trained to professional by VO2max
 - **Access:** paywalled; **File:** none
-- **Read:** 2026-12-23, by sport-science-reviewer and the build (D309), abstract only (PubMed)
+- **Read:** 2026-12-23, by sport-science-reviewer and the build (D310), abstract only (PubMed)
 
 ## Key findings
 - 20- and 60-min trials 72 h apart. 60-min power over 20-min power: 0.96 professional, 0.95 well trained, 0.92 trained,
@@ -16,4 +16,4 @@
 The abstract gives no group sizes and no sex.
 
 ## Used by
-E-S286
+E-S292

@@ -11,7 +11,7 @@ Best efforts are the duration curve for the chosen range (twelve weeks, 6 months
 years) and all time, on a log axis — the same analytic the ``duration_curve`` read serves, with its
 artefact filter (GPS spikes, flagged sensor anomalies). The ranges' curves are one read per sport
 (``get_duration_curves``), so a range costs no statement of its own. The bike's also draws what the
-athlete could hold now, an estimate on trial (``analytics.ability_curve``, D309).
+athlete could hold now, an estimate on trial (``analytics.ability_curve``, D310).
 
 Both cards have the range row (``_range``): thresholds 3m, 6m and 1y over the year of replays, opening
 on the year; best efforts opening on the twelve weeks.

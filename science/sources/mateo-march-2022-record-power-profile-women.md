@@ -5,7 +5,7 @@
 - **Type:** cohort (retrospective, training and race files)
 - **Population:** 44 professional female cyclists, 1 to 6 years each, 32,028 files
 - **Access:** paywalled; **File:** none
-- **Read:** 2026-12-23, by the build (D309), abstract only (PubMed)
+- **Read:** 2026-12-23, by the build (D310), abstract only (PubMed)
 
 ## Key findings
 - Mean maximal power, W/kg: 15.3 ± 1.8 for 5 s, 8.4 ± 0.8 for 1 min, 5.2 ± 0.5 for 10 min, 4.2 ± 0.4 for 60 min.
@@ -15,4 +15,4 @@
 Records over years, not tests on one day; professionals; the abstract states no 20-min value.
 
 ## Used by
-E-S284
+E-S290

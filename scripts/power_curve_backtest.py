@@ -1,4 +1,4 @@
-"""Score the power curve (WORKLOG D309, E-S285) on other cyclists: each all-out effort against the curve of its morning.
+"""Score the power curve (WORKLOG D310, E-S291) on other cyclists: each all-out effort against the curve of its morning.
 
 GoldenCheetah's OpenData (CC0) holds every ride's best powers of some 6,500 anonymous riders. Nobody labelled an
 effort there, so one is inferred: even, near the rider's top heart rate, and the rider stopped after it. The curve

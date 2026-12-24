@@ -5,7 +5,7 @@
 - **Type:** lab study
 - **Population:** 23 trained male cyclists
 - **Access:** paywalled; **File:** none
-- **Read:** 2026-12-23, by the build (D309), abstract only (PubMed)
+- **Read:** 2026-12-23, by the build (D310), abstract only (PubMed)
 
 ## Key findings
 - 95 % of a 20-min time trial's mean power against a 60-min time trial's: bias of a few watts (-1 to -5 W over the
@@ -17,4 +17,4 @@
 n = 23, all male. The abstract does not give the 60-min mean, nor which limits belong to which pair.
 
 ## Used by
-E-S283
+E-S289

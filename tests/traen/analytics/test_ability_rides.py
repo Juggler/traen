@@ -1,4 +1,4 @@
-"""The rides the power curve reads from the store (D309). Every value here is invented."""
+"""The rides the power curve reads from the store (D310). Every value here is invented."""
 
 from __future__ import annotations
 

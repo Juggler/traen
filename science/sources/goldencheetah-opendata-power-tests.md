@@ -6,7 +6,7 @@
 - **Population:** anonymous users of GoldenCheetah, 2.6 million activities; no level, sex or age read. Rides with power
   between 2006 and 2020 were used
 - **Access:** open (CC0); **File:** none
-- **Read:** 2026-12-23, by the build (D309), the per-activity best powers and heart rates
+- **Read:** 2026-12-23, by the build (D310), the per-activity best powers and heart rates
 
 ## How it was read
 - **An all-out effort is inferred**, since nobody labelled one: even, near the rider's top heart rate, and the rider
@@ -72,4 +72,4 @@ Half B is held out by rider, not a fresh data set: earlier forms of the rule wer
 scored, and at which duration, is decided by the rule itself.
 
 ## Used by
-E-S284, E-S285
+E-S290, E-S291

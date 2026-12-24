@@ -1,4 +1,4 @@
-"""The power curve (D309): what moves the estimate and what never does. Every value here is invented."""
+"""The power curve (D310): what moves the estimate and what never does. Every value here is invented."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def test_no_curve_before_the_first_long_all_out_effort():
 
 
 def test_weeks_off_the_bike_end_it_until_they_ride_again_for_as_long_or_go_all_out():
-    """A year off and one spin must not bring the old curve back (E-S287)."""
+    """A year off and one spin must not bring the old curve back (E-S293)."""
     assert _now(TESTED, 128) and AbilityCurve(TESTED).on(_day(129), [REFERENCE]) == []
     back = [*TESTED, *_easy(400, 415)]
     assert AbilityCurve(back).on(_day(428), [REFERENCE]) == []
@@ -93,7 +93,7 @@ def test_no_ride_and_no_day_drops_a_best_at_once():
 
 
 def test_after_a_break_nothing_from_before_it_is_training():
-    """Read as lately, a year-old best would bring the old curve back once they had ridden for a month (E-S287)."""
+    """Read as lately, a year-old best would bring the old curve back once they had ridden for a month (E-S293)."""
     back = [*TESTED, *_easy(400, 415, watts=150)]
     parts = [math.log(250), math.log(250), math.log(150) + math.log(1.25)]
     assert math.log(_now(back, 429)) == pytest.approx(sum(parts) / 3)
@@ -156,7 +156,7 @@ def test_a_poor_test_with_a_sprint_in_the_warm_up_is_still_the_test():
 
 
 def test_a_twenty_minute_test_with_five_hard_minutes_in_its_warm_up_is_the_test():
-    """The usual protocol; read as five minutes, a first test would give no curve at all (E-S288)."""
+    """The usual protocol; read as five minutes, a first test would give no curve at all (E-S294)."""
     ride = Ride(_day(10), {300: 290, 600: 250, REFERENCE: 245}, all_out=True)
     curve = AbilityCurve([*_easy(0, 5), ride, *_easy(20), _test(30, 250)])
     assert curve.judged[-1].latest == pytest.approx(245)

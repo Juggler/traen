@@ -4,7 +4,7 @@
 - **Type:** narrative review
 - **Population:** n/a
 - **Access:** paywalled; **File:** none
-- **Read:** 2026-12-23, by sport-science-reviewer and the build (D309), abstract only (PubMed)
+- **Read:** 2026-12-23, by sport-science-reviewer and the build (D310), abstract only (PubMed)
 
 ## Key findings
 - Under 4 weeks of insufficient training, VO2max and blood volume fall rapidly in the highly trained and endurance
@@ -14,4 +14,4 @@
 The abstract gives no percentages.
 
 ## Used by
-E-S287
+E-S293

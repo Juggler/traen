@@ -845,7 +845,7 @@ def _stats_peaks(s, today: dt.date) -> None:
                 duration_seconds=anchor if ride else None, distance_meters=None if ride else anchor,
                 value=value * edge if ride else value / edge, recorded_at=row.started_at,
             ))
-    # The latest ride was all out, so the best efforts card draws what they could hold now (D309).
+    # The latest ride was all out, so the best efforts card draws what they could hold now (D310).
     latest = min((row for row, (sport, *_rest) in zip(made, plan, strict=True) if sport is SportType.BIKE),
                  key=lambda row: today - row.started_at.date())
     s.add(SessionReport(raw_activity_id=latest.raw_activity_id, source="dashboard", effort_label="all_out"))

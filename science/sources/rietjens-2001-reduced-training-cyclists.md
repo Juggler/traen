@@ -5,7 +5,7 @@
 - **Type:** lab study
 - **Population:** 12 well-trained male cyclists
 - **Access:** free on PMC (PMC1724429), licence not checked; **File:** none
-- **Read:** 2026-12-23, by sport-science-reviewer and the build (D309), abstract only (PubMed)
+- **Read:** 2026-12-23, by sport-science-reviewer and the build (D310), abstract only (PubMed)
 
 ## Key findings
 - 21 days of 2 h a day, 3 days a week, continuous or intermittent: maximal workload 4.6 to 4.8 and 4.6 to 4.7 W/kg,
@@ -15,4 +15,4 @@
 Small; an incremental test, no time trial; no group kept on full training.
 
 ## Used by
-E-S287
+E-S293

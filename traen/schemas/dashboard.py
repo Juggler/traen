@@ -361,7 +361,7 @@ class EstimatePoint(BaseModel):
 
 class BestCurvePlot(BaseModel):
     """A sport's best efforts: one curve per range the card offers, and all time. The chart draws
-    the chosen range's curve against all time, and on the bike the estimate of now (D309)."""
+    the chosen range's curve against all time, and on the bike the estimate of now (D310)."""
 
     model_config = ConfigDict(extra="forbid")
     kind: Literal[PlotKind.BEST_CURVE] = PlotKind.BEST_CURVE

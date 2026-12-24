@@ -1,7 +1,7 @@
 """The power curve: what the athlete could hold all out on a day, 5 seconds to 60 minutes on the bike, with a range.
 
 **The level**, stated as 20-minute power, is the geometric mean of three things known before that day, in equal parts
-since other weights hardly did better (E-S285):
+since other weights hardly did better (E-S291):
 
 - the latest all-out effort;
 - the average of the all-out efforts of the last :data:`OWN_YEARS` years;
@@ -15,23 +15,23 @@ unless the athlete said they started it rested; a long one at or above it never 
 
 No single ride lowers the level, a target that was hit least of all. Weeks of easier riding do, by a third of how far
 their best 20 minutes fell: the slow drift of a curve nothing has confirmed. Weeks without riding end the estimate,
-until a new long effort or as many days of riding again (E-S287); so do weeks without a power reading. How much they
-ride is not read: beside that best it told next to nothing more (E-S285).
+until a new long effort or as many days of riding again (E-S293); so do weeks without a power reading. How much they
+ride is not read: beside that best it told next to nothing more (E-S291).
 
 **An all-out ride counts once**, at the duration where it stands highest over the usual shape: the test, not the easy
 hour around it; a poor 20 minutes after five good ones is read as the five. Shorter than :data:`LONG_FROM` seconds it
-shapes its own end of the curve and never the level, since riders differ most there (E-S284).
+shapes its own end of the curve and never the level, since riders differ most there (E-S290).
 
 **The other durations** are the level times the usual share of 20-minute power (:data:`SHARES`), at the short end moved
 by the athlete's own efforts at the tested duration nearest it and, from a minute up, by :data:`LATELY` of the way to
-the best they rode there lately: who has not been near an old five minutes for a month comes in under it (E-S285). The
-hour's share is not theirs yet: riders differ there too (E-S286), so the range widens on the way from the duration of
+the best they rode there lately: who has not been near an old five minutes for a month comes in under it (E-S291). The
+hour's share is not theirs yet: riders differ there too (E-S292), so the range widens on the way from the duration of
 the last long effort.
 
 **The range** is where a fresh all-out result should land four times in five. It widens with the days since the last
 effort, and narrows as the curve keeps being right.
 
-A pure function of the days before the one it is asked for (E-S185). An estimate on trial (WORKLOG D309): it is no
+A pure function of the days before the one it is asked for (E-S185). An estimate on trial (WORKLOG D310): it is no
 threshold, sets no zone and scores no load, and ``threshold_state`` does not read it. :attr:`AbilityCurve.judged` is
 its record, each all-out effort against the curve of its morning and against the effort before it: what decides
 whether it earns more. The record is replayed with today's rule and today's labels, not kept from the day.
@@ -52,10 +52,10 @@ REFERENCE = 1200
 LONG_FROM = 600
 #: What a ride was all out for is at least this long, seconds.
 SHORTEST_EFFORT = 60
-#: The usual 20-minute test has five hard minutes in its warm-up (E-S288): a long effort this close below a shorter one,
+#: The usual 20-minute test has five hard minutes in its warm-up (E-S294): a long effort this close below a shorter one,
 #: log, is what the ride was for.
 NEAR = 0.03
-#: Usual power at a duration over 20-minute power; straight lines in log-log between (E-S283, E-S284).
+#: Usual power at a duration over 20-minute power; straight lines in log-log between (E-S289, E-S290).
 SHARES = ((5, 3.2), (15, 2.65), (30, 2.2), (60, 1.70), (120, 1.39), (180, 1.28), (300, 1.17), (600, 1.055),
           (REFERENCE, 1.0), (3600, 0.90))
 SHORTEST, LONGEST = SHARES[0][0], SHARES[-1][0]
@@ -63,15 +63,15 @@ RECENT_DAYS = 28
 #: What an older best loses for each day past those, log. Judgement: slow enough that nothing falls off a cliff, and
 #: that one easy spin after three weeks off is not all there is to go on.
 FADE = 0.01
-#: How far the best lately at a short duration moves the estimate there, as a share of the way to it, log (E-S285).
+#: How far the best lately at a short duration moves the estimate there, as a share of the way to it, log (E-S291).
 LATELY = 0.3
 #: Judgement, not measured: how long an effort stays the athlete's own, and how many of their results outweigh the
 #: population's spread.
 OWN_YEARS = 3
 SPREAD_WEIGHT = 4
-#: A result's spread around the level (log): just after an effort, and what a year without one adds (E-S285).
+#: A result's spread around the level (log): just after an effort, and what a year without one adds (E-S291).
 SPREAD, SPREAD_PER_YEAR = 0.065, 0.08
-#: How far athletes stray from the usual shape, per square root of log duration, above and below ``LONG_FROM`` (E-S284).
+#: How far athletes stray from the usual shape, per square root of log duration, above and below ``LONG_FROM`` (E-S290).
 WALK_LONG, WALK_SHORT = 0.05, 0.10
 Z80 = 1.2816
 

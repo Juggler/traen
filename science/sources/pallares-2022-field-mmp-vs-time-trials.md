@@ -5,7 +5,7 @@
 - **Type:** cohort
 - **Population:** 27 male professional cyclists, 3,336 files
 - **Access:** paywalled; **File:** none
-- **Read:** 2026-12-23, by sport-science-reviewer and the build (D309), abstract only (PubMed)
+- **Read:** 2026-12-23, by sport-science-reviewer and the build (D310), abstract only (PubMed)
 
 ## Key findings
 - Bests of 60 days of training alone differed from 1-, 5- and 20-min trials (standard error of measurement over 5 %).
@@ -15,4 +15,4 @@
 Professionals; the abstract gives no size of the difference.
 
 ## Used by
-E-S284, E-S285
+E-S290, E-S291
