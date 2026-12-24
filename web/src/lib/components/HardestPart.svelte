@@ -7,14 +7,16 @@
   //
   // The minutes roughly double from one answer to the next, as the estimated time limit scale's do
   // (E-S280): a longer reserve is judged more coarsely. `settled`: answered when the record was opened,
-  // so it reads as a line with a way to change it (ReportFields).
+  // so it reads as a line with a way to change it (ReportFields). `asked`: Today asks it (EffortAsk), so it opens
+  // on the answers.
   import { flushSync } from "svelte";
   import Scale from "./Scale.svelte";
   import { EFFORT_LABELS, RESERVE_MINUTES, hardestPartLine } from "../sessionReport.js";
 
-  let { label = $bindable(), fresh = $bindable(), reserve = $bindable(), onedit, disabled = false, settled = false } =
-    $props();
-  let open = $state(false);
+  let { label = $bindable(), fresh = $bindable(), reserve = $bindable(), onedit, disabled = false, settled = false,
+        asked = false } = $props();
+  // svelte-ignore state_referenced_locally
+  let open = $state(asked);
   let box = $state(null);
   const said = $derived(hardestPartLine({ effort_label: label, fresh, minutes_in_reserve: reserve }));
 

@@ -242,7 +242,7 @@ def test_the_bike_card_says_how_the_trial_goes(monkeypatch):
 
 
 def test_an_effort_is_named_as_the_rest_of_the_card_names_it():
-    assert [progress._effort_words("run", m) for m in (800.0, 1609.0, 2400.0, 21097.5)] == [
+    assert [progress.effort_words("run", m) for m in (800.0, 1609.0, 2400.0, 21097.5)] == [
         "800 m", "1 mile", "2.4 km", "half marathon"]
 
 

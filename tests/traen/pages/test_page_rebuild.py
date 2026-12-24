@@ -348,7 +348,7 @@ def test_only_pages_opened_in_the_last_14_days_are_rebuilt(cache_on, monkeypatch
 def test_an_opened_grid_is_rebuilt_ahead_after_the_week_it_widens(cache_on):
     """The default grid (the Calendar's landing on a wide screen) is rebuilt ahead like the Week,
     after it and before Stats, once the athlete has opened it."""
-    assert REBUILT == (TODAY, THIS_WEEK, GRID, STATS)
+    assert REBUILT == (TODAY, THIS_WEEK, GRID, STATS, PageRequest(page=PageName.EFFORT_ASK))
     athlete = provision_user("grid-rebuild@example.com")
     _seed_week(athlete, "Easy run")
     for request in (GRID, THIS_WEEK):

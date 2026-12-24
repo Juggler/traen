@@ -128,7 +128,7 @@ def page_tables() -> frozenset[str]:
 
 
 class PageName(StrEnum):
-    """The pages the store holds: the seven dashboard reads that are a build."""
+    """The pages the store holds: the dashboard reads that are a build."""
 
     TODAY = "today"
     STATS = "stats"  # Stats and Profile: /api/snapshot
@@ -137,6 +137,7 @@ class PageName(StrEnum):
     ACTIVITY = "activity"
     PLAN = "plan"  # the Plan screen: /api/plan
     GRID = "grid"  # the Calendar's wide-screen grid: /api/plan/grid
+    EFFORT_ASK = "effort_ask"  # Today's question about a hard session: /api/effort-ask
 
 
 class PageRequest(BaseModel):

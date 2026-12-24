@@ -1,8 +1,8 @@
 """Pages rebuilt when their data arrives, so the next view is a hit (WP22).
 
 **Which pages.** ``REBUILT``, in that order: Today, the current Week (the Calendar's landing, no
-weeks asked), the default Grid (the Calendar's landing on a wide screen, no focus asked) and
-Stats/Profile, each only if the athlete opened that page in the last
+weeks asked), the default Grid (the Calendar's landing on a wide screen, no focus asked),
+Stats/Profile and Today's question about a hard session, each only if the athlete opened that page in the last
 ``OPENED_WITHIN_DAYS`` days (``traen.pages.views``): a page nobody opens is never built ahead.
 Session and Activity are not rebuilt: there is one per session and per activity, and which one is
 opened next is not known.
@@ -55,7 +55,7 @@ logger = structlog.get_logger(__name__)
 #: The pages rebuilt ahead, in the order they are rebuilt (the module docstring).
 REBUILT = (
     PageRequest(page=PageName.TODAY), PageRequest(page=PageName.WEEK), PageRequest(page=PageName.GRID),
-    PageRequest(page=PageName.STATS),
+    PageRequest(page=PageName.STATS), PageRequest(page=PageName.EFFORT_ASK),
 )
 
 #: A page served to the athlete within this many days is rebuilt ahead; one opened longer ago is not.

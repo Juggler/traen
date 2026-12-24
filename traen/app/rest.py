@@ -104,6 +104,13 @@ def plan(athlete_id: uuid.UUID = Depends(require_athlete)):
     return JSONResponse(served.document)
 
 
+@router.get("/effort-ask")
+def effort_ask(athlete_id: uuid.UUID = Depends(require_athlete)):
+    """Today's question about a hard run or ride (D313), read once Today is drawn. It names no failure of its own: a
+    read that fails asks nothing."""
+    return JSONResponse(_serve(athlete_id, PageRequest(page=PageName.EFFORT_ASK), "effort_ask_build").document)
+
+
 def _iso_week(week: str) -> dt.date:
     """The Monday of a ``YYYY-Www`` label; a ``ValueError`` for another shape or a week that does not
     exist (``2026-W54``)."""
