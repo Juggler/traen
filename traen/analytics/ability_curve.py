@@ -13,8 +13,9 @@ since other weights hardly did better (E-S291):
 - the average of the all-out efforts of the last :data:`OWN_YEARS` years;
 - the best 20 minutes of their other rides lately, times the athlete's own margin: the median, over their all-out
   efforts, of how far each stood above the training before it. Lately is the last :data:`RECENT_DAYS` days; an older
-  best since they last took up riding fades out by the day (:data:`FADE`), so none drops out overnight. A run
-  after weeks without one says nothing of the margin (``Shape.margin_from_lately``).
+  best since they last took up riding fades out by the day (:data:`FADE`), so none drops out overnight. A
+  run's pulls no further than ``Shape.training_within`` from the other two: how hard a week's best run was varies far
+  more than fitness does.
 
 What an all-out effort, a race or a hard session held for 20 minutes is also a floor for :data:`RECENT_DAYS` days, or
 until an all-out effort started rested says otherwise. An all-out effort below the curve of its morning counts half,
@@ -93,10 +94,9 @@ class Shape:
     #: How far athletes stray from these shares, per square root of log size, above and below ``long_from``.
     walk_long: float
     walk_short: float
-    #: Whether an effort says how high they stand over their training only if some of that was within ``RECENT_DAYS``:
-    #: over an older best, faded, the height measures the gap. The bike's rule stays as its trial froze it (D310), where
-    #: this gains nothing.
-    margin_from_lately: bool = False
+    #: How far from the all-out efforts the training lately may stand, log. The bike's has no limit: its rule stays as
+    #: its trial froze it (D310).
+    training_within: float = math.inf
 
     @property
     def sizes(self) -> tuple[float, float]:
@@ -133,7 +133,7 @@ BIKE = Shape(reference=1200, long_from=600, spread=0.065, walk_long=0.05, walk_s
 #: from the shares is a judgement that the ranges held up.
 RUN = Shape(reference=5000, long_from=2400, spread=0.045, walk_long=0.03, walk_short=0.05,
             shares=((800, 1.14), (1000, 1.11), (1500, 1.08), (3000, 1.03), (5000, 1.0), (10000, 0.96),
-                    (21097.5, 0.93)), margin_from_lately=True)
+                    (21097.5, 0.93)), training_within=0.07)
 
 
 @dataclass(frozen=True)
@@ -250,8 +250,6 @@ class AbilityCurve:
             # As good as expected never reads as worse: what it stands for, up to its morning's level, is a floor too.
             self._floors.append((day, min(level, reached)))
         training = self._lately(self._training, day)
-        if shape.margin_from_lately and training not in {w for d, w in self._training if day - RECENT_DAYS <= d < day}:
-            training = None
         self._long.append(_Effort(day, size, counted, reached, None if training is None else reached - training,
                                   miss, ride.rested))
 
@@ -306,7 +304,8 @@ class AbilityCurve:
         parts = [latest, fmean([e.value for e in efforts if day - e.day <= 365 * OWN_YEARS] or [latest])]
         training, margins = self._lately(self._training, day), [e.margin for e in efforts if e.margin is not None]
         if training is not None and margins:
-            parts.append(training + median(margins))
+            efforts_say, within = fmean(parts), self._shape.training_within
+            parts.append(min(max(training + median(margins), efforts_say - within), efforts_say + within))
         since = max([day - RECENT_DAYS, *(e.day for e in efforts if e.rested)])
         floor = max((w for d, w in self._floors if since <= d < day), default=None)
         return fmean(parts) if floor is None else max(fmean(parts), floor)

@@ -20,7 +20,7 @@ DAY = dt.date(2030, 3, 4)
 
 
 def _outing(s, sport: SportType, day: dt.date, peaks: list[dict], said: dict | None, channels: dict, **fields):
-    row = add_activity(s, day, sport=sport, minutes=60, km=None, key=f"{sport.value}-{day}", **fields)
+    row = add_activity(s, day, sport=sport, minutes=60, km=fields.pop("km", None), key=f"{sport.value}-{day}", **fields)
     when = dt.datetime.combine(day, dt.time(9), tzinfo=CPH)
     s.add_all([PeakEffort(activity_result_id=row.id, sport_type=sport, recorded_at=when, **peak) for peak in peaks])
     if said:
@@ -90,6 +90,14 @@ def test_a_run_is_read_in_speed_by_distance_and_an_all_out_one_between_the_store
     runs = _rides(SportType.RUN)
     assert runs[DAY].bests == dict.fromkeys((2000, 2400, 2700, 3000, 4000, 5000), 5.0)
     assert [r.bests for r in runs.values()][1:] == [{5000: 4.0}]
+
+
+def test_an_all_out_run_is_scaled_to_the_distance_the_watch_recorded():
+    steady = [5.0] * 80  # 4 km summed
+    with open_session() as s:
+        for n, km in enumerate((3.92, 3.0, None)):
+            _run(s, DAY + dt.timedelta(n), {3000: 600.0}, said={"effort_label": "all_out"}, speed=steady, km=km)
+    assert [r.bests[3000] for r in _rides(SportType.RUN).values()] == [pytest.approx(4.9), 5.0, 5.0]
 
 
 def test_a_run_whose_speed_is_no_measurement_brings_its_day_alone():

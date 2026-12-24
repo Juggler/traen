@@ -102,11 +102,13 @@ def test_after_a_break_nothing_from_before_it_is_training():
     assert [e.margin is None for e in curve._long] == [False, False, True]
 
 
-def test_an_all_out_run_after_weeks_without_five_kilometres_gives_no_margin():
-    """Its height over a best of two months before, faded, would add those weeks to every later estimate."""
-    short = [Outing(_day(n), {1500: 4.2}) for n in range(10, 80, 10)]
-    easy, best = [Outing(_day(n), {5000: 4.0}) for n in (0, 5, 90)], Outing(_day(80), {5000: 5.0}, all_out=True)
-    assert AbilityCurve([*easy, *short, best], RUN).on(_day(95), [5000])[0].value == pytest.approx(5.0)
+def test_one_ordinary_run_moves_the_run_curve_by_no_more_than_a_little():
+    """How hard a month's best run was varies far more than fitness: unbounded, one tempo run after easy weeks moved the
+    5 km by 8 % overnight (E-S296)."""
+    runs = [*(Outing(_day(n), {5000: 4.0}) for n in (0, 5, 12, 40, 60)), Outing(_day(20), {5000: 5.0}, all_out=True)]
+    for speed, moved in ((4.9, RUN.training_within / 3), (4.1, math.log(4.1 / 4.0) / 3)):
+        five = AbilityCurve([*runs, Outing(_day(65), {5000: speed})], RUN).on(_day(66), [5000])[0].value
+        assert math.log(five / 5.0) == pytest.approx(moved)
 
 
 @pytest.mark.parametrize("said", ["all_out", "pushed"])

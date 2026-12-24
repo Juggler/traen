@@ -4,7 +4,8 @@ Each brings its stored best efforts and what the athlete said of its hardest par
 sensor artefact or flagged by the athlete bring no power and no speed, as in ``duration_curve``; nor does a run indoors,
 whose speed the watch estimates, or on a trail, where the ground sets it (E-S296). One the athlete called all out is
 also read at :data:`ALL_OUT_SIZES` from its stored stream: the stored best efforts jump from 20 to 60 minutes, where a
-50-minute climb would count as its best 20, and from 1.6 to 3 km, past what many run in a twelve-minute test. A stop
+50-minute climb would count as its best 20, and from 1.6 to 3 km, past what many run in a twelve-minute test. Its speeds
+are scaled to the distance the watch recorded, which the summed speed misses by a percent or two either way. A stop
 counts as time (D308).
 """
 
@@ -35,6 +36,9 @@ SHAPES = {SportType.BIKE: BIKE, SportType.RUN: RUN}
 #: Sizes read from the stream of an all-out effort beside the stored ones: seconds of a ride, metres of a run.
 ALL_OUT_SIZES = {SportType.BIKE: (600, 900, 1800, 2400, 3000), SportType.RUN: (2000, 2400, 2700, 4000, 15000, 21097.5)}
 
+#: A recorded distance further than this from the summed speed is a hole in one of them, not a scale.
+RECORDED_WITHIN = 0.1
+
 
 def best_means(power: list[float | None], step_s: int, durations: tuple[float, ...]) -> dict[float, float]:
     """The best mean power over each duration the recording is long enough for; a second without a reading is 0 W."""
@@ -60,6 +64,13 @@ def best_speeds(speed: list[float | None], step_s: int, distances: tuple[float, 
     return best
 
 
+def _to_recorded(speed: list[float | None], step_s: int, recorded_km: float | None) -> float:
+    """What the summed speed is multiplied by to cover the distance the watch recorded."""
+    summed_km = sum(v or 0.0 for v in speed) * step_s / 1000
+    scale = recorded_km / summed_km if recorded_km and summed_km else 1.0
+    return scale if abs(scale - 1) < RECORDED_WITHIN else 1.0
+
+
 def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Outing]:
     """Every ride (or run) of the athlete in scope, in the order they were done; one without a usable reading brings its
     day."""
@@ -71,7 +82,8 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Ou
     pushed = {raw for raw, r in said.items() if r.effort_label in ("race", "hard")}
     rows = session.execute(
         select(ActivityResult.id, ActivityResult.raw_activity_id, ActivityResult.started_at, ActivityResult.anomalies,
-               ActivityResult.max_speed_ms, RawActivity.raw_data["activityType"]["typeKey"].as_string().label("kind"))
+               ActivityResult.max_speed_ms, ActivityResult.distance_km,
+               RawActivity.raw_data["activityType"]["typeKey"].as_string().label("kind"))
         .join(RawActivity, RawActivity.id == ActivityResult.raw_activity_id)
         .where(ActivityResult.sport_type == sport).order_by(ActivityResult.started_at, ActivityResult.id)
     ).all()
@@ -91,7 +103,7 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Ou
             bests[key][over] = value
         elif value > 0:  # stored as seconds
             bests[key][over] = over / value
-    all_out = [row.id for row in rows if row.id in usable and row.raw_activity_id in spent]
+    all_out = {row.id: row.distance_km for row in rows if row.id in usable and row.raw_activity_id in spent}
     for stream in session.scalars(
         select(ActivityStream).where(ActivityStream.activity_result_id.in_(all_out))
         .options(undefer(ActivityStream.payload))
@@ -100,7 +112,9 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Ou
         channel = payload.channels.get("speed" if run else "power")
         if channel:
             more = (best_speeds if run else best_means)(channel, payload.step_s, ALL_OUT_SIZES[sport])
-            bests[stream.activity_result_id] = more | bests[stream.activity_result_id]
+            scale = _to_recorded(channel, payload.step_s, all_out[stream.activity_result_id]) if run else 1.0
+            bests[stream.activity_result_id] = {
+                over: held * scale for over, held in (more | bests[stream.activity_result_id]).items()}
     if run:
         bests = {key: {m: v for m, v in held.items() if v > 0 and check_pace("run", m, m / v) == SanityVerdict.OK}
                  for key, held in bests.items()}

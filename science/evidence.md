@@ -3398,12 +3398,14 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S296: The bike's rule predicts the next all-out run better than the one before it, from 800 m to the half marathon
 - **Claim:** on 2,642 inferred all-out runs of 3 km to the half marathon by 345 runners the rule of E-S291 missed the
-  speed by 5.5 % against 6.2 for the effort before: a gain of 0.74 points (95 % 0.56 to 0.92), all of it in the large
-  misses (nearer in 49 %), 79 % in the 80 % range, half of which is about 9 %. At 800 m to 2 km (1,492 efforts) the gain
-  is 1.0 to 1.4 points with 74 to 79 % in the range. It reads 1.3 % fast from 3 km up and 2.6 % at 800 m and 1 km. After
-  a very easy month it does no better than the effort before (7.3 against 7.0 %, 188). Leaving out the average cost 0.3
-  points, training 0.1; pace at a heart rate added nothing, weekly distance nothing that held in both halves. Speed over
-  5 km speed was 1.14 at 800 m, 1.09 at 1,500, 1.03 at 3 km, 0.97 at 10 km and 0.93 at the half marathon, near Riegel's
+  speed by 5.4 % against 6.2 for the effort before: a gain of 0.85 points (95 % 0.70 to 1.00), most of it in the large
+  misses (nearer in 51 %), 80 % in the 80 % range, half of which is about 9 %. At 800 m to 2 km (1,492 efforts) the gain
+  is 1.1 to 1.5 points with 73 to 79 % in the range. It reads 1.3 % fast from 3 km up, 2.7 % at 800 m and 1 km, and
+  2.9 % after a very easy month, where 70 % fall in the range (188). How hard a month's best run was varies more than
+  fitness: keeping training's pull within 7 % of what the efforts say took the miss from 5.4 or 5.5 to 5.35 % in both
+  halves and the days that move the estimate 4 % or more from 1.1 to 0.3 %. Leaving out the average cost 0.3 points,
+  training 0.2; pace at a heart rate added nothing, weekly distance nothing that held in both halves. Speed over 5 km
+  speed was 1.14 at 800 m, 1.09 at 1,500, 1.03 at 3 km, 0.97 at 10 km and 0.93 at the half marathon, near Riegel's
   power law, which held up to the half in 2,303 runners and read 10 min fast at the marathon: the curve ends at the
   half. A repeated 5 km trial varies by 2.0 %, a 1,500 m by 3.3. A twelve-minute test predicted the half marathon with a
   standard error of 5.2 min. Hills slow a run: the curve reads 2.9 % fast at 15 to 25 m of climb a km.
@@ -3414,7 +3416,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2020](sources/alvero-cruz-2020-cooper-test-half-marathon.md)
 - **Strength:** own analysis of open data, efforts inferred, held out by runner but for a second split; a survey, a race
   database and two small studies for the shape and the noise. Judgement: a result's spread (4.5 %) and how far runners
-  stray from the shape, which the ranges bore out; that an effort over a best more than 28 days old says nothing of the
-  runner's margin; that a trail run says nothing of speed on the flat
+  stray from the shape, which the ranges bore out; the 7 %, chosen with both halves seen; that a trail run says nothing of
+  speed on the flat, and that the watch's distance is truer than its summed speed
 - **Checked:** 2026-12-24, by the build (D312) and sport-science-reviewer, post review
 - **Used in:** `traen/analytics/ability_curve.py` (`RUN`), `traen/analytics/ability_outings.py`; **Status:** current
