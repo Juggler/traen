@@ -93,11 +93,14 @@ def test_a_run_is_read_in_speed_by_distance_and_an_all_out_one_between_the_store
 
 
 def test_an_all_out_run_is_scaled_to_the_distance_the_watch_recorded():
-    steady = [5.0] * 80  # 4 km summed
+    """A 10 km race summed as 9.96 would otherwise hold no 10 km, and read as a 5 km run at its pace."""
+    steady = [4.0] * 249  # 9.96 km summed
     with open_session() as s:
-        for n, km in enumerate((3.92, 3.0, None)):
-            _run(s, DAY + dt.timedelta(n), {3000: 600.0}, said={"effort_label": "all_out"}, speed=steady, km=km)
-    assert [r.bests[3000] for r in _rides(SportType.RUN).values()] == [pytest.approx(4.9), 5.0, 5.0]
+        for n, km in enumerate((10.05, 9.0, None)):
+            _run(s, DAY + dt.timedelta(n), {3000: 750.0}, said={"effort_label": "all_out"}, speed=steady, km=km)
+    scaled, *others = [r.bests for r in _rides(SportType.RUN).values()]
+    assert [scaled[3000], scaled[10000]] == pytest.approx([4.0 * 10.05 / 9.96] * 2)
+    assert all(b[3000] == 4.0 and 10000 not in b for b in others)
 
 
 def test_a_run_whose_speed_is_no_measurement_brings_its_day_alone():

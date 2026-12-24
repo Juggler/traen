@@ -3396,27 +3396,31 @@ The checked claims traen's rules rest on. The rules for this file and the source
   (`settled_ftp`), `traen/transformers/garmin.py` (`_costed_on_the_curve`), `traen/sync/settled_loads.py`;
   **Status:** current
 
-### E-S296: The bike's rule predicts the next all-out run better than the one before it, from 800 m to the half marathon
-- **Claim:** on 2,642 inferred all-out runs of 3 km to the half marathon by 345 runners the rule of E-S291 missed the
-  speed by 5.4 % against 6.2 for the effort before: a gain of 0.85 points (95 % 0.70 to 1.00), most of it in the large
-  misses (nearer in 51 %), 80 % in the 80 % range, half of which is about 9 %. At 800 m to 2 km (1,492 efforts) the gain
-  is 1.1 to 1.5 points with 73 to 79 % in the range. It reads 1.3 % fast from 3 km up, 2.7 % at 800 m and 1 km, and
-  2.9 % after a very easy month, where 70 % fall in the range (188). How hard a month's best run was varies more than
-  fitness: keeping training's pull within 7 % of what the efforts say took the miss from 5.4 or 5.5 to 5.35 % in both
-  halves and the days that move the estimate 4 % or more from 1.1 to 0.3 %. Leaving out the average cost 0.3 points,
-  training 0.2; pace at a heart rate added nothing, weekly distance nothing that held in both halves. Speed over 5 km
-  speed was 1.14 at 800 m, 1.09 at 1,500, 1.03 at 3 km, 0.97 at 10 km and 0.93 at the half marathon, near Riegel's
-  power law, which held up to the half in 2,303 runners and read 10 min fast at the marathon: the curve ends at the
-  half. A repeated 5 km trial varies by 2.0 %, a 1,500 m by 3.3. A twelve-minute test predicted the half marathon with a
-  standard error of 5.2 min. Hills slow a run: the curve reads 2.9 % fast at 15 to 25 m of climb a km.
+### E-S296: The bike's rule, with training read more warily, predicts the next all-out run better than the one before it, from 800 m to the half marathon
+- **Claim:** on 2,642 inferred all-out runs of 3 km to the half marathon by 345 runners the rule missed the speed by 5.4
+  % against 6.2 for the effort before: a gain of 0.85 points (95 % 0.69 to 1.01), most of it in the large misses (nearer
+  in 50 %), 80 % in the 80 % range, half of which is about 9 %. At 800 m to 2 km (1,492 efforts) the gain is 1.1 to 1.5
+  points with 74 to 78 % in the range. It reads 1.3 % fast from 3 km up, 2.7 % at 800 m and 1 km, and 2.5 % after a very
+  easy month, where 66 % fall in the range (188). About a quarter of what training says against the efforts shows in the
+  next one. Read as the mean of the best three days and within 10 % of the efforts, not as the best day, it took the
+  miss from 5.5 to 5.3 or 5.4 % in both halves and the days that move the estimate 4 % or more from 1.2 to 0.3 %. The
+  cost: after training more than 10 % under the efforts the rule reads 2.9 % fast, 73 % in the range (329). Leaving out
+  the average cost 0.3 points, training 0.2; pace at a heart rate added nothing, weekly distance nothing that held in
+  both halves. Speed over 5 km speed was 1.14 at 800 m, 1.09 at 1,500, 1.03 at 3 km, 0.97 at 10 km and 0.93 at the half
+  marathon, near Riegel's power law, which held up to the half in 2,303 runners and read 10 min fast at the marathon:
+  the curve ends at the half. A repeated 5 km trial varies by 2.0 %, a 1,500 m by 3.3. A twelve-minute test predicted
+  the half marathon with a standard error of 5.2 min. Hills slow a run: the curve reads 2.9 % fast at 15 to 25 m of
+  climb a km. A watch's distance itself was off by 3 to 6 % on short courses, mostly short, and nearest on a track.
 - **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [Vickers
   2016](sources/vickers-2016-race-times-recreational-runners.md), [Blythe
   2016](sources/blythe-2016-runners-performance-prediction.md), [Laursen
   2007](sources/laursen-2007-running-time-trial-reliability.md), [Alvero-Cruz
-  2020](sources/alvero-cruz-2020-cooper-test-half-marathon.md)
+  2020](sources/alvero-cruz-2020-cooper-test-half-marathon.md), [Gilgen-Ammann
+  2020](sources/gilgen-ammann-2020-watch-distance.md)
 - **Strength:** own analysis of open data, efforts inferred, held out by runner but for a second split; a survey, a race
   database and two small studies for the shape and the noise. Judgement: a result's spread (4.5 %) and how far runners
-  stray from the shape, which the ranges bore out; the 7 %, chosen with both halves seen; that a trail run says nothing of
-  speed on the flat, and that the watch's distance is truer than its summed speed
+  stray from the shape, which the ranges bore out; the three days and the 10 %, chosen with both halves seen; that a
+  trail run says nothing of speed on the flat; that a watch's distance is truer than its summed speed where they differ
+  by under 5 %, which no source compares
 - **Checked:** 2026-12-24, by the build (D312) and sport-science-reviewer, post review
 - **Used in:** `traen/analytics/ability_curve.py` (`RUN`), `traen/analytics/ability_outings.py`; **Status:** current

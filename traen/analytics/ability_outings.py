@@ -4,8 +4,9 @@ Each brings its stored best efforts and what the athlete said of its hardest par
 sensor artefact or flagged by the athlete bring no power and no speed, as in ``duration_curve``; nor does a run indoors,
 whose speed the watch estimates, or on a trail, where the ground sets it (E-S296). One the athlete called all out is
 also read at :data:`ALL_OUT_SIZES` from its stored stream: the stored best efforts jump from 20 to 60 minutes, where a
-50-minute climb would count as its best 20, and from 1.6 to 3 km, past what many run in a twelve-minute test. Its speeds
-are scaled to the distance the watch recorded, which the summed speed misses by a percent or two either way. A stop
+50-minute climb would count as its best 20, and from 1.6 to 3 km, past what many run in a twelve-minute test. A run's
+speeds are first scaled to the distance the watch recorded, which the summed speed misses by a percent or two either
+way: a 10 km race summed as 9.96 holds a 10 km. A stop
 counts as time (D308).
 """
 
@@ -33,11 +34,13 @@ from traen.timezone import athlete_day
 from traen.transformers.garmin import TRAIL_RUN_TYPE_KEYS
 
 SHAPES = {SportType.BIKE: BIKE, SportType.RUN: RUN}
-#: Sizes read from the stream of an all-out effort beside the stored ones: seconds of a ride, metres of a run.
-ALL_OUT_SIZES = {SportType.BIKE: (600, 900, 1800, 2400, 3000), SportType.RUN: (2000, 2400, 2700, 4000, 15000, 21097.5)}
+#: Sizes read from the stream of an all-out effort beside the stored ones: seconds of a ride, metres of a run (the race
+#: distances again, since a race summed short has no stored best over its own).
+ALL_OUT_SIZES = {SportType.BIKE: (600, 900, 1800, 2400, 3000),
+                 SportType.RUN: (2000, 2400, 2700, 3000, 4000, 5000, 10000, 15000, 21097.5)}
 
-#: A recorded distance further than this from the summed speed is a hole in one of them, not a scale.
-RECORDED_WITHIN = 0.1
+#: A recorded distance further than this from the summed speed is a hole in one of them, not a scale (judgement).
+RECORDED_WITHIN = 0.05
 
 
 def best_means(power: list[float | None], step_s: int, durations: tuple[float, ...]) -> dict[float, float]:
@@ -109,12 +112,14 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Ou
         .options(undefer(ActivityStream.payload))
     ) if all_out else ():
         payload = read_stream(stream, hr_source=None).payload
-        channel = payload.channels.get("speed" if run else "power")
-        if channel:
-            more = (best_speeds if run else best_means)(channel, payload.step_s, ALL_OUT_SIZES[sport])
-            scale = _to_recorded(channel, payload.step_s, all_out[stream.activity_result_id]) if run else 1.0
-            bests[stream.activity_result_id] = {
-                over: held * scale for over, held in (more | bests[stream.activity_result_id]).items()}
+        channel, stored = payload.channels.get("speed" if run else "power"), bests[stream.activity_result_id]
+        if channel and run:
+            scale = _to_recorded(channel, payload.step_s, all_out[stream.activity_result_id])
+            scaled = [v and v * scale for v in channel]
+            bests[stream.activity_result_id] = (best_speeds(scaled, payload.step_s, ALL_OUT_SIZES[sport])
+                                                | {metres: held * scale for metres, held in stored.items()})
+        elif channel:
+            bests[stream.activity_result_id] = best_means(channel, payload.step_s, ALL_OUT_SIZES[sport]) | stored
     if run:
         bests = {key: {m: v for m, v in held.items() if v > 0 and check_pace("run", m, m / v) == SanityVerdict.OK}
                  for key, held in bests.items()}

@@ -102,13 +102,17 @@ def test_after_a_break_nothing_from_before_it_is_training():
     assert [e.margin is None for e in curve._long] == [False, False, True]
 
 
-def test_one_ordinary_run_moves_the_run_curve_by_no_more_than_a_little():
-    """How hard a month's best run was varies far more than fitness: unbounded, one tempo run after easy weeks moved the
-    5 km by 8 % overnight (E-S296)."""
-    runs = [*(Outing(_day(n), {5000: 4.0}) for n in (0, 5, 12, 40, 60)), Outing(_day(20), {5000: 5.0}, all_out=True)]
-    for speed, moved in ((4.9, RUN.training_within / 3), (4.1, math.log(4.1 / 4.0) / 3)):
-        five = AbilityCurve([*runs, Outing(_day(65), {5000: speed})], RUN).on(_day(66), [5000])[0].value
+def test_training_moves_the_run_curve_by_the_best_three_days_and_within_a_limit():
+    """Read as the bike's, one tempo run after easy weeks moved the 5 km by 8 % overnight (E-S296)."""
+    easy = [Outing(_day(n), {5000: 4.0}) for n in (0, 5, 12, 40, 50, 60)]
+    runs = [*easy, Outing(_day(20), {5000: 5.0}, all_out=True)]
+    tempo, limit = Outing(_day(65), {5000: 4.4}), RUN.training_within / 3
+    for more, moved in (([], 0), ([tempo], math.log(1.1) / 9), ([tempo, tempo], math.log(1.1) / 9),
+                        ([Outing(_day(n), {5000: 4.9}) for n in (62, 63, 64)], limit)):
+        five = AbilityCurve([*runs, *more], RUN).on(_day(66), [5000])[0].value
         assert math.log(five / 5.0) == pytest.approx(moved)
+    slower = [Outing(_day(n), {5000: 3.0}) for n in range(90, 120, 5)]
+    assert math.log(AbilityCurve([*runs, *slower], RUN).on(_day(120), [5000])[0].value / 5.0) == pytest.approx(-limit)
 
 
 @pytest.mark.parametrize("said", ["all_out", "pushed"])
@@ -274,7 +278,7 @@ def test_the_shares_fall_with_duration_and_stay_near_a_trial_of_another_length()
 
 def test_a_run_goes_by_the_same_rule_at_its_own_sizes():
     """Twelve minutes all out reach no 5 km: the 3 km in them stands for one at the usual shape (E-S296)."""
-    easy = [Outing(_day(n), {3000: 3.6, 5000: 3.5}) for n in (0, 5, 12, 40, 60, 80, 90)]
+    easy = [Outing(_day(n), {3000: 3.6, 5000: 3.5}) for n in (0, 5, 12, 40, 60, 80, 85, 90)]
     cooper = Outing(_day(20), {800: 4.4, 3000: 4.2}, all_out=True)
     curve = AbilityCurve([*easy, cooper], RUN)
     now = {e.size: e.value for e in curve.on(_day(95), [400, 800, 3000, 5000, 21097.5, 42195])}

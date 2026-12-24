@@ -13,9 +13,10 @@ since other weights hardly did better (E-S291):
 - the average of the all-out efforts of the last :data:`OWN_YEARS` years;
 - the best 20 minutes of their other rides lately, times the athlete's own margin: the median, over their all-out
   efforts, of how far each stood above the training before it. Lately is the last :data:`RECENT_DAYS` days; an older
-  best since they last took up riding fades out by the day (:data:`FADE`), so none drops out overnight. A
-  run's pulls no further than ``Shape.training_within`` from the other two: how hard a week's best run was varies far
-  more than fitness does.
+  best since they last took up riding fades out by the day (:data:`FADE`), so none drops out overnight. Of
+  runs it is the mean of the best few days (``Shape.training_days``), and stands no further than
+  ``Shape.training_within`` from the other two: about a quarter of what training says against the efforts shows in the
+  next one (E-S296).
 
 What an all-out effort, a race or a hard session held for 20 minutes is also a floor for :data:`RECENT_DAYS` days, or
 until an all-out effort started rested says otherwise. An all-out effort below the curve of its morning counts half,
@@ -57,6 +58,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from heapq import nlargest
 from statistics import fmean, median
 
 #: The usual 20-minute test has five hard minutes in its warm-up (E-S294): a long effort this close below a shorter one,
@@ -94,8 +96,9 @@ class Shape:
     #: How far athletes stray from these shares, per square root of log size, above and below ``long_from``.
     walk_long: float
     walk_short: float
-    #: How far from the all-out efforts the training lately may stand, log. The bike's has no limit: its rule stays as
-    #: its trial froze it (D310).
+    #: On how many days the best training lately is read, and how far from the all-out efforts it may stand, log. The
+    #: bike's rule stays as its trial froze it: one, and no limit (D310).
+    training_days: int = 1
     training_within: float = math.inf
 
     @property
@@ -133,7 +136,7 @@ BIKE = Shape(reference=1200, long_from=600, spread=0.065, walk_long=0.05, walk_s
 #: from the shares is a judgement that the ranges held up.
 RUN = Shape(reference=5000, long_from=2400, spread=0.045, walk_long=0.03, walk_short=0.05,
             shares=((800, 1.14), (1000, 1.11), (1500, 1.08), (3000, 1.03), (5000, 1.0), (10000, 0.96),
-                    (21097.5, 0.93)), training_within=0.07)
+                    (21097.5, 0.93)), training_days=3, training_within=0.1)
 
 
 @dataclass(frozen=True)
@@ -249,7 +252,7 @@ class AbilityCurve:
                 return
             # As good as expected never reads as worse: what it stands for, up to its morning's level, is a floor too.
             self._floors.append((day, min(level, reached)))
-        training = self._lately(self._training, day)
+        training = self._lately(self._training, day, shape.training_days)
         self._long.append(_Effort(day, size, counted, reached, None if training is None else reached - training,
                                   miss, ride.rested))
 
@@ -280,11 +283,14 @@ class AbilityCurve:
     def _before(self, day: int) -> list[_Effort]:
         return [e for e in self._long if e.day < day]
 
-    def _lately(self, rows: Sequence[tuple[int, float]], day: int) -> float | None:
-        """The best before ``day`` since they last took up riding, an older one faded."""
+    def _lately(self, rows: Sequence[tuple[int, float]], day: int, days: int = 1) -> float | None:
+        """The mean of the best on each of the best ``days`` days before ``day`` since they last took up riding, an
+        older one faded."""
         since = self._began[bisect_right(self._began, day) - 1]
-        return max((w - FADE * max(day - d - RECENT_DAYS, 0)
-                    for d, w in rows[bisect_left(rows, (since,)):bisect_left(rows, (day,))]), default=None)
+        best: dict[int, float] = {}
+        for d, w in rows[bisect_left(rows, (since,)):bisect_left(rows, (day,))]:
+            best[d] = max(best.get(d, -math.inf), w - FADE * max(day - d - RECENT_DAYS, 0))
+        return fmean(nlargest(days, best.values())) if best else None
 
     def _riding(self, day: int, last_effort: int) -> bool:
         """Whether they ride, with power: lately, and since the last break for as long as one or through a long
@@ -302,7 +308,8 @@ class AbilityCurve:
             return None
         latest = efforts[-1].value
         parts = [latest, fmean([e.value for e in efforts if day - e.day <= 365 * OWN_YEARS] or [latest])]
-        training, margins = self._lately(self._training, day), [e.margin for e in efforts if e.margin is not None]
+        training = self._lately(self._training, day, self._shape.training_days)
+        margins = [e.margin for e in efforts if e.margin is not None]
         if training is not None and margins:
             efforts_say, within = fmean(parts), self._shape.training_within
             parts.append(min(max(training + median(margins), efforts_say - within), efforts_say + within))
