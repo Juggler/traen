@@ -67,6 +67,8 @@ class LoadBasis(str, enum.Enum):
     (Banister's on an observed HRmax, else today's LTHR variant: ``HrLoadModel``, stored
     beside it), ``PACE`` a
     run's speed over threshold speed (grade-adjusted speed when Garmin sent one),
+    ``POWER_CURVE`` is NP over the FTP the athlete's power curve settled for that day once a
+    later all-out effort was known (WORKLOG D311), in place of whatever scored the ride before,
     while the manual rungs are ``RPE`` (an RPE estimate, Friel's table), ``PLANNED``
     (the linked planned session's estimate, frozen at log time) and ``EXPLICIT`` (a
     load the athlete or coach stated). ``DURATION`` is a flat per-hour constant: every
@@ -82,6 +84,7 @@ class LoadBasis(str, enum.Enum):
     """
 
     POWER = "power"
+    POWER_CURVE = "power_curve"
     HR = "hr"
     PACE = "pace"
     CSS = "css"
