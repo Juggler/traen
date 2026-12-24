@@ -26,10 +26,12 @@ ledger, which did, stopped being derived in WP30.
 
 **The recording's own load.** Its time, distance and load still count, scored as every activity is on
 thresholds from the activities before its day (``threshold_state.horizon.scoring_horizon``, E-S185), so
-none of them ever rested on it, and a flag and an unflag score it alike. One declared from it stays as
-declared (``traen flag`` warns): the threshold read still selects such a declaration (owner choice 3),
-and the outcome lists it. The sessions after its day keep the load they were scored with until
-``traen db retransform`` (owner choice 1, WORKLOG D63); the outcome names the command.
+none of them ever rested on it, and a flag and an unflag score it alike. The one exception is an all-out
+ride: the power curve stops resting on it, so the next sync re-costs it and the rides around it
+(``sync.settled_loads``, D311). One declared from it stays as declared (``traen flag`` warns): the
+threshold read still selects such a declaration (owner choice 3), and the outcome lists it. The sessions
+after its day keep the load they were scored with until ``traen db retransform`` (owner choice 1, WORKLOG D63);
+the outcome names the command.
 """
 
 from __future__ import annotations

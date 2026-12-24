@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
+
 from tests.traen.pages.dashboard.stats_seed import CPH, add_activity
-from traen.analytics.ability_rides import best_means, read_rides
+from traen.analytics.ability_curve import AbilityCurve, Ride
+from traen.analytics.ability_rides import best_means, read_rides, settled_ftp
 from traen.db.models import ATHLETE_FLAGGED, ActivityStream, PeakEffort
 from traen.db.session import open_session
 from traen.db.session_report_models import SessionReport
 from traen.enums import SportType
 from traen.schemas.streams import StreamPayload, encode_stream
+from traen.tss import curve_load
 
 DAY = dt.date(2030, 3, 4)
 
@@ -64,3 +68,12 @@ def test_a_recording_with_an_artefact_or_flagged_brings_its_day_and_no_power():
 
 def test_a_stop_counts_as_time_with_no_power():
     assert best_means([300.0] * 60 + [None] * 30 + [300.0] * 60, 10, (600, 900, 1800)) == {600: 300.0, 900: 200.0}
+
+
+def test_an_hour_at_the_settled_ftp_is_a_hundred_on_the_twenty_minute_tests_scale():
+    """Two equal efforts, so the day between them reads that power: 0.95 of it is the FTP (D311)."""
+    curve = AbilityCurve([Ride(DAY + dt.timedelta(n), {1200: 280.0}, all_out=True) for n in (0, 200)])
+    ftp = settled_ftp(curve, DAY + dt.timedelta(100))
+    assert ftp == pytest.approx(266.0)
+    assert curve_load(3600, 266, ftp) == 100.0
+    assert settled_ftp(curve, DAY + dt.timedelta(200)) is None

@@ -6,7 +6,7 @@
 - **Population:** anonymous users of GoldenCheetah, 2.6 million activities; no level, sex or age read. Rides with power
   between 2006 and 2020 were used
 - **Access:** open (CC0); **File:** none
-- **Read:** 2026-12-23, by the build (D310), the per-activity best powers and heart rates
+- **Read:** 2026-12-23 and 12-24, by the build (D310, D311), the per-activity best powers and heart rates
 
 ## How it was read
 - **An all-out effort is inferred**, since nobody labelled one: even, near the rider's top heart rate, and the rider
@@ -63,6 +63,25 @@
   1.70, 30 s 2.21, 15 s 2.77, 5 s 3.36, 60 min 0.87 (few ride an hour all out).
 - **Between riders** the spread of that shape (log) per square root of log duration: about 0.05 for the inferred efforts
   of 1 to 60 min, about 0.10 for a season's bests under 10 min.
+- **Looking back** (one effort of 10 min or longer hidden, up to 12 a rider, an effort at least 5 days off on each side,
+  none over 0.35 log from it; its 20-min power read from what is left). High or low in brackets.
+
+| Half B, the hidden effort | n | The effort before | The curve of its morning | Halfway to the line | The effort after |
+|---|---|---|---|---|---|
+| All with a curve that morning (1,356 riders) | 6,223 | 8.84 % (-0.3) | 7.87 % (+2.3) | 7.14 % (+1.1) | 8.83 % (0.0) |
+| 10 to 30 days between the two beside it | 1,507 | 7.50 % | 7.03 % | 6.24 % | 7.36 % |
+| 30 to 90 days | 2,571 | 8.47 % | 7.47 % | 6.84 % | 8.60 % |
+| 90 days to a year | 1,802 | 10.03 % | 8.74 % | 7.91 % | 9.88 % |
+| Over a year | 343 | 11.27 % | 10.00 % | 9.37 % | 11.45 % |
+| No curve that morning: the line alone | 390 | 11.98 % (+4.9) | | 8.93 % (+2.4) | 10.02 % (+1.6) |
+| The next effort within 90 days | 5,538 | 8.83 % | 7.67 % | 6.98 % | 8.45 % (+0.4) |
+| of them, 0 to 30, 30 to 60, 60 to 90 days on | 3,839, 1,154, 545 | | | | 7.97, 9.30, 10.03 % |
+
+  Halfway against the morning's curve: 0.73 points (95 % 0.63 to 0.83), nearer in 58 %; half A (6,087) 6.98 against
+  7.55 %, 0.57 points (0.47 to 0.68). On a first cut (half B, 5,207 efforts, 826 riders) the straight line alone missed
+  by 7.25 %, halfway by 6.81, the morning's curve by 7.51.
+- **Forms fixed beforehand that failed** (one athlete's own efforts, 20 min; the latest effort alone 3.1 %): a filter and
+  two Gaussian processes, 3.6 to 4.5 %; this rule with a 90-day look-back for training, 2.9 against 2.8 %.
 
 ## Limits
 Efforts are inferred, so some are not maximal and a true one can be missed. A noisy result counts in full against the
@@ -72,4 +91,4 @@ Half B is held out by rider, not a fresh data set: earlier forms of the rule wer
 scored, and at which duration, is decided by the rule itself.
 
 ## Used by
-E-S290, E-S291
+E-S290, E-S291, E-S295

@@ -59,7 +59,8 @@ def _echo_outcome(verb: str, outcome: FlagOutcome, as_json: bool) -> None:
         )
     typer.echo(
         "  this recording was re-scored; other sessions keep the load they were scored with until "
-        f"`{outcome.retransform_command}` re-scores them (add --dry-run first to see what moves)"
+        f"`{outcome.retransform_command}` re-scores them (add --dry-run first to see what moves); "
+        "after an all-out ride, the next sync re-scores the rides around it"
     )
     for declared in outcome.declared_from_recording:
         typer.echo(

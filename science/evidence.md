@@ -1880,7 +1880,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   it 9.75 % low. HR load moves more: traen's TRIMP normaliser (a·x·e^(b·x), b = 1.92) gives about 3 to 4 % of load
   per 1 % of LTHR at LTHR 165 and resting HR 50. An athlete with no anchor scores a first test day on the
   provisional estimate or the fallback. A declaration dated D still scores D, even one naming that day's
-  recording: the stated asymmetry.
+  recording: the stated asymmetry. One exception (D311): the load of a ride with power between two all-out efforts,
+  or in the 90 days before the first, reads the later effort too (E-S295); its intensity, zones and label do not.
 - **Source:** [Intervals.icu FAQ 2026](sources/intervals-icu-2026-ftp-faq.md),
   [GoldenCheetah nd](sources/goldencheetah-nd-training-zones.md),
   [Johnson 2013](sources/johnson-2013-tp-threshold-notifications.md), [Friel 2009](sources/friel-2009-estimating-tss.md);
@@ -3372,3 +3373,22 @@ The checked claims traen's rules rest on. The rules for this file and the source
   judgement. Untested: a rider whose five minutes stand further out than that is still read as going for the five
 - **Checked:** 2026-12-23, by sport-science-reviewer (D310, second post review)
 - **Used in:** `traen/analytics/ability_curve.py` (`NEAR`); **Status:** current
+
+### E-S295: Between two all-out efforts, power on a past day is best read halfway between that morning's estimate and the straight line from one to the other
+- **Claim:** with one of 6,223 inferred all-out efforts of 1,356 cyclists hidden at a time, the effort before it missed
+  its 20-min power by 8.8 %, the curve of its morning (E-S291) by 7.9 and halfway to the straight line between the
+  efforts beside it by 7.1: a gain of 0.73 points (95 % 0.63 to 0.83), nearer in 58 %, and 1.1 % high instead of 2.3.
+  It holds from 10 days to over a year between the two (6.2 to 9.4 %). The line alone was no better than halfway, and
+  the later effort's own power, all the way back, was worse than no hindsight (8.8): one effort also holds its day's
+  form. Around a break, where the morning has no curve, the line alone missed by 8.9 % (390) against 12.0 for the
+  effort before. The next effort carried back up to 90 days missed by 8.5 % (5,538): 8.0 to 30 days, 9.3 to 60, 10.0
+  to 90. On one athlete's own 11 efforts halfway made no difference. A power 7 % off is a load about 14 % off. 0.95 of
+  it as FTP keeps the load on a 20-min test's scale; the hour's share itself differs by rider (E-S292).
+- **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md)
+- **Strength:** own analysis of open data, efforts inferred; the rule was chosen on the same data, so the gain is not
+  from an untouched set. Judgement: that the first effort speaks for the 90 days before it, and an effort's own day,
+  costed halfway between its result and that morning's curve (the test hides that effort)
+- **Checked:** 2026-12-24, by the build (D311) and sport-science-reviewer, post review
+- **Used in:** `traen/analytics/ability_curve.py` (`AbilityCurve.settled`), `traen/analytics/ability_rides.py`
+  (`settled_ftp`), `traen/transformers/garmin.py` (`_costed_on_the_curve`), `traen/sync/settled_loads.py`;
+  **Status:** current

@@ -642,7 +642,9 @@ def scoring_history(data: OverviewData, prep: Prepared, depth: OverviewDepth) ->
     ]
     yard_text = yardstick_text(data, prep)
     stored_legend = (
-        "STORED scoring — per quarter and sport, how many sessions each load basis scored (power = NP/FTP, hr = "
+        "STORED scoring — per quarter and sport, how many sessions each load basis scored (power = NP/FTP, "
+        "power_curve = NP/an FTP estimated in hindsight from the all-out efforts nearest the day, not the reference "
+        "shown, hr = "
         "HR TRIMP vs LTHR, pace = speed vs threshold speed, css = a swim on the retired pace rule, duration = "
         "a flat per-hour rate: every swim, and a session with nothing measured; rpe/planned = hand-logged "
         "estimates) and the reference the stored IF implies (median of "

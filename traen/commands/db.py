@@ -110,6 +110,7 @@ def db_retransform(
     from traen.db.session import open_session
     from traen.db.tenancy import UnknownSubjectError, resolve_athlete_id
     from traen.sync.service import SyncService
+    from traen.sync.settled_loads import settle_ride_loads
 
     if (since is None) == (not all_history):
         typer.echo("error: pass exactly one of --since YYYY-MM-DD or --all-history", err=True)
@@ -144,6 +145,7 @@ def db_retransform(
         with use_athlete(athlete_id), open_session() as session:
             n = mark_unprocessed(session, since_date, sport)
             stats = SyncService(session, match_plan=True).retransform()
+        settle_ride_loads(athlete_id)
         typer.echo(
             f"{subject}: marked {n}; retransformed {stats['transformed']} ok, "
             f"{stats['transform_failed']} failed"

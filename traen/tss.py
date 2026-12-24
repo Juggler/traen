@@ -23,6 +23,12 @@ def tss(hours: float, intensity: float, exponent: int = 2) -> float:
     return hours * intensity**exponent * 100.0
 
 
+def curve_load(seconds: float, weighted_power: float, ftp: float) -> float:
+    """A ride's load on the FTP its power curve settled for the day, as stored (WORKLOG D311): one formula for its two
+    writers, the transform and ``traen.sync.settled_loads``."""
+    return round(tss(seconds / 3600, weighted_power / ftp), 1)
+
+
 #: The load per hour of a session nothing better scores: the Garmin transform's duration
 #: fallback (``transformers/garmin.py``, the load ladder's last rung).
 DURATION_FALLBACK_TSS_PER_HOUR: dict[SportType, float] = {

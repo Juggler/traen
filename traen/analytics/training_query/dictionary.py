@@ -135,12 +135,12 @@ TABLES: tuple[Table, ...] = (
             _c("load", "REAL", None, "Training load on traen's scale (100 = one hour at threshold): what "
                "fitness and training_load sum.", TRAEN),
             _c("load_basis", "TEXT", None, "What the load was computed from.", TRAEN,
-               "power, hr, pace, css, rpe, planned, explicit, duration"),
+               "power, power_curve, hr, pace, css, rpe, planned, explicit, duration"),
             _c("hr_load", "REAL", None, "Runs only: the load of the run's heart rate, on load's scale, kept beside "
                "its pace-based load (equal to load when hr is the basis); NULL for other sports and for a run "
                "without HR, a lactate threshold HR or a resting HR.", TRAEN),
-            _c("intensity_ratio", "REAL", None, "Intensity relative to the threshold the load used (IF for "
-               "power).", TRAEN),
+            _c("intensity_ratio", "REAL", None, "Intensity relative to the threshold in force that day (IF for "
+               "power); a load on power_curve used another.", TRAEN),
             _c("data_tier", "TEXT", None, "; ".join(f"{tier}: {meaning}" for tier, meaning in DATA_TIERS.items())
                + ".", TRAEN, ", ".join(DATA_TIERS)),
             _c("avg_hr_bpm", "INTEGER", "bpm", "Average heart rate; NULL when the strap measured under 80 % of a "

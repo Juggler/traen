@@ -107,6 +107,16 @@ def test_rule_0_compares_only_a_load_on_the_plans_scale(sport, basis, compared):
     assert (_comparable_load(sport, activity) == 50.0) is compared
 
 
+def test_a_ride_since_costed_on_its_settled_curve_is_judged_on_the_ftp_of_its_day():
+    """The plan counted on that FTP (D311): an hour at 0.9 of it is 81, whatever hindsight made of the load."""
+    ride = {"sport_type": SportType.BIKE, "duration_minutes": 60, "load_score": 50.0,
+            "load_basis": LoadBasis.POWER_CURVE}
+    on_np = ActivityResult(**ride, intensity_ratio=0.9, session_intent={"intensity_ratio_basis": "np/ftp"})
+    assert _comparable_load("bike", on_np) == pytest.approx(81.0)
+    on_hr = ActivityResult(**ride, intensity_ratio=0.9, session_intent={"intensity_ratio_basis": "avg_hr/lthr"})
+    assert _comparable_load("bike", on_hr) is None and _comparable_load("bike", ActivityResult(**ride)) is None
+
+
 def test_the_band_never_overrides_a_strength_set_log():
     """Strength minutes are typed with a tick and its load is its minutes: the set log judges."""
     assert _classify_completed(

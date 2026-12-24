@@ -210,3 +210,45 @@ def test_manual_swim_report_is_a_duration_basis():
     result = ManualTransformer().transform(payload)
     assert (result.load_score, result.load_basis) == (round(0.5 * SWIM_TSS_PER_HOUR, 1), LoadBasis.DURATION)
     assert result.splits and result.interval_analysis  # the report still draws the laps and sets
+
+
+# ── a past ride on its settled power curve (D311) ────────────────────────────
+
+
+def _bike_raw(**extra) -> dict:
+    return {"activityType": {"typeKey": "cycling"}, "startTimeGMT": "2026-03-19T08:00:00.0", "duration": 3600.0,
+            "distance": 30000.0, "averageHR": 140, "avgPower": 200, "normPower": 200, **extra}
+
+
+#: What the load alone may change.
+_LOAD = {"load_score", "load_basis", "hr_load_model"}
+
+
+@pytest.mark.parametrize("fit", [None, make_bike_fit_data(duration_s=3600, avg_power=200, power_variance=0)])
+@pytest.mark.parametrize("known", [{}, {"ftp": 250}, {"lthr_bike": 165, "hr_max_bike": 185, "resting_hr": 50}])
+def test_a_settled_ride_moves_its_load_and_nothing_else(transformer, fit, known):
+    """One hour at the settled FTP is 100, whatever scored it before; the label, the zones and the ratio stay the
+    day's own threshold's."""
+    before = transformer.transform(_bike_raw(), known, fit_data=fit)
+    settled = transformer.transform(_bike_raw(), known | {"curve_ftp": 200.0}, fit_data=fit)
+    assert (settled.load_score, settled.load_basis, settled.hr_load_model) == (100.0, LoadBasis.POWER_CURVE, None)
+    assert before.load_basis != LoadBasis.POWER_CURVE
+    moved = {name for name, value in vars(before).items() if getattr(settled, name) != value}
+    assert moved <= _LOAD
+
+
+def test_average_power_a_spiked_reading_and_a_run_keep_the_load_they_had(transformer):
+    curve = {"curve_ftp": 200.0}
+    assert transformer.transform(_bike_raw(normPower=None), curve, fit_data=None).load_basis == LoadBasis.DURATION
+    fit = make_bike_fit_data(duration_s=3600, avg_power=200, power_variance=0)
+    fit.records[100].power = 2500
+    spiked = transformer.transform(_bike_raw(), curve, fit_data=fit)
+    assert spiked.load_basis == LoadBasis.DURATION and "power_spikes" in spiked.anomalies
+    assert transformer.transform(_run_raw(normPower=200), curve, fit_data=None).load_basis == LoadBasis.DURATION
+
+
+def test_a_runs_power_without_an_ftp_is_never_called_spiked(transformer):
+    """A run is not costed on power, and the mark would shut its pace and heart rate out of every review."""
+    fit = make_run_fit_data(duration_s=3600, distance_m=10000.0, avg_hr=145)
+    fit.records[100].power = 2500
+    assert "power_spikes" not in (transformer.transform(_run_raw(), {}, fit_data=fit).anomalies or [])

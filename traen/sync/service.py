@@ -32,6 +32,8 @@ import structlog
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, undefer
 
+from traen.analytics.ability_curve import AbilityCurve
+from traen.analytics.ability_rides import read_rides, settled_ftp
 from traen.analytics.commitment_match import attribute_activities
 from traen.analytics.sync_health import last_sync
 from traen.analytics.wellness_view import observed_resting_hr
@@ -41,6 +43,7 @@ from traen.db.context import current_athlete_id
 from traen.db.errors import error_fields, failure_text, loggable_traceback, safe_text
 from traen.db.identity import Athlete
 from traen.db.models import ActivityResult, RawActivity, SyncRun
+from traen.enums import SportType
 from traen.sync.fetch import activity_date, sync_activities, sync_wellness_range
 from traen.sync.plan_match import keep_preset_link, lock_plan_week, match_and_score_adherence, self_report_day
 from traen.sync.session_reports import pick_up_detached_report
@@ -119,6 +122,7 @@ class SyncService:
         # run: one pipeline pass per day, never one per activity, and never one
         # for the whole run.
         self._inputs_by_day: dict[date, tuple[dict, list]] = {}
+        self._power_curve: AbilityCurve | None = None
         # The Garmin raws a transform pass has yet to reach, by raw id: (athlete day, sport) as
         # their listing gives them. Empty outside ``_transform_unprocessed``. A time-less
         # self-report one of them may fit waits for the pass's end (``_judge_after_pass``),
@@ -327,7 +331,7 @@ class SyncService:
 
         # A fresh per-day memo per run: a declaration recorded since the last
         # run must reach this one.
-        self._inputs_by_day = {}
+        self._inputs_by_day, self._power_curve = {}, None
         # Each Garmin raw's day and sport from its listing, the transformer's own reading of both.
         self._unreached = {
             raw_id: (
@@ -463,7 +467,7 @@ class SyncService:
         between two of them) cannot hand the second call the first call's
         anchors. Today every caller builds a fresh service; that is not a
         property this method should depend on."""
-        self._inputs_by_day = {}
+        self._inputs_by_day, self._power_curve = {}, None
         self._unreached = {}
         with self._db.begin_nested():
             athlete_metrics, zone_sets = self._transform_inputs_for(raw)
@@ -733,7 +737,28 @@ class SyncService:
         if inputs is None:
             inputs = (self._get_athlete_metrics(as_of=day), self._get_zone_sets(as_of=day))
             self._inputs_by_day[day] = inputs
-        return inputs
+        metrics, zone_sets = inputs
+        curve_ftp = self._curve_ftp(raw, day)
+        return (metrics if curve_ftp is None else metrics | {"curve_ftp": curve_ftp}), zone_sets
+
+    def _curve_ftp(self, raw: RawActivity, day: date) -> float | None:
+        """The FTP the power curve settles for a recorded ride's day once a later all-out effort is known
+        (D311), None for anything else: the one input with hindsight, and only the ride's load reads it.
+
+        The curve is read from the stored best efforts and labels once a pass; a load a later write
+        leaves behind it is put right by :mod:`traen.sync.settled_loads`. One that cannot be read (a
+        stream of an older schema) costs no ride its transform: the pass goes on without it."""
+        if raw.provider != "garmin" or sport_of_type(raw.raw_data.get("activityType") or {})[0] != SportType.BIKE:
+            return None
+        if self._power_curve is None:
+            try:
+                with self._db.begin_nested():
+                    self._power_curve = AbilityCurve(read_rides(self._db))
+            except Exception as exc:  # noqa: BLE001 - an estimate never costs a ride its transform
+                error, sqlstate = error_fields(exc)
+                logger.error("power_curve.unread", error_type=error, sqlstate=sqlstate)
+                self._power_curve = AbilityCurve([])
+        return settled_ftp(self._power_curve, day)
 
     def _get_athlete_metrics(self, *, as_of: date) -> dict:
         """The athlete metrics (FTP, LTHR, CSS, HR maxima, resting HR) in force

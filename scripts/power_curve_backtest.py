@@ -5,9 +5,10 @@ effort there, so one is inferred: even, near the rider's top heart rate, and the
 reads each rider's rides in order, as it does in the app, and is judged by its own record (``AbilityCurve.judged``).
 Riders are split in two halves at random: choose on A, report B.
 
-    uv run --with duckdb --with pandas --with pyarrow python scripts/power_curve_backtest.py DIR [A|B]
+    uv run --with duckdb --with pandas --with pyarrow python scripts/power_curve_backtest.py DIR [A|B] [back]
 
-DIR keeps the download (about 200 MB); ten minutes the first time, two after.
+DIR keeps the download (about 200 MB); ten minutes the first time, two after. ``back`` scores the look back instead
+(D311, E-S295): one long effort hidden, its day settled from the efforts on both sides.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from traen.analytics.ability_curve import LONG_FROM, AbilityCurve, Ride
+from traen.analytics.ability_curve import LONG_FROM, REFERENCE, AbilityCurve, Ride
 
 SOURCE = "https://huggingface.co/datasets/GoldenCheetah/opendata-test/resolve/main/data/activities/part-{:05d}.parquet"
 PARTS = 9
@@ -44,6 +45,8 @@ EFFORT = {
 }
 #: Two efforts further apart than this (log) are an error in the data; the rider's first days are a run-up.
 APART, RUN_UP_DAYS, REPEAT_DAYS = 0.35, 90, 5
+#: The most efforts of one rider the look back hides, one at a time.
+HIDDEN = 12
 
 
 def download(folder: Path) -> None:
@@ -100,6 +103,50 @@ def score(item: tuple[str, list[Ride]]) -> list[tuple]:
     return rows
 
 
+def look_back(item: tuple[str, list[Ride]]) -> list[tuple]:
+    """Each hidden effort's 20 minutes against what the efforts left say of its day."""
+    athlete, rides = item
+    first, rows = min(r.day for r in rides).toordinal(), []
+    hidden = AbilityCurve(rides)._long
+    random.Random(athlete).shuffle(hidden)
+    for effort in hidden[:HIDDEN]:
+        n, day = effort.day, dt.date.fromordinal(effort.day)
+        left = AbilityCurve([r for r in rides if not (r.all_out and r.day == day)])
+        before, after = [e for e in left._long if e.day < n], [e for e in left._long if e.day > n]
+        if not (before and after) or n - first < RUN_UP_DAYS:
+            continue
+        a, b = before[-1], after[0]
+        if min(n - a.day, b.day - n) < REPEAT_DAYS or max(abs(e.reached - effort.reached) for e in (a, b)) > APART:
+            continue
+        morning = left.on(day, [REFERENCE])
+        said = a.reached, math.log(morning[0].watts) if morning else math.nan, math.log(left.settled(day)), b.reached
+        rows.append((athlete, b.day - a.day, b.day - n, *(100 * (w - effort.reached) for w in said)))
+    return rows
+
+
+def gained(better: pd.Series, worse: pd.Series, athlete: pd.Series) -> str:
+    """How much smaller the one miss is than the other, resampled over riders."""
+    gain = (worse.abs() - better.abs()).groupby(athlete).agg(["sum", "size"]).to_numpy()
+    draws = gain[np.random.default_rng(0).integers(0, len(gain), (2000, len(gain)))].sum(axis=1)
+    low, high = np.percentile(draws[:, 0] / draws[:, 1], [2.5, 97.5])
+    return f"gain {gain[:, 0].sum() / gain[:, 1].sum():.2f} points, 95 % {low:.2f} to {high:.2f}, {len(gain)} riders"
+
+
+def report_back(o: pd.DataFrame) -> None:
+    curve = o[o.morning.notna()]
+    parts = [("all", curve), *((f"{low} to {high} days between", curve[(curve.gap >= low) & (curve.gap < high)])
+                               for low, high in ((10, 30), (30, 90), (90, 365), (365, 9999))),
+             ("no curve that morning", o[o.morning.isna()]),
+             *((f"the next {low} to {high} days on", o[(o.ahead > low) & (o.ahead <= high)])
+               for low, high in ((0, 90), (0, 30), (30, 60), (60, 90)))]
+    for name, part in parts:
+        misses = "  ".join(f"{rule} {part[rule].abs().mean():5.2f} % ({part[rule].mean():+.1f})"
+                           for rule in ("before", "morning", "settled", "after"))
+        print(f"{name:24s} n {len(part):5d} of {part.athlete.nunique()}  {misses}  "
+              f"nearer {(part.settled.abs() < part.morning.abs()).mean():.0%}")
+    print(gained(curve.settled, curve.morning, curve.athlete))
+
+
 def report(name: str, o: pd.DataFrame) -> None:
     curve, latest = o.curve.abs(), o.latest.abs()
     print(f"{name:24s} n {len(o):5d}  curve {curve.mean():5.2f} % ({o.curve.mean():+.1f})  "
@@ -108,7 +155,7 @@ def report(name: str, o: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    folder, half = Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else "B"
+    folder, half, back = Path(sys.argv[1]), "A" if "A" in sys.argv[2:] else "B", "back" in sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
     download(folder)
     found = riders(folder)
@@ -116,7 +163,11 @@ def main() -> None:
     random.Random(11).shuffle(names)
     chosen = names[::2] if half == "A" else names[1::2]
     with ProcessPoolExecutor() as pool:
-        rows = [row for rows in pool.map(score, [(n, found[n]) for n in chosen], chunksize=16) for row in rows]
+        scored = pool.map(look_back if back else score, [(n, found[n]) for n in chosen], chunksize=16)
+        rows = [row for rows in scored for row in rows]
+    if back:
+        report_back(pd.DataFrame(rows, columns=["athlete", "gap", "ahead", "before", "morning", "settled", "after"]))
+        return
     o = pd.DataFrame(rows, columns=["athlete", "seconds", "curve", "latest", "inside", "gap", "width", "month"])
     print(f"half {half}: {o.athlete.nunique()} riders")
     for seconds, part in o.groupby("seconds"):
@@ -126,10 +177,7 @@ def main() -> None:
     report("90 days or more since", o[o.gap >= 90])
     report("after an easy month", o[o.month < 0.9])
     report("after a very easy month", o[o.month < 0.8])
-    gain = (o.latest.abs() - o.curve.abs()).groupby(o.athlete).agg(["sum", "size"]).to_numpy()
-    draws = gain[np.random.default_rng(0).integers(0, len(gain), (2000, len(gain)))].sum(axis=1)
-    low, high = np.percentile(draws[:, 0] / draws[:, 1], [2.5, 97.5])
-    print(f"gain {gain[:, 0].sum() / gain[:, 1].sum():.2f} points, 95 % {low:.2f} to {high:.2f}, {len(gain)} riders")
+    print(gained(o.curve, o.latest, o.athlete))
 
 
 if __name__ == "__main__":

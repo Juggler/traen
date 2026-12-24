@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, undefer
 from traen.analytics.ability_curve import AbilityCurve, Ride
 from traen.analytics.streams import read_stream
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES
+from traen.analytics.threshold_state.config import PROTOCOL_EXTRACTION_RULES
 from traen.db.models import ActivityResult, ActivityStream, PeakEffort
 from traen.db.session_report_models import SessionReport
 from traen.enums import SportType
@@ -73,6 +74,13 @@ def read_rides(session: Session) -> list[Ride]:
 def power_curve(session: Session) -> AbilityCurve:
     """The athlete's curve, on their whole record; memoised per request."""
     return memoized(("power_curve", tenant_key()), lambda: AbilityCurve(read_rides(session)))
+
+
+def settled_ftp(curve: AbilityCurve, day: dt.date) -> float | None:
+    """The FTP a ride of a past ``day`` is costed on (D311): the settled 20 minutes at the 20-minute test's own factor,
+    so a load on it and one on a tested FTP are on one scale. None until an all-out effort has followed the day."""
+    watts = curve.settled(day)
+    return None if watts is None else watts * PROTOCOL_EXTRACTION_RULES["ftp_20min"].value_multiplier
 
 
 def curve_day(today: dt.date) -> dt.date:

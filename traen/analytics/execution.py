@@ -92,7 +92,7 @@ from traen.analytics.adherence import (
     stage_evidence,
 )
 from traen.analytics.commitment_match import attribute_activities
-from traen.analytics.efficiency import effort_beyond_record, resolve_effort
+from traen.analytics.efficiency import effort_beyond_record, intensity_ratio_basis, resolve_effort
 from traen.analytics.execution_lines import reps_line, strength_line
 from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, estimate_session_tss
 from traen.analytics.forecast.models import SWIM_FLAT_RATE
@@ -155,8 +155,10 @@ from traen.schemas.plan_vocabulary import is_key_session
 from traen.schemas.strap_hr import measured_in_part
 from traen.schemas.strength import StrengthExecutionSummary
 from traen.timezone import athlete_day, athlete_today, athlete_zone
+from traen.transformers.domain_classifier import RATIO_BASIS_NP
 from traen.transformers.plan_flattener import flatten_plan
 from traen.transformers.rep_finder import CONTRAST, shows
+from traen.tss import tss
 
 logger = logging.getLogger(__name__)
 
@@ -688,8 +690,12 @@ COMPARABLE_LOAD_BASES = frozenset({LoadBasis.POWER, LoadBasis.HR, LoadBasis.PACE
 
 def _comparable_load(sport: str, activity: ActivityResult) -> float | None:
     """The recording's load for rule 0, or None when it cannot judge against the plan's
-    (:data:`COMPARABLE_LOAD_BASES`)."""
+    (:data:`COMPARABLE_LOAD_BASES`). The plan counted on the FTP of its day, so a ride since costed on its
+    settled power curve (WORKLOG D311) is judged on that FTP too, and one whose day had none is not judged by load."""
     basis = activity.load_basis
+    if basis is LoadBasis.POWER_CURVE:
+        on_the_day = activity.intensity_ratio if intensity_ratio_basis(activity) == RATIO_BASIS_NP else None
+        return None if on_the_day is None else tss(activity.duration_minutes / 60, on_the_day)
     if basis in COMPARABLE_LOAD_BASES or (basis is LoadBasis.DURATION and sport == SportType.SWIM.value):
         return activity.load_score
     return None

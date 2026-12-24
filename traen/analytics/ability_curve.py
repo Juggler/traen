@@ -34,10 +34,14 @@ effort.
 **The range** is where a fresh all-out result should land four times in five. It widens with the days since the last
 effort, and narrows as the curve keeps being right.
 
-A pure function of the days before the one it is asked for (E-S185). An estimate on trial (WORKLOG D310): it is no
-threshold, sets no zone and scores no load, and ``threshold_state`` does not read it. :attr:`AbilityCurve.judged` is
-its record, each all-out effort against the curve of its morning and against the effort before it: what decides
-whether it earns more. The record is replayed with today's rule and today's labels, not kept from the day.
+**Looking back**, :meth:`AbilityCurve.settled` reads a past day from both sides, for the load of the rides between two
+all-out efforts (WORKLOG D311, E-S295). Everything else is a pure function of the days before the one it is asked for
+(E-S185), so hindsight never flatters the record.
+
+An estimate on trial (WORKLOG D310): it is no threshold and sets no zone, and ``threshold_state`` does not read it.
+:attr:`AbilityCurve.judged` is its record, each all-out effort against the curve of its morning and against the effort
+before it: what decides whether it earns more. The record is replayed with today's rule and today's labels, not kept
+from the day.
 """
 
 from __future__ import annotations
@@ -68,6 +72,8 @@ LATELY = 0.3
 #: Judgement, not measured: how long an effort stays the athlete's own, and how many of their results outweigh the
 #: population's spread.
 OWN_YEARS = 3
+#: Judgement: how long before the first all-out effort its own power still stands for the athlete's.
+LEAD_IN_DAYS = 90
 SPREAD_WEIGHT = 4
 #: A result's spread around the level (log): just after an effort, and what a year without one adds (E-S291).
 SPREAD, SPREAD_PER_YEAR = 0.065, 0.08
@@ -214,6 +220,25 @@ class AbilityCurve:
         training = self._lately(self._training, day)
         self._long.append(_Effort(day, seconds, counted, reached, None if training is None else reached - training,
                                   miss, ride.rested))
+
+    def settled(self, day: dt.date) -> float | None:
+        """20-minute power on a past day, watts, now that the next long all-out effort is known: halfway between the
+        curve of that morning and the straight line from the effort before to the one after. None while no effort has
+        followed; for :data:`LEAD_IN_DAYS` before the first, that effort's own.
+
+        Halfway, since one effort also holds the day's form: drawn all the way to the next one, the past reads worse
+        than without hindsight (E-S295)."""
+        n = day.toordinal()
+        after = next((e for e in self._long if e.day > n), None)
+        if after is None:
+            return None
+        before = [e for e in self._long if e.day <= n]
+        if not before:
+            return math.exp(after.reached) if after.day - n <= LEAD_IN_DAYS else None
+        start = before[-1]
+        line = start.reached + (after.reached - start.reached) * (n - start.day) / (after.day - start.day)
+        level = self._level(n)
+        return math.exp(line if level is None else (line + level) / 2)
 
     def last_effort(self, day: dt.date) -> tuple[dt.date, int] | None:
         """The day of the latest all-out effort before ``day``, and its duration in seconds."""
