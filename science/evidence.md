@@ -3410,17 +3410,16 @@ The checked claims traen's rules rest on. The rules for this file and the source
   marathon, near Riegel's power law, which held up to the half in 2,303 runners and read 10 min fast at the marathon:
   the curve ends at the half. A repeated 5 km trial varies by 2.0 %, a 1,500 m by 3.3. A twelve-minute test predicted
   the half marathon with a standard error of 5.2 min. Hills slow a run: the curve reads 2.9 % fast at 15 to 25 m of
-  climb a km. A watch's distance itself was off by 3 to 6 % on short courses, mostly short, and nearest on a track.
+  climb a km. On four races of one runner the summed speed these bests are read from came within 0.8 % of the course,
+  the watch's own distance within 1.8 %, so nothing is scaled to it.
 - **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [Vickers
   2016](sources/vickers-2016-race-times-recreational-runners.md), [Blythe
   2016](sources/blythe-2016-runners-performance-prediction.md), [Laursen
   2007](sources/laursen-2007-running-time-trial-reliability.md), [Alvero-Cruz
-  2020](sources/alvero-cruz-2020-cooper-test-half-marathon.md), [Gilgen-Ammann
-  2020](sources/gilgen-ammann-2020-watch-distance.md)
+  2020](sources/alvero-cruz-2020-cooper-test-half-marathon.md)
 - **Strength:** own analysis of open data, efforts inferred, held out by runner but for a second split; a survey, a race
   database and two small studies for the shape and the noise. Judgement: a result's spread (4.5 %) and how far runners
   stray from the shape, which the ranges bore out; the three days and the 10 %, chosen with both halves seen; that a
-  trail run says nothing of speed on the flat; that a watch's distance is truer than its summed speed where they differ
-  by under 5 %, which no source compares
+  trail run says nothing of speed on the flat
 - **Checked:** 2026-12-24, by the build (D312) and sport-science-reviewer, post review
 - **Used in:** `traen/analytics/ability_curve.py` (`RUN`), `traen/analytics/ability_outings.py`; **Status:** current

@@ -20,7 +20,7 @@ DAY = dt.date(2030, 3, 4)
 
 
 def _outing(s, sport: SportType, day: dt.date, peaks: list[dict], said: dict | None, channels: dict, **fields):
-    row = add_activity(s, day, sport=sport, minutes=60, km=fields.pop("km", None), key=f"{sport.value}-{day}", **fields)
+    row = add_activity(s, day, sport=sport, minutes=60, km=None, key=f"{sport.value}-{day}", **fields)
     when = dt.datetime.combine(day, dt.time(9), tzinfo=CPH)
     s.add_all([PeakEffort(activity_result_id=row.id, sport_type=sport, recorded_at=when, **peak) for peak in peaks])
     if said:
@@ -82,25 +82,17 @@ def test_a_stop_counts_as_time_with_no_power():
 
 
 def test_a_run_is_read_in_speed_by_distance_and_an_all_out_one_between_the_stored_ones():
-    steady = [4.0] * 60 + [5.0] * 100 + [None] * 3 + [4.0] * 60  # 5 km of 5 m/s in the middle, then a stop
+    steady = [4.0] * 20 + [5.0] * 100 + [None] * 3 + [4.0] * 20  # 5 km of 5 m/s in the middle, then a stop
+    race = [4.0] * 249  # a 10 km race, summed as 9.96
     with open_session() as s:
         _run(s, DAY, {3000: 600.0, 5000: 1000.0}, said={"effort_label": "all_out"}, speed=steady)
         _run(s, DAY + dt.timedelta(1), {5000: 1250.0}, speed=steady)
         _ride(s, DAY + dt.timedelta(2), {1200: 200.0})
+        _run(s, DAY + dt.timedelta(3), {5000: 1250.0}, said={"effort_label": "all_out"}, speed=race)
     runs = _rides(SportType.RUN)
+    assert max(runs.pop(DAY + dt.timedelta(3)).bests) == 8000
     assert runs[DAY].bests == dict.fromkeys((2000, 2400, 2700, 3000, 4000, 5000), 5.0)
     assert [r.bests for r in runs.values()][1:] == [{5000: 4.0}]
-
-
-def test_an_all_out_run_is_scaled_to_the_distance_the_watch_recorded():
-    """A 10 km race summed as 9.96 would otherwise hold no 10 km, and read as a 5 km run at its pace."""
-    steady = [4.0] * 249  # 9.96 km summed
-    with open_session() as s:
-        for n, km in enumerate((10.05, 9.0, None)):
-            _run(s, DAY + dt.timedelta(n), {3000: 750.0}, said={"effort_label": "all_out"}, speed=steady, km=km)
-    scaled, *others = [r.bests for r in _rides(SportType.RUN).values()]
-    assert [scaled[3000], scaled[10000]] == pytest.approx([4.0 * 10.05 / 9.96] * 2)
-    assert all(b[3000] == 4.0 and 10000 not in b for b in others)
 
 
 def test_a_run_whose_speed_is_no_measurement_brings_its_day_alone():
