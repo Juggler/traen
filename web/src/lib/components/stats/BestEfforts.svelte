@@ -3,8 +3,9 @@
   // time thin, at each duration (bike power) or
   // distance (run, read as a pace, faster up) on a log axis, the axis labelled from the anchors. The
   // one highlight is the recent effort at the anchor the card's number speaks for: 20 min on the bike,
-  // 5 km on foot. The bike also draws what the athlete could hold now, dashed inside its range: an
-  // estimate, so never a solid line or a mark that opens anything. Each point opens its activity: a mouse or a key at once, a finger on the second tap,
+  // 5 km on foot. Each also draws what the athlete could hold now, dashed inside its range: an
+  // estimate, so never a solid line or a mark that opens anything; where no recorded effort reaches (a run's half
+  // marathon) a small dot of its own gives the readout. Each point opens its activity: a mouse or a key at once, a finger on the second tap,
   // after the first has pinned its readout (stats/pointer.js, as every chart's marks that open a page).
   import { MediaQuery } from "svelte/reactivity";
   import Frame from "./Frame.svelte";
@@ -12,6 +13,7 @@
   import { linear, log10, niceDomain, ticks } from "../../stats/scale.js";
   import { paceTicks, thinLabels } from "../../stats/layout.js";
   import { fullDate, shortDate } from "../../dates.js";
+  import { hms } from "../../durations.js";
   import { anchorWords, bare, measure } from "../../units.js";
   import { leave, opener } from "../../stats/pointer.js";
   import { routeHash } from "../../routes.js";
@@ -29,9 +31,10 @@
   const PAD = { l: 36, r: 20, t: 22, b: 20 };
   const LEAD = { bike: "20min", run: "5km" };
   // The anchors the axis names first: the card's own, the two ends, then the ones an athlete reads by.
-  const NAMED = { bike: ["20min", "5s", "60min", "1min", "5min"], run: ["5km", "400m", "10km", "1km", "1mile", "3km"] };
+  const NAMED = { bike: ["20min", "5s", "60min", "1min", "5min"], run: ["5km", "400m", "21.1km", "10km", "1km", "1mile", "3km"] };
   const curves = $derived(data.curves ?? []);
   const estimate = $derived(data.estimate ?? []);
+  const alone = $derived(estimate.filter((p) => !curves.some((c) => c.points.some((q) => q.anchor === p.anchor))));
   const recent = $derived(curves.find((c) => c.period === "recent") ?? null);
   const lead = $derived(recent?.points.find((p) => p.anchor === LEAD[data.sport]) ?? null);
 
@@ -73,7 +76,16 @@
       return [curve.label, q ? `${measure(q.value, data.unit, data.sport)} · ${day(q.date)}` : "—"];
     });
     const now = estimate.find((pt) => pt.anchor === p.anchor);
-    if (now) same.push(["Estimated", `${measure(now.value, data.unit, data.sport)}, ${now.low} to ${now.high}`]);
+    if (now) {
+      // The lower number first: the weaker watts, the faster pace. A run's time over the distance too.
+      const each = data.unit === "W" ? [now.value, now.low, now.high] : [now.value, now.high, now.low];
+      const [about, from, to] = each.map((v) => measure(v, data.unit, data.sport));
+      same.push(["Estimated", `${about}, ${bare(from)} to ${bare(to)}`]);
+      if (data.unit !== "W") {
+        const [time, fast, slow] = each.map((v) => hms(now.x / v));
+        same.push(["Time", `${time}, ${fast} to ${slow}`]);
+      }
+    }
     tip = {
       x: event.clientX ? event.clientX - box.left : x(p.x), y: event.clientY ? event.clientY - box.top : y(p.value),
       title: `${anchorWords(p.anchor)} · ${c.label}`,
@@ -100,6 +112,14 @@
       <path d={band} class="range" />
       <path d={path(estimate)} class="now" />
     {/if}
+    {#each alone as p}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <g onpointerdown={() => opens.disarm()} onpointerenter={(e) => show(e, p, { label: "Estimated now" })} onpointerleave={leave(() => (tip = null))}
+         onpointercancel={() => (tip = null)}>
+        <circle cx={x(p.x)} cy={y(p.value)} r={hitR} class="pt-hit" />
+        <circle cx={x(p.x)} cy={y(p.value)} r="2.5" class="pt alone" />
+      </g>
+    {/each}
     {#each [...curves].reverse() as c}
       {#if c.points.length > 1}<path d={path(c.points)} class="curve {c.period}" />{/if}
       {#each c.points as p}
@@ -131,6 +151,7 @@
   .curve.all { stroke: var(--ink-2); stroke-width: 1.2; }
   .pt { cursor: pointer; }
   .pt.recent { fill: var(--chart-line); stroke: var(--surface); stroke-width: 1.5; }
+  .pt.alone { fill: var(--ink-1); }
   .pt.all { fill: var(--surface); stroke: var(--ink-2); stroke-width: 1.2; }
   /* The effort the card's number speaks for: the chart's one highlight. */
   .pt.lead { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }

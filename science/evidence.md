@@ -3311,7 +3311,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2018](sources/borszcz-2018-ftp-validity.md)
 - **Strength:** studies (small n, men; abstracts); the 90 % is arithmetic on group means
 - **Checked:** 2026-12-23, by the build (D310) and sport-science-reviewer, post review
-- **Used in:** `traen/analytics/ability_curve.py` (`SHARES`, 1,200 s and longer); **Status:** current, with E-S292
+- **Used in:** `traen/analytics/ability_curve.py` (`BIKE.shares`, 1,200 s and longer); **Status:** current, with E-S292
 
 ### E-S290: Best power under 10 minutes over 20-minute power: about 1.2 times at 5 min, 1.5 to 1.7 at 1 min, 3 at 5 s, and sprinters stand out at the short end
 - **Claim:** the median season of GoldenCheetah's users gives 1.06, 1.18, 1.70, 2.21 and 3.36 times 20-min power at
@@ -3326,7 +3326,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** own analysis of open data; cohorts and one small study (abstracts). A season's best is no test: in
   professionals 1-min bests differ from a trial even with races in
 - **Checked:** 2026-12-23, by the build (D310) and sport-science-reviewer, post review
-- **Used in:** `traen/analytics/ability_curve.py` (`SHARES` from 1 min up, `WALK_LONG`, `WALK_SHORT`); **Status:** current
+- **Used in:** `traen/analytics/ability_curve.py` (`BIKE.shares` from 1 min up, `BIKE.walk_long`,
+  `walk_short`); **Status:** current
 
 ### E-S291: The latest all-out effort, their average and the last month's training, in equal parts, predict the next one better than the latest alone
 - **Claim:** on 18,894 inferred all-out efforts of 10 to 60 min by 1,628 cyclists the mean miss was 7.34 % against
@@ -3334,14 +3335,15 @@ The checked claims traen's rules rest on. The rules for this file and the source
   the large misses, and some of it is noise averaged away. 81 % fell in its 80 % range, half of which is about 12 %. It
   reads 2.5 % high. Leaving out the average or the training cost 0.2 to 0.3 points. At 1 to 5 min, where the best lately
   moves the estimate too, the gain is 0.7 to 1.5 points, with 79 to 88 % in the range; at 8 min 75 % (217). How much
-  they had been riding, beside that, was worth 0.02 points. Runs showed no clear gain. That training alone differs
-  from a trial, so a rider's margin is needed, holds in professionals.
+  they had been riding, beside that, was worth 0.02 points. That training alone differs from a trial, so a rider's
+  margin is needed, holds in professionals. Runs: E-S296.
 - **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [Pallarés
   2022](sources/pallares-2022-field-mmp-vs-time-trials.md)
 - **Strength:** own analysis of open data, efforts inferred from power and heart rate, held out by rider; a cohort
   (abstract) for the margin
 - **Checked:** 2026-12-23, by the build (D310), after sport-science-reviewer's post review
-- **Used in:** `traen/analytics/ability_curve.py` (the level, `SPREAD`, `RECENT_DAYS`, `LATELY`); **Status:** current
+- **Used in:** `traen/analytics/ability_curve.py` (the level, `BIKE.spread`, `RECENT_DAYS`, `LATELY`);
+  **Status:** current
 
 ### E-S292: The hour's share of 20-minute power rises with level, from 0.88 to 0.96
 - **Claim:** in 120 cyclists 60-min power was 0.96 (professional), 0.95 (well trained), 0.92 (trained) and 0.88
@@ -3350,7 +3352,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Sitko 2023](sources/sitko-2023-hour-power-by-level.md)
 - **Strength:** study (abstract); narrows E-S289
 - **Checked:** 2026-12-23, by sport-science-reviewer (D310, post review)
-- **Used in:** `traen/analytics/ability_curve.py` (`WALK_LONG`: the range widens away from the last effort's duration);
+- **Used in:** `traen/analytics/ability_curve.py` (`BIKE.walk_long`: the range widens away from the last effort's
+  duration);
   **Status:** current
 
 ### E-S293: Weeks off the bike cost fitness; three weeks of reduced training need not
@@ -3389,6 +3392,35 @@ The checked claims traen's rules rest on. The rules for this file and the source
   from an untouched set. Judgement: that the first effort speaks for the 90 days before it, and an effort's own day,
   costed halfway between its result and that morning's curve (the test hides that effort)
 - **Checked:** 2026-12-24, by the build (D311) and sport-science-reviewer, post review
-- **Used in:** `traen/analytics/ability_curve.py` (`AbilityCurve.settled`), `traen/analytics/ability_rides.py`
+- **Used in:** `traen/analytics/ability_curve.py` (`AbilityCurve.settled`), `traen/analytics/ability_outings.py`
   (`settled_ftp`), `traen/transformers/garmin.py` (`_costed_on_the_curve`), `traen/sync/settled_loads.py`;
   **Status:** current
+
+### E-S296: The bike's rule, with training read more warily, predicts the next all-out run better than the one before it, from 800 m to the half marathon
+- **Claim:** on 2,642 inferred all-out runs of 3 km to the half marathon by 345 runners the rule missed the speed by 5.4
+  % against 6.2 for the effort before: a gain of 0.85 points (95 % 0.69 to 1.01), most of it in the large misses (nearer
+  in 50 %), 80 % in the 80 % range, half of which is about 9 %. At 800 m to 2 km (1,492 efforts) the gain is 1.1 to 1.5
+  points with 74 to 78 % in the range. It reads 1.3 % fast from 3 km up, 2.7 % at 800 m and 1 km, and 2.5 % after a very
+  easy month, where 66 % fall in the range (188). About a quarter of what training says against the efforts shows in the
+  next one. Read as the mean of the best three days and within 10 % of the efforts, not as the best day, it took the
+  miss from 5.5 to 5.3 or 5.4 % in both halves and the ordinary running days that move the estimate 4 % or more from 1.2
+  to 0.3 %. The cost: after training more than 10 % under the efforts the rule reads 1.9 % fast, 75 % in the range
+  (261). Leaving out the average cost 0.25 points, training 0.2; pace at a heart rate added nothing, weekly distance
+  nothing that held in both halves. Speed over 5 km speed was 1.14 at 800 m, 1.09 at 1,500, 1.03 at 3 km, 0.97 at 10 km
+  and 0.93 at the half marathon, near Riegel's power law, which held up to the half in 2,303 runners and read 10 min
+  fast at the marathon: the curve ends at the half. A repeated 5 km trial varies by 2.0 %, a 1,500 m by 3.3. A
+  twelve-minute test predicted the half marathon with a standard error of 5.2 min. Hills slow a run: the curve reads 2.9
+  % fast at 15 to 25 m of climb a km. On four races of one runner the summed speed these bests are read from came within
+  0.8 % of the course, the watch's own distance within 1.8 %, so nothing is scaled to it.
+- **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [Vickers
+  2016](sources/vickers-2016-race-times-recreational-runners.md), [Blythe
+  2016](sources/blythe-2016-runners-performance-prediction.md), [Laursen
+  2007](sources/laursen-2007-running-time-trial-reliability.md), [Alvero-Cruz
+  2020](sources/alvero-cruz-2020-cooper-test-half-marathon.md)
+- **Strength:** own analysis of open data, efforts inferred, held out by runner but for a second split; a survey, a race
+  database and two small studies for the shape and the noise. Judgement: a result's spread (4.5 %) and how far runners
+  stray from the shape, which the ranges bore out; the three days and the 10 %, chosen with both halves seen; that a
+  trail run says nothing of speed on the flat. The four races' courses are the usual distances, inferred from the
+  recordings
+- **Checked:** 2026-12-24, by the build (D312) and sport-science-reviewer, post review
+- **Used in:** `traen/analytics/ability_curve.py` (`RUN`), `traen/analytics/ability_outings.py`; **Status:** current

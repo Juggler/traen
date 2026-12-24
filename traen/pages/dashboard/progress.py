@@ -10,8 +10,8 @@ more evidence than that opens at the tenth newest.
 Best efforts are the duration curve for the chosen range (twelve weeks, 6 months, 12 months or two
 years) and all time, on a log axis — the same analytic the ``duration_curve`` read serves, with its
 artefact filter (GPS spikes, flagged sensor anomalies). The ranges' curves are one read per sport
-(``get_duration_curves``), so a range costs no statement of its own. The bike's also draws what the
-athlete could hold now, an estimate on trial (``analytics.ability_curve``, D310).
+(``get_duration_curves``), so a range costs no statement of its own. Each also draws what the
+athlete could hold now, an estimate on trial (``analytics.ability_curve``, D310, D312).
 
 Both cards have the range row (``_range``): thresholds 3m, 6m and 1y over the year of replays, opening
 on the year; best efforts opening on the twelve weeks.
@@ -26,7 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from traen.analytics.ability_rides import curve_day, power_curve
+from traen.analytics.ability_outings import ability_curve, curve_day
 from traen.analytics.duration_curve import get_duration_curve, get_duration_curves
 from traen.analytics.threshold_state.candidates import prime_threshold_reads
 from traen.analytics.threshold_state.config import DECLARABLE_TEST_PROTOCOLS, STALENESS_BANDS
@@ -34,9 +34,10 @@ from traen.analytics.threshold_state.models import AnchorId
 from traen.analytics.threshold_state.service import get_threshold_state
 from traen.analytics.threshold_state.status import SELECTED_STATUSES
 from traen.analytics.zones_view import normalise_as_of
-from traen.clock_text import clock_seconds
+from traen.clock_text import clock_seconds, clock_text
 from traen.db.errors import log_swallowed
 from traen.db.models import ActivityResult, RawActivity
+from traen.enums import SportType
 from traen.pages.dashboard._card import chip_view, nothing_yet
 from traen.pages.dashboard._range import RANGE_WORDS, offered, range_row, with_ranges
 from traen.pages.dashboard._text import (
@@ -203,13 +204,15 @@ def _threshold_history(session: Session, ctx: StatsContext) -> ViewPayload:
 _BIKE_SECONDS = {"5s": 5, "30s": 30, "1min": 60, "3min": 180, "5min": 300, "12min": 720, "20min": 1200, "60min": 3600}
 _RUN_METRES = {"400m": 400.0, "800m": 800.0, "1km": 1000.0, "1mile": 1609.0, "3km": 3000.0, "5km": 5000.0,
                "10km": 10000.0}
+#: What each sport's estimate is drawn at: the half marathon too, which no stored best effort reaches.
+_ESTIMATED = {"bike": _BIKE_SECONDS, "run": _RUN_METRES | {"21.1km": 21097.5}}
 #: The effort a sport's number speaks for.
 _LEAD_ANCHOR = {"bike": "20min", "run": "5km"}
 _CHIPS = (("bike", "Bike"), ("run", "Run"))
 #: The day after the power estimate was frozen: only an all-out effort from then on is a fair test of it.
 TRIAL_FROM = dt.date(2026, 12, 25)
-#: A range whose top is more than this many times its foot says too little to draw: under about three minutes,
-#: until the athlete has an all-out effort of their own there.
+#: A range whose top is more than this many times its foot says too little to draw: on the bike under about three
+#: minutes, until the athlete has an all-out effort of their own there.
 WIDEST_RANGE = 1.5
 #: The recent curve's weeks back at each range; it opens on its twelve.
 _BEST_RANGE_WEEKS = {"3m": RECENT_WEEKS, "6m": 26, "1y": 52, "2y": 104}
@@ -237,34 +240,49 @@ def _points(sport: str, rows: list[dict], keys: dict[str, str]) -> list[EffortPo
     return points
 
 
-def _estimate(session: Session, today: dt.date) -> tuple[list[EstimatePoint], str]:
-    """What the athlete could hold on the bike now, at the durations known well enough, and its sentence: with its
-    record since the trial began, or until there is one the effort it rests on."""
-    curve = power_curve(session)
-    now = {e.seconds: e for e in curve.on(curve_day(today), _BIKE_SECONDS.values())}
+def _effort_words(sport: str, size: float) -> str:
+    """An all-out effort's size as the card says it: "20 min", "800 m", "3 km", "half marathon"."""
+    if sport == "bike":
+        return f"{size / 60:g} min"
+    named = {1609.0: "1 mile", 21097.5: "half marathon"}
+    return named.get(size) or (f"{size / 1000:g} km" if size >= 1000 else f"{size:g} m")
+
+
+def _estimate(session: Session, sport: str, today: dt.date) -> tuple[list[EstimatePoint], str]:
+    """What the athlete could hold now, at the sizes known well enough, and its sentence: with its record since the
+    trial began, or until there is one the effort it rests on."""
+    sizes = _ESTIMATED.get(sport)
+    if not sizes:
+        return [], ""
+    curve = ability_curve(session, SportType(sport))
+    now = {e.size: e for e in curve.on(curve_day(today), sizes.values())}
     if not now:
         return [], ""
-    anchor = _LEAD_ANCHOR["bike"]
-    lead = now[_BIKE_SECONDS[anchor]]
-    text = (f" Estimate on trial: {anchor_words(anchor)} all out now about {lead.watts:.0f} W (80% range "
-            f"{lead.low:.0f} to {lead.high:.0f}).")
+    lead = now[sizes[_LEAD_ANCHOR[sport]]]
+    if sport == "bike":
+        said = f"{lead.value:.0f} W (80% range {lead.low:.0f} to {lead.high:.0f})"
+    else:  # a runner thinks of an effort in its time, the fastest first
+        about, fast, slow = (clock_text(lead.size / v) for v in (lead.value, lead.high, lead.low))
+        said = f"{about} (80% range {fast} to {slow})"
+    text = f" Estimate on trial: {anchor_words(_LEAD_ANCHOR[sport])} all out about {said}."
     judged = [j for j in curve.judged if TRIAL_FROM <= j.day <= today]
     if judged:
         text += (f" In range on {sum(j.inside for j in judged)} of {len(judged)} all-out efforts since "
                  f"{day_label(TRIAL_FROM)}.")
     else:
-        last, seconds = curve.last_effort(curve_day(today))
-        text += f" Last all-out effort: {seconds / 60:g} min, {day_span(last, last, today=today)}."
+        last, size = curve.last_effort(curve_day(today))
+        text += f" Last all-out effort: {_effort_words(sport, size)}, {day_span(last, last, today=today)}."
     # The line is drawn unbroken, so it ends where the range first grows too wide on either side of the lead.
-    order = [(name, s) for name, s in _BIKE_SECONDS.items() if s in now]
-    middle = [anchor for anchor, _s in order].index(anchor)
-    known = [e.high <= WIDEST_RANGE * e.low for _a, s in order for e in [now[s]]]
+    order = [(name, now[size]) for name, size in sizes.items() if size in now]
+    middle = [name for name, _e in order].index(_LEAD_ANCHOR[sport])
+    known = [e.high <= WIDEST_RANGE * e.low for _name, e in order]
     first = next((i + 1 for i in range(middle, -1, -1) if not known[i]), 0)
     end = next((i for i in range(middle, len(order)) if not known[i]), len(order))
+    places = 0 if sport == "bike" else 3
     return [
-        EstimatePoint(anchor=name, x=seconds, value=round(now[seconds].watts), low=round(now[seconds].low),
-                      high=round(now[seconds].high))
-        for name, seconds in order[first:end]
+        EstimatePoint(anchor=name, x=e.size, value=round(e.value, places), low=round(e.low, places),
+                      high=round(e.high, places))
+        for name, e in order[first:end]
     ], text
 
 
@@ -321,7 +339,7 @@ def _best_efforts(session: Session, ctx: StatsContext) -> ViewPayload:
             f"{'its' if flagged == 1 else 'their'} time, distance and load still count."
         ) if flagged else ""
 
-        estimate, estimated = _estimate(session, today) if sport == "bike" else ([], "")
+        estimate, estimated = _estimate(session, sport, today)
         after = estimated + left_out
 
         def text(key: str, curves: list[EffortCurve] = curves, unit: str = unit, all_time: str = all_time,

@@ -6,7 +6,7 @@
 - **Population:** anonymous users of GoldenCheetah, 2.6 million activities; no level, sex or age read. Rides with power
   between 2006 and 2020 were used
 - **Access:** open (CC0); **File:** none
-- **Read:** 2026-12-23 and 12-24, by the build (D310, D311), the per-activity best powers and heart rates
+- **Read:** 2026-12-23 and 12-24, by the build (D310 to D312), the per-activity best powers, best times and heart rates
 
 ## How it was read
 - **An all-out effort is inferred**, since nobody labelled one: even, near the rider's top heart rate, and the rider
@@ -56,8 +56,6 @@
   do not compare with those above): other weights for the three parts at 20 min 5.86 to 6.27 against 5.92 % for equal
   ones; a look-back for training of 28 to 120 days 5.98 to 6.12; every ride over the curve a floor 7.09 against 6.85 for
   only an all-out or hard one. After an effort over 12 % below the curve, the next within 42 days found it 5 to 6 % high.
-- **Running** (20-min pace, an earlier form of the rule, half B): 6.07 against 6.31 %, a gain of 0.32 points (95 % -0.23
-  to 0.87): not shown to help.
 - **Shape**, power over 20-min power, the median rider. Inferred efforts within 60 days: 10 min 1.03, 5 min 1.13, 3 min
   1.21, 1 min 1.46, 30 min 0.93, 60 min 0.88. A season's bests: 10 min 1.06, 5 min 1.18, 3 min 1.27, 2 min 1.38, 1 min
   1.70, 30 s 2.21, 15 s 2.77, 5 s 3.36, 60 min 0.87 (few ride an hour all out).
@@ -83,12 +81,58 @@
 - **Forms fixed beforehand that failed** (one athlete's own efforts, 20 min; the latest effort alone 3.1 %): a filter and
   two Gaussian processes, 3.6 to 4.5 %; this rule with a 90-day look-back for training, 2.9 against 2.8 %.
 
+## Running (half B, 398 runners, 345 of them with an effort of 3 km or longer; the same rule, the runs' best times)
+The rule, its weights and its look-back are the bike's, but for the training lately: the mean of the best three days
+instead of the best one, and no further than 10 % from what the efforts say. An effort is inferred by the same marks
+(`RUN_EFFORT` in the script).
+
+| Effort | n | The curve missed by | The effort before by | In the 80 % range | The curve reads fast by |
+|---|---|---|---|---|---|
+| 800 m | 358 | 8.0 % | 9.2 % | 77 % | 2.6 % |
+| 1,000 m | 728 | 7.9 % | 9.1 % | 76 % | 2.7 % |
+| 1,500 m | 246 | 7.4 % | 8.4 % | 74 % | 1.6 % |
+| 2,000 m | 160 | 6.6 % | 8.1 % | 78 % | 1.3 % |
+| 3 km | 514 | 6.1 % | 7.0 % | 77 % | 1.5 % |
+| 4 km | 464 | 5.6 % | 6.4 % | 78 % | 1.6 % |
+| 5 km | 906 | 5.1 % | 5.8 % | 79 % | 1.7 % |
+| 10 km | 599 | 4.9 % | 5.7 % | 83 % | 0.7 % |
+| 15 km | 35 | 5.9 % | 7.6 % | 80 % | 0.9 % |
+| Half marathon | 124 | 5.2 % | 7.0 % | 82 % | -1.4 % |
+| 3 km and longer | 2,642 | 5.35 % | 6.20 % | 80 % | 1.3 % |
+| of them, 90 days or more since the last | 623 | 6.6 % | 7.3 % | 79 % | 1.0 % |
+| of them, after an easy month | 612 | 6.0 % | 6.6 % | 74 % | 2.0 % |
+| of them, after a very easy month | 188 | 6.6 % | 7.0 % | 66 % | 2.5 % |
+| of them, training over 10 % below the efforts | 261 | | | 75 % | 1.9 % |
+| of them, training over 10 % above the efforts | 191 | | | 76 % | 1.3 % |
+
+- The gain at 3 km and longer: 0.85 points (95 % 0.69 to 1.01); half A 5.33 against 6.29 % (2,745 efforts, 384
+  runners), 0.96 points (0.83 to 1.10). Nearer than the effort before in 50 %: the gain is in the large misses.
+- **How much training says** (half A, half B): of a difference between it and the efforts, up to 15 %, 0.24 and 0.25
+  shows in the next effort; of all of them 0.16 and 0.17.
+- **How it is read** (chosen with both halves seen). As on the bike: 5.45 and 5.46 %, and the estimate moved 4 % or more
+  overnight on 1.2 and 1.3 % of ordinary running days. The best day within 7 %: 5.35 and 5.35, on 0.3 % of days, but it hardly
+  follows training; within 10 %: 5.35 and 5.35, on 0.5 and 0.6. The best three days within 10 %: 5.33 and 5.35, on 0.3.
+  The same over six weeks: 5.35 and 5.34; at a quarter's weight and no limit, 5.37 and 5.38. The third best day alone,
+  or eight weeks: worse. No training: 5.53 and 5.52. Without the average: 5.58 and 5.59.
+- **Shape**, speed over 5 km speed, all runners. Inferred efforts within 60 days: 1,500 m 1.09, 3 km 1.03, 10 km 0.97,
+  half marathon 0.93. A season's bests: 800 m 1.14, 1,000 m 1.11.
+- **More of the training, tried and left out.** Pace at a heart rate on ordinary runs: no gain over the rule (2,100
+  efforts, 95 % -0.01 to 0.01 points). Weekly distance over 42 days, with training at a fifth: a gain of 0.11 points in
+  one half (2,858 efforts, 95 % 0.06 to 0.17) and 0.05 in the other (2,678, 0.00 to 0.11); with half a year or more
+  since the last effort 0.41 in the first (410) and -0.09 in the second (428), so not repeated.
+- **Climbing** (sport-science-reviewer, 2026-12-24): the curve read 0.6 % fast on runs with under 5 m of climb a km and
+  2.9 % on those with 15 to 25.
+- The runners were split again when efforts of 800 m and 1 km were added and half marathons inside longer runs left out
+  (half B before: 5.25 against 6.07 %, 3,044 efforts), so some of this half B had been in half A.
+
 ## Limits
 Efforts are inferred, so some are not maximal and a true one can be missed. A noisy result counts in full against the
 effort before and by a third against an average of three, so part of the gain is noise averaged away. Meters are
 uncalibrated and unnamed; indoor and outdoor rides are mixed. Users of an analysis program, not a sample of cyclists.
 Half B is held out by rider, not a fresh data set: earlier forms of the rule were scored on it. Which efforts are
-scored, and at which duration, is decided by the rule itself.
+scored, and at which duration, is decided by the rule itself. A run's distance is GPS or a foot
+pod's, hills and treadmills are not told apart, and a hard repetition
+with rest after it can pass for an all-out 800 m or 1 km, which would make the curve read fast there.
 
 ## Used by
-E-S290, E-S291, E-S295
+E-S290, E-S291, E-S295, E-S296
