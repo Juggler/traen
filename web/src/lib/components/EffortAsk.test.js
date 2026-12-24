@@ -66,6 +66,22 @@ describe("Today's question about a hard session", () => {
     await settled();
     expect(fetch.mock.calls.filter(([url]) => String(url).includes("/api/effort-ask"))).toHaveLength(2);
     expect(text(".title")).toBe("How hard was Sunday’s ride?");
+    // Left open into the next day, it lets the answered ride go and asks the next question, blank.
+    asked = ask({ activity_key: "a_run", sport: "run", date: "2026-12-25" });
+    Object.assign(props, { today: "2026-12-25", refreshVersion: 2 });
+    await settled();
+    expect(text(".title")).toBe("How hard was today’s run?");
+    expect(target.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0);
+  });
+
+  it("sends only what was answered here, so an answer their Claude took meanwhile stays", async () => {
+    await show(ask());
+    press("Hard");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ effort_label: "hard" });
+    press("Hard");  // taken back: what was sent is cleared
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3), { timeout: 3000 });
+    expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({ effort_label: null });
   });
 
   it("leaves once the session's own page has the answer, and is not there without a question", async () => {

@@ -2,9 +2,8 @@
   // Today's one question about a hard run or ride (D313): how hard its hardest part was, with the same answers as on
   // the session's own page (HardestPart), saved to the same record. The server picks the session (`/api/effort-ask`,
   // read once Today is drawn and on each refresh; a read that fails asks nothing). The card leaves once it is
-  // answered: here at the next visit, so nothing folds away under the thumb and the questions under the first can
-  // follow; elsewhere (its own page, their Claude) as soon as the record says so.
-  import { onDestroy } from "svelte";
+  // answered: here at the next visit or the next day, so nothing folds away under the thumb and the questions under
+  // the first can follow; elsewhere (its own page, their Claude) as soon as the record says so.
   import HardestPart from "./HardestPart.svelte";
   import { DOW_LONG, addDays, dayNumber, mondayOf } from "../dates.js";
   import { saveSessionReport, sessionReports } from "../interactions.svelte.js";
@@ -16,7 +15,7 @@
   const page = pagePayload({ load: (_, signal) => loadEffortAsk(signal), refresh: () => refreshVersion });
   const ask = $derived(page.data?.ask ?? null);
 
-  // The session answered on this visit, held while the card stands: a fresh read of Today no longer names it.
+  // The session answered on this visit, held while the card stands: a fresh read no longer names it.
   let held = $state(null);
   const elsewhere = $derived(!held && ask && hardestPartLine(sessionReports.byKey[ask.activity_key] ?? {}) !== "");
   const shown = $derived(held ?? (elsewhere ? null : ask));
@@ -28,15 +27,30 @@
   let draft = $state({ effort_label: "", fresh: "", minutes_in_reserve: "" });
   let saveState = $state("idle");
   let queue = null;
+  // What was answered here, the only part that goes out: the record may hold an answer their Claude took since the
+  // question was read. "All out" leaves no minutes, so it says so.
+  let touched = new Set();
   function edited() {
     held ??= ask;
+    for (const [name, value] of Object.entries(draft)) if (value !== "") touched.add(name);
+    if (draft.effort_label === "all_out") touched.add("minutes_in_reserve");
     queue ??= createReportSaveQueue({
-      key: held.activity_key, read: () => hardestPartPayload(draft), put: saveSessionReport,
-      onState: (state) => { saveState = state; },
+      key: held.activity_key, put: saveSessionReport, onState: (state) => { saveState = state; },
+      read: () => Object.fromEntries(Object.entries(hardestPartPayload(draft)).filter(([name]) => touched.has(name))),
     });
     queue.queue();
   }
-  onDestroy(() => { void queue?.destroy(); });
+  // Today can stay open for days: a new one lets the answered session go, and the next question in.
+  $effect(() => {
+    void today;
+    return () => {
+      void queue?.destroy();
+      queue = held = null;
+      touched = new Set();
+      draft = { effort_label: "", fresh: "", minutes_in_reserve: "" };
+      saveState = "idle";
+    };
+  });
 </script>
 
 {#if shown}
