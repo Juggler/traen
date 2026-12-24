@@ -115,6 +115,14 @@ def test_training_moves_the_run_curve_by_the_best_three_days_and_within_a_limit(
     assert math.log(AbilityCurve([*runs, *slower], RUN).on(_day(120), [5000])[0].value / 5.0) == pytest.approx(-limit)
 
 
+def test_after_a_break_the_second_and_third_day_can_lower_a_runners_curve_and_the_next_cannot():
+    runs = [*(Outing(_day(n), {5000: 4.0}) for n in (0, 5, 12)), Outing(_day(20), {5000: 5.0}, all_out=True),
+            *(Outing(_day(n), {3000: 4.0}) for n in range(60, 100, 5)), Outing(_day(100), {5000: 4.2})]
+    after = [Outing(_day(n), {5000: 4.0}) for n in (101, 102, 103)]
+    now = [AbilityCurve([*runs, *after[:n]], RUN).on(_day(104), [5000])[0].value / 5.0 for n in range(4)]
+    assert [3 * math.log(v) / math.log(4.2 / 4.0) for v in now] == pytest.approx([1, 1 / 2, 1 / 3, 1 / 3])
+
+
 @pytest.mark.parametrize("said", ["all_out", "pushed"])
 def test_a_pushed_ride_is_a_floor_for_four_weeks(said):
     rides = [*TESTED, *_easy(120), Outing(_day(125), {REFERENCE: 340}, **{said: True}), *_easy(140)]

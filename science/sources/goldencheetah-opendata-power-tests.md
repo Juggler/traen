@@ -102,18 +102,18 @@ instead of the best one, and no further than 10 % from what the efforts say. An 
 | of them, 90 days or more since the last | 623 | 6.6 % | 7.3 % | 79 % | 1.0 % |
 | of them, after an easy month | 612 | 6.0 % | 6.6 % | 74 % | 2.0 % |
 | of them, after a very easy month | 188 | 6.6 % | 7.0 % | 66 % | 2.5 % |
-| training over 10 % below the efforts | 329 | | | 73 % | 2.9 % |
-| training over 10 % above them | 246 | | | 74 % | 1.8 % |
+| of them, training over 10 % below the efforts | 261 | | | 75 % | 1.9 % |
+| of them, training over 10 % above the efforts | 191 | | | 76 % | 1.3 % |
 
 - The gain at 3 km and longer: 0.85 points (95 % 0.69 to 1.01); half A 5.33 against 6.29 % (2,745 efforts, 384
   runners), 0.96 points (0.83 to 1.10). Nearer than the effort before in 50 %: the gain is in the large misses.
 - **How much training says** (half A, half B): of a difference between it and the efforts, up to 15 %, 0.24 and 0.25
   shows in the next effort; of all of them 0.16 and 0.17.
 - **How it is read** (chosen with both halves seen). As on the bike: 5.45 and 5.46 %, and the estimate moved 4 % or more
-  overnight on 1.2 and 1.3 % of running days. The best day within 7 %: 5.35 and 5.35, on 0.3 % of days, but it hardly
+  overnight on 1.2 and 1.3 % of ordinary running days. The best day within 7 %: 5.35 and 5.35, on 0.3 % of days, but it hardly
   follows training; within 10 %: 5.35 and 5.35, on 0.5 and 0.6. The best three days within 10 %: 5.33 and 5.35, on 0.3.
   The same over six weeks: 5.35 and 5.34; at a quarter's weight and no limit, 5.37 and 5.38. The third best day alone,
-  or eight weeks: worse. No training: 5.53 and 5.52. Without the average: 5.71 and 5.81.
+  or eight weeks: worse. No training: 5.53 and 5.52. Without the average: 5.58 and 5.59.
 - **Shape**, speed over 5 km speed, all runners. Inferred efforts within 60 days: 1,500 m 1.09, 3 km 1.03, 10 km 0.97,
   half marathon 0.93. A season's bests: 800 m 1.14, 1,000 m 1.11.
 - **More of the training, tried and left out.** Pace at a heart rate on ordinary runs: no gain over the rule (2,100

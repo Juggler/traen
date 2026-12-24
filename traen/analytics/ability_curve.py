@@ -25,7 +25,8 @@ unless the athlete said they started it rested; a long one at or above it never 
 No single ride lowers the level, a target that was hit least of all. Weeks of easier riding do, by a third of how far
 their best 20 minutes fell: the slow drift of a curve nothing has confirmed. Weeks without riding end the estimate,
 until a new long effort or as many days of riding again (E-S293); so do weeks without a power reading. How much they
-ride is not read: beside that best it told next to nothing more (E-S291).
+ride is not read: beside that best it told next to nothing more (E-S291). Of runs, the second and third day at the
+reference after a break can lower it, and all their training by no more than a third of ``Shape.training_within``.
 
 **An all-out ride counts once**, at the duration where it stands highest over the usual shape: the test, not the easy
 hour around it; a poor 20 minutes after five good ones is read as the five. Shorter than ``Shape.long_from`` it
