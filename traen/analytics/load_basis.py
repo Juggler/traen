@@ -27,7 +27,9 @@ from traen.enums import LOAD_BASIS_NOT_DERIVED, LoadBasis, SportType, load_basis
 #: What each reporting key means, for the tools' self-describing definitions.
 LOAD_BASIS_DEFINITION = (
     "share of the window's summed load_score, and session count, per load basis: "
-    "power = NP (or avg power)/FTP, hr = HR TRIMP, 1 h at the sport's LTHR = 100 (Banister's on an "
+    "power = NP (or avg power)/FTP, power_curve = NP/an FTP estimated in hindsight from the all-out efforts "
+    "nearest that day (0.95 x the power curve's 20 minutes), "
+    "hr = HR TRIMP, 1 h at the sport's LTHR = 100 (Banister's on an "
     "observed HRmax, else the LTHR variant; activity_detail's hr_load_model names which), "
     "pace = run speed/threshold speed (Garmin's grade-adjusted speed when present), "
     "css = a swim on the retired pace rule (retransform pending), "

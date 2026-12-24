@@ -198,6 +198,7 @@ def test_the_start_is_the_athletes_clock_and_none_for_a_self_report_given_no_tim
         (LoadBasis.RPE, True),
         (LoadBasis.PLANNED, True),
         (LoadBasis.EXPLICIT, True),
+        (LoadBasis.POWER_CURVE, True),
         (LoadBasis.DURATION, True),  # a fallback, and every swim by rule
         (None, False),  # not derived yet is not "estimated"
     ],

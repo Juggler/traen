@@ -54,7 +54,7 @@ from traen.timezone import athlete_day, athlete_today
 _CFG = ConfigDict(extra="forbid")
 
 #: The bases a measurement scored: an intensity read against an anchor, a rating, or a stated load.
-MEASURED_KEYS = frozenset({LoadBasis.POWER.value, LoadBasis.PACE.value, LoadBasis.HR.value})
+MEASURED_KEYS = frozenset(b.value for b in (LoadBasis.POWER, LoadBasis.POWER_CURVE, LoadBasis.PACE, LoadBasis.HR))
 #: The anchor fields each sport's load or forecast reads (``zones_view.RESOLVER_TO_ANCHOR``'s names).
 ANCHOR_FIELDS: dict[str, tuple[str, ...]] = {
     SportType.BIKE.value: ("ftp", "lthr_bike"),

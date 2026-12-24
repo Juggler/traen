@@ -191,14 +191,14 @@ def _headline(a: "ActivityResult", read: "StreamRead | None") -> ActivityHeadlin
 
 
 #: The bases the dashboard badges "estimated": the flat per-hour constant (every
-#: swim's, by rule, and any session with nothing measured), a plan's estimate, and
-#: the athlete's own numbers (RPE, a stated load). Derived here from `load_basis`
-#: so the boolean the Svelte layer renders survived the column change (audit §2.4)
-#: with no web/ change. A measured basis (power, hr, pace) is not estimated, and
+#: swim's, by rule, and any session with nothing measured), a plan's estimate,
+#: the athlete's own numbers (RPE, a stated load), and power over an estimated FTP
+#: (D311). Derived here from `load_basis` so the boolean the Svelte layer renders
+#: survived the column change (audit §2.4) with no web/ change. A measured basis (power, hr, pace) is not estimated, and
 #: neither is NULL — "not derived yet" is a different statement from "estimated",
 #: and the badge must not claim it.
 _ESTIMATED_BASES: frozenset[LoadBasis] = frozenset(
-    {LoadBasis.DURATION, LoadBasis.PLANNED, LoadBasis.RPE, LoadBasis.EXPLICIT}
+    {LoadBasis.DURATION, LoadBasis.PLANNED, LoadBasis.RPE, LoadBasis.EXPLICIT, LoadBasis.POWER_CURVE}
 )
 
 

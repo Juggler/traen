@@ -287,7 +287,8 @@ def test_traen_flag_says_what_moved_names_the_command_and_warns_of_a_declaration
     assert result.stdout.splitlines()[1:] == [
         f"  threshold moved as of {after}: lthr_run 160 bpm -> 158 bpm",
         "  this recording was re-scored; other sessions keep the load they were scored with until "
-        f"`traen db retransform --since {after}` re-scores them (add --dry-run first to see what moves)",
+        f"`traen db retransform --since {after}` re-scores them (add --dry-run first to see what moves); "
+        "after an all-out ride, the next sync re-scores the rides around it",
         f"  warning: threshold_pace {display_canonical(AnchorId.THRESHOLD_PACE, 3.6)}, declared on {day} from this "
         "recording, stays as declared",
     ]

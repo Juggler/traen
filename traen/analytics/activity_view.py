@@ -504,6 +504,11 @@ def load_basis_note(a: ActivityResult) -> str | None:
         return "duration fallback — a flat per-hour constant, not a measured intensity"
     if a.load_basis == LoadBasis.PACE and a.sport_type == SportType.RUN and a.avg_grade_adjusted_speed_ms:
         return "pace load read Garmin's grade-adjusted speed (avg_grade_adjusted_speed_ms), not average speed"
+    if a.load_basis == LoadBasis.POWER_CURVE:
+        return (
+            "NP over an FTP estimated in hindsight from the all-out efforts nearest that day (0.95 x the power curve's "
+            "20 minutes), not a tested threshold; intensity_ratio and the zones are on the threshold of the day"
+        )
     if a.load_basis == LoadBasis.CSS:
         return (
             "css: a swim scored on its pace, the rule before the flat rate on its full time; "

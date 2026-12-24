@@ -76,7 +76,7 @@ from traen.transformers.zones import (
 from traen.transformers.zones import (
     compute_zone_distribution as _compute_zone_distribution,
 )
-from traen.tss import DURATION_FALLBACK_TSS_PER_HOUR, tss
+from traen.tss import DURATION_FALLBACK_TSS_PER_HOUR, curve_load, tss
 from traen.zone_defaults import BIKE_HR_DEFAULTS, BIKE_POWER_DEFAULTS, RUN_HR_DEFAULTS
 
 # Garmin activity type (the listing's ``activityType.typeKey``) → our SportType. The
@@ -1513,7 +1513,7 @@ def _from_stream(
 ) -> dict:
     """The fields a FIT with records derives: its streams, laps and lengths, and the label read off them."""
     series = _stream_series(fit_data)
-    power_spikes_detected = _power_spikes_detected(series.valid_power, anchors.ftp)
+    power_spikes_detected = _power_spikes_detected(sport_type, series.valid_power, anchors.ftp)
     hr_dropouts_detected = _hr_dropouts_detected(series.active_records)
     weighted_power = _stream_weighted_power(normalized, series.valid_power)
     load = _stream_load(sport_type, normalized, athlete_metrics, anchors, series, weighted_power)
@@ -1576,6 +1576,8 @@ def _from_stream(
     peaks = _peak_power_columns(peak_powers, normalized, fit_data, series.active_records)
     _set_split_zones(splits, fit_data, sport_type, anchors.lthr, anchors.ftp, hr_zones, power_zones)
     all_splits = _with_pool_lengths(splits, fit_data)
+    if not power_spikes_detected:
+        load = _costed_on_the_curve(load, normalized, athlete_metrics, sport_type, weighted_power)
 
     fields = {
         "weighted_power": weighted_power,
@@ -1655,15 +1657,15 @@ def _stream_series(fit_data: FitData) -> _StreamSeries:
     )
 
 
-def _power_spikes_detected(valid_power: list, ftp: float | int | None) -> bool:
-    """Whether a power reading is physically implausible: above both 2000 W and four times FTP."""
+def _power_spikes_detected(sport_type: SportType, valid_power: list, ftp: float | int | None) -> bool:
+    """Whether a power reading is physically implausible: above both 2000 W and four times FTP; on a ride, above 2000 W
+    where there is none, since its settled load needs none (D311)."""
     # Flag only physically implausible sensor artifacts. Values above
     # 2x FTP are normal sprinting and must remain in NP/load.
-    if ftp and valid_power:
-        spike_threshold = max(2000, ftp * 4)
-        spike_count = sum(1 for p in valid_power if p > spike_threshold)
-        return spike_count > 0
-    return False
+    if not ftp and sport_type != SportType.BIKE:
+        return False
+    spike_threshold = max(2000, (ftp or 0) * 4)
+    return any(p > spike_threshold for p in valid_power)
 
 
 def _hr_dropouts_detected(active_records: list[FitRecord]) -> bool:
@@ -2187,6 +2189,22 @@ def _with_duration_fallback(load: _Load, normalized: dict, sport_type: SportType
     return load.model_copy(update=fallback)
 
 
+def _costed_on_the_curve(
+    load: _Load, normalized: dict, athlete_metrics: dict, sport_type: SportType, weighted_power: float | None
+) -> _Load:
+    """A ride's load on the FTP its power curve settled for the day (``athlete_metrics["curve_ftp"]``, WORKLOG D311),
+    in place of whatever scored it: there once a later all-out effort is known. NP alone, never average power (E-S161),
+    and otherwise as the power rung reads it on a tested FTP: a flagged or odd recording's load still counts.
+
+    Read after the label, the zones and the ratio, which stay the day's own threshold's: hindsight says what a ride
+    cost, not what it was."""
+    ftp = athlete_metrics.get("curve_ftp")
+    if sport_type != SportType.BIKE or not ftp or not weighted_power:
+        return load
+    score = curve_load(_duration_seconds(normalized), weighted_power, ftp)
+    return load.model_copy(update={"load_score": score, "load_basis": LoadBasis.POWER_CURVE, "hr_load_model": None})
+
+
 # ── The summary path ──────────────────────────────────────────────────────────────────────────
 
 
@@ -2220,6 +2238,7 @@ def _from_summary(
         sport_type, normalized, athlete_metrics, zone_sets, anchors, load, data_tier
     )
     session_intent = _with_ratio_basis(session_intent, load)
+    load = _costed_on_the_curve(load, normalized, athlete_metrics, sport_type, weighted_power)
     return {
         "weighted_power": weighted_power,
         "load_score": load.load_score,

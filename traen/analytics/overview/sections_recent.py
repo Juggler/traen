@@ -319,7 +319,7 @@ def recent_activities(data: OverviewData, prep: Prepared, depth: OverviewDepth) 
         "report or an untimed rep; runs' avg_w/np_w = Garmin "
         "running power (wrist-based, not comparable "
         "with bike power); cad = rpm (bike) or steps/min (run); elev = metres climbed; load = as stored; basis = "
-        "what scored it (planned/rpe/duration = estimates); "
+        "what scored it (planned/rpe/duration/power_curve = estimates); "
         "te = Garmin aerobic/anaerobic training effect (0-5, needs HR; – = not reported); "
         "detail = detected work bouts as "
         "'N x length @ output' with 'P. m:ss' = the recovery between them (on easy runs these are often just "

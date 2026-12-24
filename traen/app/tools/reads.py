@@ -364,6 +364,7 @@ def _execution_report(session, iso_week: str, *, today: dt.date, detail: bool):
 # any activity at all.
 #
 # load_basis_mix is the share of load and the session count per basis (power = NP/FTP,
+# power_curve = NP over the FTP the power curve settled,
 # hr = HR TRIMP, pace = run speed/threshold speed, css = a swim on the retired pace rule, rpe /
 # planned / explicit = the self-report ladder, duration = a flat per-hour rate: every swim, and
 # a session with nothing measured, not_derived = transformed before the basis existed).
@@ -689,7 +690,8 @@ def recent_activities(
 #   declared test); its `_pct` deltas are percents (5.0 is 5 % over). One continuous
 #   effort reads applicable=false / continuous_prescription, a statement and not missing
 #   data. A declared graded test is judged stage by stage on the activity's own laps.
-# - load_basis: power (NP/FTP), hr (HR TRIMP), pace (run speed/threshold speed;
+# - load_basis: power (NP/FTP), power_curve (NP over the FTP the power curve settled, D311), hr (HR TRIMP),
+#   pace (run speed/threshold speed;
 #   load_basis_note says when Garmin's grade-adjusted speed was the input), css (a swim on
 #   the retired pace rule), rpe / planned / explicit (self-report), duration (a flat per-hour
 #   rate: every swim, and a fallback elsewhere); absent is not derived yet. A run is scored

@@ -304,3 +304,17 @@ def test_the_basis_definition_holds_for_a_swim_not_yet_rederived():
 
     assert "never a swim's" not in LOAD_BASIS_DEFINITION
     assert "a swim's only until it is retransformed" in LOAD_BASIS_DEFINITION
+
+
+def test_every_basis_a_ride_or_run_can_carry_is_defined_where_the_mix_is_served():
+    """``power_curve`` (D311) once printed in the overview with no meaning beside it."""
+    import inspect
+
+    from traen.analytics.load_basis import LOAD_BASIS_DEFINITION
+    from traen.analytics.overview import sections_context
+
+    overview = inspect.getsource(sections_context).split("STORED scoring", 1)[1].split("FIXED yardstick", 1)[0]
+    for basis in LoadBasis:
+        assert basis.value in LOAD_BASIS_DEFINITION, basis
+        if basis is not LoadBasis.EXPLICIT:  # a stated load, on hand logs only
+            assert basis.value in overview, basis

@@ -260,3 +260,40 @@ def test_the_shares_fall_with_duration_and_stay_near_a_trial_of_another_length()
     assert shares == sorted(shares, reverse=True) and share(REFERENCE) == 0
     # Four minutes over twenty in MacInnis 2019, on the group's means.
     assert math.exp(share(240)) == pytest.approx(414.5 / 343, rel=0.02)
+
+
+# ── looking back (D311) ──────────────────────────────────────────────────────
+
+
+def test_a_past_day_is_read_halfway_between_its_morning_and_the_line_to_the_next_effort():
+    rides = [_test(0, 240), *_easy(10, 30, 50, 70, 90), _test(100, 270)]
+    curve = AbilityCurve(rides)
+    line = 240 * (270 / 240) ** 0.5
+    assert curve.settled(_day(50)) == pytest.approx(math.sqrt(line * _now(rides, 50)))
+    # An effort a year on moves no day before the one of day 100; the estimate of today never looks ahead.
+    later = AbilityCurve([*rides, _test(400, 200)])
+    assert later.settled(_day(50)) == curve.settled(_day(50))
+    assert later.on(_day(101), [REFERENCE]) == curve.on(_day(101), [REFERENCE])
+
+
+def test_no_day_is_settled_before_an_effort_follows_it():
+    curve = AbilityCurve([_test(0, 240), *_easy(10, 30), _test(40, 270), *_easy(50)])
+    assert curve.settled(_day(39)) and curve.settled(_day(40)) is None and curve.settled(_day(50)) is None
+    assert AbilityCurve([]).settled(_day(0)) is None
+
+
+def test_the_first_effort_speaks_for_the_three_months_before_it():
+    curve = AbilityCurve([*_easy(0, 60), _test(100, 250)])
+    assert curve.settled(_day(10)) == pytest.approx(250)
+    assert curve.settled(_day(9)) is None
+
+
+def test_a_short_effort_settles_nothing():
+    curve = AbilityCurve([_test(0, 240), *_easy(10, 30), _test(40, 500, seconds=60)])
+    assert curve.settled(_day(20)) is None
+
+
+def test_after_a_break_without_a_curve_the_line_alone_is_read():
+    curve = AbilityCurve([_test(0, 240), _test(200, 270)])
+    assert curve.on(_day(100), [REFERENCE]) == []
+    assert curve.settled(_day(100)) == pytest.approx(240 * (270 / 240) ** 0.5)

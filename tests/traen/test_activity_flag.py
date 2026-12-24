@@ -388,7 +388,7 @@ def test_the_commands_flag_list_and_unflag(mirror, cli_subject):
         f"between may still have moved: `traen db retransform --since {after} --dry-run` shows them",
         "  this recording was re-scored; other sessions keep the load they were scored with until "
         f"`traen db retransform --since {after}` re-scores them (add --dry-run first to "
-        "see what moves)",
+        "see what moves); after an all-out ride, the next sync re-scores the rides around it",
     ]
 
     again = runner.invoke(app, ["flag", GLITCH, "--reason", "twice"])
