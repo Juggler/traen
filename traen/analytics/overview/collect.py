@@ -76,6 +76,7 @@ ACTIVITY_COLUMNS = (
     ActivityResult.avg_hr,
     ActivityResult.max_hr,
     ActivityResult.hr_source,
+    ActivityResult.strap_hr,
     ActivityResult.avg_power,
     ActivityResult.weighted_power,
     ActivityResult.max_power_activity,

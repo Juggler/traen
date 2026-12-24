@@ -152,6 +152,7 @@ from traen.schemas.execution import (
 from traen.schemas.fuelling import FuellingComparison
 from traen.schemas.interval_adherence import PlannedBout
 from traen.schemas.plan_vocabulary import is_key_session
+from traen.schemas.strap_hr import measured_in_part
 from traen.schemas.strength import StrengthExecutionSummary
 from traen.timezone import athlete_day, athlete_today, athlete_zone
 from traen.transformers.plan_flattener import flatten_plan
@@ -983,7 +984,8 @@ def _executed_zone_minutes(
 ) -> dict[str, float] | None:
     """The activity's executed minutes per zone label in ``system``, or None when it cannot be
     read in that system: a ride's stored power distribution, an activity's stored heart-rate
-    distribution (the transform's own, on the sport's HR zones), or a run's pace zones off its
+    distribution (the transform's own, on the sport's HR zones; none for a run its strap measured
+    in part, whose minutes would read as a run cut short), or a run's pace zones off its
     speed histogram (``metrics``' threshold speed, ``zone_sets``' pace zones). Nothing reads a
     swim's speed, and no system of another sport applies."""
     sport, metric = system
@@ -992,7 +994,7 @@ def _executed_zone_minutes(
     if metric == "power":
         stored = activity.power_zone_distribution
     elif metric == "heart_rate":
-        stored = activity.zone_distribution
+        stored = None if measured_in_part(activity.strap_hr, activity.avg_hr) else activity.zone_distribution
     elif system == ("run", "pace"):
         return _pace_zone_minutes(activity.intensity_histogram, metrics.get("threshold_speed"), zone_sets.get(system))
     else:

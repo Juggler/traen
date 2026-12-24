@@ -233,6 +233,10 @@ class ActivityResult(AthleteScopedMixin, UUIDPrimaryKeyMixin, TimestampMixin, Ba
     # (no device at all) — distinct from HrSource.UNKNOWN, which means the FIT
     # was read and did not say. Never treat either as "not a paired sensor".
     hr_source: Mapped[HrSource | None] = mapped_column(Enum(HrSource, name="hr_source"), nullable=True)
+    # How much of a run's heart rate its chest strap measured, and what it read there (``schemas.strap_hr.StrapHr``;
+    # WORKLOG D309). NULL where the recording says nothing of a strap: the row's heart rate is then whatever the watch
+    # recorded. Read it through ``strap_hr_of``.
+    strap_hr: Mapped[dict | None] = mapped_column(NullableJSON, nullable=True)
     avg_power: Mapped[int | None] = mapped_column(Integer, nullable=True)
     weighted_power: Mapped[int | None] = mapped_column(Integer, nullable=True)
     avg_pace: Mapped[str | None] = mapped_column(String(20), nullable=True)

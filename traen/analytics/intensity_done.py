@@ -20,7 +20,8 @@ are said:
   whole duration in the zone of its average heart rate (``garmin._summary_zone_distribution``, E-S153): those
   minutes are counted apart, never in low, mid or high.
 - **Unzoned**: the duration of an activity with no zone minutes on any basis (a swim, a strap left at home, a
-  self-report), and minutes on a zone the table does not hold.
+  self-report), minutes on a zone the table does not hold, and a run's minutes its chest strap did not measure well
+  (``schemas.strap_hr.StrapHr``) where HR is its basis.
 - **Every anchor that zoned counted minutes is named.** Each activity was zoned on its own day's anchors (E-S185):
   the transform's set at that day's scoring horizon (``zones_view.transform_anchors``), the FTP for power and the
   sport's LTHR for heart rate, each with its value, its own date, its staleness band (``fresh``, ``aging``,
@@ -51,6 +52,7 @@ from traen.analytics.zones_view import RESOLVER_TO_ANCHOR, THRESHOLD_TO_ZONE, tr
 from traen.db.models import ActivityResult
 from traen.enums import LoadBasis, SportType
 from traen.intensity_domains import IntensityDomain, zone_class
+from traen.schemas.strap_hr import strap_hr_of
 from traen.timezone import athlete_day, athlete_zone
 from traen.transformers.garmin import SUMMARY_HR_TIER
 
@@ -137,6 +139,8 @@ def tally(activities: Iterable[ActivityResult], *, day_of: Callable[[ActivityRes
             continue
         basis = primary_basis(a, has_hr="hr" in bases, has_power="power" in bases)
         zones = bases[basis]
+        if basis == "hr" and (strap := strap_hr_of(a.strap_hr)) is not None:
+            row.unzoned += strap.unmeasured_min
         field = _anchor_field(sport, basis)
         counted = 0.0
         if a.data_tier == SUMMARY_HR_TIER:

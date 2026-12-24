@@ -213,5 +213,12 @@ def test_an_activity_is_read_only_in_a_zone_system_it_can_be_read_in():
     zone_sets = {("run", "pace"): RUN_PACE_DEFAULTS}
     assert _executed_zone_minutes(run, ("run", "pace"), {"threshold_speed": 4.0}, zone_sets) == {"Z2": 45.0}
     assert _executed_zone_minutes(run, ("run", "pace"), {}, zone_sets) is None
+    # Its strap measured 28 of 60 minutes (D309): 28 min in Z2 is no run cut short. 50 of them are the run's.
+    strap = {"measured_s": 1680, "timer_s": 3600, "avg": 140, "max": 150, "speed_ratio": 1.0}
+    part = ActivityResult(sport_type=SportType.RUN, zone_distribution={"Z2": 28.0}, strap_hr=strap)
+    assert _executed_zone_minutes(part, ("run", "heart_rate"), {}, {}) is None
+    most = ActivityResult(sport_type=SportType.RUN, zone_distribution={"Z2": 50.0}, avg_hr=140,
+                          strap_hr=strap | {"measured_s": 3000})
+    assert _executed_zone_minutes(most, ("run", "heart_rate"), {}, {}) == {"Z2": 50.0}
     swim = ActivityResult(sport_type=SportType.SWIM, zone_distribution={"Z1": 30.0})
     assert _executed_zone_minutes(swim, ("swim", "pace"), {"css": 1.25}, {}) is None

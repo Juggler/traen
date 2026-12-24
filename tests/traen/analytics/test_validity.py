@@ -18,6 +18,7 @@ from traen.analytics.validity import (
 )
 from traen.analytics.validity.grade import _MIN_SAMPLES
 from traen.enums import HrSource
+from traen.schemas.strap_hr import StrapHr
 from traen.schemas.validity import ValidityState
 from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
 
@@ -30,6 +31,19 @@ def test_no_hr_has_no_provenance_question():
     """A strength session without HR is not a provenance failure."""
     assert hr_provenance(None, has_hr=False) is None
     assert hr_provenance(HrSource.WRIST_OPTICAL, has_hr=False) is None
+
+
+def test_a_run_its_strap_measured_part_of_says_which_part():
+    """The minutes and that the rest counts nowhere; the figures only where the run has none of its own."""
+    strap = StrapHr(measured_s=2880, timer_s=3660, avg=141, max=152, speed_ratio=1.01)
+    part = hr_provenance(HrSource.PAIRED_SENSOR, has_hr=False, strap=strap)
+    assert part.state is ValidityState.OBSERVED_CAVEATED
+    assert "48 of 61 min" in part.statement and "averaged 141 bpm and reached 152" in part.statement
+    whole = hr_provenance(HrSource.PAIRED_SENSOR, has_hr=True, strap=strap)
+    assert whole.state is ValidityState.OBSERVED_TRUSTED
+    assert "48 of 61 min" in whole.statement and "141" not in whole.statement
+    none = StrapHr(measured_s=0, timer_s=3660, avg=None, max=None, speed_ratio=None)
+    assert "none of the run's 61 min" in hr_provenance(None, has_hr=False, strap=none).statement
 
 
 @pytest.mark.parametrize(

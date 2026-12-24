@@ -15,6 +15,7 @@ from traen.analytics.session_analysis.windows import samples_in
 from traen.schemas.activity_detail import PartTarget, RecordedPart
 from traen.schemas.session_analysis import PrescribedTarget, Segment
 from traen.transformers.base import LENGTH_SPLIT_TYPE
+from traen.transformers.garmin import MIN_HR_COVERAGE
 
 #: The segment kinds that are an effort of the session.
 _EFFORTS = {"rep", "work", "unmatched"}
@@ -82,7 +83,7 @@ def _part(subject: SessionSubject, segment: Segment, kind: str) -> RecordedPart:
     if speed is None and distance and segment.duration_s:
         speed = distance / segment.duration_s
     power = bout.avg_power if bout is not None and bout.avg_power is not None else _mean(subject, "power", segment)
-    hr = bout.avg_hr if bout is not None and bout.avg_hr is not None else _mean(subject, "hr", segment)
+    hr = bout.avg_hr if bout is not None and bout.avg_hr is not None else _mean_hr(subject, segment)
     return RecordedPart(
         id=segment.id, kind=kind, start_s=segment.start_s, end_s=segment.end_s,
         duration_s=bout.duration_s if bout is not None and bout.duration_s else segment.duration_s,
@@ -125,6 +126,16 @@ def _values(subject: SessionSubject, channel: str, segment: Segment) -> list[flo
 def _mean(subject: SessionSubject, channel: str, segment: Segment) -> float | None:
     values = _values(subject, channel, segment)
     return sum(values) / len(values) if values else None
+
+
+def _mean_hr(subject: SessionSubject, segment: Segment) -> float | None:
+    """A segment's average heart rate, None where under ``MIN_HR_COVERAGE`` of it has one: the average of part of an
+    effort is not the effort's (E-S287)."""
+    if subject.stream is None:
+        return None
+    samples = samples_in(subject.stream.payload, "hr", segment.start_s, segment.end_s)
+    values = [value for _, value in samples if value is not None]
+    return sum(values) / len(values) if values and len(values) >= MIN_HR_COVERAGE * len(samples) else None
 
 
 def _distance(subject: SessionSubject, segment: Segment) -> float | None:

@@ -59,6 +59,7 @@ from traen.analytics.validity import grade_context, hr_provenance, hr_source_mix
 from traen.db.models import ATHLETE_FLAGGED, ActivityResult, ActivitySplit, ActivityStream, RawActivity
 from traen.enums import HrSource, LoadBasis, SportType
 from traen.schemas.activity_detail import is_activity_key
+from traen.schemas.strap_hr import strap_hr_of
 from traen.swim_load import SWIM_TSS_PER_HOUR, swim_load
 from traen.timezone import athlete_day, athlete_local, athlete_zone, utc_bounds_for_local_days
 from traen.transformers.base import RICH_FIELDS, lap_splits, length_splits
@@ -168,7 +169,7 @@ def _row_dict(a: ActivityResult, report: SessionReport | None) -> dict:
         # difference only bites when sessions are compared (gap 8). The detail
         # pops this and serves the richer `hr_provenance` instead.
         "hr_source": a.hr_source,
-        "has_hr": a.avg_hr is not None,
+        "has_hr": a.avg_hr is not None or bool((strap := strap_hr_of(a.strap_hr)) and strap.measured_s),
     }
 
 
@@ -600,7 +601,8 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
         # indistinguishable from "not applicable". The judgement is never None.
         "hr_provenance": (
             prov.model_dump(mode="json", exclude_none=True)
-            if (prov := hr_provenance(a.hr_source, has_hr=a.avg_hr is not None)) is not None
+            if (prov := hr_provenance(
+                a.hr_source, has_hr=a.avg_hr is not None, strap=strap_hr_of(a.strap_hr))) is not None
             else None
         ),
         "avg_power": a.avg_power,

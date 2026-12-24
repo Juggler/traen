@@ -24,8 +24,9 @@ reads the same here as in the session write's dose and the brief:
   wrist sensor: easy-day control read per intent and across sessions (Seiler 2007, E-S240), each session's own
   facts under its day. Facts only, no verdict, cutoff or flag (E-S187).
 - **each session's facts** (:func:`session_facts`, D245): beside each run, ride and swim under its day, its own
-  time in zone on its one basis, the athlete's RPE and feel (``efficiency.resolve_effort``), ``hr_sensor: wrist``
-  for a wrist optical recording and its stored HR findings (``analytics.hr_findings.findings_by_raw``, one query
+  time in zone on its one basis, the athlete's RPE and feel (``efficiency.resolve_effort``), ``hr_sensor``
+  (``wrist`` for a wrist optical recording; ``strap, 28 of 61 min`` for a run whose strap measured too little of it for
+  an average) and its stored HR findings (``analytics.hr_findings.findings_by_raw``, one query
   for the week, ``start plateau 0-9 min``); and beside each planned session its effective intensity.
 - **not read** (:data:`UNREAD`, said once in :data:`LEGEND`): the planned side, the time in zone, or the
   planned-easy cell's HR findings, when its read does not answer, the rest of the row and of ``week_review``
@@ -57,6 +58,7 @@ from traen.db.models import ActivityResult
 from traen.enums import HrSource
 from traen.output import tsv_table
 from traen.plan.schema import PlannedSession
+from traen.schemas.strap_hr import strap_hr_of
 
 log = structlog.get_logger(__name__)
 
@@ -174,6 +176,12 @@ class WeekFacts(NamedTuple):
     sessions: dict[str, PlannedSession] | None
 
 
+def _strap_part(a: ActivityResult) -> str | None:
+    """``strap, 28 of 61 min`` for a run whose strap measured too little of it for an average heart rate."""
+    strap = strap_hr_of(a.strap_hr)
+    return f"strap, {strap.minutes}" if strap is not None and a.avg_hr is None else None
+
+
 def _planned_easy_cell(acts: list[ActivityResult], *, reps: int, findings: int | None, wrist: int) -> str:
     """``hr low 98 · mid 7 min, 3 sessions (reps 1, hr_finding 1, wrist 0)``; ``hr_finding not read`` when the
     findings' read did not answer (``findings`` None: :data:`UNREAD`, never 0)."""
@@ -216,7 +224,7 @@ def session_facts(session: Session, summary: WeekSummary, *, today: dt.date) -> 
             "time_in_zone": ", ".join(parts) if parts else None,
             "rpe": effort.rpe if effort is not None else None,
             "feel": effort.feel if effort is not None else None,
-            "hr_sensor": "wrist" if a.hr_source is HrSource.WRIST_OPTICAL else None,
+            "hr_sensor": "wrist" if a.hr_source is HrSource.WRIST_OPTICAL else _strap_part(a),
             "hr_finding": finding_text(found[a.raw_activity_id]) if found and a.raw_activity_id in found else None,
         }
         if any(v is not None for v in entry.values()):

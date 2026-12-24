@@ -28,6 +28,7 @@ from traen.pages.dashboard.stats_context import StatsContext
 from traen.pages.dashboard.zone_minutes import accumulate_zone_minutes, intensity_share
 from traen.plan.dates import monday_of
 from traen.schemas.dashboard import CardOption, IntensityWeeksPlot, ViewPayload
+from traen.schemas.strap_hr import strap_hr_of
 
 #: The range it opens on: its 26 weeks.
 _DEFAULT_RANGE = "6m"
@@ -67,12 +68,15 @@ def _time_in_zone(activities: list[ActivityResult]) -> _Tally:
     hr_minutes: dict[str, float] = {}
     power_minutes: dict[str, float] = {}
     hr_sessions = power_sessions = 0
-    duration = hr_missing = power_missing = 0.0  # minutes; "missing": no zones on that basis
+    # Minutes; "missing": no zones on that basis, a run's minutes its strap did not measure well among them.
+    duration = hr_missing = power_missing = 0.0
     for a in activities:
         minutes = float(a.duration_minutes or 0)
         duration += minutes
         if accumulate_zone_minutes(hr_minutes, a.zone_distribution) > 0:
             hr_sessions += 1
+            if (strap := strap_hr_of(a.strap_hr)) is not None:
+                hr_missing += strap.unmeasured_min
         else:
             hr_missing += minutes
         if accumulate_zone_minutes(power_minutes, a.power_zone_distribution) > 0:

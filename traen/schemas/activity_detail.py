@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from traen.enums import SportName
 from traen.schemas.session_report import SessionReportView
 from traen.schemas.shoes import RecordedShoe
+from traen.schemas.strap_hr import StrapHr
 from traen.schemas.streams import StreamCoverage
 from traen.schemas.strength import StrengthSetActual
 from traen.schemas.validity import HrDropout, HrProvenance, TechnicalReadContext
@@ -229,6 +230,9 @@ class ActivityHeadline(BaseModel):
     #: difference is the cheapest explanation for a surprising HR reading and it
     #: was previously visible on no surface at all.
     hr_provenance: HrProvenance | None = None
+    #: How much of a run its chest strap measured, and its figures there: the screen says the minutes, and with too
+    #: few for an average of the run (``avg_hr`` None) shows these for them.
+    strap_hr: StrapHr | None = None
     #: A stretch of HR that this activity's own second signal (power, or speed on
     #: a run) contradicts: the screen says it under the trace. Absent both when there is no dropout AND
     #: when there was no second signal to adjudicate with: absence is not a clean bill of health.

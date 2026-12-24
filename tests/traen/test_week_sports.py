@@ -22,9 +22,9 @@ from tests.traen.plan_seed import seed_week
 from traen.analytics.week import get_week_summary
 from traen.coach.commitments import put_commitment
 from traen.coach.dose import INTENSITY_DONE_RULE
-from traen.coach.week_sports import COLUMNS, LEGEND, UNREAD, week_sports
+from traen.coach.week_sports import COLUMNS, LEGEND, UNREAD, session_facts, week_sports
 from traen.db.scoped import get_plan_session
-from traen.enums import SportType
+from traen.enums import HrSource, SportType
 from traen.memo import analytics_memo, bounded_reads
 from traen.plan import items_read
 from traen.plan.commitments import StandingCommitment
@@ -93,6 +93,17 @@ def test_each_sport_reads_planned_beside_done_with_rehab_apart_and_the_time_in_z
     # The run done for an easy plan, apart, with its counts (D245); none for rehab or strength.
     assert rows["run"][7] == "42 min unzoned, 1 session (reps 0, hr_finding 0, wrist 0)"
     assert rows["rehab"][7] == rows["bike"][7] == "-"
+
+
+@pytest.mark.parametrize(("avg_hr", "said"), [(None, "strap, 20 of 42 min"), (141, None)])
+def test_a_run_its_strap_measured_too_little_of_says_the_minutes(db_session, avg_hr, said):
+    strap = {"measured_s": 1200 if avg_hr is None else 2400, "timer_s": 2520, "avg": 141, "max": 150,
+             "speed_ratio": 1.0}
+    run = add_activity(db_session, _at(dt.date(2026, 11, 23)), minutes=42, distance_km=8.0, avg_hr=avg_hr,
+                       hr_source=HrSource.PAIRED_SENSOR, strap_hr=strap)
+    db_session.commit()
+    facts = session_facts(db_session, get_week_summary(db_session, WEEK), today=TODAY)
+    assert facts.activities.get(str(run.id), {}).get("hr_sensor") == said
 
 
 def test_a_week_ahead_reads_its_plan_and_nothing_done(db_session):

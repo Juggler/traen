@@ -33,16 +33,22 @@ _CFG = ConfigDict(extra="forbid")
 # --- the transform's write -----------------------------------------------------------------------------------
 
 
-def record_findings(db: Session, raw: RawActivity, drafts: list[FindingDraft]) -> int:
+def record_findings(db: Session, raw: RawActivity, drafts: list[FindingDraft], *, replace: bool = False) -> int:
     """Store each finding the recording does not hold yet (one per shape, stretch and version): a retransform
-    finds the same ones and writes nothing. Returns how many it wrote."""
+    finds the same ones and writes nothing. ``replace``, for a run whose heart rate is its strap's alone
+    (``transformers.strap_hr``), drops those this pass no longer raises: they were read off seconds the transform has
+    since discarded. Returns how many it wrote."""
     held = {
-        (f.shape, f.start_s, f.end_s, f.detector_version)
+        (f.shape, f.start_s, f.end_s, f.detector_version): f
         for f in db.execute(select(Finding).where(
             Finding.provider == raw.provider, Finding.provider_activity_id == raw.provider_activity_id,
             Finding.finding_type == FINDING_TYPE,
         )).scalars()
     }
+    raised = {(draft.shape.value, draft.start_s, draft.end_s, draft.detector_version) for draft in drafts}
+    if replace:
+        for gone in held.keys() - raised:
+            db.delete(held[gone])
     wrote = 0
     for draft in drafts:
         if (draft.shape.value, draft.start_s, draft.end_s, draft.detector_version) in held:
@@ -204,7 +210,7 @@ def scan_findings(db: Session, *, dry_run: bool, since: dt.date | None = None) -
         for draft in drafts:
             found[(*cell, draft.shape.value)] += 1
         if not dry_run:
-            written += record_findings(db, raw, drafts)
+            written += record_findings(db, raw, drafts, replace=result.strap_hr is not None)
         db.expunge(raw)
     groups = [ScanGroup(sport=s, sensor=h, output_channel=o, shape=None, recordings=n, findings=0)
               for (s, h, o), n in sorted(scanned.items())]
