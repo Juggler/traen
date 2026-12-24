@@ -3301,3 +3301,74 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none (arithmetic)
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the strap-contact rule (D309, pre)
 - **Used in:** `traen/transformers/garmin.py` (`_aerobic_decoupling`); **Status:** current
+
+### E-S289: Hour power is about nine tenths of 20-minute power on average
+- **Claim:** in 8 trained men 60-min power was 309 ± 26 W where the two 20-min trials gave 342 and 344 W: 90 %. In 23
+  trained men 95 % of 20-min power agreed with 60-min power on average, with limits of agreement of at least -40 to
+  32 W, and was held for 51 ± 16 min. The share depends on the rider's level (E-S292).
+- **Source:** [MacInnis 2019](sources/macinnis-2019-tt-reliability.md), [Borszcz
+  2018](sources/borszcz-2018-ftp-validity.md)
+- **Strength:** studies (small n, men; abstracts); the 90 % is arithmetic on group means
+- **Checked:** 2026-12-23, by the build (D310) and sport-science-reviewer, post review
+- **Used in:** `traen/analytics/ability_curve.py` (`SHARES`, 1,200 s and longer); **Status:** current, with E-S292
+
+### E-S290: Best power under 10 minutes over 20-minute power: about 1.2 times at 5 min, 1.5 to 1.7 at 1 min, 3 at 5 s, and sprinters stand out at the short end
+- **Claim:** the median season of GoldenCheetah's users gives 1.06, 1.18, 1.70, 2.21 and 3.36 times 20-min power at
+  10 min, 5 min, 1 min, 30 s and 5 s; efforts inferred to be all out give less, 1.03, 1.13 and 1.46 at 10, 5 and 1 min.
+  Professional women's records give 1.62 between 1 and 10 min, elite under-23 men's 2.9 between 5 s and 20 min, and two
+  4-min trials 1.21 times two of 20 min. Riders' own shapes spread by 0.05 (log, per square root of log duration) in
+  the inferred efforts and 0.10 in the season's bests: traen takes the wider for the short end.
+- **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [Mateo-March
+  2022](sources/mateo-march-2022-record-power-profile-women.md), [Mateo-March
+  2026](sources/mateo-march-2026-record-power-profile-u23.md), [MacInnis
+  2019](sources/macinnis-2019-tt-reliability.md), [Pallarés 2022](sources/pallares-2022-field-mmp-vs-time-trials.md)
+- **Strength:** own analysis of open data; cohorts and one small study (abstracts). A season's best is no test: in
+  professionals 1-min bests differ from a trial even with races in
+- **Checked:** 2026-12-23, by the build (D310) and sport-science-reviewer, post review
+- **Used in:** `traen/analytics/ability_curve.py` (`SHARES`, `WALK_LONG`, `WALK_SHORT`); **Status:** current
+
+### E-S291: The latest all-out effort, their average and the last month's training, in equal parts, predict the next one better than the latest alone
+- **Claim:** on 18,894 inferred all-out efforts of 10 to 60 min by 1,628 cyclists the mean miss was 7.34 % against
+  8.27 % for the effort before, and 9.0 against 10.5 % after 90 days without one. It was nearer in 52 %: the gain is in
+  the large misses, and some of it is noise averaged away. 81 % fell in its 80 % range, half of which is about 12 %. It
+  reads 2.5 % high. Leaving out the average or the training cost 0.2 to 0.3 points. At 1 to 5 min, where the best lately
+  moves the estimate too, the gain is 0.7 to 1.5 points, with 79 to 88 % in the range; at 8 min 75 % (217). How much
+  they had been riding, beside that, was worth 0.02 points. Runs showed no clear gain. That training alone differs
+  from a trial, so a rider's margin is needed, holds in professionals.
+- **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [Pallarés
+  2022](sources/pallares-2022-field-mmp-vs-time-trials.md)
+- **Strength:** own analysis of open data, efforts inferred from power and heart rate, held out by rider; a cohort
+  (abstract) for the margin
+- **Checked:** 2026-12-23, by the build (D310), after sport-science-reviewer's post review
+- **Used in:** `traen/analytics/ability_curve.py` (the level, `SPREAD`, `RECENT_DAYS`, `LATELY`); **Status:** current
+
+### E-S292: The hour's share of 20-minute power rises with level, from 0.88 to 0.96
+- **Claim:** in 120 cyclists 60-min power was 0.96 (professional), 0.95 (well trained), 0.92 (trained) and 0.88
+  (recreational) of 20-min power. On held-out riders the mean absolute error was 25 W, against 27 W for one 0.95. One
+  share for all reads some riders about 5 % wrong at the hour.
+- **Source:** [Sitko 2023](sources/sitko-2023-hour-power-by-level.md)
+- **Strength:** study (abstract); narrows E-S289
+- **Checked:** 2026-12-23, by sport-science-reviewer (D310, post review)
+- **Used in:** `traen/analytics/ability_curve.py` (`WALK_LONG`: the range widens away from the last effort's duration);
+  **Status:** current
+
+### E-S293: Weeks off the bike cost fitness; three weeks of reduced training need not
+- **Claim:** VO2max falls rapidly in highly trained athletes within 4 weeks of insufficient training. 14 days of rest
+  cost 12 runners 4 % of VO2max and 9 % of time to exhaustion. 12 trained cyclists on 21 days of reduced training (2 h,
+  3 days a week) kept maximal workload and VO2max.
+- **Source:** [Mujika 2000](sources/mujika-2000-detraining-short-term.md), [Houmard
+  1992](sources/houmard-1992-detraining-runners.md), [Rietjens 2001](sources/rietjens-2001-reduced-training-cyclists.md)
+- **Strength:** review and two small studies (abstracts); that an estimate ends after 28 days off, and returns after as
+  many, is traen's judgement
+- **Checked:** 2026-12-23, by sport-science-reviewer (D310, post review)
+- **Used in:** `traen/analytics/ability_curve.py` (`AbilityCurve._riding`); **Status:** current
+
+### E-S294: The usual 20-minute test has a 5-minute time trial in its warm-up
+- **Claim:** the protocol tested for reliability is a 45-min warm-up with a 5-min time trial in it, then 20 min all out.
+  The trial repeated within 2.9 % (CV), the warm-up within 5.5. Such a ride can stand as high over the usual shape at
+  5 min as at 20, and the 20 min is the test.
+- **Source:** [Klitzke Borszcz 2020](sources/klitzke-borszcz-2020-ftp-reliability.md)
+- **Strength:** one study (abstract) for the protocol; that a long duration within 3 % of the highest wins is traen's
+  judgement. Untested: a rider whose five minutes stand further out than that is still read as going for the five
+- **Checked:** 2026-12-23, by sport-science-reviewer (D310, second post review)
+- **Used in:** `traen/analytics/ability_curve.py` (`NEAR`); **Status:** current

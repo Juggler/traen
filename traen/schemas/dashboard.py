@@ -348,15 +348,27 @@ class EffortCurve(BaseModel):
     points: list[EffortPoint] = Field(default_factory=list)
 
 
+class EstimatePoint(BaseModel):
+    """What the athlete could hold all out now, an estimate with the range a result should land in."""
+
+    model_config = ConfigDict(extra="forbid")
+    anchor: str
+    x: float
+    value: float
+    low: float
+    high: float
+
+
 class BestCurvePlot(BaseModel):
     """A sport's best efforts: one curve per range the card offers, and all time. The chart draws
-    the chosen range's curve against all time."""
+    the chosen range's curve against all time, and on the bike the estimate of now (D310)."""
 
     model_config = ConfigDict(extra="forbid")
     kind: Literal[PlotKind.BEST_CURVE] = PlotKind.BEST_CURVE
     sport: Literal["bike", "run"]
     unit: Literal["W", "m/s"]
     curves: list[EffortCurve] = Field(default_factory=list)
+    estimate: list[EstimatePoint] = Field(default_factory=list)
 
 
 class WeekSeries(BaseModel):

@@ -16,4 +16,4 @@ increased by 11 BPM" (+6 %).
 Small sample; complete rest, not a reduced block or an illness; abstract only.
 
 ## Used by
-E-S219
+E-S219, E-S293
