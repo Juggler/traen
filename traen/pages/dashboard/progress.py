@@ -256,7 +256,7 @@ def _estimate(session: Session, today: dt.date) -> tuple[list[EstimatePoint], st
         last, seconds = curve.last_effort(curve_day(today))
         text += f" Last all-out effort: {seconds / 60:g} min, {day_span(last, last, today=today)}."
     # The line is drawn unbroken, so it ends where the range first grows too wide on either side of the lead.
-    order = list(_BIKE_SECONDS.items())
+    order = [(name, s) for name, s in _BIKE_SECONDS.items() if s in now]
     middle = [anchor for anchor, _s in order].index(anchor)
     known = [e.high <= WIDEST_RANGE * e.low for _a, s in order for e in [now[s]]]
     first = next((i + 1 for i in range(middle, -1, -1) if not known[i]), 0)
