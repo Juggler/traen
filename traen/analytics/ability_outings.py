@@ -72,7 +72,8 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Ou
     pushed = {raw for raw, r in said.items() if r.effort_label in ("race", "hard")}
     rows = session.execute(
         select(ActivityResult.id, ActivityResult.raw_activity_id, ActivityResult.started_at, ActivityResult.anomalies,
-               ActivityResult.max_speed_ms, RawActivity.raw_data["activityType"]["typeKey"].as_string().label("kind"))
+               ActivityResult.max_speed_ms, RawActivity.provider_activity_id,
+               RawActivity.raw_data["activityType"]["typeKey"].as_string().label("kind"))
         .join(RawActivity, RawActivity.id == ActivityResult.raw_activity_id)
         .where(ActivityResult.sport_type == sport).order_by(ActivityResult.started_at, ActivityResult.id)
     ).all()
@@ -106,13 +107,19 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Ou
         bests = {key: {m: v for m, v in held.items() if v > 0 and check_pace("run", m, m / v) == SanityVerdict.OK}
                  for key, held in bests.items()}
     return [Outing(athlete_day(row.started_at), bests[row.id], raw in spent, raw in pushed,
-                   raw in said and said[raw].fresh is True) for row in rows for raw in [row.raw_activity_id]]
+                   raw in said and said[raw].fresh is True, row.provider_activity_id)
+            for row in rows for raw in [row.raw_activity_id]]
+
+
+def outings(session: Session, sport: SportType) -> list[Outing]:
+    """:func:`read_outings`, memoised per request."""
+    return memoized(("ability_outings", tenant_key(), sport), lambda: read_outings(session, sport))
 
 
 def ability_curve(session: Session, sport: SportType = SportType.BIKE) -> AbilityCurve:
     """The athlete's curve, on their whole record; memoised per request."""
     return memoized(("ability_curve", tenant_key(), sport),
-                    lambda: AbilityCurve(read_outings(session, sport), SHAPES[sport]))
+                    lambda: AbilityCurve(outings(session, sport), SHAPES[sport]))
 
 
 def settled_ftp(curve: AbilityCurve, day: dt.date) -> float | None:

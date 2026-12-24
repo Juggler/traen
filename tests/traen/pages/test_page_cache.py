@@ -63,7 +63,7 @@ def test_every_page_from_the_store_equals_a_fresh_build(gallery, monkeypatch, ev
     urls = [
         "/api/today", "/api/snapshot", "/api/plan", "/api/plan/weeks",
         f"/api/plan/weeks?weeks={weeks[0]}&weeks={weeks[-1]}",
-        "/api/plan/grid", f"/api/plan/grid?week={weeks[0]}",
+        "/api/plan/grid", f"/api/plan/grid?week={weeks[0]}", "/api/effort-ask",
         *[f"/api/plan/sessions/{sid}" for sid in sessions[:4]],
         # The board's device activities (streams, peaks, splits, a matched session) and a manual one.
         *[f"/api/activity/{key}" for key in activities[:4]],

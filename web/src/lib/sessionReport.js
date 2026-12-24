@@ -128,6 +128,14 @@ export function hydrateReportDraft(draft, stored) {
 const num = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
 const str = (v) => (v === "" || v === null || v === undefined ? null : String(v));
 
+/** The hardest part's three answers alone, as Today's question sends them (EffortAsk): the record's other fields
+ *  stay as they are, since the patch leaves out what it does not name. */
+export const hardestPartPayload = (draft) => ({
+  effort_label: str(draft.effort_label),
+  fresh: draft.fresh === "" ? null : draft.fresh,
+  minutes_in_reserve: num(draft.minutes_in_reserve),
+});
+
 /** The exact JSON body sent to `PUT /activities/{key}/report`.
  *
  * Fuelling keys are OMITTED when the card does not offer fuelling — omitted, not
@@ -142,11 +150,7 @@ export function reportPayload(draft, { fuellingOffered = false, hardestEdited = 
     feel: num(draft.feel),
     notes: str(draft.notes),
   };
-  if (hardestEdited) {
-    body.effort_label = str(draft.effort_label);
-    body.fresh = draft.fresh === "" ? null : draft.fresh;
-    body.minutes_in_reserve = num(draft.minutes_in_reserve);
-  }
+  if (hardestEdited) Object.assign(body, hardestPartPayload(draft));
   if (fuellingOffered) {
     body.carbs_g = num(draft.carbs_g);
     body.fluid_ml = num(draft.fluid_ml);

@@ -152,6 +152,8 @@ class Outing:
     pushed: bool = False
     #: The athlete said they started it rested.
     rested: bool = False
+    #: The provider's activity id.
+    key: str = ""
 
 
 @dataclass(frozen=True)

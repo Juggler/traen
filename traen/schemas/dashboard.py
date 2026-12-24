@@ -1103,6 +1103,26 @@ class ReadinessView(BaseModel):
     illness: str | None = None
 
 
+class EffortAsk(BaseModel):
+    """A run or ride Today asks about: how hard was its hardest part (``pages.dashboard.effort_ask``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    activity_key: str
+    sport: Literal["bike", "run"]
+    date: _dt.date
+    #: Where it came nearest to the curve of its morning ("20 min", "5 km"), and how near.
+    effort: str
+    percent: int
+
+
+class EffortAskPayload(BaseModel):
+    """Today's question about a hard session, if there is one: a read of its own, since the curve behind it takes the
+    athlete's whole record and the opening read takes a bounded one."""
+
+    model_config = ConfigDict(extra="forbid")
+    ask: EffortAsk | None = None
+
+
 class TodayPayload(BaseModel):
     """The opening screen's compact plan and Overnight panel (``readiness``); details load
     independently. ``has_plan``: the athlete holds a goal, phase, week or rule item (any status),

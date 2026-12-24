@@ -240,7 +240,7 @@ def _points(sport: str, rows: list[dict], keys: dict[str, str]) -> list[EffortPo
     return points
 
 
-def _effort_words(sport: str, size: float) -> str:
+def effort_words(sport: str, size: float) -> str:
     """An all-out effort's size as the card says it: "20 min", "800 m", "3 km", "half marathon"."""
     if sport == "bike":
         return f"{size / 60:g} min"
@@ -271,7 +271,7 @@ def _estimate(session: Session, sport: str, today: dt.date) -> tuple[list[Estima
                  f"{day_label(TRIAL_FROM)}.")
     else:
         last, size = curve.last_effort(curve_day(today))
-        text += f" Last all-out effort: {_effort_words(sport, size)}, {day_span(last, last, today=today)}."
+        text += f" Last all-out effort: {effort_words(sport, size)}, {day_span(last, last, today=today)}."
     # The line is drawn unbroken, so it ends where the range first grows too wide on either side of the lead.
     order = [(name, now[size]) for name, size in sizes.items() if size in now]
     middle = [name for name, _e in order].index(_LEAD_ANCHOR[sport])

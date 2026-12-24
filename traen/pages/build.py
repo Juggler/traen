@@ -1,4 +1,4 @@
-"""The seven pages, built: what each dashboard read assembles from the athlete's data.
+"""The pages, built: what each dashboard read assembles from the athlete's data.
 
 The web routes (``traen/app/rest.py``) and any rebuild outside a request (WP22) call the same
 ``build_page``, so a stored page and a fresh one are one function's output. Each runs inside the
@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from traen.db.errors import log_swallowed
 from traen.pages.cache import PageName, PageRequest
 from traen.schemas.activity_detail import ActivityDetailPayload, RecordedPart
+from traen.schemas.dashboard import EffortAskPayload
 
 logger = structlog.get_logger(__name__)
 
@@ -79,6 +80,12 @@ def build_page(
 
             focus = request.weeks[0] if request.weeks else None
             return build_calendar_grid(session, as_of=as_of, focus_week=focus)
+        case PageName.EFFORT_ASK:
+            # Today's question about a hard session, read once Today is drawn: the curve behind it takes the
+            # whole record.
+            from traen.pages.dashboard.effort_ask import effort_ask
+
+            return EffortAskPayload(ask=effort_ask(session, as_of=as_of))
     raise ValueError(f"unknown page {request.page!r}")  # pragma: no cover - PageName is closed
 
 

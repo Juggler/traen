@@ -12,6 +12,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import Button from "./Button.svelte";
   import ComingUp from "./ComingUp.svelte";
+  import EffortAsk from "./EffortAsk.svelte";
   import FigureBlock from "./FigureBlock.svelte";
   import Inbox from "./Inbox.svelte";
   import PhotoFrame from "./PhotoFrame.svelte";
@@ -23,7 +24,6 @@
   import TrainingWeekStrip from "./TrainingWeekStrip.svelte";
   import { openSession } from "../sessionNav.svelte.js";
   import { interactions, toggleCompletion } from "../interactions.svelte.js";
-  import { inbox } from "../inbox.svelte.js";
   import { photoFor } from "../photos.js";
   import { distanceLine } from "../sessionView.js";
   import { hoursAimed, quietDay, weekFigures } from "../weekView.js";
@@ -92,9 +92,6 @@
   const month = $derived(today ? Number(today.slice(5, 7)) : undefined);
   const photoOf = (s) => photoFor({ key: s.id, sport: s.sport, workoutType: s.workout_type ?? undefined, month });
   const photo = $derived(today ? photoFor({ key: today, rest: true, month }) : null);
-  // The check-ins keep their live region mounted even with nothing in it (so an answer's result is
-  // announced); on a quiet day their empty slot gives back the page's gap.
-  const quiet = $derived(!(inbox.items ?? []).length && !inbox.error);
 
   // A desktop's columns, by the window's width (desk.js: two from 1280 px, then up to six), each a stack of
   // the cards `todayLayout` gives it (todayView.js). Below 1280 px, the phone's one column. The markup follows
@@ -176,8 +173,8 @@
 </script>
 
 {#snippet checkIns()}
-  <!-- The day's check-ins; each card names itself. -->
-  <div class="checkins" class:quiet><Inbox /></div>
+  <!-- The day's check-ins, and the question about a hard session; each card names itself. -->
+  <div class="checkins"><Inbox /><EffortAsk {today} {refreshVersion} /></div>
 {/snippet}
 
 {#snippet dayFrame(title, line, labelId, lineClass = "")}
@@ -374,7 +371,10 @@
   /* No gap of its own: the check-ins' live region is mounted even when empty, and a gap after it put
      12 px more above the first card than between any other two (Inbox spaces its error from its cards). */
   .checkins { display: flex; flex-direction: column; min-width: 0; }
-  .checkins.quiet { margin-top: calc(-1 * var(--space-4)); }
+  /* The check-ins keep their live region mounted even with nothing in it (so an answer's result is
+     announced); on a quiet day their empty slot gives back the page's gap. */
+  .checkins:not(:has(:global(.card), :global(.load-error))) { margin-top: calc(-1 * var(--space-4)); }
+  .checkins:has(:global(.stack), :global(.load-error)) > :global([data-effort-ask]) { margin-top: var(--space-3); }
   .card { padding: var(--space-4) var(--space-5) var(--space-3); }
 
   /* The rest day and the empty state: the session card's frame, without a session in it. */
