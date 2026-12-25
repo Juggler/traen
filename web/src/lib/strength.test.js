@@ -84,7 +84,7 @@ describe("the set whose reps left the log asks for", () => {
   test("none where the weight or the reps are not known, or say nothing of a rep max", () => {
     const [row] = rows(["as_prescribed", 80]);
     for (const change of [
-      { target_reps_max: 6 }, { target_load_max: 85 }, { target_reps_min: 13, target_reps_max: 13 }, { mode: "time" },
+      { target_reps_max: 6 }, { target_load_max: 85 }, { target_reps_min: 13, target_reps_max: 13 }, { mode: "time" }, { side: "alternating" },
       { load_semantics: "bodyweight", target_load_min: null, target_load_max: null }, { actual_reps: "0" },
     ]) expect(repsLeftRow([{ ...row, ...change }])).toBeNull();
     expect(repsLeftRow([{ ...row, target_reps_max: 6, status: "done", actual_reps: "5" }])).not.toBeNull();

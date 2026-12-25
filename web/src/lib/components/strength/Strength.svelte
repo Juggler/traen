@@ -58,6 +58,7 @@
   </section>
 {:else}
   <h2 class="gtitle">Strength</h2>
+  {#if parts.some((part) => part.recent.some((e) => e.one))}<p class="how">Rep maxes are estimated from your sets.</p>{/if}
   <div class="page">
     {#each parts as part (part.id)}
       <section class="card group" aria-labelledby="part-{part.id}">
@@ -84,6 +85,7 @@
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
   h2, h3 { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
   .gtitle { margin-bottom: var(--space-4); font: 800 var(--fs-title)/1.1 var(--font-display); font-stretch: var(--display-stretch); }
+  .how { margin: calc(-1 * var(--space-3)) 0 var(--space-4); font: 400 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-2); }
   .none { margin: var(--space-2) 0; font: 400 var(--fs-ui)/1.5 var(--font-ui); color: var(--ink-1); }
   /* The two figures' columns, before the row's 16 px arrow and its gap; the last sets take the line under them. */
   .cols { display: flex; padding-right: 24px; }

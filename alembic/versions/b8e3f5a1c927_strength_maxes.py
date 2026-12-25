@@ -7,7 +7,7 @@ Strength screen and Stats read it.
 The first statement bounds every lock this takes: after five seconds the upgrade fails instead of queueing
 readers behind it, and the deploy can be run again.
 
-**Downgrade** drops the table with what the athlete typed, so back it up first if it holds rows.
+**Downgrade** refuses while the table holds a row: a typed max is athlete data, and this table is the only place it is.
 
 Revision ID: b8e3f5a1c927
 Revises: d1a7c3e90b52
@@ -45,7 +45,7 @@ def upgrade() -> None:
         sa.Column("athlete_id", sa.Uuid(), server_default=sa.text("current_setting('app.athlete_id')::uuid"),
                   nullable=False),
         sa.CheckConstraint("reps BETWEEN 1 AND 5", name="ck_strength_max_reps"),
-        sa.CheckConstraint("load > 0", name="ck_strength_max_load"),
+        sa.CheckConstraint("load BETWEEN 0.5 AND 1000", name="ck_strength_max_load"),
         sa.CheckConstraint("load_unit IN ('kg', 'lb')", name="ck_strength_max_unit"),
         sa.ForeignKeyConstraint(["athlete_id"], ["athletes.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
@@ -67,4 +67,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """FORCE hides every row from the owner, the role a downgrade runs as, so it is lifted first, in this same
+    transaction: the count is of the whole table, and a refusal rolls the lift back."""
+    op.execute(f"ALTER TABLE {_TABLE} NO FORCE ROW LEVEL SECURITY")
+    held = op.get_bind().execute(sa.text(f"SELECT count(*) FROM {_TABLE}")).scalar_one()
+    if held:
+        raise RuntimeError(
+            f"{_TABLE} holds {held} row(s) of athlete data with nowhere to go below this revision; "
+            "export them first. Nothing was changed."
+        )
     op.drop_table(_TABLE)

@@ -32,9 +32,9 @@ from traen.schemas.strength_page import (
 
 #: Every log on record.
 _ALL_DAYS = 365 * 50
-#: A lift is ready for a test when it was done on this many days of the last four weeks: the test is of the lift, not
-#: of learning it (E-S302).
-READY_DAYS, READY_SESSIONS = 28, 2
+#: A lift is ready for a test once this many of its sessions are on record, with sets that said something of its max
+#: on this many days of the last four weeks, so the first single never rests on an old estimate (E-S305).
+READY_SESSIONS, READY_DAYS, READY_WITHIN_DAYS = 3, 2, 28
 
 
 def build_strength_page(session: Session, *, as_of: dt.date, generated_at: dt.datetime) -> StrengthPayload:
@@ -51,8 +51,8 @@ def histories_of(session: Session, *, as_of: dt.date) -> list[ExerciseHistory]:
 def _exercise(history: ExerciseHistory, as_of: dt.date) -> ExerciseRow:
     now, tested, best = history.estimate(as_of), history.tested, history.best
     last = history.evidence[-1] if now else None
-    recent = {day.log.day for day in history.days if (as_of - day.log.day).days < READY_DAYS}
-    ready = history.kind.testable and now is not None and len(recent) >= READY_SESSIONS
+    recent = [seen for seen in history.evidence if (as_of - seen.day).days < READY_WITHIN_DAYS]
+    ready = history.kind.testable and len(history.days) >= READY_SESSIONS and len(recent) >= READY_DAYS
     return ExerciseRow(
         key=history.key, title=history.title, body_part=history.kind.body_part, unit=history.unit,
         estimated=history.kind.estimated,

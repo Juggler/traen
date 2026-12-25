@@ -22,7 +22,7 @@
 {#snippet chevron()}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>{/snippet}
 
 <ul class="list">
-  {#each rows as row (row.metric)}
+  {#each rows as row (row.exercise ?? row.metric)}
     <li class:newest={row === newest}>
       {#if opens(row)}
         <a class="row" href={routeHash(opens(row))}>

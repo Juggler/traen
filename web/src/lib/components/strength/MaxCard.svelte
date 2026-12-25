@@ -63,7 +63,7 @@
     <Fold title open={testing} controls="{uid}-test" ontoggle={() => (testing = !testing)}>Test your 1 rep max</Fold>
     <div id="{uid}-test" class="fold" hidden={!testing}>
       {#if test}
-        <p>Only on a machine, in a rack with safeties or with a spotter.</p>
+        <p>Only when rested, with no pain or injury in what the lift loads, and on a machine, in a rack with safeties or with a spotter.</p>
         <ol class="steps">
           {#each test.warm_up as step (step.reps)}
             <li><span>Warm-up</span><b class="tnum">{lifted(step.load)} {unit} × {step.reps}</b></li>
@@ -75,11 +75,12 @@
           <li><span>2 or more left</span><b class="tnum">add {lifted(test.step)} {unit}</b></li>
           <li><span>1 left</span><b class="tnum">add {lifted(test.last_step)} {unit}</b></li>
           <li><span>None left, or a miss</span><b>done</b></li>
+          <li><span>Missed the first single</span><b class="tnum">take {lifted(test.step)} {unit} off, once</b></li>
         </ul>
-        <p>Stop after 6 singles. The heaviest you lifted is your max.</p>
+        <p>Your max is the single with none left, or the last one before a miss. Stop after 6 singles: with reps still left then, it is not your max.</p>
         <Button variant="secondary" onclick={() => type("1")}>Save your max</Button>
       {:else}
-        <p>Do this lift in two sessions within four weeks first, so the test measures the lift and not learning it.</p>
+        <p>First do this lift in three sessions, two of them in the last four weeks, and log the reps you had left. A lift still new to you tests low.</p>
       {/if}
     </div>
   {/if}

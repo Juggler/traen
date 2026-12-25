@@ -214,7 +214,8 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
   sets and, where the lift has one, its one and three rep max; what was not done in three months is folded under
   its card. An exercise leads with those figures and their likely range, then the curve with that range behind it
   and the heaviest set of each day as dots, so an estimate never reads as something lifted. The test and a max typed
-  in are folded: they are for a day a month. Two columns from a 1000 px window, the sessions beside the rest.
+  in are folded: they are for a day a month. Back from an exercise is the screen that opened it (a session), else the
+  list, which then takes the exercise's place in history. Two columns from a 1000 px window, the sessions beside the rest.
 - **A session**: its card (title, figures, the intensity profile) on the left, held in view while the
   sheet on the right (the action, structure, kit, purpose, notes, changes) scrolls. A card is held only
   while it fits the window; a taller one scrolls with the page, so its foot is never out of reach.

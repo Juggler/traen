@@ -43,7 +43,8 @@ const FROM = {
 /** Where the estimate comes from: "As of Tue 3 Dec, from the reps you said were left." */
 export function basis(exercise, today) {
   const stale = exercise.est_on < addDays(today, -STALE_DAYS);
-  return `${stale ? "Last estimate" : "As of"} ${dayOf(exercise.est_on, today)}, ${FROM[exercise.est_from]}.`;
+  const typed = exercise.est_from === "stated" && exercise.maxes.some((m) => m.date === exercise.est_on && m.reps > 1);
+  return `${stale ? "Last estimate" : "As of"} ${dayOf(exercise.est_on, today)}, ${typed ? "from the set you typed in" : FROM[exercise.est_from]}.`;
 }
 
 /** Store a max the athlete typed in, and take one back. */

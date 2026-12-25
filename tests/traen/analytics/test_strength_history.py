@@ -112,5 +112,22 @@ def test_a_day_with_a_log_and_a_typed_max_is_one_piece_of_evidence():
     assert _with_maxes(logged, _typed(0, 100)).states == _with_maxes(logged).states
 
 
+@pytest.mark.parametrize("sets, typed, says", [
+    # Below a set of that day for as many reps, it is no max.
+    ([_set(100)], (90, 1), (100, 5, "stated")),
+    # The athlete's own statement speaks before a guess at the reps left, and after a test.
+    ([_set(100, 8, left=3)], (110, 3), (110, 3, "stated")),
+    ([_set(120, 1, left=0)], (110, 3), (120, 1, "tested")),
+])
+def test_what_a_max_typed_on_a_day_with_a_log_says(sets, typed, says):
+    (seen,) = _with_maxes({0: sets}, _typed(0, *typed)).evidence
+    assert (seen.load, seen.reps, seen.basis) == says
+
+
+def test_the_smallest_max_the_app_takes_still_reads_in_the_other_unit():
+    """A load that rounded to 0 raised, and took the Strength screen and Stats with it."""
+    assert _with_maxes({0: [_set(80)]}, _typed(3, 0.5, unit="lb")).estimate(DAY + dt.timedelta(days=3)) is not None
+
+
 def test_a_typed_max_of_an_exercise_never_logged_names_nothing():
     assert exercise_histories([], [_typed(0, 100)]) == []

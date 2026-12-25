@@ -171,15 +171,23 @@ def _history(key: str, days: list[ExerciseDay], maxes: Sequence[StrengthMax]) ->
 
 
 def _evidence(days: list[ExerciseDay], maxes: Sequence[StrengthMax], unit: str | None) -> list[Evidence]:
-    """One piece a calendar day: two sessions of one day read as one, and a typed max beside them, whichever says
-    most."""
+    """One piece a calendar day, two sessions of one day read as one: a test, else what the athlete typed, else the
+    set that says most. A typed max that a set logged that day beats, heavier for as many reps, is no max."""
     by_day: dict[dt.date, list[LoggedSet]] = defaultdict(list)
     for day in days:
         by_day[day.log.day] += day.sets
-    found = [seen for day, sets in by_day.items() if (seen := evidence_of(day, sets)) is not None]
-    found += [Evidence(value.lifted_on, in_unit(value.load, value.load_unit, unit), value.reps, 0,
-                       "tested" if value.reps == 1 else "stated") for value in maxes]
-    return list({seen.day: seen for seen in sorted(found, key=lambda seen: (seen.day, says_most(seen)))}.values())
+    logged = [seen for day, sets in by_day.items() if (seen := evidence_of(day, sets)) is not None]
+    typed = [seen for value in maxes
+             if not _beaten(seen := Evidence(value.lifted_on, in_unit(value.load, value.load_unit, unit), value.reps, 0,
+                                             "tested" if value.reps == 1 else "stated"), by_day[value.lifted_on])]
+    ranked = sorted([*((seen.day, seen.basis == "tested", False, says_most(seen), seen) for seen in logged),
+                     *((seen.day, seen.basis == "tested", True, says_most(seen), seen) for seen in typed)])
+    return list({day: seen for day, *_, seen in ranked}.values())
+
+
+def _beaten(typed: Evidence, sets: list[LoggedSet]) -> bool:
+    return any((value.done.actual_load or 0) > typed.load and (value.done.actual_reps or 0) >= typed.reps
+               and value.done.load_semantics == "external" for value in sets)
 
 
 def in_unit(load: float, was: str, unit: str | None) -> float:

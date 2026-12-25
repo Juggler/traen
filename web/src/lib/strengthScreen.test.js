@@ -18,10 +18,13 @@ describe("the list of exercises", () => {
 
 describe("where an estimate comes from", () => {
   test("its day and its set, and that it is the last one when nothing has said more in four weeks", () => {
-    expect(basis({ est_on: "2026-11-22", est_from: "stated" }, today))
+    expect(basis({ est_on: "2026-11-22", est_from: "stated", maxes: [] }, today))
       .toBe("As of Sun 22 Nov, from the reps you said were left.");
-    expect(basis({ est_on: "2026-11-21", est_from: "planned" }, today))
+    expect(basis({ est_on: "2026-11-21", est_from: "planned", maxes: [] }, today))
       .toBe("Last estimate Sat 21 Nov, from the reps your plan asked you to leave.");
+    // A typed set of three is stated too, and nobody was asked how many reps were left.
+    expect(basis({ est_on: "2026-12-18", est_from: "stated", maxes: [{ date: "2026-12-18", reps: 3 }] }, today))
+      .toBe("As of Fri 18 Dec, from the set you typed in.");
   });
 
   test("a day of another year says its year", () => {

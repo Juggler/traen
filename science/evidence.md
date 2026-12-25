@@ -3467,13 +3467,20 @@ The checked claims traen's rules rest on. The rules for this file and the source
   with 0 to 5 left on a chest press, 0 to 3 on a leg press, and by more than two with 7 to 10 left; trained lifters on
   the bench press by -0.17 (SD 1.00). In one long squat set it missed by 2 to 5 reps. So a stated number carries one
   rep of noise and a habit that lasts, five or more left is no evidence, and the mean error is not corrected. That a
-  set done at the plan's reps left errs in the same way is traen's judgement; nobody observed it.
+  set done at the plan's reps left errs in the same way is traen's judgement; nobody observed it. Asked at the end of
+  each of five sets of 10 at 70 %, the estimate predicted the true reps left in sets 3, 4 and 5. So the app asks once,
+  of the last set at the heaviest weight, right after it; that set is the most tired, so the estimate leans low. Once
+  the athlete has said what was left after a set, the plan's effort no longer stands for sets as heavy or lighter that
+  day, even when the answer says too little to use.
 - **Source:** [Halperin et al. 2022](sources/halperin-2022-repetitions-in-reserve.md), [Hackett et al.
-  2017](sources/hackett-2017-estimated-reps-to-failure.md), [Refalo et al.
+  2017](sources/hackett-2017-estimated-reps-to-failure.md), [Hackett et al.
+  2012](sources/hackett-2012-estimated-reps-scale.md), [Refalo et al.
   2024](sources/refalo-2024-rir-accuracy-bench.md), [Zourdos et al. 2021](sources/zourdos-2021-rir-proximity-squat.md)
-- **Strength:** meta-analysis and three studies, all by their abstracts; judgement: the planned effort
+- **Strength:** meta-analysis and four studies, all by their abstracts; judgement: the planned effort and what
+  replaces it, the lean of the last set
 - **Checked:** 2026-12-25, by sport-science-reviewer, for the strength history and rep max (D317, pre and post review)
-- **Used in:** `traen/analytics/strength_max.py` (`OFFSET_SD`, `EASY`, `reps_left`); **Status:** current
+- **Used in:** `traen/analytics/strength_max.py` (`OFFSET_SD`, `EASY`, `reps_left`, `evidence_of`),
+  `web/src/lib/strength.js` (`repsLeftRow`); **Status:** current
 
 ### E-S300: A one rep max can rise several percent a week in an endurance athlete who takes up heavy lifting, and holds for weeks without it
 - **Claim:** runners gained 33.2 % in the half squat in 8 weeks, female endurance athletes 40 % (SD 15) in leg
@@ -3517,13 +3524,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
   rest up to 5 minutes and take 3 to 8 attempts. Female endurance athletes learned the test first, then opened about 5
   % under the expected max and added about 5 % after each lift made; men new to lifting gained 2 kg from a first test
   to a second by learning it. So traen tests a lift trained in recent weeks. A failed squat was 102.8 % (SD 1.1) of
-  the max, so a miss at the next step (at most 6 % up) makes the single before it the max. The first single is at 90 %
+  the max, so a miss at most 6 % up makes the single before it the max. The app rounds its step to 2.5 kg or 5 lb, so it
+  can be 7.4 % of the first single, and more under an estimate of 46 kg; a miss there leaves the single at what the
+  athlete said was left. After a missed first single the weight goes down one step, once (the NSCA's protocol: 2.5 to
+  5 % for the upper body, 5 to 10 % for the lower). The first single is at 90 %
   because an untested endurance athlete's estimate can read high (E-S301); that, the steps by the reps left and the
   limit of six are traen's choices.
 - **Source:** [Grgic et al. 2020](sources/grgic-2020-1rm-reliability.md), [Comfort and McMahon
   2015](sources/comfort-2015-back-squat-reliability.md), [Vikmoen et al.
   2016](sources/vikmoen-2016-heavy-strength-female-endurance.md), [Urquhart et al.
-  2015](sources/urquhart-2015-split-squat-1rm.md), [Carroll et al. 2017](sources/carroll-2017-graded-back-squat.md)
+  2015](sources/urquhart-2015-split-squat-1rm.md), [Carroll et al. 2017](sources/carroll-2017-graded-back-squat.md),
+  [HPRC](sources/hprc-nsca-1rm-protocol.md)
 - **Strength:** systematic review (results), two studies (protocol) and two by their abstracts; judgement: the
   opening, the steps and the limit
 - **Checked:** 2026-12-25, by sport-science-reviewer, for the strength history and rep max (D317, pre and post review)
@@ -3552,3 +3563,21 @@ The checked claims traen's rules rest on. The rules for this file and the source
   exclusion
 - **Checked:** 2026-12-25, by sport-science-reviewer (D317, post review)
 - **Used in:** `traen/analytics/strength_catalogue.py` (`_NO_ESTIMATE`); **Status:** current
+
+### E-S305: When a one rep max test is offered, and to whom it is a risk
+- **Claim:** the Strength screen offers the test for a lift with three sessions on record and, on two days of the last
+  28, a set that said something of its max, so the first single never rests on an old estimate. That does not remove
+  learning: untrained women of 66 needed 8 to 9 sessions before a knee extension max settled (young women 3 to 4) and
+  gained 22 % by practice; at 75, three sessions were enough. Testing injured 11 of 57 healthy people of 70 to 79, 2 of
+  83 aged about 66, both without lifting experience, and none of 61 cardiac patients. No study of people with a current
+  injury was found, so the screen says not to test with pain or an injury. How well a max typed from memory matches a
+  tested one is unknown.
+- **Source:** [Ploutz-Snyder and Giamis 2001](sources/ploutz-snyder-2001-1rm-familiarization.md), [Phillips et al.
+  2004](sources/phillips-2004-1rm-reliability-older-adults.md), [Pollock et al.
+  1991](sources/pollock-1991-injuries-elderly-training.md), [Shaw et al.
+  1995](sources/shaw-1995-1rm-injuries-elderly.md), [Adams et al.
+  1999](sources/adams-1999-cardiac-rehab-strength.md)
+- **Strength:** five small studies by their abstracts; judgement: the 28 days, the two days, the warning
+- **Checked:** 2026-12-25, by sport-science-reviewer (D317, third part, post review)
+- **Used in:** `traen/pages/strength.py` (`READY_SESSIONS`, `READY_DAYS`, `READY_WITHIN_DAYS`),
+  `web/src/lib/components/strength/MaxCard.svelte`; **Status:** current

@@ -298,7 +298,7 @@ export const REPS_LEFT = [0, 1, 2, 3, 4, 5];
 export function repsLeftRow(rows) {
   const known = (actual, low, high) => finiteOrNull(actual) ?? (low === high ? finiteOrNull(low) : null);
   const load = (row) => (row.load_semantics === "external" ? known(row.actual_load, row.target_load_min, row.target_load_max) : null) ?? 0;
-  const lifted = rows.filter((row) => row.mode === "reps" && row.status !== "skipped" && load(row) > 0);
+  const lifted = rows.filter((row) => row.mode === "reps" && row.side !== "alternating" && row.status !== "skipped" && load(row) > 0);
   const row = lifted.findLast((one) => load(one) === Math.max(...lifted.map(load)));
   const reps = row && known(row.actual_reps, row.target_reps_min, row.target_reps_max);
   return row && row.status !== "pending" && reps > 0 && reps <= MOST_REPS ? row : null;

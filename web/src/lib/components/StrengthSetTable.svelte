@@ -190,12 +190,19 @@
   // many reps were left stays open for the answer, which moves on in its place.
   function advance(blockIndex, itemIndex) {
     const key = exerciseKey(blockIndex, itemIndex);
-    const rows = rowsForExercise(draft, blockIndex, itemIndex);
-    if (rows.some((row) => row.status === "pending")) return;
-    const asked = session.structure.blocks[blockIndex].items[itemIndex].rep_max && repsLeftRow(rows);
-    if (asked && repsLeftOf(asked) == null) return;
-    openKey = nextPendingExercise(draft, key);
+    if (rowsForExercise(draft, blockIndex, itemIndex).some((row) => row.status === "pending")) return;
+    if (!unsaid().includes(key)) openKey = onward(key);
   }
+  /** The set of an exercise whose reps left are asked for, or null (`repsLeftRow`). */
+  const askedRow = (item, blockIndex, itemIndex) =>
+    (item.rep_max ? repsLeftRow(rowsForExercise(draft, blockIndex, itemIndex)) : null);
+  /** The exercises whose reps left are asked for and not said yet, in plan order. */
+  const unsaid = () => session.structure.blocks.flatMap((block, b) => block.items.map((item, i) => {
+    const row = askedRow(item, b, i);
+    return row && repsLeftOf(row) == null ? exerciseKey(b, i) : null;
+  })).filter(Boolean);
+  /** What opens after `key`: the next exercise with sets to log, and with none the first still asking. */
+  const onward = (key) => nextPendingExercise(draft, key) ?? unsaid()[0] ?? null;
   function wasIncomplete(blockIndex, itemIndex) {
     return rowsForExercise(draft, blockIndex, itemIndex).some((row) => row.status === "pending");
   }
@@ -220,8 +227,9 @@
     const first = repsLeftOf(row) == null;
     row.effort = repsLeftOf(row) === left ? null : { mode: "rir", value: left };
     queueSave();
-    // On a log with nothing left to do the exercise stays open, with the answer in view.
-    if (first && progress.pending) advance(row.block_index, row.item_index);
+    // The exercise stays open while it has a set to do, and when nothing is left to log or to say.
+    const key = exerciseKey(row.block_index, row.item_index);
+    if (first && !wasIncomplete(row.block_index, row.item_index)) openKey = onward(key) ?? key;
   }
   function exact(row, field, event) {
     editExact(row, field, event.currentTarget.value);
@@ -233,7 +241,9 @@
     // A superset cycles through the same members every round, so finishing one
     // round is not a reason to move — and moving would collapse a member the
     // athlete is still typing into. Advance only once the block is fully logged.
-    if (currentRound(draft, blockIndex) == null) openKey = nextPendingExercise(draft, openKey);
+    if (currentRound(draft, blockIndex) == null) {
+      openKey = unsaid().find((key) => key.startsWith(`${blockIndex}:`)) ?? onward(openKey);
+    }
   }
   $effect(() => {
     live = { planned: progress.planned, logged: progress.logged, pending: progress.pending };
@@ -256,7 +266,7 @@
         takeInRestoredSets();
       }
       const marked = markAllAsPrescribed(draft);
-      openKey = nextPendingExercise(draft, openKey);
+      openKey = onward(openKey);
       if (marked || !fresh) await saveNow();
     } finally {
       loggingAll = false;
@@ -345,7 +355,7 @@
         {#if item.regression}<p class="cue">If needed: {item.regression}</p>{/if}
 
         {#if rows.length && !locked}
-          {@const asked = item.rep_max ? repsLeftRow(rows) : null}
+          {@const asked = askedRow(item, blockIndex, itemIndex)}
           <div class="settable">
             {#each rows as row (row.set_index)}
               {@const outcome = liveOutcome(row)}

@@ -30,7 +30,7 @@
   const legend = $derived([
     ...(curve.length ? [{ label: "1 rep max and its likely range", swatch: "line", tone: "var(--chart-line)" }] : []),
     { label: "Heaviest set", swatch: "dot", tone: "var(--ink-1)" },
-    ...(curve.some((p) => p.tested) ? [{ label: "Tested", swatch: "ring", tone: "var(--ink-0)" }] : []),
+    ...(curve.some((p) => p.tested) ? [{ label: "Tested that day", swatch: "ring", tone: "var(--ink-0)" }] : []),
   ]);
 
   function onMove(event) {

@@ -146,3 +146,26 @@ def test_the_log_asks_the_reps_left_once_an_exercise(page_factory, dashboard_url
                                                                            timeout=TIMEOUT)
     page.get_by_role("button", name="Back to Session").click()
     expect(squat).to_be_visible(timeout=TIMEOUT)
+
+    # From the exercise to one of its sessions and Back: the exercise again, and it still leads to the session.
+    squat.click()
+    page.get_by_role("link", name="Rep max and history").click()
+    lead = page.get_by_role("region", name="Back squat")
+    expect(lead).to_be_visible(timeout=TIMEOUT)
+    page.get_by_role("region", name="4 sessions").get_by_role("link").first.click()
+    page.get_by_role("button", name="Back to Exercise").click(timeout=TIMEOUT)
+    expect(lead).to_be_visible(timeout=TIMEOUT)
+    page.get_by_role("button", name="Back to Session").click()
+    expect(squat).to_be_visible(timeout=TIMEOUT)
+
+
+def test_back_from_an_exercise_a_card_opened_leads_to_the_list_and_out(page_factory, dashboard_url):
+    """The Stats card opens an exercise past the list: Back shows the list, and Back again is Stats, not a loop."""
+    seed_lifts(weeks=3)
+    page = page_factory(viewport={"width": 390, "height": 844})
+    sign_in(page, dashboard_url, "#/stats/tbl.strength")
+    page.locator('[data-view="tbl.strength"]').get_by_role("link", name="Back squat").click(timeout=TIMEOUT)
+    page.get_by_role("button", name="Back to Strength").click(timeout=TIMEOUT)
+    expect(page.get_by_role("region", name="Lower body")).to_be_visible(timeout=TIMEOUT)
+    page.get_by_role("button", name="Back to Stats").click()
+    expect(page.get_by_role("link", name="All 9 exercises")).to_be_visible(timeout=TIMEOUT)

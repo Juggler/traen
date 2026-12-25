@@ -438,7 +438,8 @@ TABLES: tuple[Table, ...] = (
                "means the planned load; 0 when all are the athlete's own.",
                TRAEN, _BINARY),
             _c("effort", "REAL", None, "The athlete's effort for the set on effort_scale.", ATHLETE),
-            _c("effort_scale", "TEXT", None, "rpe (0-10) or rir (reps in reserve).", ATHLETE, "rpe, rir"),
+            _c("effort_scale", "TEXT", None, "rpe (0-10) or rir (reps in reserve; 5 may mean 5 or more).", ATHLETE,
+               "rpe, rir"),
             _c("reps_left", "REAL", None, "Reps left in reserve after the set: effort's, else the middle of the "
                "planned effort for a set that went as planned.", TRAEN),
             _c("reps_left_from", "TEXT", None, "stated: the athlete said it; planned: the plan asked for it and "

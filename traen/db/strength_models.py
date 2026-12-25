@@ -37,7 +37,7 @@ class StrengthMax(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
 
     __table_args__ = (
         CheckConstraint(f"reps BETWEEN 1 AND {MOST_MAX_REPS}", name="ck_strength_max_reps"),
-        CheckConstraint("load > 0", name="ck_strength_max_load"),
+        CheckConstraint("load BETWEEN 0.5 AND 1000", name="ck_strength_max_load"),
         CheckConstraint("load_unit IN ('kg', 'lb')", name="ck_strength_max_unit"),
         Index("ix_strength_maxes_live", "athlete_id", "lifted_on", postgresql_where=text("withdrawn_at IS NULL")),
     )

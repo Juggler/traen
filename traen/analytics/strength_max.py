@@ -49,7 +49,8 @@ RANGE = 1.2816
 #: Sets of more reps to failure than this say little of one rep; so does a set left this many reps short.
 MOST_REPS = 12
 EASY = 5
-#: A single is the day's max when the lift missed after it was at most this much heavier: the test's largest step.
+#: A single is the day's max when the lift missed after it was at most this much heavier. The test's step can be more
+#: once rounded to the plates (:func:`ladder_of`); a miss there leaves the single at what the athlete said was left.
 NEXT_STEP = 1.06
 #: The test's warm-up, reps and their share of the estimated max, and the share its first single is at (E-S302).
 TEST_WARM_UP = ((5, 0.5), (3, 0.7), (2, 0.8))
@@ -146,8 +147,9 @@ def evidence_of(day: dt.date, sets: Iterable[LoggedSet]) -> Evidence | None:
     day, since sets of one day share its fatigue and its judgement.
 
     A set is left out when a heavier one was done that day for as many reps or more: a ramp or a warm-up says nothing
-    its heavier sets do not. A single, the day's heaviest lift, is all out when the athlete said nothing was left, or
-    missed the next step up (:data:`NEXT_STEP`), whatever they had said was left."""
+    its heavier sets do not. So is the plan's effort of a set once the athlete said what was left after one as heavy
+    or heavier, even when their word is too many to use (E-S299). A single, the day's heaviest lift, is all out when
+    the athlete said nothing was left, or missed the next step up (:data:`NEXT_STEP`), whatever they had said."""
     lifted = [value for value in sets
               if value.done.status in PERFORMED and value.done.mode == "reps" and value.done.actual_load
               and value.done.load_semantics == "external" and value.done.side != "alternating"]
@@ -155,9 +157,12 @@ def evidence_of(day: dt.date, sets: Iterable[LoggedSet]) -> Evidence | None:
     made = [(value.done.actual_load, value.done.actual_reps, reps_left(value)) for value in lifted
             if value.done.actual_reps]
     heaviest = max(((load, reps) for load, reps, _ in made), default=None)
+    stated = max((load for load, _, left in made if left and left[1] == "stated"), default=0)
     found: list[Evidence] = []
     for load, reps, left in made:
         if any(other > load and done >= reps for other, done, _ in made):
+            continue
+        if left and left[1] == "planned" and load <= stated:
             continue
         all_out = left == (0, "stated") or any(load < miss <= NEXT_STEP * load for miss in missed)
         if all_out and (load, reps) == heaviest and reps == 1:

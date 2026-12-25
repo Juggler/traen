@@ -145,6 +145,12 @@ def _rir(reps: int, load: float, left: float) -> LoggedSet:
     # A ramp set never speaks over the work it led to.
     ([_rir(5, 50, 4), _logged(5, 80, planned=2.5)], (80, 5, "planned")),
     ([_logged(5, 80, planned=2.5), _logged(1, 60)], (80, 5, "planned")),
+    # Once the athlete said what was left, the plan's effort no longer stands for a set as heavy, even when their
+    # answer is no evidence ("5 or more", or too many reps); a word on a lighter ramp set leaves it standing.
+    ([_logged(5, 80, planned=2), _rir(5, 80, 5)], None),
+    ([_logged(10, 80, planned=2), _rir(10, 80, 3)], None),
+    ([_logged(5, 80, planned=2), _rir(5, 80, 3)], (80, 5, "stated")),
+    ([_rir(8, 60, 5), _logged(5, 80, planned=2)], (80, 5, "planned")),
     # The last of equal sets, a rep short, still speaks.
     ([_logged(6, 80), _rir(5, 80, 1)], (80, 5, "stated")),
 ])

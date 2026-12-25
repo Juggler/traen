@@ -86,7 +86,7 @@
   let selected = $state(DEFAULT_VIEW);
   let activityMode = $state(null);  // "index" when on #/activities
   let strengthAt = $state(null);  // on #/strength: an exercise's key, "" for the list of them
-  let fromSession = $state(false); // whether a session's screen opened it, which Back then returns to
+  let behind = $state(null);  // the route behind this screen's history entry, where its Back goes; null when none was shown
   let profileSub = $state("overview"); // overview · memory · zones · settings · suggest
   let memoryAt = $state(null);  // Memory's page: a group's or an entry's id, null for its overview
 
@@ -106,7 +106,6 @@
     const r = parseAppHash(window.location.hash);
     activityNav.openKey = r.kind === "activity" ? r.key : null;
     activityMode = r.kind === "activities" ? "index" : null;
-    fromSession = r.kind === "strength" && sessionNav.openId != null;
     sessionNav.openId = r.kind === "session" ? r.id : null;
     strengthAt = r.kind === "strength" ? r.key ?? "" : null;
     if (["activity", "activities", "session", "strength"].includes(r.kind)) return;
@@ -184,7 +183,14 @@
     sessionNav.openId = id;
   }
   // After the hash effect above, so a navigation the app made has its own history entry by now.
-  $effect(() => { void place; untrack(() => scrollMemory.arrive()); });
+  $effect(() => {
+    void place;
+    untrack(() => {
+      scrollMemory.arrive();
+      const from = scrollMemory.cameFrom();
+      behind = from ? parseAppHash(new URL(from).hash) : null;
+    });
+  });
   // An in-app Back is the browser's Back when the screen was opened from one this tab showed, so the
   // screen returned to opens where it was left; opened from a link or a notification, it closes.
   const backOr = (close) => () => (scrollMemory.cameFrom() ? history.back() : close());
@@ -192,9 +198,15 @@
   // A page of Memory goes back to its overview: where the athlete left it, when they came from there.
   const MEMORY = routeHash({ kind: "profile", sub: "memory" });
   const backToMemory = () => (scrollMemory.cameFrom()?.endsWith(MEMORY) ? history.back() : (memoryAt = null));
-  // So does an exercise, to the list of them, which a Stats card opens it past.
-  const STRENGTH = routeHash({ kind: "strength" });
-  const backToStrength = () => (scrollMemory.cameFrom()?.endsWith(STRENGTH) ? history.back() : (strengthAt = ""));
+  // So does an exercise, to the list of them. Opened past it (a Stats card, a link), the list takes the exercise's
+  // place in history, at its top, so the list's own Back leads on and not into the exercise again.
+  function backToStrength() {
+    if (behind?.kind === "strength" && !behind.key) return history.back();
+    history.replaceState(history.state, "", routeHash({ kind: "strength" }));
+    window.scrollTo(0, 0);
+    mainColumn()?.scrollTo(0, 0);
+    strengthAt = "";
+  }
 
   // Overlay routes have their own data even when mode names the page underneath.
   // Profile sub-pages with independent reads never need a snapshot.
@@ -451,14 +463,14 @@
   const titles = Object.fromEntries(PAGES.map((p) => [p.id, p.label]));
   // An opened screen's way back, named for the screen beneath it (TopBar): an activity or a session opened
   // from the list goes back to it, an activity opened over a session to the session, everything else to the
-  // page under it.
-  const beneath = $derived(titles[mode] ?? "Today");
+  // page under it. An exercise and its sessions open each other, and Back says which.
+  const beneath = $derived(behind?.kind === "strength" && behind.key ? "Exercise" : titles[mode] ?? "Today");
   const back = $derived(
     activityNav.openKey ? { label: activityMode === "index" ? "Activities" : sessionNav.openId ? "Session" : beneath,
                             onback: backOr(closeActivity) }
     : sessionNav.openId ? { label: activityMode === "index" ? "Activities" : beneath, onback: backOr(closeSession) }
     : activityMode === "index" ? { label: beneath, onback: backOr(() => (activityMode = null)) }
-    : strengthAt && fromSession ? { label: "Session", onback: () => history.back() }
+    : strengthAt && behind?.kind === "session" ? { label: "Session", onback: () => history.back() }
     : strengthAt ? { label: "Strength", onback: backToStrength }
     : strengthAt === "" ? { label: beneath, onback: backOr(() => (strengthAt = null)) }
     : mode === "profile" && profileSub === "suggest" ? { label: "Settings", onback: () => (profileSub = "settings") }
