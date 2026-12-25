@@ -26,7 +26,7 @@ from collections.abc import Iterable, Iterator
 from typing import Literal, NamedTuple
 
 from traen.analytics.strength_execution import LoggedSet
-from traen.schemas.strength import PERFORMED
+from traen.schemas.strength import PERFORMED, MaxBasis
 
 #: Reps to failure, the share of the one rep max they are done at, and the spread between people in reps (Nuzzo
 #: 2024, the general table; one rep at 100 % added). Straight lines between.
@@ -51,12 +51,15 @@ MOST_REPS = 12
 EASY = 5
 #: A single is the day's max when the lift missed after it was at most this much heavier: the test's largest step.
 NEXT_STEP = 1.06
+#: The test's warm-up, reps and their share of the estimated max, and the share its first single is at (E-S302).
+TEST_WARM_UP = ((5, 0.5), (3, 0.7), (2, 0.8))
+TEST_FIRST = 0.9
+#: The test's next single after one with two or more reps left, and after one with one left.
+TEST_STEP, TEST_LAST_STEP = 0.05, 0.025
+#: The smallest step a bar takes.
+_PLATES = {"kg": 2.5, "lb": 5.0}
 #: An estimate ends this many days after the last set that said something.
 LAPSES_DAYS = 365
-
-#: ``tested``: lifted all out, by the athlete's word. ``stated``: the athlete said how many reps were left.
-#: ``planned``: the plan's effort for a set that went as planned, which nobody observed.
-Basis = Literal["tested", "stated", "planned"]
 
 
 class Evidence(NamedTuple):
@@ -66,7 +69,7 @@ class Evidence(NamedTuple):
     load: float
     reps: int
     left: float
-    basis: Basis
+    basis: MaxBasis
 
     @property
     def one_rep(self) -> float:
@@ -93,6 +96,27 @@ class Estimate(NamedTuple):
     three: float
     three_low: float
     three_high: float
+
+
+class Ladder(NamedTuple):
+    """A one rep max test in weights a bar can hold: the warm-up's ``(reps, load)``, the first single, and what to add
+    after a single with two or more reps left, and with one."""
+
+    warm_up: list[tuple[int, float]]
+    first: float
+    step: float
+    last_step: float
+
+
+def ladder_of(one: float, unit: str) -> Ladder:
+    """The test for a lift whose one rep max is estimated at ``one`` (E-S302)."""
+    plates = _PLATES[unit]
+
+    def held(load: float) -> float:
+        return max(1, round(load / plates)) * plates
+
+    return Ladder([(reps, held(part * one)) for reps, part in TEST_WARM_UP], held(TEST_FIRST * one),
+                  held(TEST_STEP * one), held(TEST_LAST_STEP * one))
 
 
 def share(reps: float) -> tuple[float, float]:
@@ -140,10 +164,11 @@ def evidence_of(day: dt.date, sets: Iterable[LoggedSet]) -> Evidence | None:
             found.append(Evidence(day, load, 1, 0, "tested"))
         elif left is not None and left[0] < EASY and reps + left[0] <= MOST_REPS:
             found.append(Evidence(day, load, reps, *left))
-    return max(found, key=_says_most, default=None)
+    return max(found, key=says_most, default=None)
 
 
-def _says_most(evidence: Evidence) -> tuple[int, float]:
+def says_most(evidence: Evidence) -> tuple[int, float]:
+    """Which of a day's sets speaks for it: a test before the athlete's word before the plan's, then the highest."""
     return ("planned", "stated", "tested").index(evidence.basis), evidence.one_rep
 
 

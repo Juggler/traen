@@ -11,7 +11,7 @@ import math
 import pytest
 
 from traen.analytics.strength_execution import LoggedSet
-from traen.analytics.strength_max import CURVE, Evidence, estimate, evidence_of, followed, share
+from traen.analytics.strength_max import CURVE, Evidence, estimate, evidence_of, followed, ladder_of, share
 from traen.schemas.strength import StrengthSetActual, StrengthSetComparison
 
 START = dt.date(2026, 1, 5)
@@ -158,3 +158,13 @@ def test_one_set_speaks_for_a_day():
     planned, light, heavy = _logged(5, 90, planned=2), _rir(8, 80, 2), _rir(6, 85, 2)
     assert evidence_of(START, [planned, light, heavy]).load == 85
     assert evidence_of(START, [planned, _rir(1, 95, 0), heavy]).basis == "tested"
+
+
+@pytest.mark.parametrize("one, unit, warm_up, first, step, last_step", [
+    (100, "kg", [50, 70, 80], 90, 5, 2.5),
+    (143, "kg", [72.5, 100, 115], 127.5, 7.5, 2.5),
+    (31, "kg", [15, 22.5, 25], 27.5, 2.5, 2.5),  # never a step of nothing
+    (230, "lb", [115, 160, 185], 205, 10, 5),
+])
+def test_the_max_test_is_in_weights_a_bar_can_hold(one, unit, warm_up, first, step, last_step):
+    assert ladder_of(one, unit) == (list(zip((5, 3, 2), warm_up)), first, step, last_step)

@@ -64,11 +64,12 @@
     profile: lazy(() => import("./lib/components/profileScreens.js")),
     activity: lazy(() => import("./lib/components/activity/ActivityDetail.svelte")),
     activities: lazy(() => import("./lib/components/activity/ActivityIndex.svelte")),
+    strength: lazy(() => import("./lib/components/strength/Strength.svelte")),
   };
   // The code each screen (App's `screen`) waits on; the Profile's parts are one chunk.
   const codeOf = (name) => SCREENS[["memory", "settings", "suggest"].includes(name) ? "profile" : name] ?? null;
   // The screens whose own read their lazily loaded code starts (pageRead.svelte.js, `onread`).
-  const READ_IN_CODE = ["plan", "memory", "activity", "activities"];
+  const READ_IN_CODE = ["plan", "memory", "activity", "activities", "strength"];
 
   let mode = $state("today");
   // `todayRead` (`/api/today`): the opening summary and readiness. Calendar and session
@@ -84,11 +85,13 @@
   let refreshVersion = $state(0);
   let selected = $state(DEFAULT_VIEW);
   let activityMode = $state(null);  // "index" when on #/activities
+  let strengthAt = $state(null);  // on #/strength: an exercise's key, "" for the list of them
+  let fromSession = $state(false); // whether a session's screen opened it, which Back then returns to
   let profileSub = $state("overview"); // overview · memory · zones · settings · suggest
   let memoryAt = $state(null);  // Memory's page: a group's or an entry's id, null for its overview
 
   // ── Hash routing ──────────────────────────────────────────────────────────
-  // #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>] · #/session/<id> ·
+  // #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>] · #/session/<id> · #/strength[/<key>] ·
   // #/profile[/memory[/<id>]|/zones|/settings|/suggest]. The hash is the source of truth on load and on back/forward; state changes
   // write it back. Every #/coach… link opens the Coach page, an old one with a thread in it too.
   // Refresh keeps your place, links are shareable, and the phone back button
@@ -103,8 +106,10 @@
     const r = parseAppHash(window.location.hash);
     activityNav.openKey = r.kind === "activity" ? r.key : null;
     activityMode = r.kind === "activities" ? "index" : null;
+    fromSession = r.kind === "strength" && sessionNav.openId != null;
     sessionNav.openId = r.kind === "session" ? r.id : null;
-    if (r.kind === "activity" || r.kind === "activities" || r.kind === "session") return;
+    strengthAt = r.kind === "strength" ? r.key ?? "" : null;
+    if (["activity", "activities", "session", "strength"].includes(r.kind)) return;
     // Past the overlays, this is a real page route.
     if (r.kind === "stats") {
       mode = "stats";
@@ -132,7 +137,7 @@
     write: ({ y, main }) => { window.scrollTo(0, y); mainColumn()?.scrollTo(0, main); },
   });
   const place = $derived([mode, activityNav.openKey ? "activity" : activityMode ?? "", activityNav.openKey ?? "",
-    sessionNav.openId ?? "", profileSub, memoryAt ?? ""].join("|"));
+    sessionNav.openId ?? "", strengthAt ?? "-", profileSub, memoryAt ?? ""].join("|"));
   $effect.pre(() => {
     void place;
     untrack(() => scrollMemory.leave());
@@ -154,6 +159,7 @@
     const want = routeHash(activityNav.openKey ? { kind: "activity", key: activityNav.openKey }
       : sessionNav.openId ? { kind: "session", id: sessionNav.openId }
       : activityMode === "index" ? { kind: "activities" }
+      : strengthAt != null ? { kind: "strength", key: strengthAt }
       : mode === "profile" ? { kind: "profile", sub: profileSub, at: memoryAt }
       : mode === "stats" ? { kind: "stats", viewId: selected }
       : mode === "calendar" ? { kind: "calendar", week: weekNav.start }
@@ -186,16 +192,19 @@
   // A page of Memory goes back to its overview: where the athlete left it, when they came from there.
   const MEMORY = routeHash({ kind: "profile", sub: "memory" });
   const backToMemory = () => (scrollMemory.cameFrom()?.endsWith(MEMORY) ? history.back() : (memoryAt = null));
+  // So does an exercise, to the list of them, which a Stats card opens it past.
+  const STRENGTH = routeHash({ kind: "strength" });
+  const backToStrength = () => (scrollMemory.cameFrom()?.endsWith(STRENGTH) ? history.back() : (strengthAt = ""));
 
   // Overlay routes have their own data even when mode names the page underneath.
   // Profile sub-pages with independent reads never need a snapshot.
   const screen = $derived(activityNav.openKey ? "activity"
-    : sessionNav.openId ? "session" : activityMode ? "activities"
+    : sessionNav.openId ? "session" : activityMode ? "activities" : strengthAt != null ? "strength"
     : mode === "profile" && !["overview", "zones"].includes(profileSub) ? profileSub : mode);
   // Keep an individual detail navigation distinct from another on the same screen.
   // These identifiers stay internal; measurements receive only the screen name.
   const visibleRoute = $derived({ screen, session: sessionNav.openId, activity: activityNav.openKey,
-    week: weekNav.start, profile: profileSub, memory: memoryAt });
+    week: weekNav.start, exercise: strengthAt, profile: profileSub, memory: memoryAt });
   let foregroundRead = Promise.resolve(true);
   const trackForeground = (pending) => { foregroundRead = pending; };
   const todayResource = readResource((current) => {
@@ -261,7 +270,7 @@
       primaryOk = await Promise.resolve().then(codeOf(wanted.screen).load).then(Boolean, () => false);
     }
     await tick();
-    if (primaryOk && ["session", "calendar", "plan", "memory", "activity", "activities"].includes(wanted.screen)) {
+    if (primaryOk && ["session", "calendar", "plan", "memory", "activity", "activities", "strength"].includes(wanted.screen)) {
       try { primaryOk = (await foregroundRead) !== false; } catch { primaryOk = false; }
     }
     if (!current()) return true;
@@ -277,7 +286,7 @@
   $effect.pre(() => {
     const wanted = screen;
     // Item identifiers trigger new samples but are never passed to telemetry.
-    void sessionNav.openId; void activityNav.openKey; void weekNav.start; void profileSub;
+    void sessionNav.openId; void activityNav.openKey; void weekNav.start; void profileSub; void strengthAt;
     untrack(() => navigationStarted(wanted));
   });
   let accountVersion = auth.version;
@@ -449,6 +458,9 @@
                             onback: backOr(closeActivity) }
     : sessionNav.openId ? { label: activityMode === "index" ? "Activities" : beneath, onback: backOr(closeSession) }
     : activityMode === "index" ? { label: beneath, onback: backOr(() => (activityMode = null)) }
+    : strengthAt && fromSession ? { label: "Session", onback: () => history.back() }
+    : strengthAt ? { label: "Strength", onback: backToStrength }
+    : strengthAt === "" ? { label: beneath, onback: backOr(() => (strengthAt = null)) }
     : mode === "profile" && profileSub === "suggest" ? { label: "Settings", onback: () => (profileSub = "settings") }
     : mode === "profile" && memoryAt ? { label: "Memory", onback: backToMemory }
     : null
@@ -457,6 +469,7 @@
     activityNav.openKey ? "Activity"
     : sessionNav.openId ? "Session"
     : activityMode === "index" ? "Activities"
+    : strengthAt != null ? (strengthAt ? "Exercise" : "Strength")
     : mode === "profile" && profileSub === "suggest" ? "Suggestion"
     : mode === "profile" && profileSub !== "overview" ? `Profile · ${profileSub[0].toUpperCase()}${profileSub.slice(1)}`
     : (titles[mode] ?? "Traen")
@@ -470,7 +483,7 @@
 {:else if !auth.email}
   <Login forbidden={auth.forbidden} />
 {:else}
-<AppShell active={mode} onselect={(m) => { mode = m; closeSession(); closeActivity(); activityMode = null; profileSub = "overview"; memoryAt = null; showWeek(null); }}
+<AppShell active={mode} onselect={(m) => { mode = m; closeSession(); closeActivity(); activityMode = null; strengthAt = null; profileSub = "overview"; memoryAt = null; showWeek(null); }}
           {title} {meta} {back} withPlan={planTab.shown || mode === "plan"} screen={screen === "session" && sessionRecorded ? "recording" : screen}>
   {#snippet body()}
     {#if activityNav.openKey}
@@ -484,6 +497,9 @@
     {:else if activityMode === "index"}
       {#snippet activities(m)}<m.default {refreshVersion} onread={trackForeground} />{/snippet}
       {@render lazyScreen(SCREENS.activities, activities)}
+    {:else if strengthAt != null}
+      {#snippet strength(m)}<m.default at={strengthAt} {refreshVersion} onread={trackForeground} />{/snippet}
+      {@render lazyScreen(SCREENS.strength, strength)}
     {:else if mode === "today"}
       {#if todayError}
         <!-- The check-ins load on their own: a failed read does not stop the athlete

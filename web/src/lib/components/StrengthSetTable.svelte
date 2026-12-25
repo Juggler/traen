@@ -14,9 +14,11 @@
   // holds still shows (its dots, the top set).
   import { onDestroy, untrack } from "svelte";
   import ReportFields from "./ReportFields.svelte";
+  import Scale from "./Scale.svelte";
   import SetDots from "./SetDots.svelte";
   import StrengthProgression from "./StrengthProgression.svelte";
   import {
+    REPS_LEFT,
     adoptRestoredSets,
     confirmRound,
     createStrengthSaveQueue,
@@ -29,6 +31,8 @@
     markAllAsPrescribed,
     markStrengthDraftSaved,
     nextPendingExercise,
+    repsLeftOf,
+    repsLeftRow,
     roundGroup,
     rowsForExercise,
     serializeStrengthDraft,
@@ -182,10 +186,14 @@
   }
 
   // Auto-advance fires only on a discrete confirm — never while typing, which
-  // would collapse the field under the athlete's finger mid-entry.
+  // would collapse the field under the athlete's finger mid-entry. An exercise that has just asked how
+  // many reps were left stays open for the answer, which moves on in its place.
   function advance(blockIndex, itemIndex) {
     const key = exerciseKey(blockIndex, itemIndex);
-    if (rowsForExercise(draft, blockIndex, itemIndex).some((row) => row.status === "pending")) return;
+    const rows = rowsForExercise(draft, blockIndex, itemIndex);
+    if (rows.some((row) => row.status === "pending")) return;
+    const asked = session.structure.blocks[blockIndex].items[itemIndex].rep_max && repsLeftRow(rows);
+    if (asked && repsLeftOf(asked) == null) return;
     openKey = nextPendingExercise(draft, key);
   }
   function wasIncomplete(blockIndex, itemIndex) {
@@ -207,6 +215,13 @@
     row.effort = null;
     queueSave();
     if (incomplete) advance(row.block_index, row.item_index);
+  }
+  function pickLeft(row, left) {
+    const first = repsLeftOf(row) == null;
+    row.effort = repsLeftOf(row) === left ? null : { mode: "rir", value: left };
+    queueSave();
+    // On a log with nothing left to do the exercise stays open, with the answer in view.
+    if (first && progress.pending) advance(row.block_index, row.item_index);
   }
   function exact(row, field, event) {
     editExact(row, field, event.currentTarget.value);
@@ -330,6 +345,7 @@
         {#if item.regression}<p class="cue">If needed: {item.regression}</p>{/if}
 
         {#if rows.length && !locked}
+          {@const asked = item.rep_max ? repsLeftRow(rows) : null}
           <div class="settable">
             {#each rows as row (row.set_index)}
               {@const outcome = liveOutcome(row)}
@@ -379,6 +395,13 @@
                   <span class="rowissue">{issueFor(row)}</span>
                 {:else if outcome !== "pending" && outcome !== "on_target" && outcome !== "skipped"}
                   <span class="rowissue outcome">{capitalised(outcome.replaceAll("_", " "))}</span>
+                {/if}
+                {#if row === asked}
+                  <div class="left">
+                    <p>How many more reps could you have done?</p>
+                    <Scale values={REPS_LEFT} chosen={repsLeftOf(row)} label={`Set ${row.set_index}: how many more reps could you have done?`}
+                           textOf={(n) => (n === REPS_LEFT.at(-1) ? `${n}+` : n)} onpick={(n) => pickLeft(row, n)} />
+                  </div>
                 {/if}
               </div>
             {/each}
@@ -631,6 +654,8 @@
   .skip.on { color: var(--missed); }
   .skip:disabled { text-decoration: none; color: var(--ink-3); }
   .rowissue { grid-column: 3 / -1; padding: 0 0 var(--space-2); font: 600 var(--fs-meta) var(--font-ui); color: var(--warn); }
+  .left { grid-column: 1 / -1; padding: var(--space-1) 0 var(--space-3); }
+  .left p { margin: 0 0 var(--space-2); font: 500 var(--fs-small) var(--font-ui); color: var(--ink-1); }
   .note { margin: var(--space-2) 2px; font: 400 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-2); }
 
   /* The record is a section of the sheet under its hairline, as the log's blocks are, not a well inside it. */

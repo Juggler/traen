@@ -1,7 +1,7 @@
 """The dashboard REST layer (step 4a): the pages, served through the page cache.
 
 Same app, same core, same Google identity as the Google login. Today, Week, Grid, Session,
-Activity, Plan and Stats/Profile are built by ``traen.pages`` and kept there until a write makes
+Activity, Plan, Strength and Stats/Profile are built by ``traen.pages`` and kept there until a write makes
 them stale (``traen.pages.cache``); this layer validates the request, adds what belongs to the requester
 (the identity on Today) and what no page reads (the coach's cost card on Stats, ``traen.app.coach_cost``; the
 whole of Memory, ``traen.app.memory``), and records ``cache=hit|miss|wait`` on the request's log line. Returns the
@@ -125,6 +125,12 @@ def effort_ask(athlete_id: uuid.UUID = Depends(require_athlete)):
     """Today's question about a hard run or ride (D313), read once Today is drawn. It names no failure of its own: a
     read that fails asks nothing."""
     return JSONResponse(_serve(athlete_id, PageRequest(page=PageName.EFFORT_ASK), "effort_ask_build").document)
+
+
+@router.get("/strength")
+def strength(athlete_id: uuid.UUID = Depends(require_athlete)):
+    """Strength: every exercise done, with its rep max and its sessions (``traen.pages.strength``)."""
+    return JSONResponse(_serve(athlete_id, PageRequest(page=PageName.STRENGTH), "strength_build").document)
 
 
 def _iso_week(week: str) -> dt.date:

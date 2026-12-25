@@ -1,12 +1,15 @@
 <script>
-  // Personal bests: a short list, a row a record, each a link to the activity that set it where the
-  // payload names one. The newest record, the one the card's number speaks for, is the list's one
+  // Personal bests, and the Strength card's rep maxes: a short list, a row a record, each a link to the activity
+  // that set it, or to its exercise, where the payload names one. The Strength card ends in the way to them all. The newest record, the one the card's number speaks for, is the list's one
   // highlight: the selected state's bar in the accent, and its day in ink.
   import { fullDate } from "../../dates.js";
   import { routeHash } from "../../routes.js";
+  import { count } from "../../words.js";
 
   let { data } = $props();
   const rows = $derived(data.rows ?? []);
+  const opens = (row) => (row.exercise ? { kind: "strength", key: row.exercise }
+    : row.activity_key ? { kind: "activity", key: row.activity_key } : null);
   // The server's own tie-break: the first of the newest.
   const newest = $derived(rows.reduce((best, row) => (best == null || row.date > best.date ? row : best), null));
 </script>
@@ -16,19 +19,28 @@
   <span class="value tnum">{row.value}</span>
 {/snippet}
 
+{#snippet chevron()}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>{/snippet}
+
 <ul class="list">
   {#each rows as row (row.metric)}
     <li class:newest={row === newest}>
-      {#if row.activity_key}
-        <a class="row" href={routeHash({ kind: "activity", key: row.activity_key })}>
+      {#if opens(row)}
+        <a class="row" href={routeHash(opens(row))}>
           {@render line(row)}
-          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          {@render chevron()}
         </a>
       {:else}
         <div class="row">{@render line(row)}</div>
       {/if}
     </li>
   {/each}
+  {#if data.exercises}
+    <li>
+      <a class="row" href={routeHash({ kind: "strength", key: null })}>
+        <span class="what"><span class="metric">All {count(data.exercises, "exercise")}</span></span>{@render chevron()}
+      </a>
+    </li>
+  {/if}
 </ul>
 
 <style>

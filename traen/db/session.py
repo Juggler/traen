@@ -190,6 +190,7 @@ def register_models() -> None:
     import traen.db.plan_item_models  # noqa: F401  (register the item store, fenced)
     import traen.db.session_report_models  # noqa: F401  (register the post-session record)
     import traen.db.shoe_models  # noqa: F401  (register the shoes and their picks)
+    import traen.db.strength_models  # noqa: F401  (register the typed maxes)
     import traen.db.tool_call_models  # noqa: F401  (register the tool-call record)
 
 

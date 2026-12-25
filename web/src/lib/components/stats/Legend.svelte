@@ -1,6 +1,6 @@
 <script>
   // A row of legend entries, at most three on a card. Each item: { label, swatch } where swatch is one
-  // of line · thin · dash · box · outline · hatch · ramp, plus an optional `tone` (a CSS colour; ink by
+  // of line · thin · dash · dot · ring · box · outline · hatch · ramp, plus an optional `tone` (a CSS colour; ink by
   // default). Identity is never colour alone: every swatch has its own shape. A hatch is a box striped
   // with the card's own colour, what a chart draws as estimated; a ramp reads "Less", the ramp's
   // shades (stats/scale.js), then its label.
@@ -27,6 +27,10 @@
             <line x1="1" y1="5" x2="17" y2="5" stroke={item.tone ?? "var(--ink-2)"} stroke-width="1.4" stroke-linecap="round" />
           {:else if item.swatch === "dash"}
             <line x1="1" y1="5" x2="17" y2="5" stroke={item.tone ?? "var(--ink-3)"} stroke-width="1.8" stroke-dasharray="3 3" />
+          {:else if item.swatch === "dot"}
+            <circle cx="9" cy="5" r="3" fill={item.tone ?? "var(--ink-1)"} />
+          {:else if item.swatch === "ring"}
+            <circle cx="9" cy="5" r="4" fill="none" stroke={item.tone ?? "var(--ink-0)"} stroke-width="1.8" />
           {:else if item.swatch === "box"}
             <rect x="3.5" y="1.5" width="11" height="7" rx="2" fill={item.tone ?? "var(--ink-2)"} />
           {:else if item.swatch === "outline"}

@@ -86,6 +86,10 @@ def build_page(
             from traen.pages.dashboard.effort_ask import effort_ask
 
             return EffortAskPayload(ask=effort_ask(session, as_of=as_of))
+        case PageName.STRENGTH:
+            from traen.pages.strength import build_strength_page
+
+            return build_strength_page(session, as_of=as_of, generated_at=generated_at)
     raise ValueError(f"unknown page {request.page!r}")  # pragma: no cover - PageName is closed
 
 

@@ -24,6 +24,7 @@ from traen.pages.dashboard.progress import build_progress_views
 from traen.pages.dashboard.readiness import build_readiness
 from traen.pages.dashboard.stats_context import build_stats_context
 from traen.pages.dashboard.stats_plan import build_stats_plan
+from traen.pages.dashboard.strength import build_strength_view
 from traen.pages.dashboard.volume import build_volume_views
 from traen.pages.dashboard.wellness import build_wellness_views
 from traen.pages.dashboard.years import build_years_views
@@ -69,6 +70,7 @@ def build_dashboard_snapshot(
             "perf.efficiency": performance["perf.efficiency"],
             "perf.aerobic": performance["perf.aerobic"],
             "tbl.bests": build_bests(session, acts, as_of=as_of),
+            "tbl.strength": build_strength_view(session, as_of=as_of),
             # Body
             "well.hrv": wellness["well.hrv"],
             "well.rhr": wellness["well.rhr"],

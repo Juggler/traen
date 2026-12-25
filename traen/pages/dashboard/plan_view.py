@@ -34,6 +34,7 @@ from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, sen
 from traen.analytics.prediction.models import OwnHrUsed, PredictionRecord
 from traen.analytics.prediction.scoring import RevisionStamp, record_in_force, session_revisions
 from traen.analytics.response.models import BoutExpectation, ExpectedHr, ExpectedRpe
+from traen.analytics.strength_catalogue import kind_of
 from traen.analytics.strength_execution import build_planned_strength_rows, exercise_identity
 from traen.analytics.strength_progression import build_strength_progressions
 from traen.analytics.week import get_week_execution_summary, status_on
@@ -737,6 +738,7 @@ def _normalize_item(
         regression=item.get("regression"),
         program_exercise_id=item.get("program_exercise_id"),
         prescription_id=item.get("prescription_id"),
+        rep_max=kind_of(item.get("program_exercise_id"), item.get("title") or "").estimated,
         sets=(set_rows or {}).get((block_index, item_index), []),
         progression=(progressions or {}).get(
             exercise_identity(item.get("program_exercise_id"), item.get("prescription_id")) or ""

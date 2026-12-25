@@ -442,12 +442,15 @@ class BestRow(BaseModel):
     value: str  # as the screen prints it: "310 W" · "20:00 · 4:00 /km"
     date: date
     activity_key: str | None = None  # the provider id the activity page opens by
+    exercise: str | None = None  # the key the Strength screen opens the exercise by, on the Strength card
 
 
 class BestsPlot(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal[PlotKind.BESTS] = PlotKind.BESTS
     rows: list[BestRow] = Field(default_factory=list)
+    #: How many exercises the Strength screen lists: the Strength card's last row opens it.
+    exercises: int | None = None
 
 
 class IllnessYear(BaseModel):
@@ -708,6 +711,7 @@ class StrengthProgressionView(BaseModel):
     """Stable-ID-only same-exercise history; absent when identity/data is weak."""
 
     model_config = ConfigDict(extra="forbid")
+    exercise: str   # its key on the Strength screen
     load_unit: Literal["kg", "lb"]
     takeaway: str
     points: list[StrengthProgressPoint]
@@ -729,6 +733,7 @@ class ExerciseView(BaseModel):
     regression: str | None = None
     program_exercise_id: str | None = None
     prescription_id: str | None = None
+    rep_max: bool = False             # its sets say something of a one rep max, so the log asks the reps left
     sets: list[StrengthSetComparison] = Field(default_factory=list)
     progression: StrengthProgressionView | None = None
 

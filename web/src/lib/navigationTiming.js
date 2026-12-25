@@ -9,6 +9,7 @@ const routes = [
   [/^\/api\/plan\/sessions\//, "/api/plan/sessions/{session_id}"],
   [/^\/api\/plan\/weeks(?:\?|$)/, "/api/plan/weeks"],
   [/^\/api\/memory(?:\?|$)/, "/api/memory"],
+  [/^\/api\/strength(?:\?|$)/, "/api/strength"],
   [/^\/api\/activity\//, "/api/activity/{activity_key}"],
   [/^\/api\/activities(?:\?|$)/, "/api/activities"],
 ];

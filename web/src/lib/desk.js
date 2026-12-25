@@ -43,4 +43,5 @@ const DESK_COLUMNS = {
   recording: "1760px",
   activity: "1280px",
   activities: "960px",
+  strength: "1280px",
 };

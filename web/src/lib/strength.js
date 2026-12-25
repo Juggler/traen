@@ -2,11 +2,10 @@
 // the Pydantic payload; as_prescribed confirms a target without fabricating an
 // exact value from a range.
 //
-// Per-set effort is no longer captured on the dashboard (it is unestimable
-// mid-session and session RPE already carries the load signal), but it stays in
-// the schema and on the log_activity tool path. A row therefore carries any
-// persisted effort opaquely and writes it back untouched, so a dashboard edit
-// never destroys an effort another surface recorded.
+// Effort is asked of one set an exercise, the last at its heaviest weight (`repsLeftRow`): a guess after
+// every set was noise the session's RPE already carries, but that one says most of the rep max (WORKLOG
+// D317). log_activity can record it on any set, so every row carries what it holds and writes it back
+// untouched: an edit here never destroys an effort another surface recorded.
 
 const finiteOrNull = (value) => {
   if (value === "" || value == null) return null;
@@ -53,7 +52,6 @@ export function createStrengthDraft(session) {
         actual_reps: set.actual?.actual_reps ?? null,
         actual_seconds: set.actual?.actual_seconds ?? null,
         actual_load: set.actual?.actual_load ?? null,
-        // Opaque passthrough — never edited here, only preserved or cleared.
         effort: set.actual?.actual_effort ? { ...set.actual.actual_effort } : null,
         notes: set.actual?.notes ?? "",
         persisted_actual: set.actual ? {
@@ -288,6 +286,30 @@ export function confirmRound(draft, blockIndex, round) {
   return changed;
 }
 
+/** More reps than this say nothing of the rep max (`MOST_REPS`, traen/analytics/strength_max.py). */
+const MOST_REPS = 12;
+/** The answers to "how many more could you have done?"; the last is "5 or more". */
+export const REPS_LEFT = [0, 1, 2, 3, 4, 5];
+
+/**
+ * The set of an exercise's `rows` whose reps left the log asks for: the last at its heaviest weight, once
+ * it is logged. Null when that set's weight or reps are not known, which leaves nothing to read them against.
+ */
+export function repsLeftRow(rows) {
+  const known = (actual, low, high) => finiteOrNull(actual) ?? (low === high ? finiteOrNull(low) : null);
+  const load = (row) => (row.load_semantics === "external" ? known(row.actual_load, row.target_load_min, row.target_load_max) : null) ?? 0;
+  const lifted = rows.filter((row) => row.mode === "reps" && row.status !== "skipped" && load(row) > 0);
+  const row = lifted.findLast((one) => load(one) === Math.max(...lifted.map(load)));
+  const reps = row && known(row.actual_reps, row.target_reps_min, row.target_reps_max);
+  return row && row.status !== "pending" && reps > 0 && reps <= MOST_REPS ? row : null;
+}
+
+/** The answer a row holds, one of `REPS_LEFT`, or null; an RPE reads as 10 less the reps left. */
+export function repsLeftOf(row) {
+  const value = finiteOrNull(row.effort?.value);
+  return value == null ? null : Math.min(row.effort.mode === "rir" ? value : 10 - value, REPS_LEFT.at(-1));
+}
+
 export function strengthDraftIssues(draft) {
   const issues = [];
   for (const row of draft.rows) {
@@ -343,7 +365,7 @@ export function serializeStrengthDraft(draft) {
         ? finiteOrNull(row.actual_reps) != null
         : finiteOrNull(row.actual_seconds) > 0;
       if (exact && !doseIsValid && row.persisted_actual) return { ...row.persisted_actual };
-      // Effort is preserved, never authored here — a skipped set carries none.
+      // A skipped set carries no effort.
       const effortValue = boundedNumber(row.effort?.value, 0, 10, { step: 0.5 });
       const actualEffort = effortValue != null && row.effort?.mode && row.status !== "skipped"
         ? { mode: row.effort.mode, value: effortValue }

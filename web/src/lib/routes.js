@@ -3,7 +3,7 @@
 //
 //   #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>]
 //   #/profile[/memory[/<group or entry id>]|/zones|/settings|/suggest] · #/session/<id>
-//   #/activity/<key> · #/activities
+//   #/activity/<key> · #/activities · #/strength[/<exercise key>]
 //
 // A query is split off BEFORE the path is split on "/", so a route that carries
 // one ("#/stats/load.pmc?x=1") still parses by its path. Anything unrecognised
@@ -36,6 +36,7 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
  * @param {string} hash e.g. "#/stats/load.pmc"
  * @returns {{kind:"activity",key:string}
  *          |{kind:"activities"}
+ *          |{kind:"strength",key:string|null}
  *          |{kind:"session",id:string}
  *          |{kind:"stats",viewId:string|null}
  *          |{kind:"profile",sub:string,at?:string|null}
@@ -48,6 +49,7 @@ export function parseAppHash(hash) {
 
   if (seg === "activity" && param) return { kind: "activity", key: param };
   if (seg === "activities") return { kind: "activities" };
+  if (seg === "strength") return { kind: "strength", key: param ? decoded(param) : null };
   if (seg === "session" && param) return { kind: "session", id: param };
   if (seg === "stats" || seg === "reel") {
     return { kind: "stats", viewId: (seg === "stats" && param) || null };
@@ -63,12 +65,18 @@ export function parseAppHash(hash) {
   return { kind: "mode", mode: MODES.has(seg) ? seg : "today" };
 }
 
+// An exercise's key holds the coach's own words, so it is escaped; a hash cut by hand reads as no exercise.
+function decoded(param) {
+  try { return decodeURIComponent(param); } catch { return null; }
+}
+
 /** The hash a route is written as: the one `parseAppHash` reads back. A Calendar route without a
  *  week is this week, a Profile route without a sub-page (or "overview") the overview. */
 export function routeHash(route) {
   switch (route.kind) {
     case "activity": return `#/activity/${route.key}`;
     case "activities": return "#/activities";
+    case "strength": return route.key ? `#/strength/${encodeURIComponent(route.key)}` : "#/strength";
     case "session": return `#/session/${route.id}`;
     case "stats": return route.viewId ? `#/stats/${route.viewId}` : "#/stats";
     case "profile": return ["#/profile", route.sub !== "overview" && route.sub, route.sub === "memory" && route.at]

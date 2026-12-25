@@ -1,4 +1,6 @@
 <script>
+  import { routeHash } from "../routes.js";
+
   let { progression } = $props();
   const points = $derived(progression?.points ?? []);
   const min = $derived(points.length ? Math.min(...points.map((point) => point.top_load)) : 0);
@@ -17,6 +19,7 @@
     <figcaption class="copy">
       <span class="eyebrow">Progression</span>
       <span class="takeaway">{progression.takeaway}</span>
+      <a href={routeHash({ kind: "strength", key: progression.exercise })}>Rep max and history</a>
     </figcaption>
     <svg viewBox="0 0 100 36" role="img" aria-label={progression.takeaway}>
       <polyline points={line} fill="none" stroke="var(--sport-strength)" stroke-width="2" vector-effect="non-scaling-stroke" />
@@ -35,6 +38,9 @@
   .copy { min-width: 0; }
   .eyebrow { display: block; font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .takeaway { display: block; margin-top: 2px; font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-0); }
+  a { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: calc(-1 * var(--space-2));
+      font: 600 var(--fs-small) var(--font-ui); color: var(--ink-0);
+      text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   svg { width: 100%; height: 46px; overflow: visible; }
   @media (max-width: 520px) { .trend { grid-template-columns: 1fr 104px; } }
 </style>

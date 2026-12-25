@@ -80,7 +80,7 @@ from traen.analytics.overview.fixed_load import moving_seconds
 from traen.analytics.sanity import SanityVerdict, check_pace
 from traen.analytics.strength_catalogue import kind_of
 from traen.analytics.strength_execution import exercise_identity, logged_sets
-from traen.analytics.strength_history import StrengthLog, exercise_histories
+from traen.analytics.strength_history import StrengthLog, exercise_histories, strength_maxes
 from traen.analytics.strength_max import reps_left
 from traen.analytics.swim_pace import swim_pace_s_per_100m
 from traen.analytics.sync_health import last_sync
@@ -130,7 +130,7 @@ logger = structlog.get_logger(__name__)
 
 #: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
 #: build is never served.
-SNAPSHOT_BUILD = 9
+SNAPSHOT_BUILD = 10
 #: ``strength_exercises``' estimate columns, each with the ``strength_max.Estimate`` field it holds.
 _ESTIMATE_COLUMNS = (("1rm", "one"), ("1rm_low", "one_low"), ("1rm_high", "one_high"),
                      ("3rm", "three"), ("3rm_low", "three_low"), ("3rm_high", "three_high"))
@@ -312,7 +312,7 @@ def _collect(
         "peak_efforts": _peak_rows(session, activities, raws, zone),
         "shoes": shoes,
         "strength_sets": _strength_rows(strength),
-        "strength_exercises": _exercise_rows(strength, today),
+        "strength_exercises": _exercise_rows(session, strength, today),
     }
     finished = last_sync(session).finished
     return tables, finished.completed_at if finished is not None else None
@@ -507,10 +507,10 @@ def _strength_rows(logs: list[StrengthLog]) -> list[dict]:
     return rows
 
 
-def _exercise_rows(logs: list[StrengthLog], today: dt.date) -> list[dict]:
+def _exercise_rows(session: Session, logs: list[StrengthLog], today: dt.date) -> list[dict]:
     """One row per exercise (``strength_history.exercise_histories``), warm-ups left out."""
     rows = []
-    for history in exercise_histories(logs):
+    for history in exercise_histories(logs, strength_maxes(session) if logs else ()):
         if history.kind.warm_up:
             continue
         best, tested, now = history.best, history.tested, history.estimate(today)
@@ -520,8 +520,8 @@ def _exercise_rows(logs: list[StrengthLog], today: dt.date) -> list[dict]:
             "sessions": len(history.days), "sets": sum(len(day.sets) for day in history.days),
             "first_date": history.days[0].log.day.isoformat(), "last_date": history.days[-1].log.day.isoformat(),
             "load_unit": history.unit,
-            "best_load": best[1].actual_load if best else None, "best_reps": best[1].actual_reps if best else None,
-            "best_date": best[0].isoformat() if best else None,
+            "best_load": best.load if best else None, "best_reps": best.reps if best else None,
+            "best_date": best.day.isoformat() if best else None,
             **{f"est_{column}": _r(getattr(now, field)) if now else None for column, field in _ESTIMATE_COLUMNS},
             "est_from": history.evidence[-1].basis if now else None,
             "est_last_date": history.evidence[-1].day.isoformat() if now else None,
