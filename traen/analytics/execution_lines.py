@@ -8,7 +8,7 @@ The dashboard reads ``SessionExecutionReport`` itself and keeps every set.
 
 - :func:`strength_line`: the planned sets done, their outcomes, and each exercise's top load beside
   the top planned set's range, the delta to the nearer bound only when outside it (``plan 20-24,
-  -0.5``). The top set is :func:`traen.analytics.strength_progression.top_set` over ``counted_sets``,
+  -0.5``). The top set is :func:`traen.analytics.strength_execution.top_set` over ``counted_sets``,
   the one rule the session view and the progression chart read.
 - :func:`reps_line`: the reps done of those planned, their outcomes, the mean delta of each kind the
   comparator measured, and the fade: the speed change from the first rep to the last, the definition
@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 
-from traen.analytics.strength_progression import counted_sets, top_set
+from traen.analytics.strength_execution import counted_sets, set_as_done, top_set
 from traen.clock_text import clock_text
 from traen.schemas.execution import BoutView, SetView
 from traen.schemas.strength import PERFORMED, StrengthExecutionSummary, StrengthExerciseExecution
@@ -48,7 +48,7 @@ def _kg(value: float) -> str:
 def _top_load(exercise: StrengthExerciseExecution) -> str | None:
     """``Back squat 82.5 kg (plan 80-85)``, or ``Split squat 19.5 kg (plan 20-24, -0.5)`` outside
     the range. None for an exercise with no counted set or no planned load in that unit."""
-    counted = counted_sets(s.actual for s in exercise.sets if s.actual is not None)
+    counted = counted_sets(done for s in exercise.sets if (done := set_as_done(s)) is not None)
     if counted is None:
         return None
     sets, unit = counted

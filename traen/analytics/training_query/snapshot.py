@@ -78,8 +78,7 @@ from traen.analytics.intensity_done import primary_basis, zone_minutes
 from traen.analytics.load import compute_load_curve
 from traen.analytics.overview.fixed_load import moving_seconds
 from traen.analytics.sanity import SanityVerdict, check_pace
-from traen.analytics.strength_execution import build_strength_execution
-from traen.analytics.strength_progression import exercise_identity
+from traen.analytics.strength_execution import exercise_identity, logged_sets
 from traen.analytics.swim_pace import swim_pace_s_per_100m
 from traen.analytics.sync_health import last_sync
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, prime_threshold_reads
@@ -120,7 +119,6 @@ from traen.plan.match_source import planned_session_to_dict
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS, ConditionsState
 from traen.schemas.plan_vocabulary import EFFECTIVE_INTENSITY_FIELD
 from traen.schemas.strap_hr import strap_hr_of
-from traen.schemas.strength import StrengthSetActual, StrengthSetComparison, valid_actuals
 from traen.shoes.store import run_shoes, shoe_totals
 from traen.timezone import athlete_day, athlete_local, athlete_today, athlete_zone, zone_label
 from traen.transformers.base import LENGTH_SPLIT_TYPE, is_length_split
@@ -456,10 +454,10 @@ def _shoe_rows(session: Session, zone: dt.tzinfo) -> tuple[list[dict], dict[tupl
 
 def _strength_rows(session: Session, activities: list, raws: dict, links: dict, day_of: dict) -> list[dict]:
     """One row per logged strength set (``ActivityResult.strength_sets``). When the activity completed a planned
-    strength session, each set is joined to its planned set as ``strength_execution.build_strength_execution``
-    joins them (the session view's comparison): the prescription beside the log and the outcome; a set logged as
-    prescribed takes its planned set's exact reps, time and load (``from_plan``), and a range stays NULL, never
-    collapsed. A malformed stored entry is skipped, as every read of the log skips it; a set's notes are never
+    strength session, each set is joined to its planned set as ``strength_execution.logged_sets`` joins them (the
+    session view's comparison): the prescription beside the log and the outcome; what the log left to the plan
+    is its planned set's exact value (``from_plan``, ``strength_execution.set_as_done``), and a range stays NULL,
+    never collapsed. A malformed stored entry is skipped, as every read of the log skips it; a set's notes are never
     read (WORKLOG D257). No log, no plan read."""
     logged = [a for a in activities if a.strength_sets]
     if not logged:
@@ -468,15 +466,7 @@ def _strength_rows(session: Session, activities: list, raws: dict, links: dict, 
     rows: list[dict] = []
     for a in logged:
         stored = planned.get(links.get(str(a.id)))
-        execution = build_strength_execution(stored, a.strength_sets) if stored is not None else None
-        sets: list[tuple[StrengthSetActual, StrengthSetComparison | None, str | None]] = (
-            [(row.actual, row if row.outcome != "extra" else None, row.outcome)
-             for exercise in execution.exercises for row in exercise.sets if row.actual is not None]
-            if execution is not None else [(actual, None, None) for actual in valid_actuals(a.strength_sets)]
-        )
-        for actual, target, outcome in sorted(sets, key=lambda s: (s[0].block_index, s[0].item_index,
-                                                                    s[0].set_index)):
-            filled = actual.status == "as_prescribed" and target is not None
+        for actual, target, outcome, from_plan in logged_sets(stored, a.strength_sets):
             effort = actual.actual_effort
             rows.append({
                 "activity_key": raws[a.raw_activity_id].key, "date": day_of[a.id].isoformat(),
@@ -484,10 +474,10 @@ def _strength_rows(session: Session, activities: list, raws: dict, links: dict, 
                 "exercise": _clip(actual.title),
                 "exercise_id": exercise_identity(actual.program_exercise_id, actual.prescription_id),
                 "status": actual.status, "outcome": outcome, "mode": actual.mode, "side": actual.side,
-                "reps": _exact(target.target_reps_min, target.target_reps_max) if filled else actual.actual_reps,
-                "time_s": target.target_seconds if filled else actual.actual_seconds,
-                "load": _exact(target.target_load_min, target.target_load_max) if filled else actual.actual_load,
-                "load_unit": actual.load_unit, "load_semantics": actual.load_semantics, "from_plan": int(filled),
+                "reps": actual.actual_reps,
+                "time_s": actual.actual_seconds,
+                "load": actual.actual_load,
+                "load_unit": actual.load_unit, "load_semantics": actual.load_semantics, "from_plan": int(from_plan),
                 "effort": effort.value if effort is not None else None,
                 "effort_scale": effort.mode if effort is not None else None,
                 "target_reps_min": target.target_reps_min if target is not None else None,
@@ -497,11 +487,6 @@ def _strength_rows(session: Session, activities: list, raws: dict, links: dict, 
                 "target_load_max": target.target_load_max if target is not None else None,
             })
     return rows
-
-
-def _exact(low: float | None, high: float | None) -> float | None:
-    """A planned range's one value when it names one (low equals high), else None: never collapsed."""
-    return low if low is not None and low == high else None
 
 
 def _split_rows(session: Session, activities: list, raws: dict) -> dict[str, list[dict]]:

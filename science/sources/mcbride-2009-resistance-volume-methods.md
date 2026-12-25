@@ -19,4 +19,4 @@ Small, one exercise context, trained students; VL is a definition and a comparis
 adaptation; read at abstract level only.
 
 ## Used by
-E-S150
+E-S150, E-S297

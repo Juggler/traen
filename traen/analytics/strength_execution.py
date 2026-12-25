@@ -8,11 +8,11 @@ the same stable exercise and load unit.
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any
+from collections.abc import Iterable, Sequence
+from typing import Any, NamedTuple
 
 from pydantic import ValidationError
 
-from traen.analytics.strength_progression import counted_sets, exercise_identity, top_set, volume_load
 from traen.plan.schema import PlannedSession
 from traen.schemas.strength import (
     PERFORMED,
@@ -24,6 +24,55 @@ from traen.schemas.strength import (
     StrengthSetOutcome,
     valid_actuals,
 )
+
+
+def exercise_identity(
+    program_exercise_id: str | None,
+    prescription_id: str | None,
+) -> str | None:
+    """Namespaced stable identity; free-text titles are intentionally excluded."""
+    if program_exercise_id:
+        return f"program:{program_exercise_id}"
+    if prescription_id:
+        return f"prescription:{prescription_id}"
+    return None
+
+
+def counted_sets(sets: Iterable[StrengthSetActual]) -> tuple[list[StrengthSetActual], str] | None:
+    """The sets one exercise's volume load and top set are read from, with their unit: performed
+    (ticked sets included), counted in reps, with reps and an external load in kg or lb, all in one
+    unit. None when no set qualifies or the qualifying sets mix kg and lb.
+
+    THE one rule for the session view (:func:`build_strength_execution`) and the progression chart
+    (``strength_progression``), so one session's volume reads the same in both. Handed
+    the sets as they were done (:func:`set_as_done`), never as logged: a ticked set
+    holds no numbers of its own."""
+    eligible = [
+        value for value in sets
+        if value.status in PERFORMED and value.mode == "reps"
+        and value.actual_reps is not None and value.actual_load is not None
+        and value.load_unit in {"kg", "lb"} and value.load_semantics == "external"
+    ]
+    units = {value.load_unit for value in eligible}
+    if len(units) != 1:
+        return None
+    return eligible, units.pop()
+
+
+def volume_load(sets: Iterable[StrengthSetActual]) -> float:
+    """Reps x load summed over :func:`counted_sets`' sets, an each-side set's reps counted for
+    both sides, to 0.1."""
+    volume = sum(
+        (value.actual_reps or 0) * (2 if value.side == "each_side" else 1) * (value.actual_load or 0)
+        for value in sets
+    )
+    return round(volume, 1)
+
+
+def top_set(sets: Sequence[StrengthSetActual]) -> StrengthSetActual:
+    """The heaviest of :func:`counted_sets`' sets, more reps breaking a tie (the first such set on
+    a full tie)."""
+    return max(sets, key=lambda value: (value.actual_load or 0, value.actual_reps or 0))
 
 
 def _load_semantics(load: dict[str, Any]) -> str:
@@ -131,6 +180,61 @@ def _same_measurement(row: StrengthSetComparison, actual: StrengthSetActual) -> 
     )
 
 
+class LoggedSet(NamedTuple):
+    """One logged set as it was done (:func:`set_as_done`), its planned set (None for a set beyond the plan, or
+    a log of no planned session) and the outcome against it (None without a planned session)."""
+
+    done: StrengthSetActual
+    target: StrengthSetComparison | None
+    outcome: StrengthSetOutcome | None
+    #: Whether any reps, seconds or load it holds is the planned set's value: all of a ticked set's, and the
+    #: load of a done set that left it empty.
+    from_plan: bool
+
+
+def exact_value(low: float | None, high: float | None) -> float | None:
+    """A planned range's one value when it names one (low equals high), else None: never collapsed."""
+    return low if low is not None and low == high else None
+
+
+def set_as_done(row: StrengthSetComparison) -> StrengthSetActual | None:
+    """The logged set with what its log left to the plan filled in: THE one rule for every reader of what
+    was lifted (E-S297).
+
+    A set ticked as prescribed takes its planned set's reps, seconds and load; a done set whose load was
+    left empty takes the planned load, which is what leaving it empty means (the athlete's word, 2026-12-25;
+    WORKLOG D317). Only an exact planned value fills: a range stays unknown. Filled on read, so the stored
+    log keeps what the athlete entered; the copy keeps the log's ``status``."""
+    actual = row.actual
+    if actual is None or actual.status not in PERFORMED:
+        return actual
+    load = exact_value(row.target_load_min, row.target_load_max)
+    if actual.status == "as_prescribed":
+        return actual.model_copy(update={
+            "actual_reps": exact_value(row.target_reps_min, row.target_reps_max),
+            "actual_seconds": row.target_seconds, "actual_load": load,
+        })
+    return actual.model_copy(update={"actual_load": load}) if actual.actual_load is None else actual
+
+
+def logged_sets(session: PlannedSession | None, raw_actuals: list[dict[str, Any]] | None) -> list[LoggedSet]:
+    """A stored set log in its plan coordinates' order, each set as it was done beside its planned set.
+    ``session`` is the strength session the activity completed, None when it completed none."""
+    execution = build_strength_execution(session, raw_actuals) if session is not None else None
+    if execution is None:
+        return [LoggedSet(actual, None, None, False) for actual in sorted(valid_actuals(raw_actuals), key=_place)]
+    sets = [
+        LoggedSet(done, row if row.outcome != "extra" else None, row.outcome,
+                  done != row.actual or (done.status == "as_prescribed" and row.outcome != "extra"))
+        for exercise in execution.exercises for row in exercise.sets if (done := set_as_done(row)) is not None
+    ]
+    return sorted(sets, key=lambda value: _place(value.done))
+
+
+def _place(actual: StrengthSetActual) -> tuple[int, int, int]:
+    return actual.block_index, actual.item_index, actual.set_index
+
+
 def _top_set_label(sets: list[StrengthSetActual], unit: str) -> str:
     top = top_set(sets)
     effort = ""
@@ -156,11 +260,17 @@ def build_strength_execution(
     by_key = {(a.block_index, a.item_index, a.set_index): a for a in actuals}
     planned = build_planned_strength_rows(session)
     comparisons: list[StrengthSetComparison] = []
-    used: set[tuple[int, int, int]] = set()
+    exact = {
+        key: actual for row in planned
+        if (actual := by_key.get(key := (row.block_index, row.item_index, row.set_index))) is not None
+        and _same_measurement(row, actual)
+    }
+    # Each set logged at its own place is taken before any row looks elsewhere: a warm-up not logged once
+    # took the main set of the same exercise, which then counted for both.
+    used = set(exact)
     for row in planned:
-        key = (row.block_index, row.item_index, row.set_index)
-        actual = by_key.get(key)
-        if actual is None or not _same_measurement(row, actual):
+        actual = exact.get((row.block_index, row.item_index, row.set_index))
+        if actual is None:
             # A plan edit can rename or reorder an exercise after capture. The
             # stable identity + within-exercise set number remains authoritative.
             actual = next(
@@ -205,7 +315,7 @@ def build_strength_execution(
         key=lambda rows: min((row.block_index, row.item_index) for row in rows),
     )
     for rows in ordered_groups:
-        executed = [r.actual for r in rows if r.actual is not None]
+        executed = [done for r in rows if (done := set_as_done(r)) is not None]
         performed = [value for value in executed if value.status in PERFORMED]
         counted = counted_sets(executed)
         first = next((row for row in rows if row.outcome != "extra"), rows[0])

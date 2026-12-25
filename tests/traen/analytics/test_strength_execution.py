@@ -115,6 +115,32 @@ def test_as_prescribed_is_honest_and_has_no_invented_volume():
     assert summary.exercises[0].volume_load is None
 
 
+def _exact_session(low: float = 60, high: float = 60) -> PlannedSession:
+    raw = _session().model_dump(mode="json")
+    item = raw["prescription"]["blocks"][0]["items"][0]
+    item["dose"] |= {"sets": 3, "reps": {"min": 5, "max": 5}}
+    item["load_prescription"] = {"mode": "kg", "min": low, "max": high}
+    return PlannedSession.model_validate(raw)
+
+
+@pytest.mark.parametrize(("bounds", "logged", "volume", "top"), [
+    # Ticked three times at 3 x 5 at exactly 60 kg: lifted, so counted.
+    ((60, 60), {"status": "as_prescribed", "actual_reps": None, "actual_load": None}, 900, "60 kg × 5"),
+    # Reps typed, the weight left empty: done at the planned weight (the athlete's word).
+    ((60, 60), {"actual_reps": 4, "actual_load": None}, 720, "60 kg × 4"),
+    # A range names no one weight, so the volume stays unknown.
+    ((60, 70), {"status": "as_prescribed", "actual_reps": None, "actual_load": None}, None, None),
+    ((60, 70), {"actual_reps": 4, "actual_load": None}, None, None),
+    # A typed 0 is the athlete's own number, never filled.
+    ((60, 60), {"actual_load": 0}, 0, "0 kg × 5"),
+])
+def test_a_weight_left_to_the_plan_counts_at_the_plans_one_weight(bounds, logged, volume, top):
+    """2026-12-25: ticked sets and sets logged without a weight fell out of the volume and the top set."""
+    summary = build_strength_execution(_exact_session(*bounds), [_actual(n, **logged) for n in (1, 2, 3)])
+    assert summary is not None
+    assert (summary.exercises[0].volume_load, summary.exercises[0].top_set_label) == (volume, top)
+
+
 def test_the_summary_counts_the_planned_sets_and_the_exercise_counts_its_extras():
     """B-10: a set beyond the plan read "2 logged of 2 planned" at the top and "3 exact" beside
     it. Every summary count is over the planned sets now; the exercise row counts the extra in
@@ -166,6 +192,22 @@ def test_stable_identity_survives_rename_and_reorder():
     assert len(summary.exercises) == 1
     assert [row.outcome for row in summary.exercises[0].sets] == ["on_target", "pending"]
     assert all(row.outcome != "extra" for row in summary.exercises[0].sets)
+
+
+def test_a_warm_up_not_logged_never_takes_the_main_set_of_the_same_exercise():
+    """2026-12-25 (Astra's read of the matching): the warm-up's row took the main single, which then
+    counted twice."""
+    raw = _session().model_dump(mode="json")
+    (block,) = raw["prescription"]["blocks"]
+    warm_up = {**block["items"][0], "prescription_id": "lower-a-ramp",
+               "load_prescription": {"mode": "kg", "min": 50, "max": 50}}
+    block["items"].insert(0, warm_up)
+    summary = build_strength_execution(PlannedSession.model_validate(raw), [_actual(1, item_index=1)])
+    assert summary is not None
+    (squat,) = summary.exercises
+    assert [(row.item_index, row.outcome) for row in squat.sets] == [
+        (0, "pending"), (0, "pending"), (1, "on_target"), (1, "pending")]
+    assert (summary.logged_set_count, squat.volume_load) == (1, 412.5)
 
 
 def test_identity_mismatch_is_separate_extra_and_never_cross_sums_volume():

@@ -54,10 +54,12 @@ from traen.analytics.efficiency import (
 )
 from traen.analytics.load_basis import run_load_gap
 from traen.analytics.streams import read_stream
+from traen.analytics.strength_execution import logged_sets
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.validity import grade_context, hr_provenance, hr_source_mix
 from traen.db.models import ATHLETE_FLAGGED, ActivityResult, ActivitySplit, ActivityStream, RawActivity
 from traen.enums import HrSource, LoadBasis, SportType
+from traen.plan.loader import sessions_by_id
 from traen.schemas.activity_detail import is_activity_key
 from traen.schemas.strap_hr import strap_hr_of
 from traen.swim_load import SWIM_TSS_PER_HOUR, swim_load
@@ -561,6 +563,19 @@ def _planned_session(report: SessionExecutionReport | None) -> dict | None:
     return {key: value for key, value in view.items() if value not in (None, [])}
 
 
+def _strength_sets(session: Session, a: ActivityResult, report: SessionExecutionReport | None) -> list[dict] | None:
+    """The strength log, each set as it was done (``strength_execution.set_as_done``) with ``from_plan`` on one
+    whose numbers its planned set gave; None without a log."""
+    if not a.strength_sets:
+        return None
+    _, planned = (None, None) if report is None else (
+        sessions_by_id(session, [report.session_id]).get(report.session_id, (None, None)))
+    return [
+        row.done.model_dump(mode="json") | ({"from_plan": True} if row.from_plan else {})
+        for row in logged_sets(planned, a.strength_sets)
+    ]
+
+
 def activity_detail_view(a: ActivityResult, session: Session) -> dict:
     """The full computed-metrics `--json` / MCP envelope for one activity."""
     from traen.analytics.efficiency import internal_load
@@ -663,7 +678,7 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
         "feel": effort.feel,
         "feel_source": effort.feel_source,
         "athlete_notes": a.athlete_notes,
-        "strength_sets": a.strength_sets,
+        "strength_sets": _strength_sets(session, a, matched),
         "shoe": _run_shoe(session, a, raw),
         # The post-session record (gap 9), and the internal load derived from
         # it. `session_rpe_load` is reported BESIDE `load_score` and is not

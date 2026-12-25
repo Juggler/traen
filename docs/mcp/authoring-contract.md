@@ -255,7 +255,7 @@ prescription:
           prescription_id: lower-a-back-squat  # stable for this program slot
           dose: {mode: reps, sets: 4, reps: {min: 5, max: 5}, rest_after_item_seconds: 150, side: bilateral}
           effort_target: {mode: rir, min: 2, max: 2}
-          load_prescription: {mode: kg, min: 85, max: 95}
+          load_prescription: {mode: kg, min: 90, max: 90}   # one number: a ticked set then counts
 ```
 
 (Read one stored strength session with `plan_session` for the full optional
@@ -277,8 +277,7 @@ against. Cost it first:
   per round gap instead); a **90 s default** where none is declared.
 - **1 min between exercises** — rack, reload, walk.
 
-Eight exercises at four sets with 2 min rest is **87 minutes**, not the 45 it
-looks like.
+Eight exercises at four sets with 2 min rest is **87 minutes**, not 45.
 
 The **declared minimum** is the declared work plus the prescribed rest; the rest
 of the total is the estimator's allowance (set-up, moving, defaults). **A refusal
@@ -291,9 +290,8 @@ is only ever argued from the number whose own guesses argue against refusing.**
 | within the band | accepted |
 | more than **30 min over** the full total | `STRENGTH_DURATION_OVERESTIMATED` — refused: lower it, or author the work that fills the window (a `warmup` block, mobility, a finisher) |
 
-The band is lopsided because every constant is a floor. `plan_audit(draft=…)`
-returns a refusal, with the computed total, under `submission_blockers`, and the
-warning under `warnings`. Declare `dose.rest_after_item_seconds` on every
+`plan_audit(draft=…)` returns a refusal, with the computed total, under
+`submission_blockers`, and the warning under `warnings`. Declare `dose.rest_after_item_seconds` on every
 multi-set exercise, and `dose.seconds` (or `dose.reps` with a real `dose.tempo`)
 where the work is short: the estimate is then costed on your prescription rather
 than a guess, and the message names every exercise it had to guess at.
@@ -332,8 +330,9 @@ An array of objects, one per set the athlete reports, only when `sport` is
 | `notes` | no | the athlete's note on the set, ≤ 500 characters |
 
 - Each `(block_index, item_index, set_index)` appears once.
-- An `as_prescribed` or `skipped` set carries no `actual_reps`, `actual_seconds` or
-  `actual_load`.
+- An `as_prescribed` or `skipped` set carries no actuals. An `as_prescribed` set, and a
+  `done` set without `actual_load`, count at the planned value when the plan names one
+  number, not a range.
 - A reps set carries no `actual_seconds`, and a time set no `actual_reps`.
 - When the session is a planned strength session, use the plan's coordinates (from
   `plan_session`), so the week review compares set by set. Otherwise number the blocks and

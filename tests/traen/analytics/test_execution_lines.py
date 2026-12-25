@@ -63,6 +63,16 @@ def test_the_top_load_is_read_against_the_top_planned_set_and_a_single_bound_pri
         "4/4 sets done: 3 on target, 1 over; top load Squat 82.5 kg (plan 80-85), Press 42.5 kg (plan 40, +2.5)")
 
 
+def test_a_weight_left_to_an_exact_plan_is_the_top_load_and_a_range_names_none():
+    """2026-12-25: a session ticked at its planned weights printed no top load at all."""
+    ticked = [_set("Squat", 1, 80, 80, status="as_prescribed"), _set("Squat", 2, 80, 80)]
+    ranged = [_set("Press", 1, 40, 45, status="as_prescribed")]
+    for row in ticked:
+        row.target_reps_min = row.target_reps_max = 5
+    assert strength_line(_summary(("Squat", ticked), ("Press", ranged))) == (
+        "3/3 sets done: 3 on target; top load Squat 80 kg (plan 80)")
+
+
 def test_a_skipped_set_is_counted_a_set_not_logged_is_not_and_body_weight_has_no_load():
     sets = [_set("Push-up", 1, None, None, unit="bodyweight"),
             _set("Push-up", 2, None, None, status="skipped", outcome="skipped", unit="bodyweight"),
