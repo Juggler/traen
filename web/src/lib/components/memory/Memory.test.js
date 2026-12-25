@@ -5,6 +5,7 @@ import { flushSync, mount, unmount } from "svelte";
 import App from "../../../App.svelte";
 import { auth, signedOut } from "../../auth.svelte.js";
 import { fullMemory } from "../../fixtures/memory.js";
+import { refreshNow } from "../../refresh.svelte.js";
 
 const identity = { email: "athlete@example.test" };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -69,7 +70,7 @@ describe("Memory's overview", () => {
     expect([...rule.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["#/profile/memory/i_f1"]);
     const fact = target.querySelector("#entry-i_f1");
     press(fact.querySelector("button.head"));
-    expect([...fact.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["#/profile/memory/i_rule"]);
+    expect([...fact.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["#/profile/memory/i_rule", "#/profile/memory/i_f5"]);
     const note = target.querySelector("#entry-i_note");
     press(note.querySelector("button.head"));
     expect(note.querySelector("b")).toBeNull();
@@ -130,6 +131,49 @@ describe("Memory's pages", () => {
     expect(row.querySelector("button.head").getAttribute("aria-expanded")).toBe("true");
     expect(row.querySelector('a[href="#/activity/1955"]')).not.toBeNull();
     expect(target.querySelector("h2").textContent).toBe("Goals");
+  });
+
+  it("a row the athlete shut stays shut when the page is read again (the code review of 12-25)", async () => {
+    await open("#/profile/memory/i_race");
+    const head = () => target.querySelector("#entry-i_race button.head");
+    await vi.waitFor(() => expect(document.activeElement).toBe(head()));
+    press(head());
+    head().blur();
+    memory = fullMemory();
+    memory.entries[0].title = "Read again";
+    await refreshNow().catch(() => {}); // the Profile's own read, which this file fails, rejects it
+    await vi.waitFor(() => expect(target.textContent).toContain("Read again"));
+    flushSync();
+    expect(head().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).not.toBe(head());
+  });
+
+  it("a link to the entry whose address is open lands on it again (the code review of 12-25)", async () => {
+    await open("#/profile/memory/i_f1");
+    const head = (id) => target.querySelector(`#entry-${id} button.head`);
+    await vi.waitFor(() => expect(document.activeElement).toBe(head("i_f1")));
+    press(head("i_f1"));
+    press([...target.querySelectorAll("button.fold")].find((b) => words(b) === "No longer in use (1)"));
+    press(head("i_f5"));
+    press(target.querySelector('#entry-i_f5 a[href="#/profile/memory/i_f1"]'));
+    await vi.waitFor(() => expect(document.activeElement).toBe(head("i_f1")));
+    expect(head("i_f1").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("Back is the overview each time, on a page returned to with the browser's Back too (the code review of 12-25)", async () => {
+    const back = () => target.querySelector('button[aria-label="Back to Memory"]');
+    history.replaceState(null, "", "#/profile/settings");
+    app = mount(App, { target });
+    await vi.waitFor(() => expect(target.querySelector('button[aria-label="Submit a suggestion"]')).not.toBeNull());
+    location.hash = "#/profile/memory/i_race";
+    await vi.waitFor(() => expect(back()).not.toBeNull());
+    press(back());
+    await vi.waitFor(() => expect(location.hash).toBe("#/profile/memory"));
+    history.back();
+    await vi.waitFor(() => expect(back()).not.toBeNull());
+    press(back());
+    await vi.waitFor(() => expect(card("goals")).not.toBeNull());
+    expect(location.hash).toBe("#/profile/memory");
   });
 
   it("an address that names nothing here is the overview", async () => {

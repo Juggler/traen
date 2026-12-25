@@ -57,28 +57,37 @@
       : g.inUse.slice(0, SHOWN).reduce((n, e) => n + rowLines(e), 0)), wide.current));
 
   $effect(() => { if (data) contentRendered("memory", !page.loading && !page.error); });
-  // An entry's address: its row opened, scrolled to and focused, the fold over it open. After the screen's own
-  // arrival (App's scroll memory), and not on a way Back, which has set the page where it was left.
+  // An entry's row opened, scrolled to and focused, the fold over it open.
+  async function land(id, scrolled = () => false) {
+    open[id] = true;
+    if (group?.past.some((e) => e.id === id)) open[pastKey(group)] = true;
+    await tick();
+    if (scrolled()) return;
+    const row = document.getElementById(`entry-${id}`);
+    row?.scrollIntoView?.({ block: "start" });
+    row?.querySelector("button")?.focus({ preventScroll: true });
+  }
+  // An entry's address lands on it, once: a later read of the same page leaves the rows as the athlete has them.
+  // After the screen's own arrival (App's scroll memory), and not on a way Back, which has set the page where it
+  // was left.
+  const entryAt = $derived(shown?.entry ?? null);
   $effect(() => {
-    const id = shown?.entry;
-    if (!id) return;
-    untrack(async () => {
-      open[id] = true;
-      if (group?.past.some((e) => e.id === id)) open[pastKey(group)] = true;
-      await tick();
-      if (window.scrollY || document.querySelector("main.content")?.scrollTop) return;
-      const row = document.getElementById(`entry-${id}`);
-      row?.scrollIntoView?.({ block: "start" });
-      row?.querySelector("button")?.focus({ preventScroll: true });
-    });
+    const id = entryAt;
+    if (id) untrack(() => land(id, () => window.scrollY || document.querySelector("main.content")?.scrollTop));
   });
+  // A link to the address already open would change nothing: it lands on the row again.
+  function follow(event, id) {
+    if (id !== entryAt) return;
+    event.preventDefault();
+    land(id);
+  }
 </script>
 
 {#snippet rows(list, { matched = false, brief = false } = {})}
   <ul class="rows">
     {#each list as e (e.id)}
       <MemoryEntry entry={e} today={data.today} open={!!open[e.id]} {brief} ontoggle={() => (open[e.id] = !open[e.id])}
-                   hit={matched ? snippet(e, words) : null} name={(id) => names.get(id)}
+                   hit={matched ? snippet(e, words) : null} name={(id) => names.get(id)} onfollow={follow}
                    mentionedIn={naming.get(e.id)} note={data.thresholds_note} />
     {/each}
   </ul>

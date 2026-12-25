@@ -201,6 +201,45 @@ def test_a_text_reads_its_ids_in_words_and_links_what_it_names(mine):
     assert _fields(_entry(page, "q_5e5e84ee7c"))["Why"] == "After “The calf is fine.”"
 
 
+def test_an_id_that_starts_a_line_or_a_quote_is_read_like_any_other(mine):
+    """The code review of 12-25: the ids were sought in the texts' JSON, where the ``n`` of an escaped line break
+    or the ``c`` of an escaped quote stood against the id, so a planned session read as removed and a cited item
+    was not linked."""
+    with session_scope(mine) as s:
+        s.add(PlanWeek(iso_week="2026-W48", revision=1))
+        s.flush()
+        s.add(PlanSession(id="s_ride000001", iso_week="2026-W48", ordinal=0, title="Long ride", prescription={},
+                          revision=1))
+        seed_item(s, "i_fact00000001", {**MINIMAL["fact"], "quote": "The calf is fine."})
+        seed_item(s, "i_note00000001", {**MINIMAL["note"], "text": "Moved:\ns_ride000001, for\u201ci_fact00000001\u201d"})
+    note = _entry(_read(mine), "i_note00000001")
+    assert "Long ride" in note.body and "removed" not in note.body
+    assert _fields(note) == {"Mentions": ["i_fact00000001"]}
+
+
+def test_a_write_landing_while_memory_is_read_breaks_nothing(mine, monkeypatch):
+    """The code review of 12-25: the changes were read after the items, so an item written between the two had a
+    change no entry named, and the page failed."""
+    with session_scope(mine) as s:
+        seed_item(s, "i_note00000001", MINIMAL["note"])
+    written = []
+
+    def then_a_write(read):
+        def run(*args, **kwargs):
+            out = read(*args, **kwargs)
+            if not written:
+                written.append(True)
+                with session_scope(mine) as other:
+                    seed_item(other, "i_note00000002", MINIMAL["note"])
+            return out
+        return run
+
+    for name in ("every_item", "recent_revisions"):
+        monkeypatch.setattr(memory, name, then_a_write(getattr(memory, name)))
+    page = _read(mine)
+    assert written and {c.item_id for c in page.changes} <= {e.id for e in page.entries}
+
+
 def test_check_ins_with_their_answers(mine):
     def ask(s, ident, kind, first, last, **more):
         s.add(Question(id=ident, prompt=f"Question {ident[-1]}?", kind=kind, active_from=first, active_to=last,

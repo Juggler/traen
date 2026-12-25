@@ -133,11 +133,9 @@
   });
   const place = $derived([mode, activityNav.openKey ? "activity" : activityMode ?? "", activityNav.openKey ?? "",
     sessionNav.openId ?? "", profileSub, memoryAt ?? ""].join("|"));
-  let shownPlace = null;
-  let placeBefore = null;  // the screen shown before this one
   $effect.pre(() => {
-    const now = place;
-    untrack(() => { scrollMemory.leave(); placeBefore = shownPlace; shownPlace = now; });
+    void place;
+    untrack(() => scrollMemory.leave());
   });
   // Every move between entries fires popstate, a link to the address already open too (which fires no
   // hashchange): that entry is the screen on show.
@@ -183,11 +181,11 @@
   $effect(() => { void place; untrack(() => scrollMemory.arrive()); });
   // An in-app Back is the browser's Back when the screen was opened from one this tab showed, so the
   // screen returned to opens where it was left; opened from a link or a notification, it closes.
-  const backOr = (close) => () => (scrollMemory.cameFromHere() ? history.back() : close());
+  const backOr = (close) => () => (scrollMemory.cameFrom() ? history.back() : close());
 
   // A page of Memory goes back to its overview: where the athlete left it, when they came from there.
-  const MEMORY = ["profile", "", "", "", "memory", ""].join("|");
-  const backToMemory = () => (placeBefore === MEMORY && scrollMemory.cameFromHere() ? history.back() : (memoryAt = null));
+  const MEMORY = routeHash({ kind: "profile", sub: "memory" });
+  const backToMemory = () => (scrollMemory.cameFrom()?.endsWith(MEMORY) ? history.back() : (memoryAt = null));
 
   // Overlay routes have their own data even when mode names the page underneath.
   // Profile sub-pages with independent reads never need a snapshot.

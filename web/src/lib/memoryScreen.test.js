@@ -22,7 +22,7 @@ describe("Memory's groups", () => {
   });
 
   test("which entries name an entry", () => {
-    expect(mentionedIn(entries).get("i_f1")).toEqual(["i_rule"]);
+    expect(mentionedIn(entries).get("i_f1")).toEqual(["i_rule", "i_f5"]);
     expect(mentionedIn(entries).get("i_goal")).toEqual(["i_note"]);
     expect(mentionedIn(entries).get("i_rule")).toBeUndefined();
   });

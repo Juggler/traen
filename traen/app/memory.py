@@ -25,9 +25,8 @@ beside ``coach_cost``. It judges nothing: ``in_use`` says only whether an entry 
 from __future__ import annotations
 
 import datetime as dt
-import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any, NamedTuple
 
 from sqlalchemy import select
@@ -40,7 +39,7 @@ from traen.db.interactions_models import Answer, Question
 from traen.interactions import schedule
 from traen.interactions.store import check_in_status
 from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE, author_label, day_span
-from traen.pages.dashboard.cited import cited_ids, cited_names, in_words, item_handle, week_name
+from traen.pages.dashboard.cited import ID_TOKEN, cited_ids, cited_names, in_words, item_handle, week_name
 from traen.pages.dashboard.item_measures import Thresholds, a_day, hours_range, measure_views
 from traen.plan.dates import monday_of, week_monday
 from traen.plan.items_read import RevisionRow, StoredItem, every_item, latest_stamps, recent_revisions
@@ -288,7 +287,7 @@ def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thre
         used.add("about")
     fields = words.fields(content, used)
     named = {i for field in fields.values() for i in field.items} | {item.id}
-    mentions = [i for i in _ids_in_order(json.dumps(content)) if i in words.handles and i not in named]
+    mentions = [i for i in _ids(content) if i in words.handles and i not in named]
     if mentions:
         fields["mentions"] = MemoryField(label="Mentions", items=mentions)
     refs = [m for m in content.get("measures") or [] if isinstance(m, dict)]
@@ -304,9 +303,19 @@ def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thre
     )
 
 
-def _ids_in_order(text: str) -> list[str]:
-    found = cited_ids([text])
-    return sorted(found, key=text.index)
+def _texts(value: Any) -> Iterator[str]:
+    """Every text inside a stored value. Never its JSON, where a line break ahead of an id is the letter ``n`` and
+    hides it."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict | list):
+        for inner in value.values() if isinstance(value, dict) else value:
+            yield from _texts(inner)
+
+
+def _ids(content: dict) -> list[str]:
+    """The ids a content cites, in the order it cites them."""
+    return list(dict.fromkeys(token for text in _texts(content) for token in ID_TOKEN.findall(text)))
 
 
 def _listed(entries: list[MemoryEntry]) -> list[MemoryEntry]:
@@ -403,9 +412,11 @@ def _change(rev: RevisionRow, words: _Words) -> MemoryChange:
 
 def build_memory(s: Session, *, as_of: dt.date, generated_at: dt.datetime) -> MemoryPayload:
     """Memory for the athlete the session is scoped to, on their day ``as_of``."""
+    # The changes before the items: a write landing between the two reads adds an item, never a change of one the
+    # read does not hold.
+    changes, total = recent_revisions(s, (*ITEM_FORMATS, *RETIRED_KINDS), limit=CHANGES_CARRIED)
     items = every_item(s)
     questions = list(s.execute(select(Question).order_by(Question.created_at.desc(), Question.id)).scalars())
-    changes, total = recent_revisions(s, (*ITEM_FORMATS, *RETIRED_KINDS), limit=CHANGES_CARRIED)
     conversation = _conversation(s)
 
     handles = {i.id: item_handle(i.kind, i.content) for i in items}
@@ -413,8 +424,8 @@ def build_memory(s: Session, *, as_of: dt.date, generated_at: dt.datetime) -> Me
         about = str(review.content.get("about"))
         handles[review.id] = f"Review of {handles.get(about) or week_name(about)}"
     handles |= {q.id: " ".join(q.prompt.split()) for q in questions}
-    texts = [json.dumps([[i.content, i.reason] for i in items]), json.dumps([[c.before, c.reason] for c in changes]),
-             conversation[0] if conversation else None, *(q.why for q in questions)]
+    texts = _texts([*([i.content, i.reason] for i in items), *([c.before, c.reason] for c in changes),
+                    *(q.why for q in questions), *(conversation or ())[:1]])
     sessions = cited_names(s, {i for i in cited_ids(texts) if i.startswith("s_")}, shown=())
     words = _Words(as_of, handles, sessions)
 

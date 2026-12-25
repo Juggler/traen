@@ -11,7 +11,7 @@
   import { noteParagraphs } from "../../words.js";
   import CoachMarkdown from "../coach/CoachMarkdown.svelte";
 
-  let { entry, today, open = false, brief = false, ontoggle, hit = null, name = () => null, mentionedIn = [], note = null } = $props();
+  let { entry, today, open = false, brief = false, ontoggle, hit = null, name = () => null, onfollow = () => {}, mentionedIn = [], note = null } = $props();
   const ANSWERS = 7;
   let allAnswers = $state(false);
 
@@ -26,7 +26,7 @@
 
 {#snippet named(ids)}
   {#each links(ids) as l, i (i)}
-    <a class="named" href={routeHash({ kind: "profile", sub: "memory", at: l.id })}><span>{l.name}</span></a>
+    <a class="named" href={routeHash({ kind: "profile", sub: "memory", at: l.id })} onclick={(e) => onfollow(e, l.id)}><span>{l.name}</span></a>
   {/each}
 {/snippet}
 

@@ -34,7 +34,7 @@ export function createScrollMemory({ history, read, write, frame = (run) => requ
   let here = null;     // the address its screen was drawn at
   let generation = 0;  // a newer arrival stops an older one's tries
   const saved = new Map();
-  const pushedFrom = new Map(); // mark -> whether its entry was pushed from one this load showed
+  const pushedFrom = new Map(); // mark -> the address of the entry its own was pushed from, if this load showed it
   const stateNow = () => (history.state && typeof history.state === "object" ? history.state : {});
   try { history.scrollRestoration = "manual"; } catch { /* a browser without it restores nothing */ }
 
@@ -62,22 +62,22 @@ export function createScrollMemory({ history, read, write, frame = (run) => requ
       here = address();
     },
     /**
-     * Whether the entry on show was pushed from one this load showed, so the browser's Back returns
-     * there, where it was left; an in-app Back goes back through history only then.
+     * The address behind the entry on show, null unless this load showed it: the browser's Back returns
+     * there, where it was left, so an in-app Back goes back through history only then.
      */
-    cameFromHere() {
-      return current != null && pushedFrom.get(current) === true;
+    cameFrom() {
+      return pushedFrom.get(current) ?? null;
     },
     /** The new screen is drawn: "top" for a new entry or one this load never saw, "restored" for a return. */
     arrive() {
       const mine = ++generation;
       const state = stateNow();
       const mark = state[KEY] ?? null;
+      const from = here;
       here = address();
       if (mark == null) {
-        const from = current;
         current = `${load}:${++made}`;
-        pushedFrom.set(current, from != null);
+        pushedFrom.set(current, from);
         history.replaceState({ ...state, [KEY]: current }, "");
         write({ y: 0, main: 0 });
         return "top";
