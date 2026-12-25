@@ -24,6 +24,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+from typing import get_args
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -282,18 +283,20 @@ STRENGTH = {"sport": "strength", "title": "Gym", "date": "2026-10-13", "duration
 def test_strength_sets_are_a_typed_array_of_objects():
     """#4. The schema says what a set is: an object of the set model's fields, each typed, its
     required ones required, closed. A JSON string is no longer the shape, and neither is a set
-    written as a string, one missing its status or one with a field of its own. A set's
-    vocabularies (``status``, the units) are the authoring contract's to state and the model's
-    to check (below): the definition budget holds the fields, not the whole model."""
+    written as a string, one missing its status or one with a field of its own. A set's closed
+    vocabularies are listed with exactly the model's words (D315), so a caller need not guess them."""
     prop = _spec("log_activity").json_schema["properties"]["strength_sets"]
     check = Draft202012Validator(prop)
     # A top-level null is published as the omitted argument (WORKLOG D203); the model still takes one.
     assert check.is_valid([SET]) and not check.is_valid(None)
     without_status = {k: v for k, v in SET.items() if k != "status"}
     for bad in (json.dumps([SET]), [json.dumps(SET)], SET, [[SET]], [without_status], [{**SET, "reps": 8}],
-                [{**SET, "actual_reps": "eight"}]):
+                [{**SET, "actual_reps": "eight"}], [{**SET, "status": "completed"}]):
         assert not check.is_valid(bad), bad
-    assert check.is_valid([{**SET, "status": "completed"}])  # the model's vocabulary, refused below
+    fields = StrengthSetActual.model_fields
+    for name in ("mode", "load_unit", "load_semantics", "side", "status"):
+        for word in get_args(fields[name].annotation):
+            assert check.is_valid([{**SET, name: word}]), (name, word)
 
 
 def test_strength_sets_are_stored_and_refused_as_before(athlete):
