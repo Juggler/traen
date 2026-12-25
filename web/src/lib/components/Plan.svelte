@@ -1,75 +1,44 @@
 <script>
-  // The Plan screen (P3-SPEC, PR B): the plan above the sessions, in the owner's order: what is due
-  // and open, the season, the weeks of the current phase, what is in force, the open hypotheses,
-  // and the changes. An empty section is left out. Read-only: nothing here writes.
+  // The Plan screen (P3-SPEC, PR B; made shorter on the owner's word of 12-25): the plan above the
+  // sessions, in the owner's order: what is due and open, the season, the weeks of the current phase and
+  // the rules in force. An empty section is left out. Read-only: nothing here writes. It says what a plan
+  // is read for; everything behind a line (a rule's reason, a phase's method, an open hypothesis, the
+  // changes) is that item's entry in Memory, which the line opens.
   // Every text is the plan's own, rendered as text. Orange marks the current phase alone; a state is
   // said in words beside any colour (UX-014), a word, never a chip (DESIGN.md: chips only to choose).
   // Due and open leads with the one thing the athlete does here, the check-ins that wait, and folds
   // the plan's gaps into one line: they are the athlete's Claude's to fill, and the weeks below say
   // which have no role (the design audit of 2026-12-03 found Plan opening on bookkeeping).
-  // Two long lists read in one pass (DESIGN.md principle 6; production's Plan ran 13,500 px on a
-  // phone, its ten changes 6,300 of them): a change says its day, item, reason in three lines and the
-  // fields it changed, and opens to its whole reason and before and after. A rule's or a
-  // hypothesis's due line takes the athlete to it. A shut row is one control from edge to edge; text
-  // is cut only where the row opens to it.
-  import { changeWhen, checkDay, dueState, dueText, fieldValue, measureLine, ruleTag, reviewText, setByLabel, sportsText, weekFacts } from "../planScreen.js";
+  import { dueState, dueText, measureLine, weekFacts } from "../planScreen.js";
+  import { routeHash } from "../routes.js";
   import SeasonLine from "./SeasonLine.svelte";
   import { weekTitle } from "../weekView.js";
   import { dayRange, fmtDate, weekDates } from "../dates.js";
-  import { count, inSentence, roleLabel } from "../words.js";
-  import { tick } from "svelte";
+  import { count, roleLabel } from "../words.js";
 
   let { plan, waiting = 0, ontoday = () => {}, onweek = () => {} } = $props();
 
-  const SHOWN = 10;
-  // The due lines that take the athlete to their item below.
-  const JUMPS = new Set(["hypothesis", "rule"]);
-  let allChanges = $state(false);
   let showGaps = $state(false);
-  // What the athlete opened or shut: a change by its item, day and reason (a newer change arriving
-  // above it moves no row's state).
-  let openChange = $state({});
 
   const season = $derived(plan.season);
-  const current = $derived(season?.phases.find((p) => p.current) ?? null);
-  const changes = $derived(allChanges ? plan.changes : plan.changes.slice(0, SHOWN));
-  const hidden = $derived(plan.changes.length - SHOWN);
   const dueNow = $derived(plan.due.filter((row) => row.state !== "gap"));
   const gaps = $derived(plan.due.filter((row) => row.state === "gap"));
-  const changeKey = (c) => `${c.item_id}|${c.on}|${c.reason ?? ""}`;
-  // A change opens only to more than its row shows: its fields' values, or a reason past about three
-  // lines. Only such a row cuts its reason, so no text is cut without a way to open it.
-  const changeMore = (c) => c.fields.length > 0 || (c.reason ?? "").length > 100;
-
-  // A due line's item below, scrolled to and focused, so a keyboard or screen reader lands where the
-  // eye does.
-  async function jump(row) {
-    await tick();
-    const el = document.getElementById(`item-${row.item_id}`);
-    if (!el) return;
-    // At once, not smooth: the jump can cross several screens, and production's hidden pane drew
-    // no frame of a smooth one (2026-12-03), leaving the focus far below the view.
-    el.scrollIntoView?.({ block: "start" });
-    el.focus({ preventScroll: true });
-  }
-  const empty = $derived(!plan.due.length && !season && !plan.weeks.length && !plan.rules.length
-                         && !plan.hypotheses.length && !plan.changes.length);
-  // The two columns of a desktop (DESIGN.md, "Desktop"): what leads (the empty card among it), and what holds.
-  const leads = $derived(empty || !!(plan.due.length || waiting || season || plan.weeks.length));
-  const holds = $derived(!!(plan.rules.length || plan.hypotheses.length || plan.changes.length));
+  const memory = (at = null) => routeHash({ kind: "profile", sub: "memory", at });
+  const empty = $derived(!plan.due.length && !season && !plan.weeks.length && !plan.rules.length);
+  // A desktop's first column (DESIGN.md, "Desktop"): what is due and the season, or the empty plan's card.
+  const leads = $derived(empty || !!(plan.due.length || waiting || season));
 </script>
 
-{#snippet chevron(open)}
-  <svg class="chev fold" class:up={open} viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+{#snippet chevron()}
+  <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
 {/snippet}
 
 <div class="page">
   <div class="cols">
-    <!-- What is due and the season with its weeks; then what is in force, the open hypotheses and the
-         changes: the phone's order, in two to four columns on a desktop (the groups, `.grp`, see the style). -->
+    <!-- What is due and the season; then its weeks, and the rules: the phone's order, in two or three columns
+         on a desktop (the groups, `.grp`, see the style). -->
     {#if leads}
       <div class="col">
-        {#if empty || plan.due.length || waiting || season}<div class="grp">
         {#if empty}
           <section class="card" aria-labelledby="plan-empty-h">
             <h2 id="plan-empty-h">No plan above the sessions yet</h2>
@@ -77,7 +46,7 @@
           </section>
         {/if}
 
-        {#if plan.due.length || waiting}
+        {#if plan.due.length || waiting}<div class="grp">
           <section class="card" aria-labelledby="plan-due-h">
             <h2 id="plan-due-h">Due and open</h2>
             <ul class="rows">
@@ -88,11 +57,10 @@
                 </li>
               {/if}
               {#each dueNow as row, i (row.kind + (row.item_id ?? row.iso_week ?? row.gap_from) + i)}
-                {#if row.item_id && JUMPS.has(row.kind)}
-                  <li class="due"><button type="button" class="jump" onclick={() => jump(row)}>
-                    <span class="ititle">{dueText(row)}</span><span class="state">{dueState(row)}</span>
-                    <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-                  </button></li>
+                {#if row.item_id}
+                  <li class="due"><a class="to" href={memory(row.item_id)}>
+                    <span class="ititle">{dueText(row)}</span><span class="state">{dueState(row)}</span>{@render chevron()}
+                  </a></li>
                 {:else}
                   <li class="due"><span class="ititle">{dueText(row)}</span><span class="state">{dueState(row)}</span></li>
                 {/if}
@@ -113,9 +81,9 @@
               {/if}
             </ul>
           </section>
-        {/if}
+        </div>{/if}
 
-        {#if season}
+        {#if season}<div class="grp">
           <section class="card" aria-labelledby="plan-season-h">
             <h2 id="plan-season-h">Season</h2>
             <SeasonLine {season} today={plan.today} />
@@ -123,10 +91,11 @@
               <ul class="rows">
                 {#each season.phases as p (p.id)}
                   <li class="ph" class:cur={p.current}>
-                    <div class="line">
+                    <a class="to" href={memory(p.id)}>
                       <span class="ititle">{p.title}</span>
                       {#if p.current}<span class="state now">Now</span>{:else}<span class="d tnum">{dayRange(p.starts_on, p.ends_on)}</span>{/if}
-                    </div>
+                      {@render chevron()}
+                    </a>
                     {#if p.current}
                       <p class="d tnum">{dayRange(p.starts_on, p.ends_on)} · {count(p.weeks, "week")}</p>
                       {#if p.purpose}<p class="body">{p.purpose}</p>{/if}
@@ -142,10 +111,10 @@
               <ul class="rows goals-list" aria-labelledby="plan-goals-h">
                 {#each season.goals as g (g.id)}
                   <li>
-                    <div class="line">
+                    <a class="to" href={memory(g.id)}>
                       <span class="ititle"><svg class="gmark" class:a={g.priority === "A"} viewBox="0 0 12 10" aria-hidden="true"><path d="M6 1 11 9H1z" /></svg>{g.title}</span>
-                      <span class="state tnum">{g.priority} · {fmtDate(g.on)}</span>
-                    </div>
+                      <span class="state tnum">{g.priority} · {fmtDate(g.on)}</span>{@render chevron()}
+                    </a>
                     <p class="sub">Target: {g.target}</p>
                     {#each g.measures as m, i (i)}<p class="sub tnum">{measureLine(m)}</p>{/each}
                     {#if g.measures.length && plan.thresholds_note}<p class="sub">{plan.thresholds_note}</p>{/if}
@@ -154,10 +123,12 @@
               </ul>
             {/if}
           </section>
-        {/if}
         </div>{/if}
-
-        {#if plan.weeks.length}<div class="grp">
+      </div>
+    {/if}
+    <div class="col">
+      {#if plan.weeks.length}
+        <div class="grp">
           <section class="card" aria-labelledby="plan-weeks-h">
             <h2 id="plan-weeks-h">Weeks of {plan.current_phase}</h2>
             <ul class="rows">
@@ -173,105 +144,38 @@
                       <!-- Each fact whole: a narrow line breaks after the dot, never inside "10 sessions drafted". -->
                       <span class="nums tnum">{#each weekFacts(w) as fact, i (i)}{i ? "\u00a0· " : ""}<span class="fact">{fact}</span>{/each}</span>
                     </span>
-                    <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+                    {@render chevron()}
                   </button>
                 </li>
               {/each}
             </ul>
             <p class="cap">Planned and done time for each week are on the Calendar.</p>
           </section>
-        </div>{/if}
-      </div>
-    {/if}
-    {#if holds}
-      <div class="col">
-        {#if plan.rules.length}<div class="grp">
-          <section class="card" aria-labelledby="plan-force-h">
-            <h2 id="plan-force-h">In force</h2>
+        </div>
+      {/if}
+      <div class="grp">
+        {#if plan.rules.length}
+          <section class="card" aria-labelledby="plan-rules-h">
+            <h2 id="plan-rules-h">Rules</h2>
             <ul class="rows">
               {#each plan.rules as r (r.id)}
-                <li id="item-{r.id}" tabindex="-1">
-                  <div class="line"><span class="ititle">{r.title}</span><span class="state">{ruleTag(r)}</span></div>
-                  <dl class="kv">
-                    <dt>Set by</dt><dd>{setByLabel(r.set_by)}</dd>
-                    <dt>Sports</dt><dd>{sportsText(r)}</dd>
-                    {#if r.phase_title}<dt>Phase</dt><dd>{r.phase_title}</dd>{/if}
-                    <dt>Lifts when</dt><dd>{r.lifts_when}</dd>
-                    <dt>Review</dt><dd>{reviewText(r)}</dd>
-                  </dl>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        </div>{/if}
-
-        {#if plan.hypotheses.length || plan.changes.length}<div class="grp">
-        {#if plan.hypotheses.length}
-          <section class="card" aria-labelledby="plan-hyp-h">
-            <h2 id="plan-hyp-h">Open hypotheses</h2>
-            <ul class="rows">
-              {#each plan.hypotheses as h (h.id)}
-                <li id="item-{h.id}" tabindex="-1">
-                  <div class="line"><span class="ititle">{h.claim}</span><span class="state">{checkDay(h.check_on)}</span></div>
-                  <dl class="kv">
-                    <dt>Would change it</dt><dd>{h.would_change}</dd>
-                    {#if h.measures.length}<dt>Measures</dt><dd>{#each h.measures as m, i (i)}<span class="mline tnum">{measureLine(m)}</span>{/each}</dd>{/if}
-                  </dl>
-                  {#if h.measures.length && plan.thresholds_note}<p class="sub">{plan.thresholds_note}</p>{/if}
+                <li>
+                  <a class="to rule" href={memory(r.id)}>
+                    <span class="wmain"><span class="ititle">{r.title}</span>{#if r.limit}<span class="body clamp">{r.limit}</span>{/if}</span>
+                    {@render chevron()}
+                  </a>
                 </li>
               {/each}
             </ul>
           </section>
         {/if}
-
-        {#if plan.changes.length}
-          <section class="card" aria-labelledby="plan-changes-h">
-            <h2 id="plan-changes-h">Changes</h2>
-            <ul class="rows" id="plan-changes-list">
-              {#each changes as c, i (c.item_id + c.on + i)}
-                {@const more = changeMore(c)}
-                {@const open = more && !!openChange[changeKey(c)]}
-                <li class="chg">
-                  <span class="when">{changeWhen(c)}{c.withdrawn ? " · Withdrawn" : c.created ? " · Added" : ""}</span>
-                  {#if more}
-                    <button type="button" class="head" class:shut={!open} aria-expanded={open} aria-controls="plan-change-{i}"
-                            onclick={() => (openChange[changeKey(c)] = !open)}>
-                      <span class="ititle">{c.label}</span>{@render chevron(open)}
-                    </button>
-                  {:else}
-                    <p class="ititle">{c.label}</p>
-                  {/if}
-                  <div id="plan-change-{i}">
-                    {#if c.reason}<p class="body" class:clamp={more && !open}>{c.reason}</p>{/if}
-                    {#if open && c.fields.length}
-                      <dl class="diff">
-                        {#each c.fields as f (f.field)}
-                          <dt>{f.field}</dt>
-                          <dd><span class="was"><span class="sr">{"Before: "}</span>{fieldValue(f.before)}</span>
-                              <span class="is"><span class="sr">{"After: "}</span>{fieldValue(f.after)}</span></dd>
-                        {/each}
-                      </dl>
-                    {:else if c.fields.length}
-                      <p class="sub">Changed: {c.fields.map((f) => inSentence(f.field)).join(", ")}</p>
-                    {/if}
-                  </div>
-                </li>
-              {/each}
-            </ul>
-            {#if hidden > 0}
-              <button type="button" class="more" aria-expanded={allChanges} aria-controls="plan-changes-list"
-                      onclick={() => (allChanges = !allChanges)}>
-                {allChanges ? "Fewer changes" : `All changes (${plan.changes.length})`}
-              </button>
-            {/if}
-            {#if allChanges && plan.changes_total > plan.changes.length}
-              <p class="cap">The latest {plan.changes.length} of {plan.changes_total} changes.</p>
-            {/if}
-          </section>
-        {/if}
-        </div>{/if}
+        <a class="card to everything" href={memory()}>
+          <span class="wmain"><span class="ititle">Everything your coach remembers</span>
+            <span class="body">What you told it, its notes, reviews, tests and changes</span></span>
+          {@render chevron()}
+        </a>
       </div>
-    {/if}
+    </div>
   </div>
 
   {#if plan.unreadable}
@@ -285,19 +189,18 @@
   .page { width: 100%; max-width: var(--column, 640px); margin: 0 auto; display: flex; flex-direction: column;
           gap: var(--space-4); min-width: 0; overflow-x: clip; container-type: inline-size; }
   .cols, .col, .grp { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-  /* A desktop's stacks, each from the top and as long as its own cards; a plan with only one of the two
-     halves keeps the phone's column. Two from 880 px, the leads and the holds; from 1500 px the holds part
-     into what is in force and the hypotheses with the changes, and from 2100 px the leads into what is due
-     with the season and the weeks, so a column keeps about 480 px or more (DESIGN.md, "Desktop"). A half
-     that parts gives up its box (`display: contents`), so its groups stand as columns of their own in the
-     phone's order, one each (the grid flows by column). */
+  /* A desktop's stacks, each from the top and as long as its own cards. Two from 880 px, what is due with the
+     season and the rest; from 1500 px the rest parts into the weeks and the rules, and from 2100 px what is due
+     from the season, so a column keeps about 480 px or more (DESIGN.md, "Desktop"). A stack parts by giving up
+     its box (`display: contents`), so each group stands as a column of its own in the phone's order (the grid
+     flows by column). */
   @container (min-width: 880px) {
     .cols { display: grid; grid-template-columns: minmax(0, 640px); justify-content: center; gap: var(--space-5); align-items: start; }
     .cols:has(> .col + .col) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
                                justify-content: stretch; }
   }
   @container (min-width: 1500px) {
-    .cols:has(> .col + .col) > .col + .col { display: contents; }
+    .cols > .col + .col { display: contents; }
   }
   @container (min-width: 2100px) {
     .cols:has(> .col + .col) > .col { display: contents; }
@@ -313,48 +216,32 @@
   .sub { margin: var(--space-1) 0 0; font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
   .cap { margin: var(--space-2) 0 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .foot { text-align: center; }
-  .d, .nums { font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); }
+  .d, .nums { margin: 0; font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); }
   /* A state is a word at the row's end in the quiet ink, never a chip and never an alarm: what is due
      is the athlete's Claude's to settle. The current phase's Now takes ink, its bar the orange. */
   .state { flex: 0 0 auto; font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
   .state.now { color: var(--ink-0); }
-  /* A long text says its first two lines until its row is opened (a screen reader hears it whole). */
+  /* A long text says its first two lines (a screen reader hears it whole); its entry in Memory says it all. */
   .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  /* A row that opens: its title, its state and a chevron that turns over, the whole line one control. */
-  .head { display: flex; align-items: baseline; gap: var(--space-3); width: 100%; min-height: 44px; margin: calc(-1 * var(--space-2)) 0;
-          padding: var(--space-2) 0; border: none; background: none; text-align: left; cursor: pointer; color: inherit;
-          border-radius: var(--r-tag); }
-  .head .ititle { flex: 1 1 auto; }
-  .head:hover .ititle { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  .head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  /* Shut, the whole row is the control: a tap on its day, its about line or its cut text opens it. */
-  .rows > li { position: relative; }
-  .head.shut::after { content: ""; position: absolute; inset: 0; }
-  .chg .clamp { -webkit-line-clamp: 3; line-clamp: 3; }
-  /* A due line's item, where a jump lands. */
-  .rows > li[id] { scroll-margin-top: var(--space-4); }
-  .rows > li[id]:focus { outline: none; }
-  .rows > li[id]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tag); }
-  .chev.fold { flex: 0 0 auto; align-self: center; transition: transform var(--dur-1) var(--ease); }
-  .chev.fold.up { transform: rotate(180deg); }
+  /* A row that opens its item's entry in Memory, or a week in the Calendar, ends in a chevron. */
+  .to { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 auto; min-width: 0; min-height: 44px;
+        margin: calc(-1 * var(--space-2)) 0; padding: var(--space-2) 0; color: inherit; text-decoration: none; border-radius: var(--r-tag); }
+  .to .ititle { flex: 1 1 auto; }
+  .to:hover .ititle { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .to:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .to .wmain { flex: 1 1 auto; }
+  .everything { margin: 0; padding: var(--space-4) var(--space-5); border-radius: var(--r-card); }
 
   /* Due and open */
   .due { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-  /* What is due says its first two lines; a hypothesis's whole claim is under Open hypotheses. */
+  /* What is due says its first two lines; the whole is in the item's entry. */
   .due .ititle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .jump { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; margin: calc(-1 * var(--space-2)) 0;
-          padding: var(--space-2) 0; border: none; background: none; text-align: left; cursor: pointer; color: inherit;
-          border-radius: var(--r-tag); }
-  .jump .ititle { flex: 1 1 auto; }
-  .jump:hover .ititle { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  .jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .jump .chev { flex: 0 0 auto; }
   .go { flex: 0 0 auto; min-height: 44px; min-width: 44px; padding: 0 var(--space-2); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
         border: none; background: none; cursor: pointer; font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0);
         text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; border-radius: var(--r-bar); }
   .gaplist { margin: 0 0 var(--space-1); padding: 0 0 0 var(--space-4); font: 400 var(--fs-small)/1.6 var(--font-ui);
              color: var(--ink-1); }
-  .go:focus-visible, .more:focus-visible, .wk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .go:focus-visible, .wk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* The season: its line is SeasonLine's; the goals' marks beside their names. */
   .gmark { width: 12px; height: 10px; margin-right: var(--space-2); fill: none; stroke: var(--ink-0); stroke-width: 1.5; vertical-align: 0; }
@@ -375,28 +262,5 @@
   .wmain { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .wmain .body { margin: 0; }
   .fact { white-space: nowrap; }
-  .chev { width: 18px; height: 18px; align-self: center; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-
-  /* Rules, hypotheses: their fields as a short list. */
-  .kv { display: grid; grid-template-columns: minmax(84px, 30%) minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 0; }
-  .kv dt { font: 600 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
-  .kv dd { margin: 0; font: 400 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
-  .mline { display: block; }
-  /* On a desktop's wide card a field's name keeps to its own width, so its value stays beside it. */
-  @container (min-width: 880px) {
-    .kv { grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); column-gap: var(--space-5); }
-  }
-
-  /* Changes */
-  .when { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .chg .ititle { display: block; margin: 0; }
-  .diff { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 0;
-          font: 500 var(--fs-small)/1.4 var(--font-ui); }
-  .diff dt { color: var(--ink-2); font-weight: 600; }
-  .diff dd { margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-  .was { color: var(--ink-2); text-decoration: line-through; text-decoration-thickness: 1px; }
-  .is { color: var(--ink-0); }
-  .more { min-height: 44px; margin-top: var(--space-1); padding: 0 var(--space-1); border: none; background: none; cursor: pointer;
-          font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0); text-decoration: underline; text-underline-offset: 3px;
-          text-decoration-thickness: 1px; border-radius: var(--r-bar); }
+  .chev { flex: 0 0 auto; width: 18px; height: 18px; align-self: center; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 </style>

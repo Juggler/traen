@@ -47,7 +47,8 @@ _BAR_AND_ROOT = """(root) => { const bar = document.querySelector('.top'); const
 
 @pytest.mark.parametrize(("route", "ready", "root"), [
     pytest.param("#/today", "div.page", "div.page", id="today"),
-    pytest.param("#/plan", "#plan-changes-h", "div.page", id="plan"),
+    pytest.param("#/plan", "#plan-rules-h", "div.page", id="plan"),
+    pytest.param("#/profile/memory", "#group-goals", "div.page", id="memory"),
     pytest.param(f"#/session/{seed.BUSY_SWIM}", "div.detail article.hero", "div.detail", id="session"),
     pytest.param(f"#/session/{seed.DONE_RUN}", "div.detail .chart", "div.detail", id="session-done"),
     pytest.param(f"#/activity/{seed.UNPLANNED_RIDE_KEY}", "div.detail .chart", "div.detail", id="activity"),

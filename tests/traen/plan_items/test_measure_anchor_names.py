@@ -17,7 +17,7 @@ import pytest
 from traen.analytics import plan_measures as pm
 from traen.analytics.threshold_state.vocabulary import ANCHOR_NAMES, AnchorName
 from traen.db.models import AnchorId
-from traen.pages.dashboard import plan_page
+from traen.pages.dashboard import item_measures
 from traen.schemas.plan_items import ThresholdMeasure
 
 DAY = dt.date(2026, 11, 25)
@@ -41,11 +41,11 @@ def test_the_printed_value_names_the_anchor_as_published(db_session, name):
     assert value.anchor == name and name in (value.missing or name)
 
 
-def test_the_plan_page_labels_and_reads_every_published_name(db_session, monkeypatch):
-    assert set(plan_page.ANCHOR_LABELS) == set(get_args(AnchorName))
+def test_the_screens_label_and_reads_every_published_name(db_session, monkeypatch):
+    assert set(item_measures.ANCHOR_LABELS) == set(get_args(AnchorName))
     selected = SimpleNamespace(value=1.0, display_value="165", display_unit="bpm", source_date=DAY)
     monkeypatch.setattr(
         "traen.analytics.threshold_state.status.anchor_statuses",
         lambda *args, **kwargs: {AnchorId.LTHR_CYCLING: SimpleNamespace(anchor=selected)},
     )
-    assert plan_page._Thresholds(db_session, DAY).get("lthr_bike") == ("165 bpm", DAY)
+    assert item_measures.Thresholds(db_session, DAY).get("lthr_bike") == ("165 bpm", DAY)

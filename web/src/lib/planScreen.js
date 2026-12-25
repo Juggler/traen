@@ -1,10 +1,10 @@
 // The Plan screen's words and geometry (P3-SPEC, PR B), pure so vitest reads them without a
 // component. The page (`/api/plan`, traen/pages/dashboard/plan_page.py) carries the plan's own
-// words and dates; this module says them: a due line and its tag, a week's role and hours, who set a
-// rule, a change's before and after, and where each phase and goal sits on the season's timeline.
+// words and dates; this module says them: a due line and its state, a week's hours, a measure,
+// and where each phase and goal sits on the season's timeline.
 import { MON, dayNumber, fmtDate } from "./dates.js";
 import { hoursText } from "./durations.js";
-import { capitalised, count } from "./words.js";
+import { count } from "./words.js";
 
 /** A due row's line: what is due, in the plan's words. */
 export function dueText(row) {
@@ -38,54 +38,11 @@ export function weekFacts(week) {
   return [hours ? `Aimed for ${hours}` : null, drafted].filter(Boolean);
 }
 
-const SET_BY = { athlete: "You", clinician: "Clinician" };
-
-export function setByLabel(setBy) {
-  return SET_BY[setBy] ?? "Not stated";
-}
-
-export function sportsText(rule) {
-  if (rule.all_sports) return "All sports";
-  if (!rule.sports?.length) return "Not stated";
-  return capitalised(rule.sports.join(", "));
-}
-
-export function reviewText(rule) {
-  if (rule.review === "standing") return "Standing";
-  if (rule.review === "not stated" || !rule.review_on) return "Not stated";
-  return fmtDate(rule.review_on);
-}
-
-export function ruleTag(rule) {
-  return rule.rule_class === "restriction" ? "Restriction" : "Plan rule";
-}
-
-/**
- * A hypothesis's check day, said the same way whether it has passed or not: Due and open alone says
- * how late a check is, once.
- */
-export function checkDay(on) {
-  return on ? `Check ${fmtDate(on)}` : "No check date";
-}
-
 /** A measure on one line: "CSS when written: 1:22 /100 m, today: 1:21 /100 m". */
 export function measureLine(m) {
   const then = m.then ?? m.then_note;
   const parts = [then ? `when written: ${then}` : null, m.today ? `today: ${m.today}` : null].filter(Boolean);
   return parts.length ? `${m.label} ${parts.join(", ")}` : m.label;
-}
-
-/** A change's head: its day and who wrote it. */
-export function changeWhen(change) {
-  return `${fmtDate(change.on)} · ${change.author}`;
-}
-
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-/** A changed field's value as it reads: a day as a day, nothing stated as such. */
-export function fieldValue(value) {
-  if (value == null) return "not stated";
-  return ISO_DAY.test(value) ? fmtDate(value) : value;
 }
 
 // ── the timeline ────────────────────────────────────────────────────────────

@@ -68,7 +68,7 @@ pool. Calm, dense where density helps, never decorated.
 7. **Words, not handles.** The screen speaks to the athlete: text Claude wrote reads as words (the
    store's ids it cites are not shown, a plan code only where it is the reference the screen
    lists), and a sentence written for the athlete's Claude (a sensor caveat, a rule's reasoning)
-   is not set on the screen. No sentence explains the system ("so it has no intensity profile");
+   is not set on the screen, except in Memory, which is there to show it. No sentence explains the system ("so it has no intensity profile");
    what is absent is simply not drawn.
 8. **Motion only orients.** Transform and opacity only, ease-out (`cubic-bezier(0.23, 1, 0.32, 1)`),
    never ease-in: a press 120 to 160 ms (`scale(0.97)`), a section opening 200 to 240 ms, a sheet
@@ -162,7 +162,7 @@ The owner's mockups of 2026-12-11 (Today, Calendar and Stats on a PC) set the de
 quiet side navigation, a header band over a hairline, and each screen's cards in columns that use the
 width; on 12-13 he asked for the whole width, and for a Today that shows more the bigger the screen. They are a template, not a specification: the screens keep their own data, words and rules, and
 nothing the app does not have is drawn (no search, "log workout", export, month view or photo panel).
-A phone is unchanged, and below 1280 px every screen keeps its one column.
+A phone is unchanged, and below 1280 px every screen but Memory keeps its one column.
 
 - **The frame.** From 721 px the side navigation replaces the tab bar: the wordmark, then each page as
   its glyph (the tab bar's) and its name; the page you are on a pill in bold, its glyph in the
@@ -170,8 +170,8 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   outlined button, over a hairline as wide as the content (`TopBar`); the band takes the content's
   scrollbar gutters, so its edges are the content's at every width (`AppShell`).
 - **Widths** (`desk.js`): from 1280 px Today and the Plan take the window's width, up to 3600 px; a
-  session and an activity read at 1280, a session with its recording at 1760, the activity list at 960, Profile at 1040 (text keeps a reading
-  width); the Calendar is the grid from 1360 px (four weeks, a column for each week's figures; D220) and,
+  session and an activity read at 1280, a session with its recording at 1760, the activity list at 960, Profile
+  and its tabs at 1040 (text keeps a reading width); the Calendar is the grid from 1360 px (four weeks, a column for each week's figures; D220) and,
   like Stats, takes the whole width.
 - **Columns are stacks.** A desktop screen is two or more columns, each a stack of cards 16 px apart
   (24 px between columns), top-aligned, never a grid of rows whose cards stretch to each other's height.
@@ -198,10 +198,18 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   intensity and the long sessions, the plan kept and the thresholds. Overnight says the HRV, so no chart
   repeats it. A blind panel of three reviewers (12-13) agreed on that order, on a sixth column at 3440 px
   rather than five stretched, and on glance cards.
-- **The Plan**: two columns from an 880 px page: what is due and the season with its weeks; what is in
-  force, the open hypotheses and the changes. From 1500 px three (what is in force stands alone), from
-  2100 four (the weeks stand alone), so no column is narrower than about 480 px. A plan with only one of
-  the two halves keeps the phone's centred column.
+- **The Plan**: what to act on, and what lies ahead: due and open, the season, the weeks, each rule as one
+  line. A line opens its entry in Memory, which holds the rest (D314). Two columns from an 880 px page: what
+  is due and the season; the weeks and the rules. From 1500 px three (the rules stand alone), from 2100 four,
+  so no column is narrower than about 480 px. A plan with only one of the two halves keeps the phone's
+  centred column.
+- **Memory** (Profile; D314): everything the coach keeps about the athlete, as stored and read-only. One card
+  a kind, the kinds in the order an athlete asks about them (goals, rules, injuries, their own words) and the
+  changes last; a card shows its first three and links to the rest, what no longer counts folded under it. A
+  row is a title, two lines of its text and its day, and opens in place to every field that says something,
+  whom it was said by, what it names and what names it. The search reads every text and shows where the word
+  stands. Two columns from a 900 px window, each cut where the two are nearest one height, the order down them
+  the phone's.
 - **A session**: its card (title, figures, the intensity profile) on the left, held in view while the
   sheet on the right (the action, structure, kit, purpose, notes, changes) scrolls. A card is held only
   while it fits the window; a taller one scrolls with the page, so its foot is never out of reach.

@@ -79,15 +79,27 @@ describe("scrollMemory", () => {
   it("says an in-app Back may go back through history only from an entry pushed from one it showed", () => {
     const { history, memory } = page();
     memory.arrive();
-    expect(memory.cameFromHere()).toBe(false); // the first screen: Back would leave the app
+    expect(memory.cameFrom()).toBeNull(); // the first screen: Back would leave the app
     memory.leave();
     history.push("#/session/s1");
     memory.arrive();
-    expect(memory.cameFromHere()).toBe(true);
+    expect(memory.cameFrom()).toContain("#/today");
     memory.leave();
     history.back();
     memory.arrive();
-    expect(memory.cameFromHere()).toBe(false);
+    expect(memory.cameFrom()).toBeNull();
+    // What is behind an entry stays behind it, whichever screen was shown last.
+    memory.leave();
+    history.forward();
+    memory.arrive();
+    memory.leave();
+    history.push("#/plan");
+    memory.arrive();
+    expect(memory.cameFrom()).toBe("#/session/s1");
+    memory.leave();
+    history.back();
+    memory.arrive();
+    expect(memory.cameFrom()).toBe("#/today");
   });
 
   it("still marks a link to a screen that stepped in place (the code review of 12-02)", () => {

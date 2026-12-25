@@ -31,6 +31,10 @@ describe("parseAppHash — the other routes", () => {
     expect(parseAppHash("#/profile")).toEqual({ kind: "profile", sub: "overview" });
     expect(parseAppHash("#/profile/zones")).toEqual({ kind: "profile", sub: "zones" });
     expect(parseAppHash("#/profile/suggest")).toEqual({ kind: "profile", sub: "suggest" });
+    expect(parseAppHash("#/profile/settings")).toEqual({ kind: "profile", sub: "settings" });
+    expect(parseAppHash("#/profile/memory")).toEqual({ kind: "profile", sub: "memory", at: null });
+    expect(parseAppHash("#/profile/memory/rules")).toEqual({ kind: "profile", sub: "memory", at: "rules" });
+    expect(parseAppHash("#/profile/memory/i_rule00000001")).toEqual({ kind: "profile", sub: "memory", at: "i_rule00000001" });
     expect(parseAppHash("#/profile/nope")).toEqual({ kind: "profile", sub: "overview" });
     expect(parseAppHash("#/today")).toEqual({ kind: "mode", mode: "today" });
     expect(parseAppHash("#/calendar")).toEqual({ kind: "mode", mode: "calendar" });
@@ -73,6 +77,8 @@ describe("routeHash — the hash each route is written as", () => {
     [{ kind: "session", id: "s_42" }, "#/session/s_42"],
     [{ kind: "stats", viewId: "load.weekly" }, "#/stats/load.weekly"],
     [{ kind: "profile", sub: "zones" }, "#/profile/zones"],
+    [{ kind: "profile", sub: "memory", at: null }, "#/profile/memory"],
+    [{ kind: "profile", sub: "memory", at: "i_rule00000001" }, "#/profile/memory/i_rule00000001"],
     [{ kind: "calendar", week: "2026-09-28" }, "#/calendar/2026-09-28"],
     [{ kind: "mode", mode: "plan" }, "#/plan"],
     [{ kind: "mode", mode: "coach" }, "#/coach"],

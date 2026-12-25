@@ -1,6 +1,6 @@
 """The item store's reads: counts by status, the items the measure printers need, the weeks and phases
-Today and the Calendar show, what the Plan page shows (its items, their stamps and recent revisions, and
-the Plan tab's flag), each item's token and the athlete's revision count, and the days a recorded
+Today and the Calendar show, what the Plan page and Memory show (the items, their stamps and recent
+revisions, and the Plan tab's flag), each item's token and the athlete's revision count, and the days a recorded
 illness covers (:func:`illness_spans`, :func:`ill_days`, :func:`illness_window`).
 
 Every read runs as the athlete the session is scoped to (row-level security); nothing here filters
@@ -19,7 +19,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, ValidationError
-from sqlalchemy import exists, func, select, tuple_
+from sqlalchemy import and_, exists, func, select, tuple_
 from sqlalchemy.orm import Session
 
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
@@ -275,6 +275,38 @@ def items_of_kinds(session: Session, kinds: tuple[str, ...]) -> PageItems:
     return PageItems(rows=rows, unreadable=unreadable)
 
 
+class StoredItem(BaseModel):
+    """One stored item as Memory reads it: its derived columns, its content as stored (never parsed, so a
+    retired kind's row and one whose content no format takes any more are read like the rest) and the
+    revision that made it so."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    kind: str
+    status: str
+    is_open: bool
+    revision: int
+    content: dict
+    author: str | None
+    reason: str | None
+    ts: dt.datetime | None
+
+
+def every_item(session: Session) -> list[StoredItem]:
+    """Every item the athlete's store holds, whatever its kind and status, by id, each with its latest
+    revision's author, reason and time: one statement, for the screen that leaves nothing out
+    (``traen.app.memory``)."""
+    rows = session.execute(
+        select(PlanItem, PlanItemRevision.author, PlanItemRevision.reason, PlanItemRevision.ts)
+        .outerjoin(PlanItemRevision, and_(PlanItemRevision.item_id == PlanItem.id,
+                                          PlanItemRevision.revision == PlanItem.revision))
+        .order_by(PlanItem.id)).all()
+    return [StoredItem(id=item.id, kind=item.kind, status=item.status, is_open=item.is_open, revision=item.revision,
+                       content=_object(item.content) or {}, author=author, reason=reason, ts=ts)
+            for item, author, reason, ts in rows]
+
+
 def cited_items(session: Session, ids: list[str], shown: tuple[str, ...]) -> dict[str, tuple[str, dict]]:
     """Each of ``ids``' kind, with its content for a kind in ``shown`` and an empty one otherwise: what
     a page names an item its reasons cite by (``pages.dashboard.cited``). A hidden kind's content is
@@ -324,7 +356,7 @@ def latest_stamps(session: Session, item_ids: list[str]) -> dict[str, dict]:
 
 
 class RevisionRow(BaseModel):
-    """One item revision as the Plan page's change list reads it, with the content of the revision
+    """One item revision as Memory's change list reads it, with the content of the revision
     before it (None for a revision 1, or one whose predecessor is not stored)."""
 
     model_config = ConfigDict(frozen=True)

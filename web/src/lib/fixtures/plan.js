@@ -35,28 +35,12 @@ export function fullPlan() {
         hours_min: null, hours_max: null, sessions: 0, current: false },
     ],
     rules: [
-      { id: "i_r", title: "No downhill run repeats", rule_class: "restriction", set_by: "clinician", sports: ["run"],
-        all_sports: false, lifts_when: "Two weeks of hill runs without pain.", review_on: "2026-11-25", review: "date", phase_title: null },
-      { id: "i_r2", title: "Friday evenings stay free", rule_class: "plan", set_by: "athlete", sports: [],
-        all_sports: true, lifts_when: "Not stated", review_on: null, review: "standing", phase_title: "Base 2" },
+      { id: "i_r", title: "No downhill run repeats", limit: "Flat or uphill repeats only." },
+      { id: "i_r2", title: "Friday evenings stay free", limit: null },
     ],
-    hypotheses: [
-      { id: "i_g", claim: "Base 2 exit", check_on: "2026-11-20", would_change: "One more base week.",
-        measures: [{ label: "CSS", then: "1:22 /100 m", then_on: "2026-11-12", today: "1:21 /100 m", today_on: "2026-11-09" },
-                   { label: "Longest session, bike", then: "2:05 h", then_on: "2026-11-12", today: null, today_on: null }],
-        after_the_fact: false },
-      { id: "i_h", claim: "Two swims a week hold CSS.", check_on: "2026-11-15", would_change: "CSS slower than 1:24 on a test.",
-        measures: [{ label: "CSS", then: "1:22 /100 m", then_on: "2026-11-01", today: "1:21 /100 m", today_on: "2026-11-09" }], after_the_fact: false },
-      { id: "i_h2", claim: "The lower saddle helps.", check_on: "2026-12-12", would_change: "Ache after two long rides.", measures: [], after_the_fact: false },
-    ],
-    changes: Array.from({ length: 12 }, (_, i) => ({
-      on: "2026-11-21", author: "Your Claude", item_id: `i_c${i}`, kind: "week", label: `Week ${40 + i}`,
-      reason: `Reason ${i}.`, created: i > 0,
-      fields: i === 0 ? [{ field: "Role", before: "step", after: "hold" }, { field: "Starts", before: null, after: "2026-11-23" }] : [],
-    })),
-    changes_total: 12, unreadable: 0,
+    unreadable: 0,
   };
 }
 
 export const emptyPlan = () => ({ generated_at: "2026-11-25T09:00:00Z", today: "2026-11-25", has_plan: false, current_phase: null,
-  due: [], season: null, weeks: [], rules: [], hypotheses: [], changes: [], changes_total: 0, unreadable: 0 });
+  due: [], season: null, weeks: [], rules: [], unreadable: 0 });

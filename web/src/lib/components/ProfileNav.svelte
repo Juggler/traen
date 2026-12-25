@@ -4,7 +4,9 @@
   let { active = "overview", onselect } = $props();
   const sections = [
     { id: "overview", label: "Overview" },
+    { id: "memory", label: "Memory" },
     { id: "zones", label: "Zones" },
+    { id: "settings", label: "Settings" },
   ];
 </script>
 

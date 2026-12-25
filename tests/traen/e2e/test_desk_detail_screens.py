@@ -215,21 +215,19 @@ _PLAN_CARDS = """() => [...document.querySelectorAll('.page section.card')].map(
   const r = c.getBoundingClientRect();
   return { title: c.querySelector('h2').textContent.trim(), left: r.left, right: r.right, top: r.top };
 })"""
-_LEADS = ["Due and open", "Season", "Weeks of Base 2"]
-_HOLDS = ["In force", "Open hypotheses", "Changes"]
+_APART = [["Due and open"], ["Season"], ["Weeks of Base 2"], ["Rules"]]
 
 
 @pytest.mark.parametrize(("viewport", "stacks"), [
-    pytest.param({"width": 1440, "height": 900}, [_LEADS, _HOLDS], id="1440"),
-    pytest.param({"width": 1920, "height": 1080}, [_LEADS, ["In force"], ["Open hypotheses", "Changes"]], id="1920"),
-    pytest.param({"width": 2560, "height": 1080}, [["Due and open", "Season"], ["Weeks of Base 2"], ["In force"],
-                                                   ["Open hypotheses", "Changes"]], id="2560"),
-    pytest.param({"width": 3440, "height": 1440}, [["Due and open", "Season"], ["Weeks of Base 2"], ["In force"],
-                                                   ["Open hypotheses", "Changes"]], id="3440"),
+    pytest.param({"width": 1440, "height": 900}, [["Due and open", "Season"], ["Weeks of Base 2", "Rules"]], id="1440"),
+    pytest.param({"width": 1920, "height": 1080}, [["Due and open", "Season"], ["Weeks of Base 2"], ["Rules"]],
+                 id="1920"),
+    pytest.param({"width": 2560, "height": 1080}, _APART, id="2560"),
+    pytest.param({"width": 3440, "height": 1440}, _APART, id="3440"),
 ])
 def test_the_plan_stands_in_stacks_across_the_width(page_factory, dashboard_url, shared_seed, viewport, stacks):
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True)
-    page = _open(page_factory, dashboard_url, "#/plan", viewport, "#plan-changes-h")
+    page = _open(page_factory, dashboard_url, "#/plan", viewport, "#plan-rules-h")
     cards = page.evaluate(_PLAN_CARDS)
     lefts = sorted({round(c["left"]) for c in cards})
     columns = [[c["title"] for c in cards if round(c["left"]) == left] for left in lefts]
@@ -260,7 +258,7 @@ def test_the_activity_list_reads_at_960(page_factory, dashboard_url, shared_seed
                  id="session-done"),
     pytest.param(ACTIVITY, "div.detail .chart", "div.detail .held", "div.detail .cols > .sheet", "div.detail",
                  id="activity"),
-    pytest.param("#/plan", "#plan-changes-h", ".page .col:first-child", ".page .col + .col", ".page", id="plan"),
+    pytest.param("#/plan", "#plan-rules-h", ".page .col:first-child", ".page .col + .col", ".page", id="plan"),
     pytest.param("#/activities", ".row.detail", "div.wrap .week", "div.wrap .week + .week", "div.wrap", id="list"),
 ])
 @pytest.mark.parametrize("viewport", [pytest.param({"width": 1024, "height": 768}, id="1024"),

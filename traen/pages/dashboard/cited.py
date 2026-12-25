@@ -1,8 +1,8 @@
 """Claude's reasons as the athlete reads them: words, not the store's handles (DESIGN.md, principle 7).
 
-A reason Claude writes for a change cites the store's ids, an item's (``i_`` and twelve characters) and
-a session's (``s_`` and ten): on production, 49 of the Plan screen's 50 changes did, 352 ids in all
-(2026-12-03). A page sets a reason through :func:`in_words`:
+A text Claude writes cites the store's ids, an item's (``i_`` and twelve characters), a session's (``s_``
+and ten) and a check-in's (``q_`` and hex): on production, 49 of the Plan screen's 50 changes did, 352 ids in all
+(2026-12-03). A screen sets such a text through :func:`in_words`:
 
 - **A citation in brackets goes**, made only of ids, each perhaps after a word ("(s_…, s_…)", "(weeks
   i_… and i_…; phase i_…)"): the sentence reads without it.
@@ -10,10 +10,12 @@ a session's (``s_`` and ten): on production, 49 of the Plan screen's 50 changes 
   quotes; an item of a kind the page never reads (a fact, a note, a review, a question, an injury or
   illness note) as that kind's word, so none of its text reaches the page, and a kind word written
   before it ("note i_…") is taken into it ("a note"); a session the plan no longer holds as "a removed
-  session", and an item the page cannot name as "an item".
+  session", an item the page cannot name as "an item", and a check-in, which no stored page reads, as
+  "a check-in".
 
 The names come from :func:`cited_names`, one read of the ids a page's reasons cite: an item's kind and
-its content only for a kind the page shows (``items_read.cited_items``), and a session's title.
+its content only for a kind the page shows (``items_read.cited_items``), and a session's title. Memory, which
+shows every kind and the check-ins, makes its own (``traen.app.memory``).
 """
 
 from __future__ import annotations
@@ -27,18 +29,21 @@ from sqlalchemy.orm import Session
 from traen.db.coach_models import PlanSession
 from traen.plan.items_read import cited_items
 
-_ID = r"(?:i_[a-z0-9]{12}|s_[a-z0-9]{10})"
+_ID = r"(?:i_[a-z0-9]{12}|s_[a-z0-9]{10}|q_[0-9a-f]{6,32})"
 ID_TOKEN = re.compile(rf"(?<!\w){_ID}(?!\w)")
 #: A bracketed citation of ids alone, each perhaps after a word, joined by commas, semicolons or "and".
 _CITATION = re.compile(rf"\s*\((?:\s*(?:[A-Za-z]+\s+)?{_ID}\s*(?:,|;|and)?)+\s*\)")
 #: An id in a sentence, with the word written before it when it is a kind's (to fold "note i_…" into "a note").
-_IN_SENTENCE = re.compile(rf"(?:\b(?P<word>[A-Za-z]+)\s+)?(?P<id>(?<!\w){_ID}(?!\w))")
+_IN_SENTENCE = re.compile(rf"(?:\b(?P<word>[A-Za-z]+(?:-in)?)\s+)?(?P<id>(?<!\w){_ID}(?!\w))")
 
 #: The word a kind the page never reads stands as; its text is not read at all.
 HIDDEN_KIND_WORDS = {"fact": "a fact", "note": "a note", "review": "a review", "ask": "a question",
                      "episode": "an injury or illness note"}
 #: A word Claude writes before an id, and the stand-in it folds into ("note i_…" reads "a note").
-_FOLDS = {**HIDDEN_KIND_WORDS, "question": "a question", "session": "a removed session", "item": "an item"}
+_FOLDS = {**HIDDEN_KIND_WORDS, "question": "a question", "session": "a removed session", "item": "an item",
+          "check-in": "a check-in"}
+#: What an id nothing names reads as, by its prefix.
+_UNNAMED = {"s": "a removed session", "q": "a check-in", "i": "an item"}
 
 
 def in_words(text: str, names: Mapping[str, str]) -> str:
@@ -49,7 +54,7 @@ def in_words(text: str, names: Mapping[str, str]) -> str:
     def name(match: re.Match[str]) -> str:
         word, said = match.group("word"), names.get(match.group("id"))
         if said is None:
-            said = "a removed session" if match.group("id").startswith("s_") else "an item"
+            said = _UNNAMED[match.group("id")[0]]
         if word is not None:
             # "note i_…" is "a note", not "note a note": a kind's word before its stand-in folds into it.
             if _FOLDS.get(word.lower().removesuffix("s")) != said:
@@ -62,13 +67,18 @@ def in_words(text: str, names: Mapping[str, str]) -> str:
     return _IN_SENTENCE.sub(name, text)
 
 
+def week_name(iso_week: object) -> str:
+    """An ISO week's number and year (a season crosses New Year): "Week 53, 2026"; "Week" for anything else."""
+    week = str(iso_week or "")
+    return f"Week {int(week[6:])}, {week[:4]}" if len(week) == 8 and week[6:].isdigit() else "Week"
+
+
 def item_handle(kind: str, content: dict) -> str:
-    """An item's handle on screen, from its content: a title, a claim, or a week's number and year
-    (a season crosses New Year)."""
+    """An item's handle on screen, from its content: a title, a claim, a question, an episode's site, a fact's
+    words, or a week's number and year."""
     if kind == "week":
-        week = str(content.get("week", ""))
-        return f"Week {int(week[6:])}, {week[:4]}" if len(week) == 8 and week[6:].isdigit() else "Week"
-    for name in ("title", "claim"):
+        return week_name(content.get("week"))
+    for name in ("title", "claim", "question", "site", "quote"):
         if isinstance(content.get(name), str):
             return " ".join(content[name].split())
     return kind.capitalize()

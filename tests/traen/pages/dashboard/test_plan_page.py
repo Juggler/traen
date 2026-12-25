@@ -16,14 +16,13 @@ from sqlalchemy import select
 from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
 from tests.traen.plan_items.seed import seed_gate, seed_item
 from traen.analytics import plan_measures as pm
-from traen.analytics.threshold_state.declare import declare_threshold_value
 from traen.coach.items import brief
 from traen.coach.items.write import envelope_for
 from traen.db.coach_models import new_write_id
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.session import session_scope
 from traen.pages.dashboard import build_today_payload, plan_due
-from traen.pages.dashboard.plan_page import CHANGES_CARRIED, build_plan_page
+from traen.pages.dashboard.plan_page import build_plan_page
 from traen.plan.dates import iso_weeks_between
 from traen.plan.items_read import has_plan_items
 from traen.schemas.plan_items import canonical, parse_item
@@ -42,7 +41,7 @@ NOTE, ASK = "i_note00000001", "i_ask000000001"
 BROKEN = "i_brokenrule01"
 R_UNSHAPED, H_UNSHAPED = "i_ruleunshape1", "i_hypunshape01"
 
-#: Text planted in the kinds the screen never shows: none of it may reach the page.
+#: Text planted in what the screen leaves out: none of it may reach the page.
 SENTINELS = {
     "fact": "SENTINEL fact quote", "fact_context": "SENTINEL fact context", "episode_site": "SENTINEL episode site",
     "episode_state": "SENTINEL episode state", "review": "SENTINEL review text", "note": "SENTINEL note text",
@@ -164,7 +163,7 @@ def test_every_section_on_invented_items(engine):
         ("phase_gap", "gap", "2026-12-21", None),
     ]
     assert page.due[1].label == "Injury"  # an episode by its type alone
-    assert page.due[5].label == "Week 50, 2026"  # a week by its number and year, as in Changes
+    assert page.due[5].label == "Week 50, 2026"  # a week by its number and year
     assert (page.due[-1].gap_from, page.due[-1].gap_to) == (dt.date(2026, 12, 21), dt.date(2026, 12, 27))
 
     # Season: the set phases (the withdrawn one left out), the current one with its purpose.
@@ -181,238 +180,36 @@ def test_every_section_on_invented_items(engine):
         ("2026-W50", 4, None, False), ("2026-W51", 5, None, False)]
     assert (page.weeks[2].hours_min, page.weeks[2].hours_max) == (8, 9.5)
 
-    # In force: the restriction first; superseded and lifted rules left out; the broken one skipped.
-    assert [(r.id, r.rule_class, r.review) for r in page.rules] == [
-        (R_RESTRICT, "restriction", "date"), (R_PLAN, "plan", "standing"), (R_UNSHAPED, "plan", "not stated")]
-    unshaped = page.rules[2]
-    assert (unshaped.set_by, unshaped.sports, unshaped.all_sports, unshaped.review_on) == (
-        "not stated", [], False, None)
-    assert page.rules[1].all_sports and page.rules[1].phase_title == "Base 2"
-    assert page.rules[0].set_by == "clinician" and page.rules[0].lifts_when.startswith("Two weeks")
-
-    # Open hypotheses only; the first with its measures as stamped and (a threshold only) today.
-    assert [h.id for h in page.hypotheses] == [H_EXIT, H_SOON, H_FAR, H_UNSHAPED]
-    assert page.hypotheses[3].check_on is None
-    css, longest = page.hypotheses[0].measures
-    assert (css.label, css.then, css.then_on, css.today) == ("CSS", "1:22 /100 m", dt.date(2026, 11, 12), None)
-    assert (longest.label, longest.then, longest.today) == ("Longest session, bike", "2:05 h", None)
-
-    # Changes: newest first; W48's second revision names its role and intent before and after.
-    assert page.changes_total == len(page.changes)
-    w48 = [c for c in page.changes if c.item_id == W48]
-    assert [c.created for c in w48] == [False, True]
-    assert w48[0].label == "Week 48, 2026" and w48[0].reason == "Travel cuts two sessions."
-    # The athlete's Claude (``mcp``) by name; an author the screen cannot name, neutrally.
-    assert (w48[1].author, w48[0].author) == ("Your Claude", "Other source")
-    assert {(f.field, f.before, f.after) for f in w48[0].fields} == {
-        ("Role", "step", "hold"), ("Intent", "Raise the long ride.", "Travel: the step is held back.")}
-    assert page.changes[0].on >= page.changes[-1].on
-    assert not any(c.kind in ("fact", "episode", "review", "note", "ask") for c in page.changes)
-    # A hypothesis closed: its status in words, its outcome added; an item it names by its title, never an id.
-    (closed,) = [c for c in page.changes if c.item_id == H_SUPPORTED and not c.created]
-    assert {(f.field, f.before, f.after) for f in closed.fields} == {
-        ("Status", "open", "supported"), ("Outcome", None, "made up")}
-    assert not any(c.item_id == GATE for c in page.changes)
-    values = [v for c in page.changes for f in c.fields for v in (f.before, f.after)]
-    assert not any(v.startswith("i_") for v in values if v)
+    # Rules: the restriction first, each its title and what it says; superseded and lifted ones left out, the
+    # broken one skipped.
+    assert [(r.id, r.limit) for r in page.rules] == [
+        (R_RESTRICT, "flat routes"), (R_PLAN, "flat routes"), (R_UNSHAPED, "flat routes")]
 
 
 def test_no_text_of_a_kind_the_screen_leaves_out_reaches_the_page(engine):
-    """Facts, episodes' text, reviews, notes and asks are never read; closed and withdrawn items
-    are shown only in Changes, as the athlete's own history (a withdrawn one marked), so their own
-    texts are allowed there only."""
+    """Facts, episodes' text, reviews, notes and asks are never read, and a closed or withdrawn item is not
+    shown: Memory is where those are."""
     with session_scope(engine) as s:
         seed_plan(s)
-    page = _page(engine)
-    dumped = page.model_dump(mode="json")
-    changes = json.dumps(dumped.pop("changes"))
-    rest = json.dumps(dumped)
+    shown = _page(engine).model_dump_json()
     for name, text in SENTINELS.items():
-        assert text not in rest, name
-    for name in ("fact", "fact_context", "episode_site", "episode_state", "review", "note", "note_title", "ask"):
-        assert SENTINELS[name] not in changes, name
-    withdrawn = [c for c in page.changes if c.item_id in (W50X, P_OLD)]
-    assert withdrawn and all(c.withdrawn for c in withdrawn)
-    assert not any(c.withdrawn for c in page.changes if c.item_id not in (W50X, P_OLD))
+        assert text not in shown, name
 
 
-def test_a_changes_reason_names_what_it_cites_in_words(engine):
-    """Claude's reason cites the store's ids (49 of production's 50 changes did, 2026-12-03): a bracketed
-    citation goes, a shown item reads as its handle, a session as its title, a hidden kind as its kind's
-    word alone (its text never read), and a session the plan no longer holds as a removed one."""
-    from traen.db.coach_models import PlanSession, PlanWeek
+def test_a_text_that_cites_an_id_reads_it_in_words(engine):
+    """A shown item by its title, a kind the screen leaves out by its kind's word alone, never an id."""
     from traen.pages.dashboard.cited import ID_TOKEN
 
     with session_scope(engine) as s:
         seed_plan(s)
-        s.add(PlanWeek(iso_week="2026-W48", revision=1))
-        s.flush()
-        s.add(PlanSession(id="s_ride000001", iso_week="2026-W48", ordinal=0, title="Long  ride",
-                          prescription={}, revision=1))
-        reason = (f"Note {NOTE} gains; {FACT} rested on {H_EXIT} (phase {P_BASE}; s_gone000001). "
-                  f"s_ride000001 moves to Thursday; session s_gone000001 is gone; gate {GATE} is history.")
-        week = {**MINIMAL["week"], "week": "2026-W47", "role": "hold",
-                "intent": f"More bike time (fact {FACT}), after {H_EXIT}."}
-        _revision(s, W47, week, revision=2, ts=NOW, reason=reason)
+        seed_item(s, "i_rulecites001", {**MINIMAL["rule"], "title": "Cites",
+                                        "limit": f"As {P_BASE} says, after {NOTE}."})
+        seed_item(s, "i_week51cites1", {**MINIMAL["week"], "week": "2026-W51", "intent": f"Rests on {G_A}."})
     page = _page(engine)
-    change = next(c for c in page.changes if c.item_id == W47 and c.reason.startswith("A note"))
-    # A retired gate is named by its title, as it was shown before the kind was retired (D260).
-    assert change.reason == ("A note gains; a fact rested on “Base 2 exit”. “Long ride” moves to Thursday; "
-                             "a removed session is gone; gate “Base 2 gate” is history.")
-    # A field's value cites ids too (11 of production's did): read alike.
-    intent = next(f for f in change.fields if f.after and f.after.startswith("More bike time"))
-    assert intent.after == "More bike time, after “Base 2 exit”."
-    shown = " ".join([change.reason, *(f"{f.before} {f.after}" for f in change.fields)])
-    assert not ID_TOKEN.search(shown)
-    for name in ("fact", "note", "note_title"):
-        assert SENTINELS[name] not in shown
-
-
-def test_a_planners_rule_in_history_reads_in_words(engine):
-    """A rule revision written before WORKLOG D259 says ``set_by: planner``; the migration's revision says not
-    stated: the change reads "Your Claude" before and nothing after, never the stored word."""
-    with session_scope(engine) as s:
-        rule = {**MINIMAL["rule"], "title": "Old rule", "set_by": "not stated"}
-        seed_item(s, "i_ruleplanner1", rule, revision=2, reason="Who set it now reads not stated.")
-        stored = canonical(parse_item({**rule, "id": "i_ruleplanner1"}))
-        s.add(PlanItemRevision(item_id="i_ruleplanner1", revision=1, content={**stored, "set_by": "planner"},
-                               author="mcp", reason="New rule.", write_id=new_write_id(),
-                               ts=NOW - dt.timedelta(days=2)))
-    (change,) = [c for c in _page(engine).changes if c.item_id == "i_ruleplanner1" and not c.created]
-    assert [(f.field, f.before, f.after) for f in change.fields] == [("Set by", "Your Claude", None)]
-
-
-def test_a_threshold_reads_today_through_the_pipeline(engine):
-    with session_scope(engine) as s:
-        seed_plan(s)
-        declare_threshold_value(s, sport="swim", anchor="css", value="1:21/100m", declared_date=TODAY, via="test")
-    css = _page(engine).hypotheses[0].measures[0]
-    assert (css.then, css.today, css.today_on) == ("1:22 /100 m", "1:21 /100 m", TODAY)
-
-
-def test_today_and_the_stamp_print_a_stale_threshold_by_one_rule(engine):
-    """A threshold whose only test is old (stale): the stamp the write would store
-    (``plan_measures.print_threshold``) and the page's today read it the same way on the same day,
-    so the two columns agree."""
-    from traen.analytics import plan_measures as printers
-    from traen.schemas.plan_items import ThresholdMeasure
-
-    old = TODAY - dt.timedelta(days=200)
-    with session_scope(engine) as s:
-        seed_plan(s)
-        declare_threshold_value(s, sport="swim", anchor="css", value="1:30/100m", declared_date=old, via="test")
-    with session_scope(engine) as s:
-        printed = printers.print_threshold(s, ThresholdMeasure(measure="threshold", anchor="css"), on=TODAY)
-        assert printed.standing == "stale" and printed.value is not None
-        stamp = {"stamped_at": f"{TODAY}T08:00:00+00:00", "athlete_today": TODAY.isoformat(), "values": [
-            {"ref": {"measure": "threshold", "anchor": "css"}, "value": printed.model_dump(mode="json")}]}
-        s.execute(PlanItemRevision.__table__.update().where(PlanItemRevision.item_id == H_EXIT)
-                  .values(measures=stamp))
-    css = _page(engine).hypotheses[0].measures[0]
-    assert css.then == css.today == "1:30 /100 m"
-
-
-def test_a_failed_threshold_read_leaves_today_empty_and_a_database_failure_surfaces(engine, monkeypatch):
-    """As the Profile's (m003 ARCH-005): the page still answers, with no value today; a database
-    failure is never swallowed."""
-    from sqlalchemy.exc import OperationalError
-
-    from traen.analytics.threshold_state import status
-    from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE
-
-    with session_scope(engine) as s:
-        seed_plan(s)
-
-    def broken(*_, **__):
-        raise RuntimeError("made-up pipeline failure")
-
-    monkeypatch.setattr(status, "anchor_statuses", broken)
-    page = _page(engine)
-    css = page.hypotheses[0].measures[0]
-    assert (css.then, css.today) == ("1:22 /100 m", None)
-    assert page.thresholds_note == THRESHOLDS_UNREADABLE
-
-    def db_down(*_, **__):
-        raise OperationalError("select 1", {}, Exception("made up"))
-
-    monkeypatch.setattr(status, "anchor_statuses", db_down)
-    with pytest.raises(OperationalError):
-        _page(engine)
-
-
-def test_a_change_is_compared_as_shown_and_a_broken_predecessor_is_passed_over(engine):
-    """A field that reads the same before and after (a "not stated" text now left out) is no change
-    on screen; a predecessor whose stored content is no JSON object reads as none, never a 500."""
-    with session_scope(engine) as s:
-        phase = {**MINIMAL["phase"], "title": "Quiet change"}
-        seed_item(s, "i_phasequiet01", phase, revision=2, reason="Rhythm reworded.")
-        _revision(s, "i_phasequiet01", {**phase, "rhythm": "4 up, 1 down", "fuelling": "not stated"}, revision=1,
-                  ts=NOW - dt.timedelta(days=2), reason="New phase.")
-        seed_item(s, "i_rulebroken01", {**MINIMAL["rule"], "title": "Odd history"}, revision=2, reason="Fixed.")
-        s.add(PlanItemRevision(item_id="i_rulebroken01", revision=1, content=[1, 2], author="mcp", reason="Old.",
-                               write_id=new_write_id(), ts=NOW - dt.timedelta(days=3)))
-        s.flush()
-    page = _page(engine)
-    (quiet,) = [c for c in page.changes if c.item_id == "i_phasequiet01" and not c.created]
-    assert [(f.field, f.before, f.after) for f in quiet.fields] == [("Rhythm", "4 up, 1 down", "3 up, 1 down")]
-    (odd,) = [c for c in page.changes if c.item_id == "i_rulebroken01" and not c.created]
-    assert odd.fields == []
-
-
-def test_hours_round_a_half_minute_up_as_the_client_does():
-    """Python rounds a half to even; the screens' ``Math.round`` rounds it up: the server follows."""
-    from traen.pages.dashboard.plan_page import _hours, _hours_range
-
-    assert _hours(2.5) == "0:03 h" and _hours(120) == "2 h" and _hours(125) == "2:05 h"
-    assert _hours_range(8, 9.5) == "8–9:30 h" and _hours_range(7.999, 8) == "8 h"
-
-
-def test_today_skips_an_anchor_with_no_value_to_show(monkeypatch):
-    """No today's day without today's value."""
-    from types import SimpleNamespace
-
-    from traen.analytics.threshold_state import status
-    from traen.pages.dashboard.plan_page import _Thresholds
-
-    def standings(*_, **__):
-        def anchor(shown, unit):
-            return SimpleNamespace(value=1.0, display_value=shown, display_unit=unit, source_date=TODAY)
-
-        from traen.db.models import AnchorId
-
-        return {AnchorId.CSS: SimpleNamespace(anchor=anchor("", "min/100m")),
-                AnchorId.FTP: SimpleNamespace(anchor=anchor("268", "W"))}
-
-    monkeypatch.setattr(status, "anchor_statuses", standings)
-    thresholds = _Thresholds(None, TODAY)
-    assert thresholds.get("css") == (None, None)
-    assert thresholds.get("ftp") == ("268 W", TODAY)
-
-
-@pytest.mark.parametrize(("value", "shown"), [
-    ({"available": True, "measure": "load_model", "day": "2026-11-25", "ctl": 54.2, "atl": 60.4, "tsb": -6.2},
-     "fitness 54, fatigue 60, form -6"),
-    ({"available": True, "measure": "done_of_planned", "by_sport": {
-        "run": {"planned_minutes": 240, "done_minutes": 185}, "bike": {"planned_minutes": 270, "done_minutes": None}}},
-     "planned 8:30 h, done 3:05 h"),
-    ({"available": True, "measure": "week_volume", "total": {"minutes": 370, "sessions": 6}}, "6:10 h"),
-    ({"available": True, "measure": "session_rpe", "entries": [{"day": "2026-11-20", "rpe": 6}]}, "RPE 6"),
-    ({"available": True, "measure": "efficiency_factor", "week_ef_median": 1.4234}, "1.42"),
-    ({"available": True, "measure": "threshold", "display_value": "4:18", "display_unit": "min/km"}, "4:18 /km"),
-    ({"available": True, "measure": "longest_session", "primary": "duration", "by_duration": {"minutes": 120}}, "2 h"),
-    ({"available": True, "measure": "checkin_answers", "answers": []}, None),
-    # A zero is a value; a model output rounds to "0", never "-0".
-    ({"available": True, "measure": "week_volume", "total": {"minutes": 0, "sessions": 0}}, "0 h"),
-    ({"available": True, "measure": "done_of_planned", "by_sport": {"run": {"planned_minutes": None,
-                                                                            "done_minutes": None}}},
-     "planned 0 h, done 0 h"),
-    ({"available": True, "measure": "load_model", "day": "2026-11-25", "ctl": 0.4, "atl": 0.5, "tsb": -0.4},
-     "fitness 0, fatigue 1, form 0"),
-])
-def test_a_stamped_value_prints_where_it_is_one_plain_figure(value, shown):
-    from traen.pages.dashboard.plan_page import _value_text
-
-    assert _value_text(value) == shown
+    assert next(r.limit for r in page.rules if r.title == "Cites") == "As “Base 2” says, after a note."
+    assert next(w.intent for w in page.weeks if w.iso_week == "2026-W51") == "Rests on “Half-distance triathlon”."
+    texts = [*(r.limit for r in page.rules), *(w.intent for w in page.weeks)]
+    assert not any(ID_TOKEN.search(text or "") for text in texts)
 
 
 @pytest.mark.fail_closed  # through the server (tests/traen/conftest.py, runs_fail_closed)
@@ -453,8 +250,7 @@ def test_a_failed_plan_build_logs_its_type_alone(engine, monkeypatch):
 def test_an_athlete_with_no_item_has_no_plan(engine):
     page = _page(engine)
     assert not page.has_plan
-    assert (page.due, page.season, page.weeks, page.rules, page.hypotheses, page.changes) == (
-        [], None, [], [], [], [])
+    assert (page.due, page.season, page.weeks, page.rules) == ([], None, [], [])
     assert page.thresholds_note is None
     with session_scope(engine) as s:
         assert not build_today_payload(s, as_of=TODAY, generated_at=NOW).has_plan
@@ -483,26 +279,6 @@ def test_any_goal_phase_week_or_rule_shows_the_tab_in_any_status(engine, kind, c
     assert _page(engine).has_plan
 
 
-def test_the_changes_carry_fifty_and_count_the_rest(engine):
-    with session_scope(engine) as s:
-        for n in range(CHANGES_CARRIED + 7):
-            seed_item(s, f"i_rule{n:08d}", {**MINIMAL["rule"], "title": f"Rule {n}"})
-    page = _page(engine)
-    assert len(page.changes) == CHANGES_CARRIED and page.changes_total == CHANGES_CARRIED + 7
-
-
-@pytest.mark.parametrize(("stored", "label"), [
-    ("mcp", "Your Claude"), ("operator", "By hand"), ("chatgpt", "Another assistant"), ("test_seed", "Other source"),
-])
-def test_each_stored_author_reads_as_a_sessions_changes_name_it(engine, stored, label):
-    """F-2: the Plan page names a change's author by the session page's one table. It printed the
-    raw value, so the D166 carry-over's items read "Operator" here and "By hand" on a session."""
-    with session_scope(engine) as s:
-        seed_item(s, "i_ruleauthor01", MINIMAL["rule"])
-        s.execute(select(PlanItemRevision)).scalar_one().author = stored
-    assert [c.author for c in _page(engine).changes] == [label]
-
-
 @pytest.mark.fail_closed  # through the server (tests/traen/conftest.py, runs_fail_closed)
 def test_the_route_serves_the_athletes_own_page(engine, monkeypatch):
     """``/api/plan`` serves the page through the cache, as the athlete the caller is: Alice's items
@@ -521,11 +297,11 @@ def test_the_route_serves_the_athletes_own_page(engine, monkeypatch):
         monkeypatch.setenv("DEV_SUBJECT", "alice-plan@example.com")
         mine = client.get("/api/plan")
         assert mine.status_code == 200 and "plan_build;dur=" in mine.headers["server-timing"]
-        assert mine.json()["has_plan"] is True and mine.json()["hypotheses"][0]["id"] == H_EXIT
+        assert mine.json()["has_plan"] is True and mine.json()["rules"][0]["id"] == R_RESTRICT
         assert client.get("/api/today").json()["has_plan"] is True
         monkeypatch.setenv("DEV_SUBJECT", "bob-plan@example.com")
         theirs = client.get("/api/plan").json()
-        assert theirs["has_plan"] is False and theirs["hypotheses"] == [] and theirs["changes"] == []
+        assert theirs["has_plan"] is False and theirs["rules"] == []
         assert client.get("/api/today").json()["has_plan"] is False
 
 
@@ -609,15 +385,6 @@ def test_the_brief_lists_a_gap_between_phases_until_its_last_day_has_passed(engi
     with session_scope(engine) as s:
         gaps = brief.drift_gaps(_brief_context(s, today))
     assert any("no phase from 2026-12-21 to 2026-12-27" in line for line in gaps) is listed
-
-
-def test_a_w_per_kg_reads_as_the_profile_prints_it():
-    """F-11: one wording for a W/kg, two decimals, on the Plan page and the Profile
-    (``test_profile.py::test_the_ftp_ratio_is_over_the_measured_week_to_the_test_when_there_is_one``)."""
-    from traen.pages.dashboard.plan_page import _value_text
-
-    assert _value_text({"available": True, "measure": "w_per_kg", "w_per_kg": 4.07}) == "4.07 W/kg"
-    assert _value_text({"available": True, "measure": "w_per_kg", "w_per_kg": 3.8}) == "3.80 W/kg"
 
 
 def test_the_page_imports_neither_the_brief_nor_the_printers():

@@ -331,7 +331,7 @@ def _statuses(page: PageName, document: dict) -> list[str]:
     (PageName.STATS, "traen.pages.dashboard.stats_plan", "build_week_execution_report"),
     (PageName.ACTIVITY, "traen.analytics.session_analysis.subject", "load_subject"),
     (PageName.WEEK, "traen.pages.dashboard.plan_view", "build_threshold_dict"),
-    (PageName.PLAN, "traen.pages.dashboard.plan_page", "_Thresholds._load"),
+    (PageName.PLAN, "traen.pages.dashboard.item_measures", "Thresholds._load"),
     (PageName.STATS, "traen.pages.dashboard.profile", "_load_anchors"),
     (PageName.STATS, "traen.pages.dashboard.progress", "_state"),
     (PageName.STATS, "traen.pages.dashboard.stats_context", "day_inputs"),

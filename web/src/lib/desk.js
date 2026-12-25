@@ -27,8 +27,9 @@ export function todayColumns(matches) {
 export function deskColumn(screen, { desk = false, grid = false } = {}) {
   if (screen === "stats") return null;
   if (screen === "calendar" && grid) return null;
-  // Profile and its zones (App names both "profile"); its Suggest form ("suggest") is a 640 px page.
-  if (screen === "profile") return "1040px";
+  // Profile and its zones (App names both "profile"), its Memory and its settings, so the tabs stand still from
+  // one to the next; its Suggest form ("suggest") is a 640 px page.
+  if (["profile", "memory", "settings"].includes(screen)) return "1040px";
   // The Coach screen's reading column, the chat apps' measure (DESIGN.md, "Coach").
   if (screen === "coach") return "760px";
   if (!desk) return "640px";

@@ -463,9 +463,10 @@ _GONE_API = re.compile(r"/api/(inbox|coverage|decisions|messages|health-screens|
 
 
 @pytest.mark.parametrize("route", [pytest.param("#/profile", id="overview"),
-                                   pytest.param("#/profile/zones", id="zones")])
+                                   pytest.param("#/profile/zones", id="zones"),
+                                   pytest.param("#/profile/settings", id="settings")])
 def test_the_profile_meets_the_floor(page_factory, dashboard_url, shared_seed, route):
-    """The Profile's two pages at 375 x 812: its navigation offers exactly those two, no horizontal
+    """The Profile's pages at 375 x 812: its navigation offers exactly its four, no horizontal
     scroll, every visible control named, the navigation's targets 44 px, every request same-origin
     and none to a route the final-design cleanup removed. (The illness card's smoke flow held the
     Profile to the floor until the card left it, in that cleanup.)"""
@@ -476,7 +477,7 @@ def test_the_profile_meets_the_floor(page_factory, dashboard_url, shared_seed, r
     sign_in(page, dashboard_url, route)
     nav = page.get_by_role("navigation", name="Profile sections")
     expect(nav).to_be_visible(timeout=TIMEOUT)
-    expect(nav.get_by_role("button")).to_have_text(["Overview", "Zones"])
+    expect(nav.get_by_role("button")).to_have_text(["Overview", "Memory", "Zones", "Settings"])
     assert nav.evaluate(_UNDERLINE_CLIPPED) <= 0.5, "the shown section's underline is cut by its bar"
     page.wait_for_load_state("networkidle")
 
@@ -556,8 +557,8 @@ def test_the_profile_without_a_season_profile_is_the_athletes_own(page_factory, 
     page.screenshot(path=str(ARTIFACTS / "profile-without-season-profile-390.png"), full_page=True)  # evidence
 
 
-#: Every control on the screen, measured: the Plan screen's are its week rows, its way to Today and its
-#: "All changes", none of them a primary action, so each is held to 44 px.
+#: Every control on the screen, measured: the Plan's are its rows and its way to Today, Memory's its rows and
+#: links, none of them a primary action, so each is held to 44 px.
 _ALL_SMALL_TARGETS = """() => [...document.querySelectorAll(
     'main.content button, main.content a[href], nav.bnav button')]
   .filter((el) => el.getClientRects().length > 0)
@@ -581,34 +582,29 @@ def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_see
     assert tabs.all_inner_texts() == ["Today", "Coach", "Calendar", "Plan", "Stats", "Profile"]
     tabs.nth(3).click()
     expect(page).to_have_url(re.compile(r"#/plan$"), timeout=TIMEOUT)
-    expect(page.get_by_role("heading", name="Changes")).to_be_visible(timeout=TIMEOUT)
+    expect(page.get_by_role("heading", name="Rules")).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
     expect(page.get_by_text("1 check-in waits on you")).to_be_visible()
 
     headings = page.locator("main.content h2").all_inner_texts()
-    assert headings == ["Due and open", "Season", "Weeks of Base 2", "In force", "Open hypotheses",
-                        "Changes"], headings
+    assert headings == ["Due and open", "Season", "Weeks of Base 2", "Rules"], headings
     assert_floor(page, f"the Plan screen at {width} px")
     small = page.evaluate(_ALL_SMALL_TARGETS)
     assert not small, "targets on the Plan screen under 44 x 44 px:\n" + "\n".join(
         f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
 
-    # A change folds to the names of the fields it changed and opens to their before and after, by a
-    # tap anywhere on its row (here its day) (round 14).
-    row = page.locator("li.chg", has=page.locator("button.head")).first
-    change = row.locator("button.head")
-    expect(change).to_have_attribute("aria-expanded", "false")
-    when = row.locator(".when").bounding_box()
-    row_box = row.bounding_box()
-    row.click(position={"x": when["x"] - row_box["x"] + 2, "y": when["y"] - row_box["y"] + when["height"] / 2})
-    expect(change).to_have_attribute("aria-expanded", "true")
-    expect(row.locator("dl.diff")).to_contain_text("Before:")
-    # A due hypothesis's line lands on it, in view and focused (a smooth scroll drew no frame on
-    # production's hidden pane and left the item 4,000 px below, 2026-12-03).
-    page.locator("button.jump", has_text="Check:").first.click()
+    # A due hypothesis's line opens its entry in Memory, in view and focused, and Back is the Plan again (a
+    # smooth scroll drew no frame on production's hidden pane and left the item 4,000 px below, 2026-12-03).
+    page.locator("li.due a", has_text="Check:").first.click()
+    expect(page).to_have_url(re.compile(r"#/profile/memory/i_galhyp"), timeout=TIMEOUT)
+    page.wait_for_function("() => document.activeElement?.closest('li.entry')", timeout=TIMEOUT)
     landed = page.evaluate("""() => { const el = document.activeElement;
-      return { item: el.id.startsWith('item-i_galhyp'), top: el.getBoundingClientRect().top, h: innerHeight }; }""")
-    assert landed["item"] and 0 <= landed["top"] < landed["h"], landed
+      return { item: el.closest('li.entry').id, open: el.getAttribute('aria-expanded'),
+               top: el.getBoundingClientRect().top, h: innerHeight }; }""")
+    assert landed["item"].startswith("entry-i_galhyp") and landed["open"] == "true", landed
+    assert 0 <= landed["top"] < landed["h"], landed
+    page.go_back()
+    expect(page.get_by_role("heading", name="Rules")).to_be_visible(timeout=TIMEOUT)
 
     # This week's row, by keyboard: focus shows, and Enter opens the Calendar on it.
     week = page.get_by_role("button", name=re.compile(r"^This week, .+: Hold\. Open it in the Calendar$"))
@@ -626,6 +622,58 @@ def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_see
     expect(page).to_have_url(re.compile(rf"#/calendar/{monday}$"), timeout=TIMEOUT)
     foreign = _foreign_hosts(requests, dashboard_url)
     assert not foreign, f"the Plan screen made requests to other hosts: {foreign}"
+
+
+def _memory_meets_the_floor(page, where: str) -> None:
+    assert_floor(page, f"Memory ({where}) at 375 px")
+    small = page.evaluate(_ALL_SMALL_TARGETS)
+    assert not small, f"targets in Memory ({where}) under 44 x 44 px:\n" + "\n".join(
+        f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
+
+
+def test_memory_meets_the_floor_and_keeps_its_place(page_factory, dashboard_url, shared_seed):
+    """Memory on a 375 px phone, every group filled: no horizontal scroll, every control named and at least
+    44 px, on the overview, on each group's page with every row open, and in a search; and Back from a group's
+    page is the overview where it was left."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, plan_items=True, memory=True)
+    page = page_factory(viewport={"width": 375, "height": 812})
+    requests: list[str] = []
+    page.on("request", lambda req: requests.append(req.url))
+    sign_in(page, dashboard_url, "#/profile/memory")
+    expect(page.locator("#group-goals")).to_be_visible(timeout=TIMEOUT)
+    page.wait_for_load_state("networkidle")
+    groups = page.locator("main.content section h2").all_inner_texts()
+    assert groups == ["Goals", "Rules", "Injuries and illnesses", "What you told your coach", "Notes", "Reviews",
+                      "Tests and questions", "Phases and weeks", "Check-ins", "Coach chat", "Older items", "Changes"]
+    _memory_meets_the_floor(page, "overview")
+
+    search = page.get_by_role("searchbox")
+    search.fill("thursday")
+    expect(page.get_by_role("status").filter(has_text="match")).to_be_visible(timeout=TIMEOUT)
+    expect(page.locator("mark").first).to_have_text("Thursday")
+    _memory_meets_the_floor(page, "a search")
+    search.fill("")
+    expect(page.locator("#group-goals")).to_be_visible(timeout=TIMEOUT)
+
+    for more in [a.get_attribute("href") for a in page.locator("a.more").all()]:
+        link = page.locator(f'a.more[href="{more}"]')
+        link.scroll_into_view_if_needed()
+        left = page.evaluate("() => window.scrollY")
+        link.click()
+        expect(page.locator(".gtitle")).to_be_visible(timeout=TIMEOUT)
+        assert page.evaluate("() => window.scrollY") == 0, f"{more} opens part-way down"
+        # Every fold and row open, all but the changes' fifty: the first three of those.
+        for fold in page.locator('button.fold[aria-expanded="false"]').all():
+            fold.click()
+        page.evaluate("""() => [...document.querySelectorAll('button.head[aria-expanded="false"]')]
+          .filter((b, i) => i < 3 || !b.closest('.chg')).forEach((b) => b.click())""")
+        _memory_meets_the_floor(page, more)
+        page.get_by_role("button", name="Back to Memory").click()
+        expect(page.locator("#group-goals")).to_be_visible(timeout=TIMEOUT)
+        page.wait_for_function("(y) => Math.abs(window.scrollY - y) <= 1", arg=left, timeout=TIMEOUT)
+
+    foreign = _foreign_hosts(requests, dashboard_url)
+    assert not foreign, f"Memory made requests to other hosts: {foreign}"
 
 
 #: Each day of the shown week, and the bottom navigation's top edge, in viewport pixels.

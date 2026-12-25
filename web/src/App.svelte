@@ -65,10 +65,10 @@
     activity: lazy(() => import("./lib/components/activity/ActivityDetail.svelte")),
     activities: lazy(() => import("./lib/components/activity/ActivityIndex.svelte")),
   };
-  // The code each screen (App's `screen`) waits on; the suggestion form is the Profile's.
-  const codeOf = (name) => SCREENS[name === "suggest" ? "profile" : name] ?? null;
+  // The code each screen (App's `screen`) waits on; the Profile's parts are one chunk.
+  const codeOf = (name) => SCREENS[["memory", "settings", "suggest"].includes(name) ? "profile" : name] ?? null;
   // The screens whose own read their lazily loaded code starts (pageRead.svelte.js, `onread`).
-  const READ_IN_CODE = ["plan", "activity", "activities"];
+  const READ_IN_CODE = ["plan", "memory", "activity", "activities"];
 
   let mode = $state("today");
   // `todayRead` (`/api/today`): the opening summary and readiness. Calendar and session
@@ -84,11 +84,12 @@
   let refreshVersion = $state(0);
   let selected = $state(DEFAULT_VIEW);
   let activityMode = $state(null);  // "index" when on #/activities
-  let profileSub = $state("overview"); // overview · zones · suggest
+  let profileSub = $state("overview"); // overview · memory · zones · settings · suggest
+  let memoryAt = $state(null);  // Memory's page: a group's or an entry's id, null for its overview
 
   // ── Hash routing ──────────────────────────────────────────────────────────
-  // #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>] · #/profile[/zones|/suggest] ·
-  // #/session/<id>. The hash is the source of truth on load and on back/forward; state changes
+  // #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>] · #/session/<id> ·
+  // #/profile[/memory[/<id>]|/zones|/settings|/suggest]. The hash is the source of truth on load and on back/forward; state changes
   // write it back. Every #/coach… link opens the Coach page, an old one with a thread in it too.
   // Refresh keeps your place, links are shareable, and the phone back button
   // walks history instead of exiting the app.
@@ -97,7 +98,8 @@
   // result to state. An overlay route (activity/session) deliberately leaves
   // `mode` alone — closing it returns you to the page underneath.
   function applyHash() {
-    profileSub = "overview"; // cleared on every route; the profile branch below re-sets it
+    profileSub = "overview"; // cleared on every route, with Memory's page; the profile branch below re-sets them
+    memoryAt = null;
     const r = parseAppHash(window.location.hash);
     activityNav.openKey = r.kind === "activity" ? r.key : null;
     activityMode = r.kind === "activities" ? "index" : null;
@@ -111,7 +113,7 @@
       if (r.viewId && VIEWS.some((v) => v.id === r.viewId)) selected = r.viewId;
       return;
     }
-    if (r.kind === "profile") { mode = "profile"; profileSub = r.sub; return; }
+    if (r.kind === "profile") { mode = "profile"; profileSub = r.sub; memoryAt = r.at ?? null; return; }
     // The Week screen's week rides the hash (#/calendar/<monday>); a bare #/calendar is this week.
     if (r.kind === "calendar") { mode = "calendar"; showWeek(r.week); return; }
     if (r.mode === "calendar") showWeek(null);
@@ -130,8 +132,11 @@
     write: ({ y, main }) => { window.scrollTo(0, y); mainColumn()?.scrollTo(0, main); },
   });
   const place = $derived([mode, activityNav.openKey ? "activity" : activityMode ?? "", activityNav.openKey ?? "",
-    sessionNav.openId ?? "", profileSub].join("|"));
-  $effect.pre(() => { void place; untrack(() => scrollMemory.leave()); });
+    sessionNav.openId ?? "", profileSub, memoryAt ?? ""].join("|"));
+  $effect.pre(() => {
+    void place;
+    untrack(() => scrollMemory.leave());
+  });
   // Every move between entries fires popstate, a link to the address already open too (which fires no
   // hashchange): that entry is the screen on show.
   $effect(() => {
@@ -149,7 +154,7 @@
     const want = routeHash(activityNav.openKey ? { kind: "activity", key: activityNav.openKey }
       : sessionNav.openId ? { kind: "session", id: sessionNav.openId }
       : activityMode === "index" ? { kind: "activities" }
-      : mode === "profile" ? { kind: "profile", sub: profileSub }
+      : mode === "profile" ? { kind: "profile", sub: profileSub, at: memoryAt }
       : mode === "stats" ? { kind: "stats", viewId: selected }
       : mode === "calendar" ? { kind: "calendar", week: weekNav.start }
       : { kind: "mode", mode });
@@ -176,7 +181,11 @@
   $effect(() => { void place; untrack(() => scrollMemory.arrive()); });
   // An in-app Back is the browser's Back when the screen was opened from one this tab showed, so the
   // screen returned to opens where it was left; opened from a link or a notification, it closes.
-  const backOr = (close) => () => (scrollMemory.cameFromHere() ? history.back() : close());
+  const backOr = (close) => () => (scrollMemory.cameFrom() ? history.back() : close());
+
+  // A page of Memory goes back to its overview: where the athlete left it, when they came from there.
+  const MEMORY = routeHash({ kind: "profile", sub: "memory" });
+  const backToMemory = () => (scrollMemory.cameFrom()?.endsWith(MEMORY) ? history.back() : (memoryAt = null));
 
   // Overlay routes have their own data even when mode names the page underneath.
   // Profile sub-pages with independent reads never need a snapshot.
@@ -186,7 +195,7 @@
   // Keep an individual detail navigation distinct from another on the same screen.
   // These identifiers stay internal; measurements receive only the screen name.
   const visibleRoute = $derived({ screen, session: sessionNav.openId, activity: activityNav.openKey,
-    week: weekNav.start, profile: profileSub });
+    week: weekNav.start, profile: profileSub, memory: memoryAt });
   let foregroundRead = Promise.resolve(true);
   const trackForeground = (pending) => { foregroundRead = pending; };
   const todayResource = readResource((current) => {
@@ -252,7 +261,7 @@
       primaryOk = await Promise.resolve().then(codeOf(wanted.screen).load).then(Boolean, () => false);
     }
     await tick();
-    if (primaryOk && ["session", "calendar", "plan", "activity", "activities"].includes(wanted.screen)) {
+    if (primaryOk && ["session", "calendar", "plan", "memory", "activity", "activities"].includes(wanted.screen)) {
       try { primaryOk = (await foregroundRead) !== false; } catch { primaryOk = false; }
     }
     if (!current()) return true;
@@ -440,15 +449,16 @@
                             onback: backOr(closeActivity) }
     : sessionNav.openId ? { label: activityMode === "index" ? "Activities" : beneath, onback: backOr(closeSession) }
     : activityMode === "index" ? { label: beneath, onback: backOr(() => (activityMode = null)) }
-    : (mode === "profile" && profileSub === "suggest") ? { label: "Profile", onback: () => (profileSub = "overview") }
+    : mode === "profile" && profileSub === "suggest" ? { label: "Settings", onback: () => (profileSub = "settings") }
+    : mode === "profile" && memoryAt ? { label: "Memory", onback: backToMemory }
     : null
   );
   const title = $derived(
     activityNav.openKey ? "Activity"
     : sessionNav.openId ? "Session"
     : activityMode === "index" ? "Activities"
-    : (mode === "profile" && profileSub === "suggest") ? "Suggestion"
-    : (mode === "profile" && profileSub === "zones") ? "Profile · Zones"
+    : mode === "profile" && profileSub === "suggest" ? "Suggestion"
+    : mode === "profile" && profileSub !== "overview" ? `Profile · ${profileSub[0].toUpperCase()}${profileSub.slice(1)}`
     : (titles[mode] ?? "Traen")
   );
 </script>
@@ -460,7 +470,7 @@
 {:else if !auth.email}
   <Login forbidden={auth.forbidden} />
 {:else}
-<AppShell active={mode} onselect={(m) => { mode = m; closeSession(); closeActivity(); activityMode = null; profileSub = "overview"; showWeek(null); }}
+<AppShell active={mode} onselect={(m) => { mode = m; closeSession(); closeActivity(); activityMode = null; profileSub = "overview"; memoryAt = null; showWeek(null); }}
           {title} {meta} {back} withPlan={planTab.shown || mode === "plan"} screen={screen === "session" && sessionRecorded ? "recording" : screen}>
   {#snippet body()}
     {#if activityNav.openKey}
@@ -502,27 +512,25 @@
       {/snippet}
       {@render lazyScreen(SCREENS.plan, plan)}
     {:else if mode === "profile"}
-      {#snippet profile({ Profile, ProfileNav, Suggest, Zones })}
+      {#snippet profile({ Memory, Profile, ProfileNav, Settings, Suggest, Zones })}
+        <!-- Suggest, Memory and Settings load their own data, reachable even when the snapshot failed; the
+             overview and the zones read the same profile payload, so they share one set of load guards. -->
         {#if profileSub === "suggest"}
-          <!-- Sub-page loads its own data; reachable even when the snapshot failed. -->
           <Suggest />
-        {:else if error}
-          <LoadError error={error} onretry={retrySnapshot} {retrying} />
-        {:else if !snap}
-          <Skeleton />
         {:else}
-          <!-- The snapshot-backed subs: overview and zones read the same profile
-               payload, so they share one nav and one set of load guards. -->
-          <ProfileNav active={profileSub} onselect={(section) => (profileSub = section)} />
-          {#if profileSub === "zones"}
+          {#if !memoryAt}<ProfileNav active={profileSub} onselect={(section) => (profileSub = section)} />{/if}
+          {#if profileSub === "memory"}
+            <Memory at={memoryAt} {refreshVersion} onread={trackForeground} />
+          {:else if profileSub === "settings"}
+            <Settings onsuggest={() => (profileSub = "suggest")} />
+          {:else if error}
+            <LoadError error={error} onretry={retrySnapshot} {retrying} />
+          {:else if !snap}
+            <Skeleton />
+          {:else if profileSub === "zones"}
             <Zones profile={snap.profile} />
           {:else}
-            <Profile
-              profile={snap.profile}
-              shoes={snap.shoes ?? null}
-              onsuggest={() => (profileSub = "suggest")}
-              onzones={() => (profileSub = "zones")}
-            />
+            <Profile profile={snap.profile} shoes={snap.shoes ?? null} onzones={() => (profileSub = "zones")} />
           {/if}
         {/if}
       {/snippet}
