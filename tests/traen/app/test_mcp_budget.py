@@ -41,12 +41,15 @@ def test_the_optional_tools_are_measured_apart():
 def test_the_caps_are_the_runbooks():
     assert (budget.HARD_CAP_CHARS, budget.TARGET_CHARS, budget.PER_TOOL_CAP_CHARS) == (40_000, 30_000, 1_000)
     assert (budget.tool_cap("put_sessions"), budget.tool_cap("log_activity")) == (2_500, 3_300)
-    # session_stats since the toolkit evaluation's item 5: its two grammars as schema patterns.
-    for name in ("plan_audit", "week_review", "list_interactions", "athlete_overview", "session_stats"):
+    for name in ("plan_audit", "week_review", "list_interactions", "athlete_overview"):
         assert budget.tool_cap(name) == 1_500, name
     assert budget.tool_cap("sync_status") == 1_000
     # The toolkit evaluation (item 3): declare_threshold's anchor and protocol became enums.
     assert budget.tool_cap("declare_threshold") == 2_000
+    # The descriptions in full sentences (D315).
+    assert budget.DESCRIPTION_CAP_CHARS == 700
+    assert [budget.tool_cap(name) for name in ("session_stats", "put_plan_items", "record_session_report", "wellness")
+            ] == [1_700, 1_600, 1_500, 1_100]
 
 
 def test_the_report_prints_every_tool_its_cap_and_the_total(capsys):

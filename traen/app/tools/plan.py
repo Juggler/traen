@@ -256,11 +256,13 @@ def put_sessions(
                                "never quote an item.")
     ],
 ) -> dict:
-    """Write sessions, all or nothing. Returns dose (what changed, the 28-day state, each named week as
-    stored; the 30-day longest is studied for runs only), then sessions (status, token), write_id if
-    changed. No id creates; a new date moves. Only `remove` deletes. Refused, nothing written:
-    NO_BRIEF, STALE_BRIEF, stale base_revision, session fault (read_authoring_contract), past/done
-    session, duplicate."""
+    """Write planned sessions, all or nothing. A session with no id is created; one with an id replaces the
+    stored session, and a new `day` moves it. Only `remove` deletes: a session you leave out stays as it is.
+    The answer opens with `dose`: what this write changed, the 28-day state, and each week you touched as it
+    now stands (its 30-day longest is backed by studies of runs only). Then come each session's status and
+    new base_revision, and a write_id if anything changed. A refused call writes nothing and says why:
+    NO_BRIEF or STALE_BRIEF (read plan_brief), a stale base_revision (read the session again), a fault in
+    the session (see read_authoring_contract), a past or done session, or a duplicate."""
     from traen.analytics.executed_sessions import executed_session_ids_in
     from traen.analytics.zones_view import anchor_reader
     from traen.build_info import build_commit

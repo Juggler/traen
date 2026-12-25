@@ -19,10 +19,10 @@ definition budget is per conversation: the patch's own rendering, field descript
 costs more than ``record_session_report``'s whole 1 000-character cap, and the set model's
 some 4 400. Built from the model, the compact form cannot name a field the model lacks or miss
 one it has: each field's JSON type, ``null`` beside it where the model takes None, the required
-fields required, and the object closed as the model is. The bounds and vocabularies stay the
-model's, which checks them before the tool runs (a set's ``status`` and units, the fuelling
-quantities), except the report's ratings, whose scales a caller could confuse (feel on 1-10),
-and its effort label, whose words a caller cannot guess.
+fields required, and the object closed as the model is. The bounds stay the model's, which checks
+them before the tool runs (the fuelling quantities, a set's load), except the report's ratings,
+whose scales a caller could confuse (feel on 1-10). The closed vocabularies, whose words a caller
+cannot guess, are published: the report's effort label and a strength set's units and status.
 What a set means is the authoring contract's (``read_authoring_contract``).
 
 A set field the caller leaves unset may be sent as null, which the set model reads as
@@ -51,6 +51,9 @@ from traen.schemas.strength import StrengthSetActual
 _RATINGS = frozenset({"session_rpe", "feel", "gi_severity"})
 #: The report's field with a closed vocabulary, published with its words.
 _WORDED = frozenset({"effort_label"})
+#: A strength set's fields with a closed vocabulary, published with their words (``mode`` is the set's and,
+#: nested, its effort's): a caller cannot guess them, and a schema's list is read where a guide may not be.
+_SET_WORDED = frozenset({"mode", "load_unit", "load_semantics", "side", "status"})
 
 
 def _published_object(model: type[BaseModel], *, bounded: frozenset[str] = frozenset()) -> dict:
@@ -79,7 +82,7 @@ def _compact_field(name: str, prop: dict, defs: dict, bounded: frozenset[str]) -
     (value,) = [branch for branch in branches if branch.get("type") != "null"]
     nullable = len(branches) > 1
     if "$ref" in value:
-        nested = _compact_object(defs[value["$ref"].rsplit("/", 1)[-1]], defs, frozenset())
+        nested = _compact_object(defs[value["$ref"].rsplit("/", 1)[-1]], defs, bounded)
         return {"anyOf": [nested, {"type": "null"}]} if nullable else nested
     published = {"type": [value["type"], "null"] if nullable else value["type"]}
     if name in bounded:
@@ -94,11 +97,11 @@ def _compact_field(name: str, prop: dict, defs: dict, bounded: frozenset[str]) -
 _REPORT_SCHEMA = _published_object(SessionReportPatch, bounded=_RATINGS | _WORDED)
 
 #: ``log_activity``'s strength sets as ``/mcp`` publishes them: an array of closed set objects,
-#: each field typed and the model's required ones required. A set's vocabularies and bounds
-#: (``status``, ``load_unit``, the 0.5 effort steps) are the authoring contract's to state and
+#: each field typed, its closed vocabularies listed and the model's required ones required. What each word
+#: means, which go together and the bounds (the 0.5 effort steps) are the authoring contract's to state and
 #: ``StrengthSetActual``'s to check.
 _STRENGTH_SETS_SCHEMA = {
-    "anyOf": [{"items": _published_object(StrengthSetActual), "type": "array"}, {"type": "null"}],
+    "anyOf": [{"items": _published_object(StrengthSetActual, bounded=_SET_WORDED), "type": "array"}, {"type": "null"}],
 }
 
 
@@ -239,11 +242,11 @@ def record_session_report(
         _published(_REPORT_SCHEMA, "Fields to set; one left out stays, null clears it."),
     ],
 ) -> dict:
-    """Record only what the athlete said of an activity; their RPE outranks the watch's
-    and the plan's estimate, but a swim's load ignores RPE. effort_label, fresh (rested when
-    it began) and minutes_in_reserve (how much longer they could have held it) are about
-    its hardest part; all_out: nothing was left, in a race too. Fuelling: session totals,
-    not per hour."""
+    """Record only what the athlete said of an activity. Their RPE outranks the watch's and the plan's
+    estimate, but a swim's load ignores RPE. Scales: session_rpe 1 (very easy) to 10 (maximal), feel 1
+    (poor) to 5 (excellent), gi_severity 0 (none) to 10. effort_label, fresh (rested when it began) and
+    minutes_in_reserve (how much longer they could have held it) are about the hardest part; all_out:
+    nothing was left, in a race too. Fuelling: session totals, not per hour."""
     from traen.interactions.session_report_write import put_session_report
 
     # The tool's contract hands the patch over validated, with the fields the caller named;

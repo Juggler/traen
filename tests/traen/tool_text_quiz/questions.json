@@ -12,7 +12,7 @@
    "D": "week_review(iso_week=\"last\")"
   },
   "accept": ["B"],
-  "evidence": "detail=true adds per-session deltas",
+  "evidence": "detail=true adds deltas",
   "why": "Asked about last week, Claude reviews the week still running (iso_week left out) or misses the per-session differences (detail left out)."
  },
  {
@@ -28,7 +28,7 @@
    "D": "A plan_items read"
   },
   "accept": ["B"],
-  "evidence": "until the next plan-item write or the athlete's next input in the app",
+  "evidence": "ends sooner when a plan item is written or the athlete enters something in the app",
   "why": "Claude writes with a token the athlete's own input has already ended and meets STALE_BRIEF, or re-reads plan_brief after every session write."
  },
  {
@@ -39,7 +39,7 @@
   "kind": "choice",
   "choices": {
    "A": "session_stats alone, with segments rep:1 to rep:N",
-   "B": "session_context, then session_structure, then session_stats",
+   "B": "session_structure, then session_stats",
    "C": "activity_detail, then session_stats",
    "D": "session_stats, then session_structure to check the reps"
   },
@@ -152,7 +152,7 @@
    "D": "Only the sport its title names"
   },
   "accept": ["C"],
-  "evidence": "means neither all nor none: ask.",
+  "evidence": "If its sports are \"not stated\", do not assume all or none: ask.",
   "why": "Claude applies an unclear rule to every sport, or to none, instead of asking."
  },
  {
@@ -162,7 +162,7 @@
   "question": "The athlete only wants to log a run their watch did not record. Which of plan_brief, athlete_overview and list_interactions must you read first?",
   "kind": "value",
   "accept": ["none", "none of them", "re:^none\\b"],
-  "evidence": "Logging an activity, and nothing else, needs none of them",
+  "evidence": "To log an activity you need none of them.",
   "why": "Claude spends three reads before a simple log, or will not log without them."
  },
  {
@@ -195,11 +195,11 @@
   "id": "q17",
   "layer": "skill",
   "about": "skill",
-  "question": "A rule's review date has passed. You raised it with the athlete, and they have not answered. Is the rule still in force?",
+  "question": "A rule's review date has passed and nothing it rests on has changed. Is the rule still in force?",
   "kind": "value",
-  "accept": ["yes", "re:^yes\\b", "re:^(it )?(stays|remains|is still|still) in force"],
-  "evidence": "unanswered, it stays in force and is raised again.",
-  "why": "Claude treats an unanswered review as a lapse and plans past a limit still in force."
+  "accept": ["yes", "re:^yes\\b", "re:^(it )?(stays|remains|is still|still) in force", "re:^(it )?still holds"],
+  "evidence": "A rule past its review date still holds.",
+  "why": "Claude treats a passed review date as a lapse and plans past a limit still in force."
  },
  {
   "id": "q18",
@@ -300,7 +300,27 @@
   "question": "Which table in query_training_data's snapshot gives each column's unit, grain and joins?",
   "kind": "value",
   "accept": ["data_dictionary", "re:^data_dictionary\\b"],
-  "evidence": "data_dictionary (each column's unit, grain and joins)",
+  "evidence": "data_dictionary (each column's unit, grain, joins)",
   "why": "Claude guesses units and joins: it sums laps with the lengths inside them, or reads seconds as minutes."
+ },
+ {
+  "id": "q27",
+  "layer": "definitions",
+  "about": "session_context",
+  "question": "The athlete felt flat in yesterday's interval run and wonders whether the training of the days before it, or the night's sleep, explains it. Which one tool gives both for that one session?",
+  "kind": "tool",
+  "accept": ["session_context"],
+  "evidence": "the load of the 72 h before",
+  "why": "Claude reads activity_detail for every question about one session and misses the load and the night before it."
+ },
+ {
+  "id": "q28",
+  "layer": "definitions",
+  "about": "wellness",
+  "question": "wellness gives an HRV state of concern_candidate, and resting HR is raised over the same nights. Nothing else is known. Does the resting HR confirm the concern?",
+  "kind": "value",
+  "accept": ["no", "re:^no\\b"],
+  "evidence": "Resting HR does not count",
+  "why": "Claude takes two figures from one night's recording as two signs and eases the training on them."
  }
 ]

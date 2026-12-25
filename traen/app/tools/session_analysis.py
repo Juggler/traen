@@ -70,11 +70,11 @@ _CHANNELS_DESC = "hr, power, speed, cadence, altitude, gct, …"
 def session_context(
     activity_key: Annotated[str, Field(description=_ACTIVITY_KEY_DESC)],
 ) -> dict:
-    """One completed activity in context: its identity, load and conditions, the planned
-    session it matched (purpose and full prescription), the day's other sessions, the load
-    of the 72 h before, the morning-of and morning-after wellness against the athlete's
-    medians, their own words (report, notes, comments) and the newest three comparable
-    sessions. Read it first; then session_structure."""
+    """One completed activity in context: its identity, load and conditions, the planned session it matched
+    (purpose and full prescription), the day's other sessions, the load of the 72 h before, that morning's
+    and the next morning's wellness against the athlete's medians, their own words (report, notes, comments)
+    and the newest three comparable sessions. It leaves out heart rate, zones, laps, intervals and drift:
+    read activity_detail for those, and session_structure for rep-by-rep work."""
     from traen.analytics.session_analysis.toolkit_reads import session_context as read
     from traen.timezone import athlete_today
 
@@ -160,11 +160,12 @@ def session_stats(
     channels: Annotated[list[str], Field(min_length=1, description=_CHANNELS_DESC)],
     stats: Annotated[list[StatTextWithPattern], Field(min_length=1)],
 ) -> dict:
-    """Statistics per segment and channel over 5 s bins, each with n and a status: mean,
-    median, min, max, sd, cv, slope_per_min, first_half_mean, second_half_mean,
-    quartile_means, value_at(T) at T s into the segment, time_above(X), time_below(X) in the
-    channel's unit, time_in_band (the prescribed target ±5 %, or its zone),
-    time_in_band(LO..HI), time_in_band(±P%)."""
+    """Statistics for chosen parts of one session, such as how heart rate rose from rep to rep. Read
+    session_structure first for the segment ids. Each value covers one segment and channel over 5 s bins,
+    with n and a status. Available: mean, median, min, max, sd, cv, slope_per_min, first_half_mean,
+    second_half_mean, quartile_means, value_at(T) at T s into the segment, time_above(X), time_below(X) in
+    the channel's unit, time_in_band (the prescribed target ±5 %, or its zone), time_in_band(LO..HI),
+    time_in_band(±P%)."""
     from traen.analytics.session_analysis.toolkit_reads import session_stats as read
 
     with tool_entry(memo="bounded") as session:

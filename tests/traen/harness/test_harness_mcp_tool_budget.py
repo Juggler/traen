@@ -1,7 +1,7 @@
 """The ``mcp-tool-budget`` guard: the definitions ``/mcp`` publishes fit their budget.
 
 The metric and the caps are ``traen.app.mcp.budget``'s (the MCP pivot's runbook, §2): a hard
-cap of 40,000 characters for the published set, a cap per tool, one paragraph of at most 400
+cap of 40,000 characters for the published set, a cap per tool, one paragraph of at most 700
 characters per description and 100 per parameter description. The guard is green on the
 registry and red on planted definitions over each cap, published or optional.
 """
@@ -61,7 +61,7 @@ def test_a_published_set_over_the_hard_cap_fails_though_every_tool_fits():
     result = served_text.check_mcp_tool_budget(published=published, optional=[])
     assert not result.ok
     assert f"the 90 published tools cost {budget.total_chars(sizes):,} characters, over the hard cap" in result.detail
-    assert "over its cap" not in result.detail and "over 400" not in result.detail
+    assert "over its cap" not in result.detail and "over 700" not in result.detail
 
 
 def _wide_tool(name: str) -> tuple[str, object]:
@@ -90,12 +90,12 @@ def test_a_tool_over_its_own_cap_fails_published_or_optional():
 
 
 def test_a_long_description_or_parameter_description_fails():
-    result = served_text.check_mcp_tool_budget(published=[_tool("wordy_tool", 401)], optional=[])
-    assert not result.ok and "wordy_tool's description is 401 characters, over 400" in result.detail
+    result = served_text.check_mcp_tool_budget(published=[_tool("wordy_tool", 701)], optional=[])
+    assert not result.ok and "wordy_tool's description is 701 characters, over 700" in result.detail
     result = served_text.check_mcp_tool_budget(published=[], optional=[_tool("wordy_tool", 200, "p" * 101)])
     assert not result.ok
     assert "wordy_tool's parameter window has a 101-character description, over 100" in result.detail
-    assert served_text.check_mcp_tool_budget(published=[_tool("tidy_tool", 400, "p" * 100)], optional=[]).ok
+    assert served_text.check_mcp_tool_budget(published=[_tool("tidy_tool", 700, "p" * 100)], optional=[]).ok
 
 
 def test_nested_parameter_descriptions_are_read_at_any_depth():

@@ -340,8 +340,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review
-- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 5: past its review date, raise it) and a
-  rule's `review_on`, which may say "not stated"; **Status:** current
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 5: past its review date a rule still
+  holds and is checked against what it rests on) and a rule's `review_on`, which may say "not stated"; **Status:** current
 
 ### E-S29: The 1 % smallest worthwhile change that holds a same-protocol repeat is cited for cycling power only
 - **Claim:** `promote_candidate` is withheld (`hold_anchor`) when a same-protocol repeat moves the anchor by less

@@ -311,7 +311,7 @@ def test_the_description_lists_every_section_key():
     # Only power and pace load is re-scored on today's anchors (`overview/fixed_load.py`); the rest
     # keeps its stored load, so the description claims no single fixed scale (WP42, F36b).
     flat = " ".join(description.split())
-    assert "power and pace load on today's anchors" in flat and "one fixed scale" not in flat
+    assert "power and pace load worked out again on today's anchors" in flat and "one fixed scale" not in flat
     # The schema's vocabulary is the section names plus `all`, so no section is unreachable.
     assert typing.get_args(overview_tool.SectionChoice) == ("all", *SECTION_NAMES)
     schema = schema_for(fn)
