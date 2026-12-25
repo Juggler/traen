@@ -14,22 +14,22 @@ def _rule_item() -> str:
     """The numbered point on rules, found by its opening words, so a renumbering of the list moves it whole."""
     body = SKILL.read_text(encoding="utf-8")
     points = [" ".join(p.split()) for p in re.split(r"\n\d+\. ", body)[1:]]
-    (item,) = [p for p in points if p.startswith("A rule holds only what you cannot decide:")]
+    (item,) = [p for p in points if p.startswith("Write a rule only for what you cannot decide yourself:")]
     return item
 
 
 def test_a_clinicians_limit_on_training_moves_only_on_the_clinicians_word():
     item = _rule_item()
-    said = item.replace("A clinician's", "a clinician's")
-    assert ("a clinician's limit on what or how much they may train is loosened or ended only on the clinician's "
-            "word") in said
-    assert "relayed, or given ahead as a condition now met" in item
-    assert "a clinician's cue or advice is no such limit" in item
+    assert (
+        "A clinician's limit on what or how much the athlete may train is loosened or ended only on the"
+        " clinician's word, either relayed or given ahead as a condition that is now met." in item
+    )
+    assert "A clinician's cue or advice is not such a limit." in item
 
 
 def test_a_rule_changes_without_an_approval_round():
     item = _rule_item()
-    assert "then tell the athlete what changed; no approval is needed" in item
+    assert "Then tell the athlete what changed. You need no approval." in item
     assert "agrees" not in item and "Propose a new rule" not in item
 
 

@@ -137,11 +137,12 @@ def _item_yaml(item_id: str, kind: str, status: str, content: dict) -> str:
 def plan_brief(
     max_chars: Annotated[int, Field(ge=4_000, le=24_000, description="Default 24000.")] = 24_000,
 ) -> dict:
-    """Opening read: training dose (this and next week, last 28 days), weeks back and ahead, what's due,
-    goals and phase measured then and now, rules in force (another phase's by id) and open episodes in
-    full, drift, index. Returns {brief, brief_token, chars, over_budget}.
-    put_sessions, put_plan_items need brief_token, good 24 h and until the next plan-item write or
-    the athlete's next input in the app."""
+    """The plan as it stands. Read it first, before you plan or review. It holds the training dose (this
+    week, next week, the last 28 days), the weeks behind and ahead, what is due, the goals and current phase
+    measured then and now, the rules in force and open episodes in full (a rule of another phase only by its
+    id), drift (gaps, loose ends, items overtaken by a change) and an index of the rest. Returns {brief,
+    brief_token, chars, over_budget}. put_sessions and put_plan_items need the brief_token. It is good for
+    24 h, and ends sooner when a plan item is written or the athlete enters something in the app."""
     from traen.analytics.plan_measures import print_measure
     from traen.app.mcp.brief_token import sign
     from traen.coach.block import brief_block
@@ -214,11 +215,13 @@ def put_plan_items(
     confirm: Annotated[list[PlanId] | None, Field(
         max_length=CONFIRM_MAX, description="Ids kept as they are after their parent's dates changed.")] = None,
 ) -> dict:
-    """Write plan items (formats: read_authoring_contract), all or nothing; no delete, close by
-    status. Each: its YAML and base_revision from plan_items, or "new" and no id to create.
-    Refused, nothing written: NO_BRIEF, STALE_BRIEF, a stale base_revision, an item fault. Returns
-    write_id, each item's status, base_revision, measures stamp, a moved parent's dependants,
-    warnings, a brief_token if changed."""
+    """Create or change plan items, all or nothing. For a change, send the item's whole YAML with the
+    base_revision plan_items returned; for a new item, send "new" and no id. Items are never deleted: close
+    one by its status. The formats are in read_authoring_contract. The answer gives a write_id, each item's
+    status, new base_revision and measures stamp, the weeks and sessions that rest on a parent whose dates
+    moved, warnings, and a new brief_token if anything changed. A refused call writes nothing and says why:
+    NO_BRIEF or STALE_BRIEF (read plan_brief), a stale base_revision (read the item again), or a fault in an
+    item."""
     from traen.analytics.plan_measures import print_measure, stamp
     from traen.app.mcp.brief_token import sign
     from traen.coach.items.write import PlanItemsRefused, put_items

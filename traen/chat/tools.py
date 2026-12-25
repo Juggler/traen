@@ -112,12 +112,20 @@ class ReadConversation(BaseModel):
     after: int = Field(4, ge=0, le=40, description="Messages to include after it.")
 
 
+#: The themes ``read_training_evidence`` takes: the evidence skill's files (``prompt.evidence_themes``), which
+#: ``test_search_and_clock`` holds this to, so a new theme is named here with its gloss below.
+EvidenceTheme = Literal["illness", "injury-durability", "intensity-zones", "recovery-readiness"]
+
+
 class ReadTrainingEvidence(BaseModel):
     """read_training_evidence's input."""
 
     model_config = ConfigDict(extra="forbid")
 
-    theme: str = Field(description="The theme, as the system prompt's Training evidence section names it.")
+    theme: EvidenceTheme = Field(description=(
+        "recovery-readiness (HRV, resting HR, sleep, effort, feel), illness, intensity-zones (distribution, easy "
+        "and hard days, thresholds) or injury-durability (load, strength, shoes)."
+    ))
 
 
 def _schema(model: type[BaseModel]) -> dict[str, Any]:
@@ -153,7 +161,7 @@ CHAT_DEFINITIONS: list[dict[str, Any]] = [
         "name": "read_training_evidence",
         "description": (
             "Read one theme of traen's sports science reviews: graded findings with their PMIDs and where the "
-            "evidence stops. The themes are listed in the system prompt."
+            "evidence stops. Read the theme before a decision or an answer rests on it."
         ),
         "input_schema": _schema(ReadTrainingEvidence),
     },
@@ -319,11 +327,7 @@ class CoachTools:
             return ToolOutcome(text=served_json(await self._scoped(read_conversation, args)))
         if name == "read_training_evidence":
             args = ReadTrainingEvidence.model_validate(arguments)
-            text = prompt.evidence_text(args.theme)
-            if text is None:
-                return ToolOutcome(text=f"ERROR: no theme {args.theme!r}; the themes are "
-                                        f"{', '.join(prompt.evidence_themes())}.", is_error=True)
-            return ToolOutcome(text=text)
+            return ToolOutcome(text=prompt.evidence_text(args.theme))
         if name.startswith(pubmed.PREFIX):
             text, is_error = await pubmed.call(self.pubmed_url, name[len(pubmed.PREFIX):], arguments)
             return ToolOutcome(text=text, is_error=is_error)

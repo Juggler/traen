@@ -194,8 +194,9 @@ REPEAT_AT = 3
 #: The reads the tool text asks for before a plan write, one row per read: ``(read, the writes it
 #: comes before)``. ``skipped_reads`` checks each against the write's first call in a visit.
 EXPECTED_READS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    # The skill (plugins/traen/skills/athlete-notes/SKILL.md), step 1: "Open with plan_brief,
-    # athlete_overview and list_interactions" before planning; "without plan_brief, write no plan change".
+    # The skill (plugins/traen/skills/athlete-notes/SKILL.md), step 1: "Before you plan, review,
+    # change or record training, read plan_brief, athlete_overview and list_interactions"; "Without plan_brief, do not
+    # change the plan".
     ("plan_brief", WRITE_TOOLS),
     ("athlete_overview", WRITE_TOOLS),
     ("list_interactions", WRITE_TOOLS),
@@ -203,7 +204,7 @@ EXPECTED_READS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("plan_audit", ("put_sessions",)),
     # The skill, step 3: "Change only the items that change, several in one put_plan_items call, each from
     # plan_items' full read"; and
-    # put_plan_items' definition: each item's "YAML and base_revision from plan_items".
+    # put_plan_items' definition: "the item's whole YAML with the base_revision plan_items returned".
     ("plan_items", ("put_plan_items",)),
     # read_authoring_contract's definition: the session YAML put_sessions takes and each item kind's YAML
     # put_plan_items takes, "Read it before your first write of either".

@@ -44,24 +44,30 @@ PER_TOOL_CAPS: dict[str, int] = {
     "week_review": 1_500,
     "list_interactions": 1_500,
     "athlete_overview": 1_500,
-    "session_stats": 1_500,
+    "session_stats": 1_700,  # 1,500 until its description said when to use it (D315); 1,638 measured
     # The plan store's item write (package 2, published in package 4): the design measured
-    # 1,398 characters (P2-FORMATS-SPEC §8.1).
-    "put_plan_items": 1_500,
+    # 1,398 characters (P2-FORMATS-SPEC §8.1). Its description in full sentences since D315: 1,580.
+    "put_plan_items": 1_600,
     # A check-in asked on planned-session days (2026-11-23, issue 4 of the read-tool survey):
     # `on_session` costs about 195 characters of schema, and without it a long-run question could
     # only be asked daily. 1,174 measured; the cap is the round number above it.
     "create_check_in": 1_200,
     # The hardest part's label (D308): `effort_label` with its four words, `fresh` and
     # `minutes_in_reserve` cost 192 characters of schema on a definition that stood at 990, and the
-    # sentence that says what they are about 162. 1,344 measured.
-    "record_session_report": 1_400,
+    # sentence that says what they are about 162. 1,344 measured; 1,471 with the ratings' scales in
+    # words (D315).
+    "record_session_report": 1_500,
+    # What a candidate state is and why resting HR does not confirm it, said in full (D315): 1,065.
+    "wellness": 1_100,
 }
 
 
-#: How a definition is written (that runbook's §2): the description one tight paragraph,
-#: each parameter description a line of units, defaults and allowed values.
-DESCRIPTION_CAP_CHARS = 400
+#: How a definition is written: the description one paragraph, in full sentences, of what the tool
+#: does, when to use it and what it leaves to another; each parameter description a line of units,
+#: defaults and allowed values. The runbook's 400 for a description squeezed several into shorthand,
+#: and Anthropic's tool guide calls a detailed description, at least 3 to 4 sentences, by far the most
+#: important factor in how a tool is used (WORKLOG D315). Room to say it, not a length to fill.
+DESCRIPTION_CAP_CHARS = 700
 PARAMETER_CAP_CHARS = 100
 
 

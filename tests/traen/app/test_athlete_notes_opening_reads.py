@@ -29,20 +29,23 @@ def _skill() -> tuple[str, str]:
 
 def test_the_description_names_the_reads_and_that_a_log_alone_needs_none():
     description, _ = _skill()
-    assert f"read {READS} before planning, reviewing or recording training (a log alone needs none);" in description
+    assert "Use when planning, reviewing or changing training, or recording what the athlete reports." in description
+    assert f"Read {READS} first (a log alone needs none)." in description
 
 
 def test_a_log_needs_no_opening_read_a_check_in_answer_only_its_id_and_the_safeguards_stay():
     _, first = _skill()
-    opening = f"Open with {READS}. "
-    assert first.startswith(opening)
-    # The added sentence comes after the opening, not before it.
-    assert first[len(opening):].startswith(
-        "Logging an activity, and nothing else, needs none of them; answering a check-in needs list_interactions"
-        " alone, for the check-in's id."
+    # Recording counts too: a review of D315's draft found it dropped here.
+    assert first.startswith(f"Before you plan, review, change or record training, read {READS}. ")
+    assert (
+        "To log an activity you need none of them. To answer a check-in you need only list_interactions, which"
+        " gives the check-in's id." in first
     )
-    assert "Without plan_brief, write no plan change, advise no step from recall and ask what is in force." in first
-    assert "Without list_interactions, ask what the athlete has reported before changing the plan." in first
+    assert (
+        "Without plan_brief, do not change the plan or advise a session from memory; ask the athlete what is in"
+        " force." in first
+    )
+    assert "Without list_interactions, ask what they have reported before you change the plan." in first
 
 
 def test_the_project_block_says_the_same_in_the_athletes_voice():

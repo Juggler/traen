@@ -78,9 +78,10 @@ def test_the_description_says_what_a_reported_rpe_outranks():
 
     text = description_for(tools.record_session_report)
     assert " ".join(text.split()) == (
-        "Record only what the athlete said of an activity; their RPE outranks the watch's and the plan's "
-        "estimate, but a swim's load ignores RPE. effort_label, fresh (rested when it began) and "
-        "minutes_in_reserve (how much longer they could have held it) are about its hardest part; all_out: "
+        "Record only what the athlete said of an activity. Their RPE outranks the watch's and the plan's "
+        "estimate, but a swim's load ignores RPE. Scales: session_rpe 1 (very easy) to 10 (maximal), feel 1 (poor) "
+        "to 5 (excellent), gi_severity 0 (none) to 10. effort_label, fresh (rested when it began) and "
+        "minutes_in_reserve (how much longer they could have held it) are about the hardest part; all_out: "
         "nothing was left, in a race too. Fuelling: session totals, not per hour."
     )
 

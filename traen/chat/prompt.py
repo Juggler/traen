@@ -60,10 +60,8 @@ def evidence_themes() -> tuple[str, ...]:
     return tuple(sorted(p.stem for p in EVIDENCE_DIR.glob("*.md")))
 
 
-def evidence_text(theme: str) -> str | None:
-    """One theme's file, or None for a theme that is not one."""
-    if theme not in evidence_themes():
-        return None
+def evidence_text(theme: str) -> str:
+    """One theme's file (``theme`` is one of :func:`evidence_themes`; the tool's input holds it to them)."""
     return (EVIDENCE_DIR / f"{theme}.md").read_text(encoding="utf-8")
 
 
@@ -92,8 +90,9 @@ health, injuries and illness as they reported them, equipment, preferences, how 
 - the athlete's own words where the exact wording matters.
 
 Leave out greetings, tool output that the plan or the data already hold, and anything superseded (say what \
-replaced it). If an earlier summary opens the conversation, carry its content forward, updated. Plain \
-sentences and short lists; no advice to the coach who reads it."""
+replaced it). If an earlier summary opens the conversation, carry forward what still matters, updated. Settled \
+details can go, because the full conversation stays searchable. Plain sentences and short lists; no advice to \
+the coach who reads it."""
 
 
 def release_digest(*, model: str, effort: str, system: str, tools: list[dict]) -> str:

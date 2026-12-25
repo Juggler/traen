@@ -31,7 +31,7 @@ import inspect
 import json
 import typing
 from functools import lru_cache
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal, get_args, get_origin
 
 import anyio
 import pytest
@@ -55,7 +55,7 @@ from traen.db.session import open_session
 from traen.db.tenancy import provision_user
 from traen.schemas.plan_sessions import SessionPut, SessionRemoval
 from traen.schemas.session_report import SessionReportPatch
-from traen.schemas.strength import StrengthSetActual
+from traen.schemas.strength import StrengthSetActual, StrengthSetEffort
 
 SUBJECT = "contract@example.invalid"
 
@@ -409,11 +409,11 @@ def test_strength_sets_are_an_array_the_set_model_validates():
     """``log_activity`` takes its strength sets as an array of objects (the toolkit evaluation's
     #4; from the MCP pivot until then, one JSON string no schema could check). The schema
     publishes each set compactly, built from ``StrengthSetActual``: every field with its JSON
-    type, the model's required ones required, the object closed; the whole model written out
-    cost some 4 400 characters of schema in every conversation, and a set's vocabularies are
-    the authoring contract's to state. The tool's contract validates every set against the
-    model, so a bad set is refused before anything is written, and a good one is stored as
-    that model."""
+    type, each closed vocabulary with its words (D315: they were in the authoring contract
+    alone), the model's required ones required, the object closed; the whole model written out
+    cost some 4 400 characters of schema in every conversation. The tool's contract validates
+    every set against the model, so a bad set is refused before anything is written, and a good
+    one is stored as that model."""
     from sqlalchemy import select
 
     from traen.db.models import ActivityResult
@@ -425,6 +425,12 @@ def test_strength_sets_are_an_array_the_set_model_validates():
     assert set(items["properties"]) == set(StrengthSetActual.model_fields)
     assert set(items["required"]) == {n for n, f in StrengthSetActual.model_fields.items() if f.is_required()}
     assert items["additionalProperties"] is False
+    # Every closed vocabulary of the model, its effort's nested one too, is published with its words.
+    (effort,) = [b for b in items["properties"]["actual_effort"]["anyOf"] if b["type"] == "object"]
+    for model, published in ((StrengthSetActual, items), (StrengthSetEffort, effort)):
+        words = {name: list(get_args(field.annotation)) for name, field in model.model_fields.items()
+                 if get_origin(field.annotation) is Literal}
+        assert words and {n: p["enum"] for n, p in published["properties"].items() if "enum" in p} == words
     provision_user(SUBJECT)
     handler = spec.handler
 
@@ -561,8 +567,9 @@ def _report_samples() -> list[tuple[Any, bool, bool]]:
 
 def _strength_set_samples() -> list[tuple[Any, bool, bool]]:
     """``(strength_sets, the schema accepts, the model accepts)``: whole sets of each kind, every
-    required field left out in turn and every field given the wrong JSON type, then what the
-    schema leaves to the model: a set's vocabularies, its bounds and its rules across fields."""
+    required field left out in turn, every field given the wrong JSON type and every closed
+    vocabulary a word outside it (D315), then what the schema leaves to the model: a set's bounds
+    and its rules across fields."""
     done = dict(_SET)
     prescribed = {k: v for k, v in done.items() if k not in ("actual_reps", "actual_load")}
     prescribed["status"] = "as_prescribed"
@@ -587,10 +594,12 @@ def _strength_set_samples() -> list[tuple[Any, bool, bool]]:
         (json.dumps([done]), False, False), (done, False, False), ([[done]], False, False),
         ([json.dumps(done)], False, False),
     ]
-    model_only = [
+    samples += [([one], False, False) for one in (
         done | {"mode": "sideways"}, done | {"status": "completed"}, done | {"load_unit": "stone"},
         done | {"load_semantics": "added"}, done | {"side": "both"},
         rich | {"actual_effort": {"mode": "borg", "value": 8}},
+    )]
+    model_only = [
         done | {"block_index": -1}, done | {"set_index": 0}, done | {"title": ""}, done | {"title": "x" * 121},
         done | {"actual_reps": 1001}, done | {"actual_load": 2000.5},
         rich | {"actual_effort": {"mode": "rpe", "value": 11}}, rich | {"actual_effort": {"mode": "rpe", "value": 7.3}},

@@ -505,10 +505,11 @@ def wellness(
         Field(description="true: every day's values and baselines instead of the summary."),
     ] = False,
 ) -> dict:
-    """HRV, resting HR, sleep and weight against the athlete's baselines; others when named in
-    `metrics`. The 7-day HRV trend vs the prior 28 days, a row per metric, flags from 7-day
-    means. A candidate needs a second signal from another source (sessions, feel,
-    check-ins), not resting HR. `unobserved` explains gaps."""
+    """HRV, resting HR, sleep and weight against the athlete's own baselines; name other metrics in
+    `metrics`. Returns the 7-day HRV trend against the 28 days before it, a row per metric, and flags on
+    7-day means. An HRV state of concern_candidate or alarm_candidate is not a finding yet: it needs a
+    second sign from another source, such as sessions, feel or check-ins. Resting HR does not count, because
+    it comes from the same night's recording. `unobserved` explains gaps."""
     from traen.analytics.wellness_view import DEFAULT_METRICS, context_days, get_wellness_view
     from traen.plan.items_read import illness_window
     from traen.timezone import athlete_today
@@ -711,11 +712,11 @@ def activity_detail(
         Field(description="The activity_key from recent_activities or week_review."),
     ],
 ) -> dict:
-    """Everything computed for one activity: zones, intervals and adherence to its planned
-    session (`planned_session`), load and its basis, Garmin's summary stats, the athlete's RPE
-    and notes, a run's shoe, laps (`splits`), pool lengths, stream channel coverage (`stream`:
-    not_carried means no sensor) and efficiency (EF, decoupling, rpe_delta). An absent field was
-    not observed or not derived."""
+    """What was measured in one activity. Start here for a question about how one session went: zones,
+    intervals and adherence to its planned session (`planned_session`), efficiency (EF, heart-rate drift as
+    decoupling, rpe_delta), load and its basis, Garmin's summary stats, laps (`splits`), pool lengths, a
+    run's shoe, the athlete's RPE and notes, and stream channels (`stream`: not_carried means no sensor). An
+    absent field was not observed or not derived."""
     from traen.analytics.session_analysis.builtin_reads import activity_detail as read_detail
 
     # Under one memo, its reads bounded: the adherence reads the week's matching and the day's anchors.

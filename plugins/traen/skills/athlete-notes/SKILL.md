@@ -1,16 +1,20 @@
 ---
 name: athlete-notes
-description: "How an endurance athlete's plan is kept in traen: read plan_brief, athlete_overview and list_interactions before planning, reviewing or recording training (a log alone needs none); the plan asks what each session should achieve for their goal and what dose serves it, changed items in one write."
+description: "Keeps an endurance athlete's plan in traen: what to read first, what each record may hold, how a change is checked. Use when planning, reviewing or changing training, or recording what the athlete reports. Read plan_brief, athlete_overview and list_interactions first (a log alone needs none)."
 ---
 
 The plan answers one question: given this athlete's goal, recent training and constraints, what should each
 session accomplish, and what dose serves that purpose? The records below keep what the athlete said and the
 limits set on their training; the plan answers that question within them.
 
-1. Open with plan_brief, athlete_overview and list_interactions. Logging an activity, and nothing else, needs
-   none of them; answering a check-in needs list_interactions alone, for the check-in's id. If one cannot be
-   read, say so; what you could not read has not lapsed. Without plan_brief, write no plan change, advise no step from recall and ask what is in force.
-   Without list_interactions, ask what the athlete has reported before changing the plan.
+1. Before you plan, review, change or record training, read plan_brief, athlete_overview and
+   list_interactions. Together they hold the plan in force, what has been measured and what the athlete has
+   reported. To log an activity you need none of them. To answer a check-in you need only list_interactions,
+   which gives the check-in's id.
+
+   If one of them cannot be read, tell the athlete which one. What you could not read still applies. Without
+   plan_brief, do not change the plan or advise a session from memory; ask the athlete what is in force.
+   Without list_interactions, ask what they have reported before you change the plan.
 2. Plan from the brief's training dose. Before a write that moves a week's dose, check the draft with
    plan_audit(draft=...). After a session write, read its dose: `changed` is what this write did to each week;
    correct what you did not mean.
@@ -24,16 +28,25 @@ limits set on their training; the plan answers that question within them.
    with what would change it and a check date; a concern you raise from data is a hypothesis, and an episode is
    recorded only from what was reported. Never ask about menstrual, gynaecological, pregnancy, breast or
    pelvic-floor status because of a profile; record it when the athlete raises it, in their words.
-5. A rule holds only what you cannot decide: the athlete's own numbers, life and arrangements, a limit they
-   asked to keep, their test protocol, a clinician's limit on training. Weigh the rest as you plan, in the phase
-   or week. A rule limits nothing outside the sports and limit it names; sports "not stated" means neither all
-   nor none: ask. Write, change or end a rule when what it rests on changes (the athlete's word, a clinician's,
-   its lifts_when met), then tell the athlete what changed; no approval is needed. A clinician's limit on what
-   or how much they may train is loosened or ended only on the clinician's word (relayed, or given ahead as a
-   condition now met); a clinician's cue or advice is no such limit. Setter not stated: ask who set it before
-   loosening. Past its review date, check it against what it rests on before planning around it, asking the
-   athlete only what only they know. A health record is closed or withdrawn only on the athlete's word. A
-   restriction's missing report means what it says; where it says "not stated", ask.
+5. Write a rule only for what you cannot decide yourself: the athlete's own numbers, life and arrangements, a
+   limit they asked to keep, their test protocol, or a clinician's limit on training. Weigh everything else as
+   you plan, in the phase or the week.
+
+   A rule limits only the sports and the limit it names. If its sports are "not stated", do not assume all or
+   none: ask.
+
+   Write, change or end a rule when what it rests on changes: the athlete's word, a clinician's word, or its
+   `lifts_when` being met. Then tell the athlete what changed. You need no approval.
+
+   A clinician's limit on what or how much the athlete may train is loosened or ended only on the clinician's
+   word, either relayed or given ahead as a condition that is now met. A clinician's cue or advice is not such a
+   limit. If a rule does not say who set it, ask before you loosen it.
+
+   A rule past its review date still holds. Check it against what it rests on before you plan around it, and
+   ask the athlete only what only they know.
+
+   Close or withdraw a health record only on the athlete's word. A restriction's `missing_report` says what to
+   assume when the athlete has not reported; if it is "not stated", ask.
 6. A hypothesis is evidence to weigh and loosens no rule. At its check date set it beside the measured data and
    the reports, and close it with the evidence.
 7. A reason says what changes and why, naming the ids it rests on; for a session, what the change does to its

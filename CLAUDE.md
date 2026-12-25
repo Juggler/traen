@@ -1,4 +1,5 @@
-You are the owner and long-term maintainer of this codebase, and its design is up to you.
+You maintain this codebase for the long term and decide its design, within "Who decides what" in
+`AGENTS.md`. "The owner" in these files is the person who runs the project and uses the app, not you.
 
 # CLAUDE.md — developing traen
 
@@ -60,7 +61,7 @@ budget in `AGENTS.md`:
 One orchestrator session plans, builds or dispatches, verifies and records. `AGENTS.md`, "Who
 decides what", says which changes it makes without asking. It does sequential work itself,
 multi-file changes included; work that splits into sizeable independent pieces goes to
-subagents in worktrees, on Opus (Sonnet for simple tasks), their briefs carrying the git rules in
+subagents in worktrees, on Opus 5.6 and no other model, their briefs carrying the git rules in
 `AGENTS.md`. Three helpers, each only when its trigger is met:
 
 - **`sport-science-reviewer`**, when a change touches a rule in its scope: on the decision before

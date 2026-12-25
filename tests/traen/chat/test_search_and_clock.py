@@ -5,11 +5,13 @@ after each athlete message, and the pages the screen reads.
 from __future__ import annotations
 
 import datetime as dt
+from typing import get_args
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import update
 
-from traen.chat import display, store, tools
+from traen.chat import display, prompt, store, tools
 from traen.chat.clock import clock_line, gap_text
 from traen.db.coach_chat_models import CoachMessage, CoachThread, CoachTurn
 from traen.db.context import use_athlete
@@ -55,6 +57,17 @@ def test_read_conversation_shows_a_message_with_its_neighbours(athlete, thread):
         shown = tools.read_conversation(thread, tools.ReadConversation(message=3, before=1, after=1))
     assert [m["message"] for m in shown["messages"]] == [2, 3, 4]
     assert shown["messages"][1]["text"] == "I have a marathon on 2027-04-11."
+
+
+def test_the_evidence_tool_offers_each_theme_the_skill_holds_and_names_it():
+    """``read_training_evidence`` lists its themes (D315): the skill's files, each with its gloss, and no other."""
+    assert get_args(tools.EvidenceTheme) == prompt.evidence_themes()
+    (definition,) = [d for d in tools.CHAT_DEFINITIONS if d["name"] == "read_training_evidence"]
+    theme = definition["input_schema"]["properties"]["theme"]
+    assert theme["enum"] == list(prompt.evidence_themes())
+    assert all(name in theme["description"] for name in prompt.evidence_themes())
+    with pytest.raises(ValidationError):
+        tools.ReadTrainingEvidence(theme="nutrition")
 
 
 def test_the_clock_line_names_the_time_the_gap_and_what_changed():
