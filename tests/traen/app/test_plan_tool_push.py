@@ -72,7 +72,7 @@ def test_an_item_put_revert_and_undo_each_push_the_fixed_body(phone):
     note, token, _write = new_note()
     (first,) = _pushed(phone)
     assert (first["title"], first["body"]) == ("Training updated", "Plan updated")
-    assert first["navigate"].endswith("/#/plan") and first["tag"] == "traen-plan-change"
+    assert first["navigate"].endswith("/#/profile/memory/changes") and first["tag"] == "traen-plan-change"
 
     _age_the_log(phone.aid)
     closed = put_items(item({**NOTE, "id": note, "status": "closed"}, token))

@@ -1487,62 +1487,20 @@ class PlanWeekView(BaseModel):
 
 
 class PlanRuleView(BaseModel):
+    """A rule in force: what it is called and the limit it sets. Its other fields are Memory's."""
+
     model_config = ConfigDict(extra="forbid")
     id: str
     title: str
-    rule_class: Literal["restriction", "plan"]
-    set_by: Literal["athlete", "clinician", "not stated"]
-    sports: list[str] = Field(default_factory=list)
-    all_sports: bool = False
-    lifts_when: str
-    review_on: date | None = None
-    review: Literal["date", "standing", "not stated"] = "date"
-    phase_title: str | None = None
-
-
-class PlanHypothesisView(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    id: str
-    claim: str
-    check_on: date | None = None
-    would_change: str
-    measures: list[PlanMeasureView] = Field(default_factory=list)
-    after_the_fact: bool = False
-
-
-class PlanFieldChange(BaseModel):
-    """One named field a revision changed: its label, and the value before and after as text (None:
-    not stated then)."""
-
-    model_config = ConfigDict(extra="forbid")
-    field: str
-    before: str | None = None
-    after: str | None = None
-
-
-class PlanChangeView(BaseModel):
-    """One item revision: its athlete day, who wrote it, the item it changed (its label at that
-    revision), the reason and the named fields that changed (none on a creation)."""
-
-    model_config = ConfigDict(extra="forbid")
-    on: date
-    author: str
-    item_id: str
-    kind: str
-    label: str
-    reason: str
-    created: bool = False
-    #: The item is withdrawn now: its history stays the athlete's, marked.
-    withdrawn: bool = False
-    fields: list[PlanFieldChange] = Field(default_factory=list)
+    limit: str
 
 
 class PlanScreenPayload(BaseModel):
     """The Plan screen: the plan above the sessions, read from the item store (P3-SPEC, PR B). An
-    empty section is an empty list (the screen omits it). Facts, episodes' text, reviews, notes and
-    asks are never read for it; nor are closed items, but in ``changes``. The check-ins that wait
-    on the athlete are the client's own read, never this page's. ``unreadable`` counts stored items
-    whose content no longer parses."""
+    empty section is an empty list (the screen omits it). Facts, episodes' text, reviews, notes,
+    asks and closed items are never read for it: they are Memory's (``traen.schemas.memory``). The
+    check-ins that wait on the athlete are the client's own read, never this page's. ``unreadable``
+    counts stored items whose content no longer parses."""
 
     model_config = ConfigDict(extra="forbid")
     generated_at: datetime
@@ -1553,9 +1511,6 @@ class PlanScreenPayload(BaseModel):
     current_phase: str | None = None
     weeks: list[PlanWeekView] = Field(default_factory=list)
     rules: list[PlanRuleView] = Field(default_factory=list)
-    hypotheses: list[PlanHypothesisView] = Field(default_factory=list)
-    changes: list[PlanChangeView] = Field(default_factory=list)
-    changes_total: int = 0
     unreadable: int = 0
     #: Said when today's thresholds could not be read (``_text.THRESHOLDS_UNREADABLE``).
     thresholds_note: str | None = None

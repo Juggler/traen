@@ -244,12 +244,13 @@ def test_today_failure_keeps_identity_and_other_plan_reads_available(client, mon
 @pytest.mark.parametrize(("path", "module", "builder", "event"), [
     ("/api/today", "traen.pages.dashboard", "build_today_payload", "today_build_failed"),
     ("/api/plan", "traen.pages.dashboard.plan_page", "build_plan_page", "plan_build_failed"),
+    ("/api/memory", "traen.app.rest", "build_memory", "memory_build_failed"),
 ])
 @pytest.mark.parametrize("raised", ["database error", "bug while handling one"])
 def test_a_failed_page_build_logs_its_type_and_the_database_errors_type_and_sqlstate_alone(
     client, monkeypatch, path, module, builder, event, raised,
 ):
-    """A 500 on Today or Plan names the error's own type, and the database error on its chain by the
+    """A 500 on Today, Plan or Memory names the error's own type, and the database error on its chain by the
     driver's type and SQLSTATE in their own fields: a bug raised while handling a database error is
     not filed under it. Nothing of either text (the row the database error quotes)."""
     import importlib

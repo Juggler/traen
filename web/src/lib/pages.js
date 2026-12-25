@@ -46,6 +46,11 @@ export function loadPlan(signal) {
   return fetchJson("/api/plan", { cache: "no-store", timeout: 60000, signal });
 }
 
+/** Memory's read: `/api/memory`, everything the coach keeps about the athlete. */
+export function loadMemory(signal) {
+  return fetchJson("/api/memory", { cache: "no-store", timeout: 60000, signal });
+}
+
 // True unless the read threw or answered false (the loaders' "it failed" convention).
 const succeeded = (read) => Promise.resolve().then(read).then((ok) => ok !== false, () => false);
 

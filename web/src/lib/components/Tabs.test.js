@@ -38,6 +38,6 @@ describe("the tab bar", () => {
     const nav = target.querySelector('nav[aria-label="Profile sections"]');
     expect(nav.classList.contains("tabs")).toBe(true);
     expect([...nav.querySelectorAll("button.tab")].map((t) => [t.textContent, t.getAttribute("aria-current")]))
-      .toEqual([["Overview", null], ["Zones", "page"]]);
+      .toEqual([["Overview", null], ["Memory", null], ["Zones", "page"], ["Settings", null]]);
   });
 });

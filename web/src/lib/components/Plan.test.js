@@ -14,7 +14,7 @@ const text = (html) => bare(html).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " 
 describe("the Plan screen (P3-SPEC PR B)", () => {
   test("every section, in the owner's order", () => {
     const html = text(markup(Plan, { plan: fullPlan(), waiting: 1 }));
-    const order = ["Due and open", "Season", "Weeks of Base 2", "In force", "Open hypotheses", "Changes"]
+    const order = ["Due and open", "Season", "Weeks of Base 2", "Rules", "Everything your coach remembers"]
       .map((h) => html.indexOf(h));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -29,16 +29,6 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     expect(body).not.toMatch(/class="tag[ "]/);
     // What is due is the athlete's Claude's to settle: said in the quiet ink, never as an alarm.
     expect(body).not.toMatch(/\bwarn\b/);
-  });
-
-  // A change says New or Withdrawn as a word in its line, its space kept (a template's {#if} drops
-  // the space at its start: the first capture read "Other source· Added").
-  test("a change says Added in its line, not a chip", () => {
-    const body = bare(markup(Plan, { plan: fullPlan() }));
-    const whens = [...body.matchAll(/<span class="when[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]);
-    expect(whens.some((w) => w.endsWith(" · Added"))).toBe(true);
-    expect(whens.every((w) => !/\S· /.test(w))).toBe(true);
-    expect(text(body)).not.toMatch(/\bNew\b/);
   });
 
   // The plan's gaps are the athlete's Claude's to fill, and the weeks below say which have no role:
@@ -83,63 +73,27 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     expect(html).not.toMatch(/>W\d\d</);
   });
 
-  test("a rule says who set it, its sports, what lifts it and its review", () => {
-    const html = text(markup(Plan, { plan: fullPlan() }));
-    expect(html).toContain("No downhill run repeats Restriction Set by Clinician Sports Run Lifts when Two weeks");
-    expect(html).toContain("Review Wed 25 Nov");
-    expect(html).toContain("Friday evenings stay free Plan rule Set by You Sports All sports Phase Base 2");
-    expect(html).not.toContain("Set by Your Claude");
-    expect(html).toContain("Review Standing");
-  });
-
-  test("a hypothesis's measures as written and today", () => {
-    const html = text(markup(Plan, { plan: fullPlan() }));
-    expect(html).toContain("CSS when written: 1:22 /100 m, today: 1:21 /100 m");
-    expect(html).toContain("Longest session, bike when written: 2:05 h");
-  });
-
-  // How late a check is, Due and open says once; a hypothesis says its check day, passed or not (the
-  // critic of 2026-12-03 read "4 days overdue" and "Check was Sun 29 Nov" as two facts).
-  test("a hypothesis says its check day, passed or not", () => {
-    const html = text(markup(Plan, { plan: fullPlan() }));
-    expect(html).toContain("Two swims a week hold CSS. Check Sun 15 Nov");
-    expect(html).toContain("The lower saddle helps. Check Sat 12 Dec");
-    expect(html).not.toContain("Check was");
-    expect(html).not.toMatch(/Open · /);
-  });
-
-  // A change folds to its day, item, reason in two lines and the fields it changed: production's ten
-  // changes ran 6,300 px on a phone (2026-12-03). Opened, it says each before and after (mounted, below).
-  test("ten changes show, the rest behind All changes; each names the fields it changed", () => {
+  // A rule says what it is and what it asks; who set it, why and until when are its entry in Memory.
+  test("a rule says its title and its limit, and opens its entry", () => {
     const html = bare(markup(Plan, { plan: fullPlan() }));
-    expect((html.match(/class="chg/g) ?? []).length).toBe(10);
-    expect(html).toMatch(/aria-expanded="false"[^>]*>All changes \(12\)/);
-    expect(text(html)).toContain("Week 40 Reason 0. Changed: role, starts");
-    expect(text(html)).not.toContain("Before:");
-    expect(html).toMatch(/<button[^>]*class="head[^"]*"[^>]*aria-expanded="false"[^>]*aria-controls="plan-change-0"/);
-    expect(html).toMatch(/<p class="body[^"]*\bclamp\b[^"]*">Reason 0\.<\/p>/);
-    // A change with nothing more to say than its row is no control, and its reason is never cut: the
-    // critic found a cut reason with nothing to tap at 320 px.
-    expect(html).not.toContain('aria-controls="plan-change-1"');
-    expect(html).toMatch(/<p class="body[^"]*">Reason 1\.<\/p>/);
-    expect(html).not.toMatch(/<p class="body[^"]*\bclamp\b[^"]*">Reason 1\./);
+    expect(text(html)).toContain("Rules No downhill run repeats Flat or uphill repeats only. Friday evenings stay free");
+    expect(html).toMatch(/<a class="to rule[^"]*" href="#\/profile\/memory\/i_r">/);
   });
 
-  test("a due line with its item below is a control that goes to it", () => {
+  test("a due line, a phase and a goal each open their entry in Memory; a gap opens none", () => {
     const html = bare(markup(Plan, { plan: fullPlan() }));
-    expect(html).toMatch(/<button type="button" class="jump[^"]*">\s*<span class="ititle[^"]*">Check: Base 2 exit<\/span>/);
-    expect(html).toMatch(/<button type="button" class="jump[^"]*">\s*<span class="ititle[^"]*">Review: No downhill run repeats/);
-    // An injury check has no item on this screen: a line, not a control.
-    expect(html).not.toMatch(/class="jump[^"]*">\s*<span class="ititle[^"]*">Injury check/);
-    expect(html).toMatch(/<li[^>]*id="item-i_g"/);
+    for (const [id, words] of [["i_g", "Check: Base 2 exit"], ["i_r", "Review: No downhill run repeats"],
+      ["i_e", "Injury check"], ["i_p1", "Base 2"], ["i_a", ""]]) {
+      expect(html).toMatch(new RegExp(`<a class="to[^"]*" href="#/profile/memory/${id}">\\s*<span class="ititle[^"]*">${words}`));
+    }
+    expect(html).toMatch(/<a class="card to everything[^"]*" href="#\/profile\/memory">/);
+    expect(html).not.toMatch(/href="#\/profile\/memory\/(null|undefined)?"/);
   });
 
   test("empty sections are left out", () => {
-    const plan = { ...fullPlan(), due: [], hypotheses: [], changes: [] };
-    const html = text(markup(Plan, { plan }));
-    for (const h of ["Due and open", "Open hypotheses", "Changes"]) expect(html).not.toContain(h);
-    expect(html).not.toContain("Gates");
-    expect(html).toContain("In force");
+    const html = text(markup(Plan, { plan: { ...fullPlan(), due: [], rules: [] } }));
+    for (const h of ["Due and open", "Rules"]) expect(html).not.toContain(h);
+    expect(html).toContain("Season");
   });
 
   test("no plan at all is said once", () => {
@@ -201,93 +155,35 @@ describe("the Plan screen, mounted", () => {
     target = null;
   });
 
-  it("draws two measures of one name (two test results on one hypothesis)", () => {
+  it("draws two measures of one name (two test results on one goal)", () => {
     const plan = fullPlan();
     const twice = { label: "Test result", then: null, then_on: null, today: null, today_on: null };
-    plan.hypotheses[0].measures = [twice, { ...twice }];
     plan.season.goals[1].measures = [twice, { ...twice }];
-    const el = show(plan);
-    expect([...el.querySelectorAll("#item-i_g .mline")].map((m) => m.textContent.split(" when")[0]))
-      .toEqual(["Test result", "Test result"]);
-    expect([...el.querySelectorAll(".goals-list .sub.tnum")].length).toBe(2);
+    expect([...show(plan).querySelectorAll(".goals-list .sub.tnum")].length).toBe(2);
   });
 
-  it("All changes shows the rest, and Fewer changes hides them again", () => {
-    const el = show(fullPlan());
-    const more = el.querySelector("button.more");
-    expect(el.querySelectorAll("li.chg").length).toBe(10);
-    more.click();
-    flushSync();
-    expect(el.querySelectorAll("li.chg").length).toBe(12);
-    expect(more.getAttribute("aria-expanded")).toBe("true");
-    expect(more.textContent.trim()).toBe("Fewer changes");
-    more.click();
-    flushSync();
-    expect(el.querySelectorAll("li.chg").length).toBe(10);
-  });
-
-  it("says when a value is not shown, that thresholds could not be read, and marks a withdrawn item", () => {
+  it("says when a value is not shown, and that thresholds could not be read", () => {
     const plan = fullPlan();
-    plan.hypotheses[0].measures = [{ label: "Test result", then: null, then_note: "not shown here", then_on: null,
-                                     today: null, today_on: null }];
+    plan.season.goals[1].measures = [{ label: "Test result", then: null, then_note: "not shown here", then_on: null,
+                                       today: null, today_on: null }];
     plan.thresholds_note = "Your thresholds couldn't be read when this page was built.";
-    plan.changes[1].withdrawn = true;
-    const el = show(plan);
-    const hypothesis = el.querySelector("#item-i_g");
-    expect(hypothesis.querySelector(".mline").textContent).toBe("Test result when written: not shown here");
-    expect(hypothesis.textContent).toContain("Your thresholds couldn't be read");
-    expect(el.querySelectorAll("li.chg")[1].textContent).toContain("Withdrawn");
+    const goals = show(plan).querySelector(".goals-list");
+    expect(goals.querySelector(".sub.tnum").textContent).toBe("Test result when written: not shown here");
+    expect(goals.textContent).toContain("Your thresholds couldn't be read");
   });
 
-  it("a change opens to each field's before and after, and shuts again", () => {
-    const el = show(fullPlan());
-    const head = el.querySelector('button.head[aria-controls="plan-change-0"]');
-    const region = () => el.querySelector("#plan-change-0");
-    expect(region().textContent.replace(/\s+/g, " ")).toContain("Changed: role, starts");
-    head.click();
-    flushSync();
-    expect(head.getAttribute("aria-expanded")).toBe("true");
-    const said = region().textContent.replace(/\s+/g, " ");
-    expect(said).toContain("Role Before: step After: hold");
-    expect(said).toContain("Starts Before: not stated After: Mon 23 Nov");
-    expect(region().querySelector(".clamp")).toBeNull();
-    head.click();
-    flushSync();
-    expect(region().textContent).not.toContain("Before:");
-  });
-
-  it("a due hypothesis's line lands on the hypothesis below", async () => {
-    const plan = fullPlan();
-    plan.due = [{ kind: "hypothesis", state: "soon", label: "The lower saddle helps.", item_id: "i_h2",
-                  due_on: "2026-12-12", days: 17 }];
-    const el = show(plan);
-    el.querySelector("button.jump").click();
-    await new Promise((r) => setTimeout(r, 0));
-    flushSync();
-    const hypothesis = el.querySelector("#item-i_h2");
-    expect(document.activeElement).toBe(hypothesis);
-    expect(hypothesis.querySelector(".kv").textContent).toContain("Would change it");
-  });
-
-  it("sets its sections in two stacks, in the phone's order: what is due first, what is in force second", () => {
+  it("sets its sections in two stacks, in the phone's order: what is due and the season, then the rest", () => {
     const el = show(fullPlan(), { waiting: 1 });
     const stacks = [...el.querySelectorAll(".page > .cols > .col")];
     expect(stacks.map((col) => [...col.querySelectorAll("h2")].map((h) => h.id))).toEqual([
-      ["plan-due-h", "plan-season-h", "plan-weeks-h"], ["plan-force-h", "plan-hyp-h", "plan-changes-h"]]);
+      ["plan-due-h", "plan-season-h"], ["plan-weeks-h", "plan-rules-h"]]);
+    expect(stacks[1].querySelectorAll(".grp").length).toBe(2);
   });
 
-  it("a plan with nothing in force keeps one stack, and so does an empty one", () => {
-    const plan = fullPlan();
-    plan.rules = [];
-    plan.hypotheses = [];
-    plan.changes = [];
-    expect(show(plan).querySelectorAll(".page > .cols > .col").length).toBe(1);
-    unmount(app);
-    target.remove();
-    const empty = { ...plan, due: [], season: null, weeks: [] };
-    const el = show(empty);
-    expect(el.querySelectorAll(".page > .cols > .col").length).toBe(1);
+  it("an empty plan says so, and still leads to Memory", () => {
+    const el = show(empty());
     expect(el.querySelector(".col #plan-empty-h")).not.toBeNull();
+    expect(el.querySelector("a.everything").getAttribute("href")).toBe("#/profile/memory");
   });
 
   // Svelte drops the space at the start of an element's text when it mounts: the capture of

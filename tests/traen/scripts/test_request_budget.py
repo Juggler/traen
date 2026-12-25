@@ -143,9 +143,10 @@ def test_a_deferral_no_ruling_records_is_refused(tmp_path):
         "| `GET /api/plan/grid` | 10000 | 12000 |\n"
         "| `GET /api/activity/{key}` | 1500 | 3000 |\n"
         "| `GET /api/plan` | 1500 | 3000 |\n"
+        "| `GET /api/memory` | 1500 | 3000 |\n"
     )
     path.write_text(ruled + "| `POST /api/seen` | 300 | 500 |\n", encoding="utf-8")
-    assert len(read_budgets(path)) == 9
+    assert len(read_budgets(path)) == 10
     path.write_text(ruled + "| `POST /api/seen` | deferred | 500 |\n", encoding="utf-8")
     with pytest.raises(ValueError):
         read_budgets(path)
@@ -167,7 +168,7 @@ def test_navigation_routes_are_budgeted_and_required_in_a_full_capture(route):
 
 @pytest.mark.parametrize(("route", "phase"), [
     ("/api/plan/sessions/{session_id}", "session_build"), ("/api/activity/{key}", "activity_build"),
-    ("/api/plan", "plan_build"), ("/api/plan/grid", "grid_build"),
+    ("/api/plan", "plan_build"), ("/api/plan/grid", "grid_build"), ("/api/memory", "memory_build"),
 ])
 def test_build_measurements_parse_equally_from_console_and_json(route, phase):
     payload = {

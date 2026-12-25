@@ -3,8 +3,8 @@
 Same app, same core, same Google identity as the Google login. Today, Week, Grid, Session,
 Activity, Plan and Stats/Profile are built by ``traen.pages`` and kept there until a write makes
 them stale (``traen.pages.cache``); this layer validates the request, adds what belongs to the requester
-(the identity on Today) and what no page reads (the coach's cost card on Stats, ``traen.app.coach_cost``), and
-records ``cache=hit|miss|wait`` on the request's log line. Returns the
+(the identity on Today) and what no page reads (the coach's cost card on Stats, ``traen.app.coach_cost``; the
+whole of Memory, ``traen.app.memory``), and records ``cache=hit|miss|wait`` on the request's log line. Returns the
 exact ``dashboard.json`` / activity shapes the Svelte app consumes. Each route is scoped to the
 caller's athlete via ``require_athlete`` + ``use_athlete`` (RLS enforced).
 """
@@ -22,6 +22,7 @@ from starlette.responses import JSONResponse
 from traen.app.bootstrap_response import BrowserIdentity, TodayBootstrap, TodayFailure
 from traen.app.coach_cost import VIEW_ID as COST_VIEW
 from traen.app.coach_cost import build_cost_view
+from traen.app.memory import build_memory
 from traen.app.refusals import RefusalAnswer
 from traen.app.telemetry import record_page_cache, request_phase
 from traen.app.web_auth import Identity, require_athlete, require_identity
@@ -33,6 +34,7 @@ from traen.pages.cache import PageName, PageRequest, ServedPage, serve_page
 from traen.plan.dates import week_monday
 from traen.refusal import Refused
 from traen.schemas.activity_detail import is_activity_key
+from traen.timezone import athlete_today
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
 logger = structlog.get_logger(__name__)
@@ -102,6 +104,20 @@ def plan(athlete_id: uuid.UUID = Depends(require_athlete)):
         _log_build_failed("plan_build_failed", exc)
         return JSONResponse(status_code=500, content={"error": "The plan could not be loaded. Please try again."})
     return JSONResponse(served.document)
+
+
+@router.get("/memory")
+def memory(athlete_id: uuid.UUID = Depends(require_athlete)):
+    """Memory: everything the coaching Claudes keep about the athlete, read as it is served (``traen.app.memory``
+    says why it is no stored page). A failed build logs as Today's does."""
+    now = dt.datetime.now(dt.timezone.utc)
+    try:
+        with use_athlete(athlete_id), request_phase("memory_build"), open_session() as s:
+            payload = build_memory(s, as_of=athlete_today(), generated_at=now)
+    except Exception as exc:
+        _log_build_failed("memory_build_failed", exc)
+        return JSONResponse(status_code=500, content={"error": "Memory could not be loaded. Please try again."})
+    return JSONResponse(payload.model_dump(mode="json"))
 
 
 @router.get("/effort-ask")

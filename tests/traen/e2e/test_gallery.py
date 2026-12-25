@@ -111,6 +111,7 @@ def full_screens() -> list[tuple[str, str]]:
         *[(name, f"#/stats/{view}") for name, view in STATS_VIEWS],
         ("profile", "#/profile"),
         ("profile-zones", "#/profile/zones"),
+        ("profile-settings", "#/profile/settings"),
         ("profile-suggest", "#/profile/suggest"),
     ]
 
@@ -118,6 +119,7 @@ def full_screens() -> list[tuple[str, str]]:
 EMPTY_SCREENS = [
     ("today", "#/today"), ("week", "#/calendar"), ("stats-weekly-load", "#/stats/load.weekly"),
     ("activities", "#/activities"), ("profile", "#/profile"), ("plan", "#/plan"),
+    ("memory", "#/profile/memory"),
 ]
 ERROR_SCREENS = [("today", "#/today"), ("week", "#/calendar"), ("stats-weekly-load", "#/stats/load.weekly"),
                  ("session", f"#/session/{seed.TODAY_RUN}"), ("plan", "#/plan")]
@@ -380,10 +382,12 @@ def test_gallery_empty_state(chromium, dashboard_url):
 
 
 def test_gallery_plan_state(chromium, dashboard_url):
-    """The Plan screen with every section (P3-SPEC PR B), and Today and the Calendar beside it with the
-    Plan tab shown."""
-    seed.seed_gallery_athlete(SMOKE_EMAIL, plan_items=True)
-    _capture(chromium, dashboard_url, "plan", [("plan", "#/plan"), ("today", "#/today"), ("week", "#/calendar")])
+    """The Plan screen with every section (P3-SPEC PR B), Memory with every group, and Today and the Calendar
+    beside them with the Plan tab shown."""
+    seed.seed_gallery_athlete(SMOKE_EMAIL, plan_items=True, memory=True)
+    _capture(chromium, dashboard_url, "plan", [
+        ("plan", "#/plan"), ("memory", "#/profile/memory"), ("memory-facts", "#/profile/memory/facts"),
+        ("memory-note", "#/profile/memory/i_galmemnote01"), ("today", "#/today"), ("week", "#/calendar")])
 
 
 def test_gallery_long_text_state(chromium, dashboard_url):

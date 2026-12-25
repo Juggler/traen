@@ -80,12 +80,12 @@ PLAN_CHANGE_COALESCE_WINDOW = dt.timedelta(minutes=10)
 UNDELIVERED_HOLD = dt.timedelta(minutes=2)
 
 #: Where a tap lands, per kind. Check-ins live on Today; a changed session is best read on the calendar, on the
-#: week it changed (:func:`navigate_week`), a changed plan item on the Plan screen; the test send returns
+#: week it changed (:func:`navigate_week`), a changed plan item among Memory's changes; the test send returns
 #: the athlete to the card they pressed it on.
 NAVIGATE_TODAY = "/#/today"
 NAVIGATE_CALENDAR = "/#/calendar"
-NAVIGATE_PLAN = "/#/plan"
-NAVIGATE_PROFILE = "/#/profile"
+NAVIGATE_MEMORY_CHANGES = "/#/profile/memory/changes"
+NAVIGATE_SETTINGS = "/#/profile/settings"
 NAVIGATE_COACH = "/#/coach"
 
 #: The device icon (the SW path shows it; iOS uses the Home Screen icon regardless).
@@ -398,7 +398,7 @@ def notify_plan_items_change(write_id: str) -> NotifyOutcome:
         NotificationKind.PLAN_CHANGE,
         title="Training updated",
         body=PLAN_ITEMS_BODY,
-        navigate=NAVIGATE_PLAN,
+        navigate=NAVIGATE_MEMORY_CHANGES,
         tag="traen-plan-change",
         source_id=write_id,
         coalesce_within=PLAN_CHANGE_COALESCE_WINDOW,
@@ -439,6 +439,6 @@ def notify_test() -> NotifyOutcome:
         NotificationKind.TEST,
         title="Notifications are on",
         body="This phone will be told about your check-ins and changes to your training plan.",
-        navigate=NAVIGATE_PROFILE,
+        navigate=NAVIGATE_SETTINGS,
         tag="traen-test",
     )

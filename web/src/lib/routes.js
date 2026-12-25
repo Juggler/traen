@@ -2,7 +2,7 @@
 // here and nowhere else, and the pages the navigation reaches (`PAGES`). Pure: it reads no window.
 //
 //   #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>]
-//   #/profile[/zones|/suggest] · #/session/<id>
+//   #/profile[/memory[/<group or entry id>]|/zones|/settings|/suggest] · #/session/<id>
 //   #/activity/<key> · #/activities
 //
 // A query is split off BEFORE the path is split on "/", so a route that carries
@@ -27,7 +27,7 @@ export const PAGES = [
 // The navigation's destinations; anything unrecognised lands on "today".
 export const MODES = new Set(PAGES.map((p) => p.id));
 
-const PROFILE_SUBS = ["zones", "suggest"];
+const PROFILE_SUBS = ["memory", "zones", "settings", "suggest"];
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -38,13 +38,13 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
  *          |{kind:"activities"}
  *          |{kind:"session",id:string}
  *          |{kind:"stats",viewId:string|null}
- *          |{kind:"profile",sub:string}
+ *          |{kind:"profile",sub:string,at?:string|null}
  *          |{kind:"calendar",week:string}
  *          |{kind:"mode",mode:string}}
  */
 export function parseAppHash(hash) {
   const [path] = (hash || "").split("?");
-  const [seg, param] = path.replace(/^#\/?/, "").split("/");
+  const [seg, param, at] = path.replace(/^#\/?/, "").split("/");
 
   if (seg === "activity" && param) return { kind: "activity", key: param };
   if (seg === "activities") return { kind: "activities" };
@@ -56,6 +56,8 @@ export function parseAppHash(hash) {
   // refresh, a link or the way back from a session keeps the week. A bare #/calendar is this week.
   if (seg === "calendar" && ISO_DAY.test(param ?? "")) return { kind: "calendar", week: param };
   if (seg === "profile") {
+    // Memory's own pages: a group's (#/profile/memory/rules), or an entry's by its id (memoryScreen.js, `pageAt`).
+    if (param === "memory") return { kind: "profile", sub: "memory", at: at || null };
     return { kind: "profile", sub: PROFILE_SUBS.includes(param) ? param : "overview" };
   }
   return { kind: "mode", mode: MODES.has(seg) ? seg : "today" };
@@ -69,7 +71,8 @@ export function routeHash(route) {
     case "activities": return "#/activities";
     case "session": return `#/session/${route.id}`;
     case "stats": return route.viewId ? `#/stats/${route.viewId}` : "#/stats";
-    case "profile": return route.sub && route.sub !== "overview" ? `#/profile/${route.sub}` : "#/profile";
+    case "profile": return ["#/profile", route.sub !== "overview" && route.sub, route.sub === "memory" && route.at]
+      .filter(Boolean).join("/");
     case "calendar": return route.week ? `#/calendar/${route.week}` : "#/calendar";
     default: return `#/${route.mode}`;
   }

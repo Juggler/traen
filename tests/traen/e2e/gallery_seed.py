@@ -1038,6 +1038,109 @@ def _seed_plan_items(aid, today: dt.date) -> None:
                                         "would_change": "Ache reported after two rides over 2 h."})
 
 
+#: What Memory's athlete has told the coach (``memory=True``): made-up words, each with the days back it was said
+#: and the context the coach kept with it, or None.
+MEMORY_FACTS = (
+    (1, "The long run felt easy until the last hill, then the calf went tight.", "Said after Sunday's long run."),
+    (3, "I would rather swim before work than after it.", None),
+    (6, "No training on the 14th, we are moving house.", "The day moved once already."),
+    (9, "The new saddle is better, but my left hand still goes numb after two hours.", "Second ride on it."),
+    (15, "I sleep badly the night after a late club swim.", None),
+    (22, "Give me the numbers first and the reasons after.", "How to write to me."),
+    (30, "I can do ten hours in a normal week and twelve in a good one.", None),
+    (41, "My best half marathon was on four runs a week, never five.", "Asked about the best block I have had."),
+    (63, "The pool is closed on public holidays.", None),
+    (88, "I raced with a stitch from the 30th kilometre because I drank too late.", "The spring race."),
+)
+MEMORY_NOTE = (
+    "What has held over four blocks.\n\nThe run takes load in steps of about ten minutes a week and no more: two of "
+    "the three calf spells came the week after a step of thirty. The bike takes twice that without a sign.\n\n"
+    "Heat costs about ten watts at the same heart rate from 26 degrees up, so a hot week is read by heart rate.\n\n"
+    "Before the next block: look at how the long ride's last hour held against its first."
+)
+
+
+def _seed_memory(aid, today: dt.date) -> None:
+    """What only Memory shows (``memory=True``), beside the plan's items: the athlete's words, a superseded one
+    among them, an injury resting on one, two notes and a closed one, two reviews, a question waiting and one
+    answered, a rule lifted, a hypothesis concluded, a goal raced, a gate from before the kind was retired, a
+    check-in that ended with its answers, and the chat's summary. Made-up words only."""
+    from tests.traen.plan_items.examples import STORED_GATE
+    from tests.traen.plan_items.seed import seed_gate, seed_item
+    from traen.chat import compaction, store
+    from traen.db.interactions_models import Answer, Question
+    from traen.timezone import utc_stamp
+
+    day = lambda back: (today - dt.timedelta(days=back)).isoformat()  # noqa: E731
+    week = lambda back: (today - dt.timedelta(days=back)).strftime("%G-W%V")  # noqa: E731
+    fact = lambda n: f"i_galmemfact{n:02d}"  # noqa: E731
+    with use_athlete(aid), open_session() as s:
+        for n, (back, quote, context) in enumerate(MEMORY_FACTS):
+            seed_item(s, fact(n), {"kind": "fact", "status": "standing", "said_by": "athlete", "said_on": day(back),
+                                   "quote": quote, "context": context})
+        seed_item(s, fact(20), {"kind": "fact", "status": "standing", "said_by": "clinician", "relayed": True,
+                                "said_on": day(12), "quote": "Keep the runs flat for two weeks, then try a hill.",
+                                "window": {"starts_on": day(12), "ends_on": day(-9), "sports_closed": ["strength"]}})
+        seed_item(s, fact(21), {"kind": "fact", "status": "superseded", "said_by": "athlete", "said_on": day(200),
+                                "quote": "I can train eight hours a week.", "superseded_by": fact(6)})
+        seed_item(s, "i_galmeminjury", {"kind": "episode", "status": "monitoring", "episode_type": "injury",
+                                        "site": "left calf", "onset": day(12), "next_check_on": day(-3),
+                                        "rests_on": fact(0),
+                                        "current_state": "Tight on the last hill of the long run, gone the next "
+                                                         "morning. Flat runs only until the check."})
+        seed_item(s, "i_galmemnote01", {"kind": "note", "status": "open", "title": "What the athlete's body tells us",
+                                        "text": f"{MEMORY_NOTE} It rests on {fact(0)} and {fact(7)}."})
+        seed_item(s, "i_galmemnote02", {"kind": "note", "status": "open", "title": "Kit for a hot race",
+                                        "about": "i_galgoalhalf1", "on": day(20),
+                                        "text": "Two bottles on the frame, one behind the saddle. Ice in the suit at "
+                                                "the second transition."})
+        seed_item(s, "i_galmemnote03", {"kind": "note", "status": "closed", "title": "Camp packing list",
+                                        "text": "Trainer tyre, spare cleats, the short wetsuit."})
+        for n, (back, text) in enumerate((
+            (5, "Eight of nine sessions done and 8:40 h, a step of 40 min on the week before.\n\nThe long ride held "
+                "its last hour within 2 % of its first. The Thursday run was cut short for work."),
+            (12, "A quiet week as planned: 6:10 h, no hard run."))):
+            seed_item(s, f"i_galmemrevw{n:02d}", {
+                "kind": "review", "status": "written", "about": week(back + 2), "on": day(back), "what_happened": text,
+                "deviations": [{"session": None, "cause": "life", "note": "Thursday's run stopped at 25 min."}]
+                if n == 0 else [],
+                "lessons": [{"text": "A key run does not go on a Thursday.", "changed": "i_galruleplan1"}]
+                if n == 0 else [], "facts": [fact(0), fact(1)] if n == 0 else []})
+        seed_item(s, "i_galmemask001", {"kind": "ask", "status": "open", "waits_on": "athlete", "due_on": day(-6),
+                                        "question": "Which day can the long ride move to in the camp week?"})
+        seed_item(s, "i_galmemask002", {"kind": "ask", "status": "answered", "waits_on": "clinician",
+                                        "question": "Are hills safe again?", "answer": "From two weeks pain free."})
+        seed_item(s, "i_galmemrule01", {"kind": "rule", "status": "lifted", "title": "One rest day after a race",
+                                        "rule_class": "plan", "set_by": "athlete", "sports": "all",
+                                        "review_on": "not stated", "limit": "No training the day after a race.",
+                                        "reason": "Asked for after the spring race.", "lifts_when": "Not needed now."},
+                  reason="The athlete said it goes without saying.")
+        seed_item(s, "i_galmemhypo01", {"kind": "hypothesis", "status": "supported", "check_on": day(30),
+                                        "claim": "Two strength sessions a week leave the long run untouched.",
+                                        "evidence": "Six weeks with two.", "would_change": "Back to one.",
+                                        "outcome": "The long run's pace and heart rate held in all six weeks."})
+        seed_item(s, "i_galmemgoal01", {"kind": "goal", "status": "done", "title": "Spring middle-distance race",
+                                        "on": day(210), "priority": "A", "target": "Under 4:40 h.",
+                                        "role": "the season's first A race", "official_time_s": 16_572,
+                                        "course": "Flat bike, two loops; the run on gravel."})
+        seed_gate(s, "i_galmemgate01", {**STORED_GATE, "status": "withdrawn", "about": "i_galphasebas1"})
+        question = Question(id="q_00000ca1f1", prompt="How is the left calf this morning, from 0 to 10?",
+                            kind="scale_0_10", active_from=day(12), active_to=day(3), cadence="daily", channel="card",
+                            why="so the flat runs stop as soon as they can", source="mcp", created_at=utc_stamp())
+        s.add(question)
+        s.flush()
+        for back, value in ((11, "4"), (10, "3"), (9, "3"), (7, "2"), (5, "1"), (4, "0")):
+            s.add(Answer(question_id=question.id, answer_date=day(back), value=value, source="dashboard",
+                         created_at=utc_stamp()))
+        thread = store.locked_thread(s, create=True)
+        config = compaction.Config("made-up-model", "high", "made up", [], "made up")
+        compaction.new_epoch(s, thread, number=1, kind="nightly", config=config, first_seq=1, summary={
+            "type": "compaction", "content": "**Said**\n\n- The half-distance race is the season's A race.\n"
+            "- Mornings suit best; Thursdays are often lost to work.\n\n**Decided**\n\n- The long ride grows by "
+            "15 min a week through Base 2.\n\n**Open**\n\n- Whether the camp week moves the long ride to Friday."})
+        s.commit()
+
+
 def _seed_check_in(email: str, today: dt.date) -> None:
     """An open 0-10 check-in, scheduled by the athlete's Claude (``create_check_in`` on the
     ``mcp`` surface): the card Today shows."""
@@ -1161,9 +1264,10 @@ def seed_gallery_athlete(email: str, *, long_text: bool = False, rest_day: bool 
                          thresholds: bool = True, week_states: bool = False, fixed_weeks: bool = False,
                          stats: bool = False, suggestion: bool = False, shoes: bool = False,
                          plan_items: bool = False, history: bool = True, busy_day: bool = False,
-                         unplanned: bool = False) -> None:
+                         unplanned: bool = False, memory: bool = False) -> None:
     """Seed the whole gallery athlete for ``email``; ``plan_items`` adds the plan above the sessions
-    (``_seed_plan_items``), which shows the Plan tab. ``history=False`` leaves out the twelve weeks of
+    (``_seed_plan_items``), which shows the Plan tab, and ``memory``, beside it, the rest of what the coach
+    keeps (``_seed_memory``). ``history=False`` leaves out the twelve weeks of
     self-reports (``_seed_history``, most of the seed's time), for a test whose screens show none of them."""
     aid = provision_user(email, name="Gallery Athlete")
     with use_athlete(aid):
@@ -1211,6 +1315,8 @@ def seed_gallery_athlete(email: str, *, long_text: bool = False, rest_day: bool 
     _seed_check_in(email, today)
     if plan_items:
         _seed_plan_items(aid, today)
+    if memory:
+        _seed_memory(aid, today)
     if suggestion:
         from traen.feedback import store
 

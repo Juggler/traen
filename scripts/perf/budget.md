@@ -25,3 +25,4 @@ On the one-vCPU threadpool a duration includes waiting on sibling requests.
 | `GET /api/plan/grid` | 10000 | 12000 |
 | `GET /api/activity/{key}` | 1500 | 3000 |
 | `GET /api/plan` | 1500 | 3000 |
+| `GET /api/memory` | 1500 | 3000 |

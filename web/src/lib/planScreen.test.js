@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { checkDay, dueState, fieldValue, measureLine, seasonGlance, sportsText, timeline, untilParts, weekFacts } from "./planScreen.js";
+import { dueState, measureLine, seasonGlance, timeline, untilParts, weekFacts } from "./planScreen.js";
 
 describe("the Plan screen's words", () => {
   test("a stamped value with no plain figure is said, not dashed", () => {
@@ -17,26 +17,9 @@ describe("the Plan screen's words", () => {
     expect(dueState({ state: "soon", days: 8 })).toBe("In 8 days");
   });
 
-  test("a hypothesis's check day, or its absence", () => {
-    expect(checkDay("2026-11-28")).toBe("Check Sat 28 Nov");
-    expect(checkDay(null)).toBe("No check date");
-  });
-
   test("a week's facts", () => {
     expect(weekFacts({ hours_min: 8, hours_max: 10, sessions: 1 })).toEqual(["Aimed for 8–10 h", "1 session drafted"]);
     expect(weekFacts({ hours_min: null, hours_max: null, sessions: 0 })).toEqual(["Not drafted yet"]);
-  });
-
-  test("a rule's sports: all of them, the list as a sentence, or not stated", () => {
-    expect(sportsText({ all_sports: true, sports: ["run"] })).toBe("All sports");
-    expect(sportsText({ all_sports: false, sports: ["run", "bike"] })).toBe("Run, bike");
-    expect(sportsText({ all_sports: false, sports: [] })).toBe("Not stated");
-  });
-
-  test("a changed day reads as a day; nothing stated says so", () => {
-    expect(fieldValue("2026-11-23")).toBe("Mon 23 Nov");
-    expect(fieldValue(null)).toBe("not stated");
-    expect(fieldValue("hold")).toBe("hold");
   });
 });
 

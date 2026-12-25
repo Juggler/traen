@@ -28,7 +28,7 @@ ROUTES = {
     ("GET", "/api/today"), ("GET", "/api/snapshot"),
     ("GET", "/api/state"), ("POST", "/api/seen"),
     ("GET", "/api/plan/sessions/{session_id}"), ("GET", "/api/plan/weeks"), ("GET", "/api/plan/grid"),
-    ("GET", "/api/activity/{key}"), ("GET", "/api/plan"),
+    ("GET", "/api/activity/{key}"), ("GET", "/api/plan"), ("GET", "/api/memory"),
 }
 # The deferred cells, each with the ruling that deferred it. Recorded here as
 # well as in the table because the table alone cannot say who decided: a
@@ -40,7 +40,7 @@ DEFERRALS = {
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 FIELDS = re.compile(
     r'''(?:^|\s)(method|route|status|duration_ms|db_queries|db_ms|response_bytes|'''
-    r'''(?:today|session|calendar|grid|snapshot|activity|plan)_build_(?:ms|count))=('.*?'|".*?"|\S+)'''
+    r'''(?:today|session|calendar|grid|snapshot|activity|plan|memory)_build_(?:ms|count))=('.*?'|".*?"|\S+)'''
 )
 
 
@@ -83,6 +83,8 @@ class RequestSample(BaseModel):
     activity_build_count: int | None = Field(default=None, ge=0)
     plan_build_ms: float | None = Field(default=None, ge=0)
     plan_build_count: int | None = Field(default=None, ge=0)
+    memory_build_ms: float | None = Field(default=None, ge=0)
+    memory_build_count: int | None = Field(default=None, ge=0)
 
 
 def read_budgets(path: Path = BUDGET_TABLE) -> list[Budget]:
