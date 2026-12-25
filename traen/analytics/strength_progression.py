@@ -22,7 +22,7 @@ def build_strength_progressions(
     out: dict[str, StrengthProgressionView] = {}
     for history in exercise_histories(strength_logs(db, as_of=as_of, lookback_days=lookback_days)):
         counted = [(day.log.day, found) for day in history.days if (found := counted_sets(day.sets)) is not None]
-        if history.exercise_id is None or len(counted) < 2 or len({unit for _, (_, unit) in counted}) != 1:
+        if history.exercise_id is None or len(counted) < 2:
             continue
         points = [
             StrengthProgressPoint(date=day, top_load=top_set(sets).actual_load or 0,

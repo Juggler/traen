@@ -7,13 +7,14 @@ middle of the effort the plan asked for, and only when the set went as planned (
 **Over time** two things are followed for each exercise (:func:`followed`, a Kalman filter, E-S301): the one rep max,
 which may move :data:`WEEKLY` a week in either direction without a set to show it, since a new lifter gains several
 percent a week (E-S300); and how far this athlete's sets stand from the curve, in the curve's own spread, since people
-differ in how many reps they get and in how they judge what is left (E-S298, E-S299). The second is why many equal
+differ in how many reps they get and in how they judge what is left (E-S299, E-S303). The second is why many equal
 sets never narrow the range to nothing, and why the sets after a test read higher or lower than before it.
 
 A one rep max lifted is taken as measured to :data:`NOISE` (E-S302), never as exact: the next test differs too.
 
-The three rep max is the curve's share of the one rep max, never read through the athlete's offset, which is mostly
-how the effort was judged. An estimate, never a threshold: nothing here sets a training load.
+The three rep max is the curve's share of the one rep max with the curve's spread, not read through the athlete's
+offset: the error is the same either way, and read through it the range held too seldom (E-S301). An estimate, never
+a threshold: nothing here sets a training load.
 """
 
 from __future__ import annotations
@@ -35,10 +36,10 @@ CURVE: tuple[tuple[float, float, float], ...] = (
 )
 #: What one rep more or less is worth, as a share of the load.
 ONE_REP = 0.025
-#: The spread of one lift from day to day, a test's included.
-NOISE = 0.03
+#: The spread of one lift from day to day, a test's included (E-S302).
+NOISE = 0.042
 #: How far the one rep max may move in a week, growing with the square root of the weeks.
-WEEKLY = 0.04
+WEEKLY = 0.05
 #: The spread of :attr:`State.offset` before any set, in the curve's spreads: the curve's own and the judged effort's.
 OFFSET_SD = 1.3
 #: Before the first set nothing is known of the one rep max.
@@ -48,8 +49,10 @@ RANGE = 1.2816
 #: Sets of more reps to failure than this say little of one rep; so does a set left this many reps short.
 MOST_REPS = 12
 EASY = 5
-#: The days of sets an estimate is read from.
-LOOKBACK_DAYS = 365
+#: A single is the day's max when the lift missed after it was at most this much heavier: the test's largest step.
+NEXT_STEP = 1.06
+#: An estimate ends this many days after the last set that said something.
+LAPSES_DAYS = 365
 
 #: ``tested``: lifted all out, by the athlete's word. ``stated``: the athlete said how many reps were left.
 #: ``planned``: the plan's effort for a set that went as planned, which nobody observed.
@@ -118,19 +121,22 @@ def evidence_of(day: dt.date, sets: Iterable[LoggedSet]) -> Evidence | None:
     lifted all out, else the highest of the sets whose reps left the athlete stated, else of the planned ones. One a
     day, since sets of one day share its fatigue and its judgement.
 
-    A single is all out when the athlete said nothing was left, or missed a heavier one that day."""
+    A set is left out when a heavier one was done that day for as many reps or more: a ramp or a warm-up says nothing
+    its heavier sets do not. A single, the day's heaviest lift, is all out when the athlete said nothing was left, or
+    missed the next step up (:data:`NEXT_STEP`), whatever they had said was left."""
     lifted = [value for value in sets
               if value.done.status in PERFORMED and value.done.mode == "reps" and value.done.actual_load
               and value.done.load_semantics == "external" and value.done.side != "alternating"]
-    missed = max((v.done.actual_load for v in lifted if v.done.actual_reps == 0), default=0.0)
+    missed = [value.done.actual_load for value in lifted if value.done.actual_reps == 0]
+    made = [(value.done.actual_load, value.done.actual_reps, reps_left(value)) for value in lifted
+            if value.done.actual_reps]
+    heaviest = max(((load, reps) for load, reps, _ in made), default=None)
     found: list[Evidence] = []
-    for value in lifted:
-        load, reps = value.done.actual_load, value.done.actual_reps
-        if not reps:
+    for load, reps, left in made:
+        if any(other > load and done >= reps for other, done, _ in made):
             continue
-        left = reps_left(value)
-        stated = left[0] if left is not None and left[1] == "stated" else None
-        if reps == 1 and (stated == 0 or (stated is None and load < missed)):
+        all_out = left == (0, "stated") or any(load < miss <= NEXT_STEP * load for miss in missed)
+        if all_out and (load, reps) == heaviest and reps == 1:
             found.append(Evidence(day, load, 1, 0, "tested"))
         elif left is not None and left[0] < EASY and reps + left[0] <= MOST_REPS:
             found.append(Evidence(day, load, reps, *left))

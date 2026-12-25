@@ -508,9 +508,11 @@ def _strength_rows(logs: list[StrengthLog]) -> list[dict]:
 
 
 def _exercise_rows(logs: list[StrengthLog], today: dt.date) -> list[dict]:
-    """One row per exercise, warm-ups left out (``strength_history.exercise_histories``)."""
+    """One row per exercise (``strength_history.exercise_histories``), warm-ups left out."""
     rows = []
     for history in exercise_histories(logs):
+        if history.kind.warm_up:
+            continue
         best, tested, now = history.best, history.tested, history.estimate(today)
         rows.append({
             "exercise_id": history.exercise_id, "exercise": _clip(history.title),
@@ -525,6 +527,7 @@ def _exercise_rows(logs: list[StrengthLog], today: dt.date) -> list[dict]:
             "est_last_date": history.evidence[-1].day.isoformat() if now else None,
             "tested_1rm": tested.load if tested else None,
             "tested_date": tested.day.isoformat() if tested else None,
+            "testable": int(history.kind.testable),
         })
     return rows
 

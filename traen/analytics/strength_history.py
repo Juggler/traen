@@ -2,8 +2,8 @@
 (WORKLOG D317): THE one builder for the Strength screen, the session page's trend and the query table
 ``strength_exercises``, so they never disagree.
 
-An exercise is its stable id, or its name when it has none (:func:`exercise_key`). Warm-up sets are left out: they
-have an id or a name of their own and are no exercise.
+An exercise is its stable id, or its name when it has none (:func:`exercise_key`), and its loads are all in one unit,
+the one last used. A warm-up with an id or a name of its own is a history like any other, marked by its kind.
 """
 
 from __future__ import annotations
@@ -17,10 +17,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from traen.analytics.activity_view import completed_sessions
-from traen.analytics.strength_catalogue import ESTIMATED, ExerciseKind, kind_of
-from traen.analytics.strength_execution import LoggedSet, counted_sets, exercise_identity, logged_sets
+from traen.analytics.strength_catalogue import ExerciseKind, kind_of
+from traen.analytics.strength_execution import LoggedSet, exercise_identity, logged_sets
 from traen.analytics.strength_max import (
-    LOOKBACK_DAYS,
+    LAPSES_DAYS,
     Estimate,
     Evidence,
     State,
@@ -62,7 +62,7 @@ class ExerciseHistory(NamedTuple):
     kind: ExerciseKind
     #: Oldest first.
     days: list[ExerciseDay]
-    #: ``kg`` or ``lb``, the latest weighted day's; None for an exercise never done against an outside weight.
+    #: ``kg`` or ``lb``; None for an exercise never done against an outside weight.
     unit: str | None
     #: What the estimate rests on, oldest first, and the state after each; both empty with no estimate.
     evidence: list[Evidence]
@@ -70,9 +70,9 @@ class ExerciseHistory(NamedTuple):
 
     @property
     def best(self) -> tuple[dt.date, StrengthSetActual] | None:
-        """The heaviest set in :attr:`unit`, more reps breaking a tie and the latest day a full one."""
+        """The heaviest set against an outside weight, more reps breaking a tie and the latest day a full one."""
         sets = [(day.log.day, value.done) for day in self.days for value in day.sets
-                if value.done.actual_load and value.done.actual_reps and value.done.load_unit == self.unit]
+                if value.done.actual_load and value.done.actual_reps and value.done.load_semantics == "external"]
         return max(sets, key=lambda s: (s[1].actual_load, s[1].actual_reps, s[0]), default=None)
 
     @property
@@ -81,7 +81,9 @@ class ExerciseHistory(NamedTuple):
         return next((e for e in reversed(self.evidence) if e.basis == "tested"), None)
 
     def estimate(self, as_of: dt.date) -> Estimate | None:
-        return estimate(self.states[-1], as_of) if self.states else None
+        if not self.states or (as_of - self.states[-1].day).days > LAPSES_DAYS:
+            return None
+        return estimate(self.states[-1], as_of)
 
 
 def exercise_key(done: StrengthSetActual) -> str:
@@ -121,9 +123,8 @@ def exercise_histories(logs: Iterable[StrengthLog]) -> list[ExerciseHistory]:
     for log in logs:
         grouped: dict[str, list[LoggedSet]] = defaultdict(list)
         for value in log.sets:
-            done = value.done
-            if done.status in PERFORMED and not kind_of(done.program_exercise_id, done.title).warm_up:
-                grouped[exercise_key(done)].append(value)
+            if value.done.status in PERFORMED:
+                grouped[exercise_key(value.done)].append(value)
         for key, sets in grouped.items():
             days[key].append(ExerciseDay(log, sets))
     histories = [_history(key, found) for key, found in days.items()]
@@ -131,29 +132,39 @@ def exercise_histories(logs: Iterable[StrengthLog]) -> list[ExerciseHistory]:
 
 
 def _history(key: str, days: list[ExerciseDay]) -> ExerciseHistory:
-    latest = days[-1].sets[0].done
-    # An exercise keeps its id through a rename, so its latest name is its name.
+    # An exercise keeps its id through a rename, so its latest name is its name; the last set's, since a warm-up set
+    # that shares the id comes first.
+    latest = days[-1].sets[-1].done
     kind = kind_of(latest.program_exercise_id, latest.title)
-    weighed = [counted[1] for day in days if (counted := counted_sets(day.sets)) is not None]
-    unit = weighed[-1] if weighed else None
-    evidence = _evidence(days, unit) if unit is not None and kind.movement in ESTIMATED else []
+    unit = next((value.done.load_unit for day in reversed(days) for value in reversed(day.sets)
+                 if value.done.actual_load and value.done.load_semantics == "external"), None)
+    if unit is not None:
+        days = [day._replace(sets=[_in_unit(value, unit) for value in day.sets]) for day in days]
+    evidence = _evidence(days) if kind.estimated else []
     return ExerciseHistory(key, None if key.startswith("title:") else key, latest.title, kind, days, unit, evidence,
                            list(followed(evidence)))
 
 
-def _evidence(days: list[ExerciseDay], unit: str) -> list[Evidence]:
-    """One piece a calendar day, two sessions of one day read as one, every load in ``unit``."""
-    since = days[-1].log.day - dt.timedelta(days=LOOKBACK_DAYS)
+def _evidence(days: list[ExerciseDay]) -> list[Evidence]:
+    """One piece a calendar day, two sessions of one day read as one."""
     by_day: dict[dt.date, list[LoggedSet]] = defaultdict(list)
     for day in days:
-        if day.log.day >= since:
-            by_day[day.log.day] += [_in_unit(value, unit) for value in day.sets]
+        by_day[day.log.day] += day.sets
     return [found for day, sets in sorted(by_day.items()) if (found := evidence_of(day, sets)) is not None]
 
 
 def _in_unit(value: LoggedSet, unit: str) -> LoggedSet:
-    done = value.done
-    if done.load_unit == unit or done.load_unit not in ("kg", "lb") or done.actual_load is None:
+    if value.done.load_unit == unit or value.done.load_unit not in ("kg", "lb"):
         return value
     factor = _LB_PER_KG if unit == "lb" else 1 / _LB_PER_KG
-    return value._replace(done=done.model_copy(update={"actual_load": done.actual_load * factor, "load_unit": unit}))
+
+    def scaled(load: float | None) -> float | None:
+        return None if load is None else round(load * factor, 1)
+
+    done, target = value.done, value.target
+    return value._replace(
+        done=done.model_copy(update={"actual_load": scaled(done.actual_load), "load_unit": unit}),
+        target=target and target.model_copy(update={
+            "target_load_min": scaled(target.target_load_min), "target_load_max": scaled(target.target_load_max),
+            "load_unit": unit}),
+    )

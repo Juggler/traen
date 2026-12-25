@@ -236,12 +236,12 @@ def test_each_exercise_is_one_row_with_its_body_part_its_best_and_its_max(athlet
         _lift(dt.date(2026, 10, 5), {"actual_reps": 1, "actual_load": 95.0, "actual_effort": two_left | {"value": 0}},
               push_up)
     assert _ask("SELECT exercise_id, exercise, body_part, movement, sessions, sets, first_date, last_date, load_unit, "
-                "best_load, best_reps, best_date, est_from, est_last_date, tested_1rm, tested_date "
+                "best_load, best_reps, best_date, est_from, est_last_date, tested_1rm, tested_date, testable "
                 "FROM strength_exercises") == [
         ["program:back-squat", "Back squat", "lower", "squat", 2, 2, "2026-09-28", "2026-10-05", "kg",
-         95.0, 1, "2026-10-05", "tested", "2026-10-05", 95.0, "2026-10-05"],
+         95.0, 1, "2026-10-05", "tested", "2026-10-05", 95.0, "2026-10-05", 1],
         [None, "Push-up", "upper", "push", 1, 1, "2026-10-05", "2026-10-05", None,
-         None, None, None, None, None, None, None],
+         None, None, None, None, None, None, None, 0],
     ]
     ((one, low, high, three),) = _ask("SELECT est_1rm, est_1rm_low, est_1rm_high, est_3rm FROM strength_exercises "
                                       "WHERE body_part = 'lower'")
@@ -250,6 +250,23 @@ def test_each_exercise_is_one_row_with_its_body_part_its_best_and_its_max(athlet
                 "ORDER BY date, item_index") == [
         ["Back squat", "lower", 0, 2.0, "stated"], ["Back squat, warm-up", "lower", 1, None, None],
         ["Back squat", "lower", 0, 0.0, "stated"], ["Push-up", "upper", 0, None, None]]
+
+
+def test_a_ticked_set_speaks_at_the_plans_effort_and_a_skipped_one_not_at_all(athlete):
+    """RPE 7 to 8 is 2 to 3 reps left, read at its middle; nobody observed it, and the table says so."""
+    load = "load_prescription: {mode: kg, min: 80, max: 80}"
+    session = _session("s_qeff000042", "wed", "lower").replace(
+        load, f"{load}\n              effort_target: {{mode: rpe, min: 7, max: 8}}")
+    with use_subject(SUBJECT):
+        seed_week(WEEK + session, reason="a planned effort")
+    _tick(athlete, "s_qeff000042", _set(0, 1, "as_prescribed"), _set(0, 2, "skipped"))
+    assert _ask("SELECT set_index, reps_left, reps_left_from FROM strength_sets ORDER BY set_index") == [
+        [1, 2.5, "planned"], [2, None, None]]
+    ((sets, one, basis, tested, testable),) = _ask(
+        "SELECT sets, est_1rm, est_from, tested_1rm, testable FROM strength_exercises")
+    assert (sets, basis, tested, testable) == (1, "planned", None, 1)
+    # 7.5 reps to failure are done at 0.843 of the max.
+    assert one == pytest.approx(80 / 0.843, abs=0.2)
 
 
 def test_no_log_means_an_empty_table(athlete):

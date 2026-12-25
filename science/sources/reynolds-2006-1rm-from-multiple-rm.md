@@ -3,7 +3,7 @@
 - **Citation:** Reynolds JM, Gordon TJ, Robergs RA, 2006. Prediction of one repetition maximum strength from multiple
   repetition maximum testing and anthropometry. J Strength Cond Res 20(3):584-592. PMID 16937972,
   [doi:10.1519/R-15304.1](https://doi.org/10.1519/R-15304.1)
-- **Type:** study
+- **Type:** lab study
 - **Population:** 70 adults, 18 to 69 years
 - **Access:** paywalled; **File:** none
 - **Read:** 2026-12-25, by sport-science-reviewer (D317), abstract only (PubMed)

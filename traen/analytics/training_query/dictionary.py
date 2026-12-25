@@ -453,7 +453,7 @@ TABLES: tuple[Table, ...] = (
     Table(
         "strength_exercises", "table",
         "One row per exercise the athlete has done, warm-ups left out, the latest first, on every strength log on "
-        "record.",
+        "record. One logged both with and without its id is two rows.",
         "exercise_id (exercise where it is NULL)",
         "strength_sets by exercise_id.",
         (
@@ -466,14 +466,16 @@ TABLES: tuple[Table, ...] = (
             _c("sets", "INTEGER", None, "Sets done.", TRAEN),
             _c("first_date", "TEXT", None, "Day first done.", TRAEN),
             _c("last_date", "TEXT", None, "Day last done.", TRAEN),
-            _c("load_unit", "TEXT", None, "Unit of the loads here; NULL when never done against an outside weight.",
+            _c("load_unit", "TEXT", None, "Unit of every load here, the one last used; NULL when never done against "
+               "an outside weight (weight added to the body is not covered).",
                TRAEN, "kg, lb"),
             _c("best_load", "REAL", None, "Heaviest load done.", ATHLETE),
             _c("best_reps", "INTEGER", None, "Most reps at best_load.", ATHLETE),
             _c("best_date", "TEXT", None, "Day of that set.", ATHLETE),
-            _c("est_1rm", "REAL", None, "Estimated one rep max today, from the last year's sets of up to "
-               f"{MOST_REPS} reps to failure whose reps left are known; NULL without one, and for calf, foot, hip "
-               "and core work. Each side alone for each_side sets.", TRAEN),
+            _c("est_1rm", "REAL", None, "Estimated one rep max today, from sets of up to "
+               f"{MOST_REPS} reps to failure whose reps left are known. Before a test it can read high for an "
+               "endurance athlete. NULL without such a set in a year, and for any exercise but a two-sided squat, "
+               "hinge, push, pull or knee lift on a bar, a machine or dumbbells.", TRAEN),
             _c("est_1rm_low", "REAL", None, "Low end of its 80 % range, wider with every week without such a set.",
                TRAEN),
             _c("est_1rm_high", "REAL", None, "High end of that range.", TRAEN),
@@ -485,8 +487,9 @@ TABLES: tuple[Table, ...] = (
                "observed, so the estimate partly repeats the plan.", TRAEN, "tested, stated, planned"),
             _c("est_last_date", "TEXT", None, "Day of that set.", TRAEN),
             _c("tested_1rm", "REAL", None, "Last single lifted all out: logged with 0 reps in reserve, or with a "
-               "heavier one missed that day.", ATHLETE),
+               "slightly heavier one missed that day.", ATHLETE),
             _c("tested_date", "TEXT", None, "Its day.", ATHLETE),
+            _c("testable", "INTEGER", None, "1 when a one rep max test fits the lift.", TRAEN, _BINARY),
         ),
     ),
     Table(

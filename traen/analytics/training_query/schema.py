@@ -91,7 +91,7 @@ CREATE TABLE strength_exercises (
     exercise_id TEXT, exercise TEXT, body_part TEXT, movement TEXT, sessions INTEGER, sets INTEGER,
     first_date TEXT, last_date TEXT, load_unit TEXT, best_load REAL, best_reps INTEGER, best_date TEXT,
     est_1rm REAL, est_1rm_low REAL, est_1rm_high REAL, est_3rm REAL, est_3rm_low REAL, est_3rm_high REAL,
-    est_from TEXT, est_last_date TEXT, tested_1rm REAL, tested_date TEXT
+    est_from TEXT, est_last_date TEXT, tested_1rm REAL, tested_date TEXT, testable INTEGER
 );
 CREATE TABLE data_dictionary (
     table_name TEXT, column_name TEXT, type TEXT, unit TEXT, meaning TEXT, measured_by TEXT,

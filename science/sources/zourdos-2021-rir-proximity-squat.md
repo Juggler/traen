@@ -4,7 +4,7 @@
   in a Set Influences Accuracy of Intraset Repetitions in Reserve-Based Rating of Perceived Exertion. J Strength Cond
   Res 35(Suppl 1):S158-S165. PMID 30747900,
   [doi:10.1519/JSC.0000000000002995](https://doi.org/10.1519/JSC.0000000000002995)
-- **Type:** study
+- **Type:** lab study
 - **Population:** 25 resistance-trained men
 - **Access:** paywalled; **File:** none
 - **Read:** 2026-12-25, by sport-science-reviewer (D317), abstract only (PubMed)
