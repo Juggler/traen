@@ -48,7 +48,7 @@ def _kg(value: float) -> str:
 def _top_load(exercise: StrengthExerciseExecution) -> str | None:
     """``Back squat 82.5 kg (plan 80-85)``, or ``Split squat 19.5 kg (plan 20-24, -0.5)`` outside
     the range. None for an exercise with no counted set or no planned load in that unit."""
-    counted = counted_sets(done for s in exercise.sets if (done := set_as_done(s)) is not None)
+    counted = counted_sets(logged for s in exercise.sets if (logged := set_as_done(s)) is not None)
     if counted is None:
         return None
     sets, unit = counted

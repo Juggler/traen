@@ -8,12 +8,20 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from traen.analytics.strength_execution import counted_sets, exercise_identity, logged_sets, top_set, volume_load
+from traen.analytics.activity_view import completed_sessions
+from traen.analytics.strength_execution import (
+    LoggedSet,
+    counted_sets,
+    exercise_identity,
+    logged_sets,
+    top_set,
+    volume_load,
+)
 from traen.db.models import ActivityResult
 from traen.enums import SportType
-from traen.plan.loader import sessions_by_id
+from traen.plan.dates import iso_week_of
+from traen.plan.loader import readable_weeks
 from traen.schemas.dashboard import StrengthProgressionView, StrengthProgressPoint
-from traen.schemas.strength import StrengthSetActual
 from traen.timezone import athlete_day, athlete_zone, utc_bounds_for_local_days
 
 
@@ -36,16 +44,17 @@ def build_strength_progressions(
         )
         .order_by(ActivityResult.started_at)
     ).scalars().all()
-    planned = sessions_by_id(db, (activity.planned_session_id for activity in rows))
+    weeks = readable_weeks(db, {iso_week_of(athlete_day(activity.started_at, zone)) for activity in rows})
+    planned = {planned.id: planned for week in weeks for planned in week.sessions}
+    completed = completed_sessions(db, rows)
     history: dict[str, list[StrengthProgressPoint]] = defaultdict(list)
     units: dict[str, set[str]] = defaultdict(set)
     for activity in rows:
-        grouped: dict[str, list[StrengthSetActual]] = defaultdict(list)
-        _, session = planned.get(activity.planned_session_id or "", (None, None))
-        for done, *_ in logged_sets(session, activity.strength_sets):
-            identity = exercise_identity(done.program_exercise_id, done.prescription_id)
+        grouped: dict[str, list[LoggedSet]] = defaultdict(list)
+        for logged in logged_sets(planned.get(completed.get(activity.id)), activity.strength_sets):
+            identity = exercise_identity(logged.done.program_exercise_id, logged.done.prescription_id)
             if identity:
-                grouped[identity].append(done)
+                grouped[identity].append(logged)
         for identity, sets in grouped.items():
             counted = counted_sets(sets)
             if counted is None:

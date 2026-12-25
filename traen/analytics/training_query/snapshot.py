@@ -127,7 +127,7 @@ logger = structlog.get_logger(__name__)
 
 #: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
 #: build is never served.
-SNAPSHOT_BUILD = 7
+SNAPSHOT_BUILD = 8
 #: A clock time's format: the athlete's local date and minute.
 _CLOCK = "%Y-%m-%d %H:%M"
 CACHED_ATHLETES = 8

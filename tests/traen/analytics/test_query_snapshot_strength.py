@@ -21,6 +21,7 @@ from traen.app import tools
 from traen.app.surface import use_tool_caller
 from traen.coach.athlete import set_athlete_timezone
 from traen.db.context import use_athlete
+from traen.db.scoped import get_plan_session
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user, use_subject
 from traen.schemas.manual_activity import ManualActivityLog
@@ -134,7 +135,7 @@ def test_each_logged_set_sits_beside_its_planned_set_and_as_prescribed_takes_the
         [key, "2026-10-12", 0, 2, "Back squat", "program:back-squat", "done", "under", 4, 80.0, 0,
          5, 5, 80.0, 80.0, 1.0, "rir"],
         # a range is never collapsed: as prescribed against 12-15 reps at 20-24 kg leaves reps and load NULL
-        [key, "2026-10-12", 1, 1, "Calf raise", "program:calf-raise", "as_prescribed", "on_target", None, None, 1,
+        [key, "2026-10-12", 1, 1, "Calf raise", "program:calf-raise", "as_prescribed", "on_target", None, None, 0,
          12, 15, 20.0, 24.0, None, None],
         [key, "2026-10-12", 1, 2, "Calf raise", "program:calf-raise", "skipped", "skipped", None, None, 0,
          12, 15, 20.0, 24.0, None, None],
@@ -146,7 +147,8 @@ def test_each_logged_set_sits_beside_its_planned_set_and_as_prescribed_takes_the
 
 def test_a_weight_left_to_the_plan_reaches_every_reader(athlete):
     """2026-12-25: ticked sets, and sets logged with the weight left empty, reached no reader but this table's
-    ticked rows: the progression and the activity's own detail had no weight for them."""
+    ticked rows: the progression had no weight for them. The stored log, as ``activity_detail`` serves it, is
+    what the athlete entered."""
     key = _tick(athlete, STRENGTH, _set(0, 1, "as_prescribed"), _set(0, 2, "done", actual_reps=4))
     assert _ask("SELECT set_index, reps, load, from_plan FROM strength_sets ORDER BY set_index") == [
         [1, 5, 80.0, 1], [2, 4, 80.0, 1]]
@@ -159,8 +161,34 @@ def test_a_weight_left_to_the_plan_reaches_every_reader(athlete):
         assert [(p.top_load, p.top_reps, p.volume_load) for p in progression.points] == [(75, 5, 375), (80, 5, 720)]
     with use_subject(SUBJECT):
         sets = tools.activity_detail(key)["strength_sets"]
-    assert [(row["status"], row["actual_reps"], row["actual_load"], row["from_plan"]) for row in sets] == [
-        ("as_prescribed", 5, 80.0, True), ("done", 4, 80.0, True)]
+    assert [StrengthSetActual(**row).actual_load for row in sets] == [None, None]
+
+
+def test_the_trend_reads_the_plan_as_the_other_reads_do(athlete):
+    """A log made before its session was planned stores no link: the completion rule finds the session for the
+    query table, and must for the trend. A stored week that no longer validates blanks its own sets alone."""
+    for day in (5, 11):
+        with use_athlete(athlete), open_session() as s:
+            log_manual_activity(s, ManualActivityLog(
+                sport="strength", title="Lower strength", date=dt.date(2026, 10, day), duration_minutes=30,
+                source="mcp",
+                strength_sets=[StrengthSetActual(**_set(0, 1, "done", actual_reps=5, actual_load=75.0))]))
+    with use_athlete(athlete), open_session() as s:
+        log_manual_activity(s, ManualActivityLog(
+            sport="strength", title="Lower strength", date=dt.date(2026, 10, 14), duration_minutes=30, source="mcp",
+            strength_sets=[StrengthSetActual(**_set(0, 1, "done", actual_reps=5))]))
+    late = _session("s_qlate00042", "wed", "lower")
+    with use_subject(SUBJECT):
+        seed_week(WEEK + late, reason="planned after the log")
+
+    def points() -> list[float]:
+        with use_athlete(athlete), open_session() as s:
+            return [p.top_load for p in build_strength_progressions(s, as_of=NOW.date())["program:back-squat"].points]
+
+    assert points() == [75, 75, 80]
+    with use_athlete(athlete), open_session() as s:
+        get_plan_session(s, "s_qlate00042").prescription = {"description": "broken"}
+    assert points() == [75, 75]
 
 
 def test_a_rehab_session_is_found_through_its_planned_session(athlete):

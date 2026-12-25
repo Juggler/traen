@@ -33,7 +33,6 @@ Dict shape produced per session:
 
 from __future__ import annotations
 
-import contextlib
 import datetime as _dt
 from collections.abc import Iterable
 from typing import Any
@@ -44,8 +43,7 @@ from sqlalchemy.orm import Session
 from traen.db.coach_models import PlanSession
 from traen.plan.dates import WEEKDAY_INDEX, iso_week_of, week_monday
 from traen.plan.drift import content_minutes
-from traen.plan.file_io import PlanLoadError
-from traen.plan.loader import load_week_file, load_week_in, load_weeks
+from traen.plan.loader import load_week_file, load_week_in, readable_weeks
 from traen.plan.schema import PlannedSession
 
 
@@ -116,18 +114,10 @@ def planned_session_to_dict(iso_week: str, session: PlannedSession) -> dict[str,
 
 def prescribed_sessions_of_weeks(db: Session, iso_weeks: Iterable[str]) -> dict[str, list[dict[str, Any]]]:
     """``{iso_week -> its sessions}``: :func:`prescribed_sessions_for_date` for several ISO weeks, read in
-    ``db`` at once (``loader.load_weeks``). A week with no row is absent, and so is a stored week that fails
-    to load, which the week summary reads as matching nothing (its note); only then is each week read
-    alone, so one malformed week never blanks the rest."""
-    wanted = sorted(set(iso_weeks))
-    try:
-        weeks = load_weeks(db, wanted)
-    except PlanLoadError:
-        weeks = []
-        for iso_week in wanted:
-            with contextlib.suppress(PlanLoadError):
-                weeks += load_weeks(db, [iso_week])
-    return {week.iso_week: [planned_session_to_dict(week.iso_week, s) for s in week.sessions] for week in weeks}
+    ``db`` at once (``loader.readable_weeks``). A week with no row is absent, and so is a stored week that
+    fails to load, which the week summary reads as matching nothing (its note)."""
+    return {week.iso_week: [planned_session_to_dict(week.iso_week, s) for s in week.sessions]
+            for week in readable_weeks(db, iso_weeks)}
 
 
 def prescribed_sessions_in(db: Session, activity_date: _dt.date) -> list[dict[str, Any]]:

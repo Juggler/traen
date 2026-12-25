@@ -6,7 +6,7 @@
 - **Type:** lab study (randomized crossover)
 - **Population:** 10 resistance-trained university students
 - **Access:** paywalled; **File:** none
-- **Read:** 2026-11-28, sport-science-reviewer, summary from a search (abstract level)
+- **Read:** 2026-12-25, sport-science-reviewer, abstract only (PubMed)
 
 ## Key findings
 Four volume methods compared over hypertrophy, strength and power protocols: volume load (repetitions × external

@@ -255,7 +255,7 @@ prescription:
           prescription_id: lower-a-back-squat  # stable for this program slot
           dose: {mode: reps, sets: 4, reps: {min: 5, max: 5}, rest_after_item_seconds: 150, side: bilateral}
           effort_target: {mode: rir, min: 2, max: 2}
-          load_prescription: {mode: kg, min: 90, max: 90}   # one number: a ticked set then counts
+          load_prescription: {mode: kg, min: 90, max: 90}   # one rep's load, paired implements combined
 ```
 
 (Read one stored strength session with `plan_session` for the full optional

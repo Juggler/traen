@@ -232,7 +232,8 @@ def strength_summary(sets: Any) -> str | None:
 
     A set's status is ``done`` (the athlete entered what they did), ``as_prescribed``
     (they confirmed the prescription without entering numbers — performed, with no
-    invented actuals) or ``skipped``. Only a skipped set is counted as skipped.
+    invented actuals) or ``skipped``. Only a skipped set is counted as skipped, and a done set whose
+    weight was left empty is counted apart from the weights typed beside it.
     """
     if not isinstance(sets, list) or not sets:
         return None
@@ -255,6 +256,7 @@ def strength_summary(sets: Any) -> str | None:
         secs = [s.get("actual_seconds") for s in done if s.get("actual_seconds")]
         loads = [s.get("actual_load") for s in done if s.get("actual_load")]
         unit = next((s.get("load_unit") for s in done if s.get("actual_load")), "")
+        blank = sum(s.get("actual_load") is None for s in done) if loads else 0
         side = "/side" if any(s.get("side") == "each_side" for s in done) else ""
         volumes = []
         if reps:
@@ -263,6 +265,8 @@ def strength_summary(sets: Any) -> str | None:
             volumes.append(f"{len(done)}x{_span(secs)}s{side}" + (f"@{_span(loads)}{unit}" if loads else ""))
         elif done:
             volumes.append(_sets(len(done)))
+        if blank:
+            volumes[-1] += f" ({blank} with no weight entered)"
         if confirmed:
             volumes.append(f"{_sets(confirmed)} as prescribed")
         if not volumes:
