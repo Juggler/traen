@@ -305,8 +305,8 @@ across sessions, e.g. `back-squat`) and `prescription_id` (its program slot);
 never match on titles. `dose.side` is required: `each_side` means reps per side,
 `alternating` the total.
 
-`priority`, required on every item, a `type: note` too, says what survives a
-session cut short (`nice_to_have` shows de-emphasised).
+`priority`, `must_do` or `nice_to_have`, required on every item, a `type: note`
+too, says what survives a session cut short.
 
 ## Strength sets: `log_activity`'s `strength_sets`
 
