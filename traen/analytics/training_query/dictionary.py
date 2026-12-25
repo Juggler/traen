@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from typing import NamedTuple, get_args
 
+from traen.analytics.strength_catalogue import BODY_PART
+from traen.analytics.strength_max import MOST_REPS
 from traen.analytics.swim_pace import SWIM_PACE_BASIS
 from traen.enums import EffortLabel, SportType
 from traen.transformers.base import DATA_TIERS
@@ -83,6 +85,11 @@ def _load_state(prefix: str, scope: str) -> tuple[Column, ...]:
         _c(f"{name}atl", "REAL", None, f"Acute training load (7-day EMA of load), {scope}.", TRAEN),
         _c(f"{name}tsb", "REAL", None, f"Training stress balance, ctl − atl, {scope}.", TRAEN),
     )
+
+
+_BODY_PART = _c("body_part", "TEXT", None, "Body part, read from the exercise's name.", TRAEN,
+                ", ".join(dict.fromkeys(BODY_PART.values())))
+_MOVEMENT = _c("movement", "TEXT", None, "Movement, read from the exercise's name.", TRAEN, ", ".join(BODY_PART))
 
 
 TABLES: tuple[Table, ...] = (
@@ -407,6 +414,9 @@ TABLES: tuple[Table, ...] = (
             _c("exercise", "TEXT", None, f"The exercise's name, first {TITLE_CHARS} characters.", ATHLETE),
             _c("exercise_id", "TEXT", None, "The exercise's stable id across sessions (program: or "
                "prescription:); NULL when it has none, then only exercise names it.", ATHLETE),
+            _BODY_PART,
+            _MOVEMENT,
+            _c("warm_up", "INTEGER", None, "1 for a set of an exercise named a warm-up.", TRAEN, _BINARY),
             _c("status", "TEXT", None, "How the athlete logged the set.", ATHLETE, "as_prescribed, done, skipped"),
             _c("outcome", "TEXT", None, "The set against its planned set: on_target, under, over, adjusted "
                "(one up, one down), skipped, or extra (not in the plan); NULL when the activity completed no "
@@ -429,11 +439,54 @@ TABLES: tuple[Table, ...] = (
                TRAEN, _BINARY),
             _c("effort", "REAL", None, "The athlete's effort for the set on effort_scale.", ATHLETE),
             _c("effort_scale", "TEXT", None, "rpe (0-10) or rir (reps in reserve).", ATHLETE, "rpe, rir"),
+            _c("reps_left", "REAL", None, "Reps left in reserve after the set: effort's, else the middle of the "
+               "planned effort for a set that went as planned.", TRAEN),
+            _c("reps_left_from", "TEXT", None, "stated: the athlete said it; planned: the plan asked for it and "
+               "nobody observed it.", TRAEN, "stated, planned"),
             _c("target_reps_min", "INTEGER", None, "Planned reps, low end.", ATHLETE),
             _c("target_reps_max", "INTEGER", None, "Planned reps, high end.", ATHLETE),
             _c("target_time_s", "REAL", "s", "Planned seconds.", ATHLETE),
             _c("target_load_min", "REAL", None, "Planned load in load_unit, low end.", ATHLETE),
             _c("target_load_max", "REAL", None, "Planned load in load_unit, high end.", ATHLETE),
+        ),
+    ),
+    Table(
+        "strength_exercises", "table",
+        "One row per exercise the athlete has done, warm-ups left out, the latest first, on every strength log on "
+        "record.",
+        "exercise_id (exercise where it is NULL)",
+        "strength_sets by exercise_id.",
+        (
+            _c("exercise_id", "TEXT", None, "The exercise's stable id; NULL when only its name tells it apart.",
+               ATHLETE),
+            _c("exercise", "TEXT", None, f"Its latest name, first {TITLE_CHARS} characters.", ATHLETE),
+            _BODY_PART,
+            _MOVEMENT,
+            _c("sessions", "INTEGER", None, "Sessions with a set of it done.", TRAEN),
+            _c("sets", "INTEGER", None, "Sets done.", TRAEN),
+            _c("first_date", "TEXT", None, "Day first done.", TRAEN),
+            _c("last_date", "TEXT", None, "Day last done.", TRAEN),
+            _c("load_unit", "TEXT", None, "Unit of the loads here; NULL when never done against an outside weight.",
+               TRAEN, "kg, lb"),
+            _c("best_load", "REAL", None, "Heaviest load done.", ATHLETE),
+            _c("best_reps", "INTEGER", None, "Most reps at best_load.", ATHLETE),
+            _c("best_date", "TEXT", None, "Day of that set.", ATHLETE),
+            _c("est_1rm", "REAL", None, "Estimated one rep max today, from the last year's sets of up to "
+               f"{MOST_REPS} reps to failure whose reps left are known; NULL without one, and for calf, foot, hip "
+               "and core work. Each side alone for each_side sets.", TRAEN),
+            _c("est_1rm_low", "REAL", None, "Low end of its 80 % range, wider with every week without such a set.",
+               TRAEN),
+            _c("est_1rm_high", "REAL", None, "High end of that range.", TRAEN),
+            _c("est_3rm", "REAL", None, "Estimated three rep max today.", TRAEN),
+            _c("est_3rm_low", "REAL", None, "Low end of its 80 % range.", TRAEN),
+            _c("est_3rm_high", "REAL", None, "High end of that range.", TRAEN),
+            _c("est_from", "TEXT", None, "What the latest set behind the estimate rests on. tested: a single lifted "
+               "all out; stated: reps left by the athlete's word; planned: reps left as the plan asked, which nobody "
+               "observed, so the estimate partly repeats the plan.", TRAEN, "tested, stated, planned"),
+            _c("est_last_date", "TEXT", None, "Day of that set.", TRAEN),
+            _c("tested_1rm", "REAL", None, "Last single lifted all out: logged with 0 reps in reserve, or with a "
+               "heavier one missed that day.", ATHLETE),
+            _c("tested_date", "TEXT", None, "Its day.", ATHLETE),
         ),
     ),
     Table(

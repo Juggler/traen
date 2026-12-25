@@ -113,6 +113,15 @@ def _effort_target(effort: dict[str, Any]) -> StrengthSetEffort | None:
         return None
 
 
+def _reps_left_target(effort: dict[str, Any]) -> float | None:
+    """The middle of a planned effort range, as reps left; one bound alone stands for itself."""
+    bounds = [float(b) for b in (effort.get("min"), effort.get("max")) if b is not None]
+    if not bounds:
+        return None
+    middle = sum(bounds) / len(bounds)
+    return max(0.0, 10 - middle) if effort["mode"] == "rpe" else max(0.0, middle)
+
+
 def build_planned_strength_rows(session: PlannedSession) -> list[StrengthSetComparison]:
     dump = session.prescription.model_dump(mode="json")
     rows: list[StrengthSetComparison] = []
@@ -141,6 +150,7 @@ def build_planned_strength_rows(session: PlannedSession) -> list[StrengthSetComp
                     load_semantics=_load_semantics(load),
                     side=dose.get("side") or "bilateral",
                     target_effort=_effort_target(item.get("effort_target") or {}),
+                    target_reps_left=_reps_left_target(item.get("effort_target") or {}),
                 ))
     return rows
 

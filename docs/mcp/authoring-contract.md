@@ -258,30 +258,27 @@ prescription:
           load_prescription: {mode: kg, min: 90, max: 90}   # one rep's load, paired implements combined
 ```
 
-(Read one stored strength session with `plan_session` for the full optional
-field set before authoring your first.)
+(`plan_session` on a stored strength session shows the optional fields.)
 
 ### `estimated_duration_minutes` is checked against the blocks you wrote
 
-Strength minutes are not derived — a `blocks` tree has no time axis — so the
-number you type is the one the plan uses and the athlete's evening is budgeted
-against. Cost it first:
+Strength minutes are not derived, so the number you type is the one the plan
+uses. Cost it first:
 
 - **work** — what the dose DECLARES: a timed set's `dose.seconds`, or reps × the
   seconds per rep of a `dose.tempo` (`5 × 1-0-1-0` is 10 s, not a minute). A dose
   that declares neither is charged a **40 s default**; an `each_side` set costs
   twice.
-- **20 s set-up per set** — unrack, set up, re-set.
+- **20 s set-up per set**.
 - **rest between sets** — `dose.rest_after_item_seconds`, `sets - 1` times (a
   `circuit`/`superset`/`flow` block rests `format.rest_between_rounds_seconds`
   per round gap instead); a **90 s default** where none is declared.
-- **1 min between exercises** — rack, reload, walk.
+- **1 min between exercises**.
 
-Eight exercises at four sets with 2 min rest is **87 minutes**, not 45.
+Eight exercises at four sets with 2 min rest is **87 minutes**.
 
 The **declared minimum** is the declared work plus the prescribed rest; the rest
-of the total is the estimator's allowance (set-up, moving, defaults). **A refusal
-is only ever argued from the number whose own guesses argue against refusing.**
+of the total is the estimator's allowance.
 
 | your number vs the computed total | verdict |
 |---|---|
@@ -291,10 +288,16 @@ is only ever argued from the number whose own guesses argue against refusing.**
 | more than **30 min over** the full total | `STRENGTH_DURATION_OVERESTIMATED` — refused: lower it, or author the work that fills the window (a `warmup` block, mobility, a finisher) |
 
 `plan_audit(draft=…)` returns a refusal, with the computed total, under
-`submission_blockers`, and the warning under `warnings`. Declare `dose.rest_after_item_seconds` on every
-multi-set exercise, and `dose.seconds` (or `dose.reps` with a real `dose.tempo`)
-where the work is short: the estimate is then costed on your prescription rather
-than a guess, and the message names every exercise it had to guess at.
+`submission_blockers`, and the warning under `warnings`. Declare
+`dose.rest_after_item_seconds` on every multi-set exercise, and `dose.seconds` (or
+`dose.reps` with a real `dose.tempo`) where the work is short: the estimate is then
+costed on your prescription.
+
+**One rep max.** `query_training_data`'s `strength_exercises` holds each lift's
+estimated one and three rep max. A test: 5 reps at 50 % of it, 3 at 70 %, 2 at
+80 % and 1 at 90 %, then singles from 95 %, 3 to 5 min apart: 5 % more with two or
+more reps left, 2.5 % more with one, done at none or a miss. Log each single with
+the `actual_effort` the athlete stated: rir 0, or a heavier miss, makes it a max.
 
 Recurring exercises carry both stable ids: `program_exercise_id` (the movement
 across sessions, e.g. `back-squat`) and `prescription_id` (its program slot);
@@ -303,8 +306,7 @@ never match on titles. `dose.side` is required: `each_side` means reps per side,
 
 `priority` is required on **every** item — `must_do` or `nice_to_have`, and on a
 `type: note` as much as on an exercise. It says what survives a session cut
-short (a `nice_to_have` item shows de-emphasised); there is no default, and an
-item without one is refused.
+short (a `nice_to_have` item shows de-emphasised); an item without one is refused.
 
 ## Strength sets: `log_activity`'s `strength_sets`
 

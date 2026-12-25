@@ -78,7 +78,10 @@ from traen.analytics.intensity_done import primary_basis, zone_minutes
 from traen.analytics.load import compute_load_curve
 from traen.analytics.overview.fixed_load import moving_seconds
 from traen.analytics.sanity import SanityVerdict, check_pace
+from traen.analytics.strength_catalogue import kind_of
 from traen.analytics.strength_execution import exercise_identity, logged_sets
+from traen.analytics.strength_history import StrengthLog, exercise_histories
+from traen.analytics.strength_max import reps_left
 from traen.analytics.swim_pace import swim_pace_s_per_100m
 from traen.analytics.sync_health import last_sync
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, prime_threshold_reads
@@ -127,7 +130,10 @@ logger = structlog.get_logger(__name__)
 
 #: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
 #: build is never served.
-SNAPSHOT_BUILD = 8
+SNAPSHOT_BUILD = 9
+#: ``strength_exercises``' estimate columns, each with the ``strength_max.Estimate`` field it holds.
+_ESTIMATE_COLUMNS = (("1rm", "one"), ("1rm_low", "one_low"), ("1rm_high", "one_high"),
+                     ("3rm", "three"), ("3rm_low", "three_low"), ("3rm_high", "three_high"))
 #: A clock time's format: the athlete's local date and minute.
 _CLOCK = "%Y-%m-%d %H:%M"
 CACHED_ATHLETES = 8
@@ -293,6 +299,7 @@ def _collect(
     start, end = min(first, today), max(today + dt.timedelta(days=FUTURE_DAYS), last_planned)
     ill = ill_days(illness_spans(session, today=today), start, end, today=today) if illness else None
     shoes, shoe_of = _shoe_rows(session, zone)
+    strength = _strength_logs(session, activities, raws, links, day_of)
     tables = {
         "days": _day_rows(start, end, today, ill),
         "activities": _activity_rows(session, activities, raws, links, zone, shoe_of),
@@ -304,7 +311,8 @@ def _collect(
         "thresholds": _threshold_rows(session, today),
         "peak_efforts": _peak_rows(session, activities, raws, zone),
         "shoes": shoes,
-        "strength_sets": _strength_rows(session, activities, raws, links, day_of),
+        "strength_sets": _strength_rows(strength),
+        "strength_exercises": _exercise_rows(strength, today),
     }
     finished = last_sync(session).finished
     return tables, finished.completed_at if finished is not None else None
@@ -452,40 +460,72 @@ def _shoe_rows(session: Session, zone: dt.tzinfo) -> tuple[list[dict], dict[tupl
     return rows, shoe_of
 
 
-def _strength_rows(session: Session, activities: list, raws: dict, links: dict, day_of: dict) -> list[dict]:
-    """One row per logged strength set (``ActivityResult.strength_sets``). When the activity completed a planned
-    strength session, each set is joined to its planned set as ``strength_execution.logged_sets`` joins them (the
-    session view's comparison): the prescription beside the log and the outcome; what the log left to the plan
-    is its planned set's exact value (``from_plan``, ``strength_execution.set_as_done``), and a range stays NULL,
-    never collapsed. A malformed stored entry is skipped, as every read of the log skips it; a set's notes are never
-    read (WORKLOG D257). No log, no plan read."""
-    logged = [a for a in activities if a.strength_sets]
+def _strength_logs(session: Session, activities: list, raws: dict, links: dict, day_of: dict) -> list[StrengthLog]:
+    """The activities that hold a set log (``ActivityResult.strength_sets``), oldest first. When the activity
+    completed a planned strength session, each set is joined to its planned set as ``strength_execution.logged_sets``
+    joins them (the session view's comparison), and what the log left to the plan is its planned set's exact value.
+    A malformed stored entry is skipped, as every read of the log skips it. No log, no plan read."""
+    logged = sorted((a for a in activities if a.strength_sets), key=lambda a: a.started_at)
     if not logged:
         return []
     planned = {stored.id: stored for week in load_all_weeks(session) for stored in week.sessions if stored.id}
+    return [StrengthLog(day_of[a.id], raws[a.raw_activity_id].key, session_id := links.get(str(a.id)),
+                        logged_sets(planned.get(session_id), a.strength_sets)) for a in logged]
+
+
+def _strength_rows(logs: list[StrengthLog]) -> list[dict]:
+    """One row per logged strength set: the log, the prescription beside it and the outcome, a range never collapsed
+    (NULL). A set's notes are never read (WORKLOG D257)."""
     rows: list[dict] = []
-    for a in logged:
-        stored = planned.get(links.get(str(a.id)))
-        for actual, target, outcome, from_plan in logged_sets(stored, a.strength_sets):
-            effort = actual.actual_effort
+    for log in logs:
+        for value in log.sets:
+            actual, target = value.done, value.target
+            effort, left = actual.actual_effort, reps_left(value)
+            kind = kind_of(actual.program_exercise_id, actual.title)
             rows.append({
-                "activity_key": raws[a.raw_activity_id].key, "date": day_of[a.id].isoformat(),
+                "activity_key": log.activity_key, "date": log.day.isoformat(),
                 "block_index": actual.block_index, "item_index": actual.item_index, "set_index": actual.set_index,
                 "exercise": _clip(actual.title),
                 "exercise_id": exercise_identity(actual.program_exercise_id, actual.prescription_id),
-                "status": actual.status, "outcome": outcome, "mode": actual.mode, "side": actual.side,
+                "body_part": kind.body_part, "movement": kind.movement, "warm_up": int(kind.warm_up),
+                "status": actual.status, "outcome": value.outcome, "mode": actual.mode, "side": actual.side,
                 "reps": actual.actual_reps,
                 "time_s": actual.actual_seconds,
                 "load": actual.actual_load,
-                "load_unit": actual.load_unit, "load_semantics": actual.load_semantics, "from_plan": int(from_plan),
+                "load_unit": actual.load_unit, "load_semantics": actual.load_semantics,
+                "from_plan": int(value.from_plan),
                 "effort": effort.value if effort is not None else None,
                 "effort_scale": effort.mode if effort is not None else None,
+                "reps_left": left[0] if left is not None else None,
+                "reps_left_from": left[1] if left is not None else None,
                 "target_reps_min": target.target_reps_min if target is not None else None,
                 "target_reps_max": target.target_reps_max if target is not None else None,
                 "target_time_s": target.target_seconds if target is not None else None,
                 "target_load_min": target.target_load_min if target is not None else None,
                 "target_load_max": target.target_load_max if target is not None else None,
             })
+    return rows
+
+
+def _exercise_rows(logs: list[StrengthLog], today: dt.date) -> list[dict]:
+    """One row per exercise, warm-ups left out (``strength_history.exercise_histories``)."""
+    rows = []
+    for history in exercise_histories(logs):
+        best, tested, now = history.best, history.tested, history.estimate(today)
+        rows.append({
+            "exercise_id": history.exercise_id, "exercise": _clip(history.title),
+            "body_part": history.kind.body_part, "movement": history.kind.movement,
+            "sessions": len(history.days), "sets": sum(len(day.sets) for day in history.days),
+            "first_date": history.days[0].log.day.isoformat(), "last_date": history.days[-1].log.day.isoformat(),
+            "load_unit": history.unit,
+            "best_load": best[1].actual_load if best else None, "best_reps": best[1].actual_reps if best else None,
+            "best_date": best[0].isoformat() if best else None,
+            **{f"est_{column}": _r(getattr(now, field)) if now else None for column, field in _ESTIMATE_COLUMNS},
+            "est_from": history.evidence[-1].basis if now else None,
+            "est_last_date": history.evidence[-1].day.isoformat() if now else None,
+            "tested_1rm": tested.load if tested else None,
+            "tested_date": tested.day.isoformat() if tested else None,
+        })
     return rows
 
 
