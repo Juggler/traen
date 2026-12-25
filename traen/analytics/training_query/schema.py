@@ -81,10 +81,17 @@ CREATE TABLE shoes (
 );
 CREATE TABLE strength_sets (
     activity_key TEXT, date TEXT, block_index INTEGER, item_index INTEGER, set_index INTEGER, exercise TEXT,
-    exercise_id TEXT, status TEXT, outcome TEXT, mode TEXT, side TEXT, reps INTEGER, time_s REAL, load REAL,
-    load_unit TEXT, load_semantics TEXT, from_plan INTEGER, effort REAL, effort_scale TEXT,
+    exercise_id TEXT, body_part TEXT, movement TEXT, warm_up INTEGER, status TEXT, outcome TEXT, mode TEXT,
+    side TEXT, reps INTEGER, time_s REAL, load REAL, load_unit TEXT, load_semantics TEXT, from_plan INTEGER,
+    effort REAL, effort_scale TEXT, reps_left REAL, reps_left_from TEXT,
     target_reps_min INTEGER, target_reps_max INTEGER, target_time_s REAL, target_load_min REAL,
     target_load_max REAL
+);
+CREATE TABLE strength_exercises (
+    exercise_id TEXT, exercise TEXT, body_part TEXT, movement TEXT, sessions INTEGER, sets INTEGER,
+    first_date TEXT, last_date TEXT, load_unit TEXT, best_load REAL, best_reps INTEGER, best_date TEXT,
+    est_1rm REAL, est_1rm_low REAL, est_1rm_high REAL, est_3rm REAL, est_3rm_low REAL, est_3rm_high REAL,
+    est_from TEXT, est_last_date TEXT, tested_1rm REAL, tested_date TEXT, testable INTEGER
 );
 CREATE TABLE data_dictionary (
     table_name TEXT, column_name TEXT, type TEXT, unit TEXT, meaning TEXT, measured_by TEXT,

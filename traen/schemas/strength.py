@@ -266,6 +266,9 @@ class StrengthSetComparison(BaseModel):
     load_semantics: StrengthLoadSemantics
     side: Literal["bilateral", "each_side", "alternating"]
     target_effort: StrengthSetEffort | None = None
+    #: The middle of the planned effort as reps left (RPE as 10 less them): the rep max reads it
+    #: (``analytics.strength_max.reps_left``), no screen does.
+    target_reps_left: float | None = Field(default=None, exclude=True)
     outcome: StrengthSetOutcome = "pending"
     actual: StrengthSetActual | None = None
 

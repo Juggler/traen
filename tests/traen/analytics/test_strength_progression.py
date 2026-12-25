@@ -84,7 +84,8 @@ def test_progression_suppressed_until_two_comparable_sessions(engine):
         ) == {}
 
 
-def test_progression_suppresses_mixed_units_and_ignores_malformed_rows(engine):
+def test_a_change_of_unit_keeps_the_trend_and_malformed_rows_are_ignored(engine):
+    """Every load is read in the unit last used."""
     with session_scope(engine) as session:
         _activity(
             session,
@@ -94,10 +95,9 @@ def test_progression_suppresses_mixed_units_and_ignores_malformed_rows(engine):
         _activity(session, day=8, sets=[_set(load=185, unit="lb")])
 
     with session_scope(engine) as session:
-        assert build_strength_progressions(
-            session, as_of=dt.date(2026, 7, 13)
-        ) == {}
-
+        progression = build_strength_progressions(session, as_of=dt.date(2026, 7, 13))["program:back-squat"]
+    assert progression.load_unit == "lb"
+    assert [point.top_load for point in progression.points] == [176.4, 185]
 
 
 def _activity_at(session, *, key: str, started_at: dt.datetime, load: float) -> None:

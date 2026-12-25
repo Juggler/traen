@@ -37,9 +37,10 @@ def query_training_data(
 ) -> dict:
     """One read-only SQLite query over a snapshot of this athlete's data. Tables: days, activities,
     laps, swim_lengths, zones, wellness, fitness, planned_sessions, thresholds, peak_efforts, shoes,
-    strength_sets, weekly_by_sport, data_dictionary (each column's unit, grain, joins). Adds
-    median(), stdev(). Use it to count, compare or line up many sessions or days; for one session
-    read activity_detail."""
+    strength_sets, strength_exercises (each lift's best and estimated one and three rep max),
+    weekly_by_sport, data_dictionary (each column's unit, grain, joins). Adds median(), stdev().
+    Use it to count, compare or line up many sessions or days; for one session read
+    activity_detail."""
     from traen.analytics.training_query.service import query_training_data as answer
 
     if not isinstance(sql, str) or not sql.strip():  # direct-call guards; the schema holds them on the wire

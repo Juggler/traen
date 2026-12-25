@@ -3442,3 +3442,113 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/strength_execution.py` (`set_as_done`, `counted_sets`, `volume_load`, `top_set`),
   `traen/analytics/strength_progression.py`, `traen/analytics/execution_lines.py`,
   `traen/analytics/training_query/snapshot.py`; **Status:** current, full text unread
+
+### E-S298: A set stands for a one rep max through how many reps it was from failure
+- **Claim:** the load over the share of the one rep max that its reps to failure are done at. Mean reps (spread
+  between people): 3.28 (1.66) at 95 %, 4.94 (1.90) at 90, 7.15 (2.19) at 85, 9.75 (2.51) at 80, 12.37 (2.88) at 75,
+  14.80 (3.31) at 70, in straight lines, with one rep at 100 % added. Sets of more than 12 reps to failure are left
+  out. Read the other way round, which its authors did not test, the table puts a five rep max at 0.90 of the one rep
+  max; a bench press measured 0.88. Its authors give the bench press and the leg press tables of their own; traen
+  reads one table for every lift, since the bench table is within about 2 % of it at eight reps and the leg press
+  table would put a five rep max at 97 %, where about 85 % was measured. No deadlift was in it. Endurance runners new
+  to lifting did 19.8 leg presses at 80 % against weightlifters' 11.8, so an endurance athlete's estimate can read
+  high.
+- **Source:** [Nuzzo et al. 2024](sources/nuzzo-2024-reps-at-percent-1rm.md), [Reynolds et al.
+  2006](sources/reynolds-2006-1rm-from-multiple-rm.md), [Richens and Cleather
+  2014](sources/richens-2014-reps-endurance-strength.md)
+- **Strength:** meta-analysis (results and figures); two studies, one by its abstract; judgement: the inversion and
+  one table for all lifts
+- **Checked:** 2026-12-25, by sport-science-reviewer, for the strength history and rep max (D317, pre and post review)
+- **Used in:** `traen/analytics/strength_max.py` (`CURVE`, `MOST_REPS`); **Status:** current
+
+### E-S299: The reps a lifter says are left are off by about one, and by a habit of their own
+- **Claim:** people get more reps than they said were left, by 0.95 (95 % CI 0.17 to 1.73, very uneven between
+  studies), with a spread between people of 1.45 (0.99 to 2.12). Asked after the set the call missed by about one rep
+  with 0 to 5 left on a chest press, 0 to 3 on a leg press, and by more than two with 7 to 10 left; trained lifters on
+  the bench press by -0.17 (SD 1.00). In one long squat set it missed by 2 to 5 reps. So a stated number carries one
+  rep of noise and a habit that lasts, five or more left is no evidence, and the mean error is not corrected. That a
+  set done at the plan's reps left errs in the same way is traen's judgement; nobody observed it.
+- **Source:** [Halperin et al. 2022](sources/halperin-2022-repetitions-in-reserve.md), [Hackett et al.
+  2017](sources/hackett-2017-estimated-reps-to-failure.md), [Refalo et al.
+  2024](sources/refalo-2024-rir-accuracy-bench.md), [Zourdos et al. 2021](sources/zourdos-2021-rir-proximity-squat.md)
+- **Strength:** meta-analysis and three studies, all by their abstracts; judgement: the planned effort
+- **Checked:** 2026-12-25, by sport-science-reviewer, for the strength history and rep max (D317, pre and post review)
+- **Used in:** `traen/analytics/strength_max.py` (`OFFSET_SD`, `EASY`, `reps_left`); **Status:** current
+
+### E-S300: A one rep max can rise several percent a week in an endurance athlete who takes up heavy lifting, and holds for weeks without it
+- **Claim:** runners gained 33.2 % in the half squat in 8 weeks, female endurance athletes 40 % (SD 15) in leg
+  exercises in 11: 3 to 4 % a week. Trained contact-sport athletes gained 0.9 to 1.8 % a week, held for up to three
+  weeks without training and were down 14.5 % after a mean of 7. Two weeks off cost power athletes 0.9 % in the squat.
+  So the estimate may move 5 % in a week, growing with the square root of the weeks, in either direction; no rate of
+  loss is assumed, and an estimate ends a year after its last set.
+- **Source:** [Storen et al. 2008](sources/storen-2008-maximal-strength-running-economy.md), [Vikmoen et al.
+  2016](sources/vikmoen-2016-heavy-strength-female-endurance.md), [McMaster et al.
+  2013](sources/mcmaster-2013-strength-decay-rates.md), [Hortobagyi et al.
+  1993](sources/hortobagyi-1993-detraining-power-athletes.md)
+- **Strength:** two small RCTs, a systematic review and a study, by their abstracts; the 5 % is judgement checked by
+  simulation (E-S301), the year is judgement
+- **Checked:** 2026-12-25, by sport-science-reviewer (D317, pre and post review), who read it at 3 and at 4 %; the
+  build raised it to 5 when a lift's own noise went to 4.2 %, so that a fast gain is still followed
+- **Used in:** `traen/analytics/strength_max.py` (`WEEKLY`, `LAPSES_DAYS`); **Status:** current
+
+### E-S301: The rep max filter's constants, chosen on invented lifters
+- **Claim:** two things are followed for each exercise: the one rep max (5 % a week, any lift 4.2 % from day to day,
+  one rep 2.5 %) and how far the athlete's sets stand from the curve (its spread 1.3 times the curve's: 2.3 reps of
+  curve and 1.45 of judgement make 1.18, taken wide). On 2,000 invented lifters a case, whose lifts vary by 4.2 % a
+  day, all in sets of five, the 80 % range held the true one rep max in 82 % without a test, 76 % on the day of one,
+  84 % eight weeks later and 74 to 79 % while gaining 2.5 % a week; with lifts varying by 3 % in 83, 85, 89 and 79 to
+  84 %. The estimate missed by 8.0 % without a test, 4.2 % on the day of one, 4.9 to 6.4 % four to eight weeks later
+  and up to 9.1 % in a fast gain, which it trails by 1.3 weeks. Unfavourable: for a lifter with a runner's curve
+  (E-S298, 1.6 spreads out) it reads 5 to 7 % high before a test, and the true max was under 90 % of it in 15 to 22 %;
+  with stated efforts and no test, following the habit is no better than leaving it out (8.2 against 8.0 %). After a
+  test it is: 4.9 to 9.1 against 5.8 to 10.4 %. The three rep max is 0.956 of the one rep max with the curve's spread:
+  read through the habit it missed by as much and its range held in 69 to 78 %, not 83 to 95 %. When a plan far too
+  light is reset after a test the estimate can read about 5 % high until a stated effort or a test.
+- **Source:** none
+- **Strength:** none: simulation on assumed errors, no real lifter, a judging habit that never changes
+- **Checked:** 2026-12-25, by the build (D317), on the sport-science-reviewer's pre review, rerun on the shipped code
+  after its post review
+- **Used in:** `traen/analytics/strength_max.py` (`NOISE`, `ONE_REP`, `WEEKLY`, `OFFSET_SD`, `followed`); **Status:**
+  current
+
+### E-S302: A tested one rep max repeats to about 4 %, and how traen has it tested
+- **Claim:** median coefficient of variation between two tests 4.2 % (0.5 to 12.1, in 15 studies), 3.3 % with lifting
+  experience and 5.5 % without; a back squat changed for certain by about 5 %. Protocols mostly warm up at 40 to 80 %,
+  rest up to 5 minutes and take 3 to 8 attempts. Female endurance athletes learned the test first, then opened about 5
+  % under the expected max and added about 5 % after each lift made; men new to lifting gained 2 kg from a first test
+  to a second by learning it. So traen tests a lift trained in recent weeks. A failed squat was 102.8 % (SD 1.1) of
+  the max, so a miss at the next step (at most 6 % up) makes the single before it the max. The first single is at 90 %
+  because an untested endurance athlete's estimate can read high (E-S301); that, the steps by the reps left and the
+  limit of six are traen's choices.
+- **Source:** [Grgic et al. 2020](sources/grgic-2020-1rm-reliability.md), [Comfort and McMahon
+  2015](sources/comfort-2015-back-squat-reliability.md), [Vikmoen et al.
+  2016](sources/vikmoen-2016-heavy-strength-female-endurance.md), [Urquhart et al.
+  2015](sources/urquhart-2015-split-squat-1rm.md), [Carroll et al. 2017](sources/carroll-2017-graded-back-squat.md)
+- **Strength:** systematic review (results), two studies (protocol) and two by their abstracts; judgement: the
+  opening, the steps and the limit
+- **Checked:** 2026-12-25, by sport-science-reviewer, for the strength history and rep max (D317, pre and post review)
+- **Used in:** `traen/analytics/strength_max.py` (`NOISE`, `NEXT_STEP`), `docs/mcp/authoring-contract.md` (the test);
+  **Status:** current
+
+### E-S303: How many reps a person gets at a share of the max is their own, and lasts
+- **Claim:** bench press reps to failure repeated a week later to 0.7 reps at 90 and 80 % of the max and 1.1 at 70 %
+  (intraclass correlation 0.65, 0.82 and 0.86), against a spread between people of 1.2 to 2.6. A model per person
+  fitted better than one for all (R² 0.97 to 0.98 against 0.89 to 0.93). So the rep max follows each athlete's own
+  offset from the curve. That the judged effort's habit also lasts is judgement.
+- **Source:** [Mitter et al. 2022](sources/mitter-2022-strength-endurance-profiles.md), [Mitter et al.
+  2023](sources/mitter-2023-load-repetitions-model.md)
+- **Strength:** two studies, one by its abstract; trained lifters, bench and pin press only
+- **Checked:** 2026-12-25, by sport-science-reviewer (D317, post review)
+- **Used in:** `traen/analytics/strength_max.py` (`State`, `followed`); **Status:** current
+
+### E-S304: The curve is for bars and machines, not for one leg, the body or a light implement
+- **Claim:** the pooled squats were with a barbell or a Smith machine and 89 % of the groups lifted with both sides.
+  Where the body is most of the load, the outside weight over the curve's share reads far too low. In app data each
+  rep was worth more at light loads (a conversion factor of 8 at 10 kg, 17.5 at 80 kg). So those lifts keep their
+  history and best set and get no estimate.
+- **Source:** [Nuzzo et al. 2024](sources/nuzzo-2024-reps-at-percent-1rm.md), [Marzagao
+  2026](sources/marzagao-2026-weight-dependent-1rm.md)
+- **Strength:** meta-analysis (what it covers); a preprint by an app's maker with no measured max; judgement: the
+  exclusion
+- **Checked:** 2026-12-25, by sport-science-reviewer (D317, post review)
+- **Used in:** `traen/analytics/strength_catalogue.py` (`_NO_ESTIMATE`); **Status:** current
