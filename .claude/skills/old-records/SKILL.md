@@ -1,6 +1,6 @@
 ---
 name: old-records
-description: Look up records that left this repository. Use when a comment, a row or a note cites a wiki page, a research/ path, a decision D2 to D240, a finding E-A<n>, or a commit or #n from before 2026-11-28.
+description: "Look up records that left this repository. Use when a comment, a row or a note cites a wiki page, a research/ path, a decision D2 to D240, a finding E-A<n>, or a commit or #n from before 2026-11-28."
 ---
 
 - **The wiki** (removed 2026-12-11, D241), decisions `D2` to `D240` and agent-design findings `E-A<n>`: `git show

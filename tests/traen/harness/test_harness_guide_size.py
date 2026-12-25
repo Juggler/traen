@@ -1,7 +1,8 @@
 """The ``guide-size`` guard: `CLAUDE.md` and `AGENTS.md` stay short, and the files they hand over to open.
 
 Each plant is one way it fails: a line too many, a guide naming a file that is gone, a rule Claude Code
-would load everywhere (no readable `paths`) and one it would load nowhere (a pattern that matches nothing).
+would load everywhere (no readable `paths`), one it would load nowhere (a pattern that matches nothing) and a
+skill whose description YAML cuts short.
 """
 
 from __future__ import annotations
@@ -41,3 +42,13 @@ def test_a_rule_that_would_load_everywhere_or_nowhere_fails(scratch_tree, front,
     (scratch_tree / RULE).write_text(f"{front}# The database\n", encoding="utf-8")
     result = worklog.check_guide_size()
     assert not result.ok and RULE in result.detail and said in result.detail, result.detail
+
+
+def test_a_description_yaml_cuts_at_a_hash_fails_until_it_is_quoted(scratch_tree):
+    page = scratch_tree / ".claude/skills/old-records/SKILL.md"
+    words = "Use when a note cites a commit or #12 from the old repository."
+    page.write_text(f"---\nname: old-records\ndescription: {words}\n---\n\nBody.\n", encoding="utf-8")
+    result = worklog.check_guide_size()
+    assert not result.ok and "old-records/SKILL.md: its description is cut" in result.detail, result.detail
+    page.write_text(f'---\nname: old-records\ndescription: "{words}"\n---\n\nBody.\n', encoding="utf-8")
+    assert worklog.check_guide_size().ok
