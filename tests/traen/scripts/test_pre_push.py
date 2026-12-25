@@ -1,6 +1,6 @@
 """The pre-push hook refuses a push to `main` and lets every other ref through.
 
-Every change lands through a PR (AGENTS.md, "Branch, PR and sync workflow"), so the hook runs
+Every change lands through a PR (AGENTS.md, "Branches, PRs and git safety"), so the hook runs
 nothing: it reads the refs git hands it on stdin, as git runs it, from the tree's top.
 """
 

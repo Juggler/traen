@@ -5,7 +5,7 @@ the coach's role, goal and measure of success, says what is particular to this c
 the clock line, the search tools, the shared plan) and then carries the plugin's two skills, the same text the
 athlete's own Claude loads (``plugins/traen/skills/``), so the two coaches keep the plan by one rule. The
 plugin skill's step for a new athlete (pasting Project instructions) does not apply here and is left out. No
-health-and-safety instructions, as everywhere in traen (``CLAUDE.md``).
+health-and-safety instructions, as everywhere in traen (``.claude/rules/athlete-claude.md``).
 
 The summary instructions replace the API's own summarisation prompt for every compaction (``compaction``):
 they say what a summary must keep, since the summary is all the next epoch reads of what came before it.

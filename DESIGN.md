@@ -399,7 +399,7 @@ says how to run it):
    go to Claude reviewers only and stay outside git; the synthetic athlete (the gallery's `busy-day`
    snapshots, `pytest -m gallery`) stands in for everyone else (on 12-02 the two scored alike).
 2. **Diagnose, blind**: three fresh Claude runs (`panel.py`) on `questions.md`'s *Diagnose*, and the
-   advisors (`CLAUDE.md`) on the synthetic picture only.
+   advisors (the `outside-advisors` skill) on the synthetic picture only.
 3. **Read the agreement**: a finding most reviewers name is acted on; one reviewer's only when a
    measurement or a rule here backs it. A measurement overrules an eye. A finding against an owner
    decision is reported, not built.

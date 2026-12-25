@@ -19,7 +19,7 @@ Registering a tool: put it in one of the two lists and in exactly one of ``_READ
 Name it in ``tests/traen/app/tool_sets.py`` (``CORE_TOOLS`` or ``OPTIONAL_TOOLS``; a name in
 ``scripts/harness/served_text.py``'s ``RETIRED_TOOL_NAMES`` never returns) and give it its four hints in ``ANNOTATIONS``
 (``tests/traen/app/test_tool_seam.py``). Publishing an optional tool moves that tool alone; the
-counts move with it (``AGENTS.md``, this file's comments, ``test_tool_seam.py``), and its text
+counts move with it (``.claude/rules/athlete-claude.md``, this file's comments, ``test_tool_seam.py``), and its text
 names only published tools (``prompt-tool-refs``) within its cap (``mcp-tool-budget``). Its body
 enters its work through ``traen.app.tools.entry``, which says which request memo it takes.
 

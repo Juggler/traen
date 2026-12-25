@@ -33,7 +33,7 @@ place is canonical and wins over this page. Written 2026-12-18 from an outside a
    a hang.
 5. **The MCP surface is derived from the callable, and it is a budget.** The docstring is the
    definition, one `extra="forbid"` model validates it, and the published set has its caps
-   (`mcp-tool-budget`, `CLAUDE.md`).
+   (`mcp-tool-budget`, `.claude/rules/athlete-claude.md`).
 6. **Fail closed on data, fail open on telemetry.** Model calls are detached, queued, accounted jobs
    (`detached-model-calls`, `llm-accounting-chokepoint`). The call record keeps a refusal's code
    only, and logs carry ids, exception types and SQLSTATEs, never athlete text or a login

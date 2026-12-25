@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Refuse a push to `main`: every change lands through a claude/* branch and a PR, whose `checks`
-# run gates the exact tree auto-merge squashes (AGENTS.md, "Branch, PR and sync workflow").
+# run gates the exact tree auto-merge squashes (AGENTS.md, "Branches, PRs and git safety").
 # Pushes to any other ref pass. Never bypassed with --no-verify.
 #
 # Wired by `git config core.hooksPath .githooks` (set at SessionStart by

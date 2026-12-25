@@ -389,6 +389,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("log-no-athlete-text", architecture.check_log_no_athlete_text),
     _check("refusal-codes", architecture.check_refusal_codes),
     _check("worklog-size", worklog.check_worklog_size),
+    _check("guide-size", worklog.check_guide_size),
     # The full tier, last: pytest needs Postgres and is nearly all of the run, so every
     # cheap verdict above has printed before it starts.
     _check("pytest", _pytest, "full"),
