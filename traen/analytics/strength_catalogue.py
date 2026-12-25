@@ -12,7 +12,8 @@ import re
 from functools import lru_cache
 from typing import Literal, NamedTuple
 
-BodyPart = Literal["lower", "upper", "core", "other"]
+from traen.schemas.strength import BodyPart
+
 Movement = Literal["squat", "single_leg", "hinge", "knee", "hip", "calf", "ankle_foot", "push", "pull", "core",
                    "mobility", "other"]
 

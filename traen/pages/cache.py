@@ -138,6 +138,7 @@ class PageName(StrEnum):
     PLAN = "plan"  # the Plan screen: /api/plan
     GRID = "grid"  # the Calendar's wide-screen grid: /api/plan/grid
     EFFORT_ASK = "effort_ask"  # Today's question about a hard session: /api/effort-ask
+    STRENGTH = "strength"  # the Strength screen: /api/strength
 
 
 class PageRequest(BaseModel):

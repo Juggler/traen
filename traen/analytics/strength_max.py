@@ -26,7 +26,7 @@ from collections.abc import Iterable, Iterator
 from typing import Literal, NamedTuple
 
 from traen.analytics.strength_execution import LoggedSet
-from traen.schemas.strength import PERFORMED
+from traen.schemas.strength import PERFORMED, MaxBasis
 
 #: Reps to failure, the share of the one rep max they are done at, and the spread between people in reps (Nuzzo
 #: 2024, the general table; one rep at 100 % added). Straight lines between.
@@ -49,14 +49,18 @@ RANGE = 1.2816
 #: Sets of more reps to failure than this say little of one rep; so does a set left this many reps short.
 MOST_REPS = 12
 EASY = 5
-#: A single is the day's max when the lift missed after it was at most this much heavier: the test's largest step.
+#: A single is the day's max when the lift missed after it was at most this much heavier. The test's step can be more
+#: once rounded to the plates (:func:`ladder_of`); a miss there leaves the single at what the athlete said was left.
 NEXT_STEP = 1.06
+#: The test's warm-up, reps and their share of the estimated max, and the share its first single is at (E-S302).
+TEST_WARM_UP = ((5, 0.5), (3, 0.7), (2, 0.8))
+TEST_FIRST = 0.9
+#: The test's next single after one with two or more reps left, and after one with one left.
+TEST_STEP, TEST_LAST_STEP = 0.05, 0.025
+#: The smallest step a bar takes.
+_PLATES = {"kg": 2.5, "lb": 5.0}
 #: An estimate ends this many days after the last set that said something.
 LAPSES_DAYS = 365
-
-#: ``tested``: lifted all out, by the athlete's word. ``stated``: the athlete said how many reps were left.
-#: ``planned``: the plan's effort for a set that went as planned, which nobody observed.
-Basis = Literal["tested", "stated", "planned"]
 
 
 class Evidence(NamedTuple):
@@ -66,7 +70,7 @@ class Evidence(NamedTuple):
     load: float
     reps: int
     left: float
-    basis: Basis
+    basis: MaxBasis
 
     @property
     def one_rep(self) -> float:
@@ -93,6 +97,27 @@ class Estimate(NamedTuple):
     three: float
     three_low: float
     three_high: float
+
+
+class Ladder(NamedTuple):
+    """A one rep max test in weights a bar can hold: the warm-up's ``(reps, load)``, the first single, and what to add
+    after a single with two or more reps left, and with one."""
+
+    warm_up: list[tuple[int, float]]
+    first: float
+    step: float
+    last_step: float
+
+
+def ladder_of(one: float, unit: str) -> Ladder:
+    """The test for a lift whose one rep max is estimated at ``one`` (E-S302)."""
+    plates = _PLATES[unit]
+
+    def held(load: float) -> float:
+        return max(1, round(load / plates)) * plates
+
+    return Ladder([(reps, held(part * one)) for reps, part in TEST_WARM_UP], held(TEST_FIRST * one),
+                  held(TEST_STEP * one), held(TEST_LAST_STEP * one))
 
 
 def share(reps: float) -> tuple[float, float]:
@@ -122,8 +147,9 @@ def evidence_of(day: dt.date, sets: Iterable[LoggedSet]) -> Evidence | None:
     day, since sets of one day share its fatigue and its judgement.
 
     A set is left out when a heavier one was done that day for as many reps or more: a ramp or a warm-up says nothing
-    its heavier sets do not. A single, the day's heaviest lift, is all out when the athlete said nothing was left, or
-    missed the next step up (:data:`NEXT_STEP`), whatever they had said was left."""
+    its heavier sets do not. So is the plan's effort of a set once the athlete said what was left after one as heavy
+    or heavier, even when their word is too many to use (E-S299). A single, the day's heaviest lift, is all out when
+    the athlete said nothing was left, or missed the next step up (:data:`NEXT_STEP`), whatever they had said."""
     lifted = [value for value in sets
               if value.done.status in PERFORMED and value.done.mode == "reps" and value.done.actual_load
               and value.done.load_semantics == "external" and value.done.side != "alternating"]
@@ -131,19 +157,23 @@ def evidence_of(day: dt.date, sets: Iterable[LoggedSet]) -> Evidence | None:
     made = [(value.done.actual_load, value.done.actual_reps, reps_left(value)) for value in lifted
             if value.done.actual_reps]
     heaviest = max(((load, reps) for load, reps, _ in made), default=None)
+    stated = max((load for load, _, left in made if left and left[1] == "stated"), default=0)
     found: list[Evidence] = []
     for load, reps, left in made:
         if any(other > load and done >= reps for other, done, _ in made):
+            continue
+        if left and left[1] == "planned" and load <= stated:
             continue
         all_out = left == (0, "stated") or any(load < miss <= NEXT_STEP * load for miss in missed)
         if all_out and (load, reps) == heaviest and reps == 1:
             found.append(Evidence(day, load, 1, 0, "tested"))
         elif left is not None and left[0] < EASY and reps + left[0] <= MOST_REPS:
             found.append(Evidence(day, load, reps, *left))
-    return max(found, key=_says_most, default=None)
+    return max(found, key=says_most, default=None)
 
 
-def _says_most(evidence: Evidence) -> tuple[int, float]:
+def says_most(evidence: Evidence) -> tuple[int, float]:
+    """Which of a day's sets speaks for it: a test before the athlete's word before the plan's, then the highest."""
     return ("planned", "stated", "tested").index(evidence.basis), evidence.one_rep
 
 

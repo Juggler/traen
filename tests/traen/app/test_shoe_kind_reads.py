@@ -45,9 +45,11 @@ from traen.db.tenancy import provision_user
 #: read as it is served, in a session of its own: the athlete's scope, then the ledger summed by day (snapshot
 #: 44 to 46; with no shoes 29 to 31). One fewer on a session since a done one reads its own day's
 #: thresholds at any age (D305), so its page no longer reads the stored weeks (session 20 to 19; 17 to 16).
-WITH_SHOES = {"today": 28, "session": 19, "snapshot": 46, "shoes": 15}
+#: Two more on the snapshot since the Rep max card (D317): the strength logs and the typed maxes
+#: (46 to 48; with no shoes 31 to 33).
+WITH_SHOES = {"today": 28, "session": 19, "snapshot": 48, "shoes": 15}
 #: The same pages for an athlete with no shoes.
-NO_SHOES = {"today": 24, "session": 16, "snapshot": 31, "shoes": 5}
+NO_SHOES = {"today": 24, "session": 16, "snapshot": 33, "shoes": 5}
 
 PAGES = {"today": "/api/today", "session": "/api/plan/sessions/s_fri0000042", "snapshot": "/api/snapshot",
          "shoes": "/api/shoes"}

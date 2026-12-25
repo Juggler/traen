@@ -14,9 +14,11 @@
   // holds still shows (its dots, the top set).
   import { onDestroy, untrack } from "svelte";
   import ReportFields from "./ReportFields.svelte";
+  import Scale from "./Scale.svelte";
   import SetDots from "./SetDots.svelte";
   import StrengthProgression from "./StrengthProgression.svelte";
   import {
+    REPS_LEFT,
     adoptRestoredSets,
     confirmRound,
     createStrengthSaveQueue,
@@ -29,6 +31,8 @@
     markAllAsPrescribed,
     markStrengthDraftSaved,
     nextPendingExercise,
+    repsLeftOf,
+    repsLeftRow,
     roundGroup,
     rowsForExercise,
     serializeStrengthDraft,
@@ -182,12 +186,23 @@
   }
 
   // Auto-advance fires only on a discrete confirm — never while typing, which
-  // would collapse the field under the athlete's finger mid-entry.
+  // would collapse the field under the athlete's finger mid-entry. An exercise that has just asked how
+  // many reps were left stays open for the answer, which moves on in its place.
   function advance(blockIndex, itemIndex) {
     const key = exerciseKey(blockIndex, itemIndex);
     if (rowsForExercise(draft, blockIndex, itemIndex).some((row) => row.status === "pending")) return;
-    openKey = nextPendingExercise(draft, key);
+    if (!unsaid().includes(key)) openKey = onward(key);
   }
+  /** The set of an exercise whose reps left are asked for, or null (`repsLeftRow`). */
+  const askedRow = (item, blockIndex, itemIndex) =>
+    (item.rep_max ? repsLeftRow(rowsForExercise(draft, blockIndex, itemIndex)) : null);
+  /** The exercises whose reps left are asked for and not said yet, in plan order. */
+  const unsaid = () => session.structure.blocks.flatMap((block, b) => block.items.map((item, i) => {
+    const row = askedRow(item, b, i);
+    return row && repsLeftOf(row) == null ? exerciseKey(b, i) : null;
+  })).filter(Boolean);
+  /** What opens after `key`: the next exercise with sets to log, and with none the first still asking. */
+  const onward = (key) => nextPendingExercise(draft, key) ?? unsaid()[0] ?? null;
   function wasIncomplete(blockIndex, itemIndex) {
     return rowsForExercise(draft, blockIndex, itemIndex).some((row) => row.status === "pending");
   }
@@ -208,6 +223,14 @@
     queueSave();
     if (incomplete) advance(row.block_index, row.item_index);
   }
+  function pickLeft(row, left) {
+    const first = repsLeftOf(row) == null;
+    row.effort = repsLeftOf(row) === left ? null : { mode: "rir", value: left };
+    queueSave();
+    // The exercise stays open while it has a set to do, and when nothing is left to log or to say.
+    const key = exerciseKey(row.block_index, row.item_index);
+    if (first && !wasIncomplete(row.block_index, row.item_index)) openKey = onward(key) ?? key;
+  }
   function exact(row, field, event) {
     editExact(row, field, event.currentTarget.value);
     queueSave();
@@ -218,7 +241,9 @@
     // A superset cycles through the same members every round, so finishing one
     // round is not a reason to move — and moving would collapse a member the
     // athlete is still typing into. Advance only once the block is fully logged.
-    if (currentRound(draft, blockIndex) == null) openKey = nextPendingExercise(draft, openKey);
+    if (currentRound(draft, blockIndex) == null) {
+      openKey = unsaid().find((key) => key.startsWith(`${blockIndex}:`)) ?? onward(openKey);
+    }
   }
   $effect(() => {
     live = { planned: progress.planned, logged: progress.logged, pending: progress.pending };
@@ -241,7 +266,7 @@
         takeInRestoredSets();
       }
       const marked = markAllAsPrescribed(draft);
-      openKey = nextPendingExercise(draft, openKey);
+      openKey = onward(openKey);
       if (marked || !fresh) await saveNow();
     } finally {
       loggingAll = false;
@@ -330,6 +355,7 @@
         {#if item.regression}<p class="cue">If needed: {item.regression}</p>{/if}
 
         {#if rows.length && !locked}
+          {@const asked = askedRow(item, blockIndex, itemIndex)}
           <div class="settable">
             {#each rows as row (row.set_index)}
               {@const outcome = liveOutcome(row)}
@@ -379,6 +405,13 @@
                   <span class="rowissue">{issueFor(row)}</span>
                 {:else if outcome !== "pending" && outcome !== "on_target" && outcome !== "skipped"}
                   <span class="rowissue outcome">{capitalised(outcome.replaceAll("_", " "))}</span>
+                {/if}
+                {#if row === asked}
+                  <div class="left">
+                    <p>How many more reps could you have done?</p>
+                    <Scale values={REPS_LEFT} chosen={repsLeftOf(row)} label={`Set ${row.set_index}: how many more reps could you have done?`}
+                           textOf={(n) => (n === REPS_LEFT.at(-1) ? `${n}+` : n)} onpick={(n) => pickLeft(row, n)} />
+                  </div>
                 {/if}
               </div>
             {/each}
@@ -631,6 +664,8 @@
   .skip.on { color: var(--missed); }
   .skip:disabled { text-decoration: none; color: var(--ink-3); }
   .rowissue { grid-column: 3 / -1; padding: 0 0 var(--space-2); font: 600 var(--fs-meta) var(--font-ui); color: var(--warn); }
+  .left { grid-column: 1 / -1; padding: var(--space-1) 0 var(--space-3); }
+  .left p { margin: 0 0 var(--space-2); font: 500 var(--fs-small) var(--font-ui); color: var(--ink-1); }
   .note { margin: var(--space-2) 2px; font: 400 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-2); }
 
   /* The record is a section of the sheet under its hairline, as the log's blocks are, not a well inside it. */

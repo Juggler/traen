@@ -1,4 +1,4 @@
-"""The 20 cards the Stats page builds, as a set: one shape, one question each, few words. The 21st, Coach
+"""The 21 cards the Stats page builds, as a set: one shape, one question each, few words. The 22nd, Coach
 cost, is added as the snapshot is served (``tests/traen/app/test_coach_cost.py``).
 
 The titles live in the client's registry (``web/src/lib/views.js``), so they are restated here:
@@ -13,6 +13,7 @@ import re
 import pytest
 import time_machine
 
+from tests.traen.activity_fixtures import lifted_set
 from tests.traen.candidate_fixtures import add_candidate
 from tests.traen.dashboard_plots import option_at
 from tests.traen.pages.dashboard.stats_card_rows import RANGES
@@ -52,6 +53,7 @@ CARDS = {
     "perf.efficiency": ("trend", "Efficiency"),
     "perf.aerobic": ("trend", "Endurance score and VO2max"),
     "tbl.bests": ("bests", "Personal bests"),
+    "tbl.strength": ("bests", "Strength"),
     "well.hrv": ("trend", "HRV"),
     "well.rhr": ("trend", "Resting heart rate"),
     "well.sleep": ("trend", "Sleep"),
@@ -116,7 +118,9 @@ def _seed_full(seed_coach_db) -> DashboardSnapshot:
                              duration_seconds=1200, value=300.0 - back / 100, recorded_at=ride.started_at))
             if back % 14 == 1:
                 add_activity(s, day, sport=SportType.SWIM, minutes=45, km=2.0, hour=7, key=f"s{back}")
-                add_activity(s, day, sport=SportType.STRENGTH, minutes=40, km=None, hour=12, key=f"g{back}")
+                add_activity(s, day, sport=SportType.STRENGTH, minutes=40, km=None, hour=12, key=f"g{back}",
+                             strength_sets=[lifted_set(1, 100, 5), lifted_set(2, 70, 5, title="Bench press",
+                                                                              exercise="bench-press")])
         for back in range(0, 370):
             day = TODAY - dt.timedelta(days=back)
             add_wellness(s, day, WellnessMetric.OVERNIGHT_HRV, 50.0 + back % 4)
@@ -149,7 +153,7 @@ def _texts(snap: DashboardSnapshot):
                 yield view_id, option, key, words
 
 
-def test_stats_has_exactly_the_20_cards_each_of_its_kind(full):
+def test_stats_has_exactly_the_21_cards_each_of_its_kind(full):
     assert list(full.views) == list(CARDS)
     for view_id, (kind, _title) in CARDS.items():
         for option in full.views[view_id].options:
@@ -226,7 +230,7 @@ def test_only_ctl_carries_a_note_where_no_load_is_estimated(full):
     assert not [option.key for view in full.views.values() for option in view.options if option.note]
 
 
-def test_an_empty_athlete_has_the_20_cards_each_one_option_saying_why(request):
+def test_an_empty_athlete_has_the_21_cards_each_one_option_saying_why(request):
     snap = snapshot()
     assert list(snap.views) == list(CARDS)
     for view_id, view in snap.views.items():

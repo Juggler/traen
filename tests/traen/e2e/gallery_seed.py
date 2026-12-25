@@ -55,7 +55,7 @@ reads relative (FEAT-004's "no threshold" state). Four options shape the Week sc
   for its route.
 - `stats=True` adds what the Stats cards read and the rest of the seed never writes, so every card, chip
   and range draws a plot: two years of device activities before the board's days (a run, a ride, a swim
-  and a strength session a week, with zones, heart rate, power and VO2max), the years before them by the
+  and a strength session a week with its sets, with zones, heart rate, power and VO2max), the years before them by the
   month back to the tenth (the oldest four imported-style: a duration only, its load the flat per-hour
   fallback), peak efforts at five depths from three weeks to near three years back, thresholds that have
   moved twice, two years of the body's readings (the nights before the wellness feed's, the 7-day HRV,
@@ -101,6 +101,7 @@ import math
 import yaml
 
 from tests.traen import session_analysis_fixtures as fx
+from tests.traen.activity_fixtures import lifted_set
 from tests.traen.e2e import synthetic_athlete as synth
 from tests.traen.plan_seed import seed_macro, seed_week
 from traen.app.surface import use_tool_caller
@@ -770,6 +771,14 @@ RUN_PEAKS = {400.0: 80.0, 800.0: 170.0, 1000.0: 220.0, 1609.0: 360.0, 3000.0: 72
 PEAK_DAYS = ((20, 1.0), (150, 1.02), (300, 1.05), (600, 1.08), (1000, 1.1))
 
 
+#: The lifts of the weekly strength session and today's weight, 2.5 kg up a quarter: one more for the legs than the
+#: Strength card lists.
+STATS_LIFTS = (
+    ("Back squat", 100), ("Front squat", 80), ("Romanian deadlift", 90), ("Hip thrust", 110), ("Leg press", 160),
+    ("Hack squat", 120), ("Leg extension", 60), ("Seated leg curl", 50), ("Bench press", 70), ("Seated cable row", 60),
+)
+
+
 def _stats_activities(s, today: dt.date) -> None:
     """A week of training at a time, varying a little week to week and block to block, so a plot has a
     shape: a run, a ride, a swim and a strength session each week."""
@@ -790,7 +799,10 @@ def _stats_activities(s, today: dt.date) -> None:
             # A swim's week in tenths of a kilometre: 1.8 to 2.4 km.
             {"sport": SportType.SWIM, "back": back + 2, "minutes": 45, "distance_km": 1.8 + 0.2 * lift,
              "load_score": 35.0},
-            {"sport": SportType.STRENGTH, "back": back + 3, "minutes": 40, "load_score": 25.0},
+            {"sport": SportType.STRENGTH, "back": back + 3, "minutes": 40, "load_score": 25.0,
+             "strength_sets": [
+                 lifted_set(n, load - week // 13 * 2.5, 5, title=title, exercise=title.lower().replace(" ", "-"))
+                 for n, (title, load) in enumerate(STATS_LIFTS, start=1)]},
         ):
             key += 1
             rows.append({"key": str(key), "sport": row["sport"], "day": today - dt.timedelta(days=row["back"]),

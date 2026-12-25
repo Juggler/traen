@@ -11,6 +11,8 @@ import {
   markAllAsPrescribed,
   markStrengthDraftSaved,
   nextPendingExercise,
+  repsLeftOf,
+  repsLeftRow,
   roundGroup,
   rowsForExercise,
   serializeStrengthDraft,
@@ -65,6 +67,36 @@ const twoExercises = () => ({
   },
 });
 
+describe("the set whose reps left the log asks for", () => {
+  /** An exercise's rows, each `[status, planned load, typed load, typed reps]`, planned at 5 reps. */
+  const rows = (...given) => given.map(([status, load, actual_load = null, actual_reps = null], i) => ({
+    ...set, set_index: i + 1, target_reps_min: 5, target_reps_max: 5, target_load_min: load, target_load_max: load,
+    status, actual_load, actual_reps }));
+  const asked = (...given) => repsLeftRow(rows(...given))?.set_index ?? null;
+
+  test("the last at the heaviest weight, once it is logged", () => {
+    expect(asked(["as_prescribed", 60], ["as_prescribed", 80], ["as_prescribed", 80], ["pending", 60])).toBe(3);
+    expect(asked(["as_prescribed", 80], ["pending", 80])).toBeNull();
+    expect(asked(["as_prescribed", 80], ["skipped", 80])).toBe(1);
+    expect(asked(["done", 80, "85", "4"], ["as_prescribed", 80])).toBe(1); // typed over the plan
+  });
+
+  test("none where the weight or the reps are not known, or say nothing of a rep max", () => {
+    const [row] = rows(["as_prescribed", 80]);
+    for (const change of [
+      { target_reps_max: 6 }, { target_load_max: 85 }, { target_reps_min: 13, target_reps_max: 13 }, { mode: "time" }, { side: "alternating" },
+      { load_semantics: "bodyweight", target_load_min: null, target_load_max: null }, { actual_reps: "0" },
+    ]) expect(repsLeftRow([{ ...row, ...change }])).toBeNull();
+    expect(repsLeftRow([{ ...row, target_reps_max: 6, status: "done", actual_reps: "5" }])).not.toBeNull();
+    expect(repsLeftRow([])).toBeNull();
+  });
+
+  test("reads an effort recorded either way as reps left, and five or more as one answer", () => {
+    const left = (mode, value) => repsLeftOf({ effort: { mode, value } });
+    expect([left("rir", 2), left("rpe", 8), left("rir", 7), repsLeftOf({ effort: null })]).toEqual([2, 2, 5, null]);
+  });
+});
+
 describe("strength capture", () => {
   test("keeps range targets visible without preselecting an invented exact", () => {
     const draft = createStrengthDraft(session);
@@ -107,8 +139,8 @@ describe("strength capture", () => {
   });
 
   test("effort recorded elsewhere survives a dashboard edit", () => {
-    // The dashboard no longer captures per-set effort, but log_activity can. A
-    // confirm here must not silently delete what another surface recorded.
+    // The log asks the reps left of one set an exercise; log_activity can record any set's. An
+    // edit here must not silently delete what another surface recorded.
     const logged = { ...set, actual: {
       ...set, status: "as_prescribed", actual_reps: null, actual_seconds: null,
       actual_load: null, actual_effort: { mode: "rpe", value: 8 }, notes: null,

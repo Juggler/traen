@@ -35,6 +35,7 @@ describe("parseAppHash — the other routes", () => {
     expect(parseAppHash("#/profile/memory")).toEqual({ kind: "profile", sub: "memory", at: null });
     expect(parseAppHash("#/profile/memory/rules")).toEqual({ kind: "profile", sub: "memory", at: "rules" });
     expect(parseAppHash("#/profile/memory/i_rule00000001")).toEqual({ kind: "profile", sub: "memory", at: "i_rule00000001" });
+    expect(parseAppHash("#/strength")).toEqual({ kind: "strength", key: null });
     expect(parseAppHash("#/profile/nope")).toEqual({ kind: "profile", sub: "overview" });
     expect(parseAppHash("#/today")).toEqual({ kind: "mode", mode: "today" });
     expect(parseAppHash("#/calendar")).toEqual({ kind: "mode", mode: "calendar" });
@@ -79,6 +80,8 @@ describe("routeHash — the hash each route is written as", () => {
     [{ kind: "profile", sub: "zones" }, "#/profile/zones"],
     [{ kind: "profile", sub: "memory", at: null }, "#/profile/memory"],
     [{ kind: "profile", sub: "memory", at: "i_rule00000001" }, "#/profile/memory/i_rule00000001"],
+    [{ kind: "strength", key: null }, "#/strength"],
+    [{ kind: "strength", key: "title:row, 1/2 grip" }, "#/strength/title%3Arow%2C%201%2F2%20grip"],
     [{ kind: "calendar", week: "2026-09-28" }, "#/calendar/2026-09-28"],
     [{ kind: "mode", mode: "plan" }, "#/plan"],
     [{ kind: "mode", mode: "coach" }, "#/coach"],

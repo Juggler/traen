@@ -4,7 +4,7 @@
 // the approved list, and WP24 its change: Weekly volume took Weekly load's id and Weekly hours' chips,
 // and the Years chapter holds Year over year and two cards of its own. Illness closes Body (D221); a
 // server whose role cannot read the plan store sends no such card, and the screen shows none. CTL year
-// over year follows Year over year (the owner's ask, 12-20). Coach cost comes last, in a chapter of its own (the
+// over year follows Year over year (the owner's ask, 12-20). Strength follows Personal bests (D317). Coach cost comes last, in a chapter of its own (the
 // owner's ask, 12-20): the server adds it to the snapshot as it serves it (traen/app/coach_cost.py).
 export const CATEGORIES = ["Training", "Progress", "Body", "Years", "Coach"];
 
@@ -20,6 +20,7 @@ export const VIEWS = [
   { id: "perf.efficiency", cat: "Progress", title: "Efficiency" },
   { id: "perf.aerobic", cat: "Progress", title: "Endurance score and VO2max" },
   { id: "tbl.bests", cat: "Progress", title: "Personal bests" },
+  { id: "tbl.strength", cat: "Progress", title: "Strength" },
   { id: "well.hrv", cat: "Body", title: "HRV" },
   { id: "well.rhr", cat: "Body", title: "Resting heart rate" },
   { id: "well.sleep", cat: "Body", title: "Sleep" },

@@ -3,14 +3,16 @@
 ``strength_exercises``, so they never disagree.
 
 An exercise is its stable id, or its name when it has none (:func:`exercise_key`), and its loads are all in one unit,
-the one last used. A warm-up with an id or a name of its own is a history like any other, marked by its kind.
+the one last used. A warm-up with an id or a name of its own is a history like any other, marked by its kind. A max
+the athlete typed in (``StrengthMax``) speaks beside the logged sets: a single is a test, more reps a set with none
+left.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import NamedTuple
 
 from sqlalchemy import select
@@ -27,8 +29,10 @@ from traen.analytics.strength_max import (
     estimate,
     evidence_of,
     followed,
+    says_most,
 )
 from traen.db.models import ActivityResult, RawActivity
+from traen.db.strength_models import StrengthMax
 from traen.enums import SportType
 from traen.plan.dates import iso_week_of
 from traen.plan.loader import readable_weeks
@@ -54,6 +58,12 @@ class ExerciseDay(NamedTuple):
     sets: list[LoggedSet]
 
 
+class Lift(NamedTuple):
+    load: float
+    reps: int
+    day: dt.date
+
+
 class ExerciseHistory(NamedTuple):
     key: str
     #: The stable id, None for an exercise only its name tells apart.
@@ -67,13 +77,18 @@ class ExerciseHistory(NamedTuple):
     #: What the estimate rests on, oldest first, and the state after each; both empty with no estimate.
     evidence: list[Evidence]
     states: list[State]
+    #: The maxes typed in for it, oldest first, as they were typed.
+    maxes: list[StrengthMax]
 
     @property
-    def best(self) -> tuple[dt.date, StrengthSetActual] | None:
-        """The heaviest set against an outside weight, more reps breaking a tie and the latest day a full one."""
-        sets = [(day.log.day, value.done) for day in self.days for value in day.sets
-                if value.done.actual_load and value.done.actual_reps and value.done.load_semantics == "external"]
-        return max(sets, key=lambda s: (s[1].actual_load, s[1].actual_reps, s[0]), default=None)
+    def best(self) -> Lift | None:
+        """The heaviest set against an outside weight or typed max, more reps breaking a tie and the latest day a
+        full one."""
+        return max((*(Lift(value.actual_load, value.actual_reps, day.log.day) for day in self.days
+                      for value in (logged.done for logged in day.sets)
+                      if value.actual_load and value.actual_reps and value.load_semantics == "external"),
+                    *(Lift(in_unit(value.load, value.load_unit, self.unit), value.reps, value.lifted_on)
+                      for value in self.maxes)), default=None)
 
     @property
     def tested(self) -> Evidence | None:
@@ -117,8 +132,14 @@ def strength_logs(db: Session, *, as_of: dt.date, lookback_days: int) -> list[St
     ]
 
 
-def exercise_histories(logs: Iterable[StrengthLog]) -> list[ExerciseHistory]:
-    """Each exercise of ``logs`` (oldest first), the most recently done first."""
+def strength_maxes(db: Session) -> list[StrengthMax]:
+    """The maxes the athlete typed in and has not taken back, oldest first."""
+    return list(db.scalars(select(StrengthMax).where(StrengthMax.withdrawn_at.is_(None))
+                           .order_by(StrengthMax.lifted_on, StrengthMax.created_at)))
+
+
+def exercise_histories(logs: Iterable[StrengthLog], maxes: Iterable[StrengthMax] = ()) -> list[ExerciseHistory]:
+    """Each exercise of ``logs`` (oldest first) with its typed ``maxes``, the most recently done first."""
     days: dict[str, list[ExerciseDay]] = defaultdict(list)
     for log in logs:
         grouped: dict[str, list[LoggedSet]] = defaultdict(list)
@@ -127,39 +148,60 @@ def exercise_histories(logs: Iterable[StrengthLog]) -> list[ExerciseHistory]:
                 grouped[exercise_key(value.done)].append(value)
         for key, sets in grouped.items():
             days[key].append(ExerciseDay(log, sets))
-    histories = [_history(key, found) for key, found in days.items()]
+    typed: dict[str, list[StrengthMax]] = defaultdict(list)
+    for value in maxes:
+        typed[value.exercise_key].append(value)
+    histories = [_history(key, found, typed[key]) for key, found in days.items()]
     return sorted(histories, key=lambda h: (-h.days[-1].log.day.toordinal(), h.title))
 
 
-def _history(key: str, days: list[ExerciseDay]) -> ExerciseHistory:
+def _history(key: str, days: list[ExerciseDay], maxes: Sequence[StrengthMax]) -> ExerciseHistory:
     # An exercise keeps its id through a rename, so its latest name is its name; the last set's, since a warm-up set
     # that shares the id comes first.
     latest = days[-1].sets[-1].done
     kind = kind_of(latest.program_exercise_id, latest.title)
     unit = next((value.done.load_unit for day in reversed(days) for value in reversed(day.sets)
-                 if value.done.actual_load and value.done.load_semantics == "external"), None)
+                 if value.done.actual_load and value.done.load_semantics == "external"),
+                maxes[-1].load_unit if maxes else None)
     if unit is not None:
         days = [day._replace(sets=[_in_unit(value, unit) for value in day.sets]) for day in days]
-    evidence = _evidence(days) if kind.estimated else []
+    evidence = _evidence(days, maxes, unit) if kind.estimated else []
     return ExerciseHistory(key, None if key.startswith("title:") else key, latest.title, kind, days, unit, evidence,
-                           list(followed(evidence)))
+                           list(followed(evidence)), list(maxes))
 
 
-def _evidence(days: list[ExerciseDay]) -> list[Evidence]:
-    """One piece a calendar day, two sessions of one day read as one."""
+def _evidence(days: list[ExerciseDay], maxes: Sequence[StrengthMax], unit: str | None) -> list[Evidence]:
+    """One piece a calendar day, two sessions of one day read as one: a test, else what the athlete typed, else the
+    set that says most. A typed max that a set logged that day beats, heavier for as many reps, is no max."""
     by_day: dict[dt.date, list[LoggedSet]] = defaultdict(list)
     for day in days:
         by_day[day.log.day] += day.sets
-    return [found for day, sets in sorted(by_day.items()) if (found := evidence_of(day, sets)) is not None]
+    logged = [seen for day, sets in by_day.items() if (seen := evidence_of(day, sets)) is not None]
+    typed = [seen for value in maxes
+             if not _beaten(seen := Evidence(value.lifted_on, in_unit(value.load, value.load_unit, unit), value.reps, 0,
+                                             "tested" if value.reps == 1 else "stated"), by_day[value.lifted_on])]
+    ranked = sorted([*((seen.day, seen.basis == "tested", False, says_most(seen), seen) for seen in logged),
+                     *((seen.day, seen.basis == "tested", True, says_most(seen), seen) for seen in typed)])
+    return list({day: seen for day, *_, seen in ranked}.values())
+
+
+def _beaten(typed: Evidence, sets: list[LoggedSet]) -> bool:
+    return any((value.done.actual_load or 0) > typed.load and (value.done.actual_reps or 0) >= typed.reps
+               and value.done.load_semantics == "external" for value in sets)
+
+
+def in_unit(load: float, was: str, unit: str | None) -> float:
+    """A load in ``was`` (kg or lb) as ``unit`` says it."""
+    return load if was == unit else round(load * _LB_PER_KG if unit == "lb" else load / _LB_PER_KG, 1)
 
 
 def _in_unit(value: LoggedSet, unit: str) -> LoggedSet:
-    if value.done.load_unit == unit or value.done.load_unit not in ("kg", "lb"):
+    was = value.done.load_unit
+    if was == unit or was not in ("kg", "lb"):
         return value
-    factor = _LB_PER_KG if unit == "lb" else 1 / _LB_PER_KG
 
     def scaled(load: float | None) -> float | None:
-        return None if load is None else round(load * factor, 1)
+        return None if load is None else in_unit(load, was, unit)
 
     done, target = value.done, value.target
     return value._replace(

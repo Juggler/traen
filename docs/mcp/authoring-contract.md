@@ -291,14 +291,14 @@ of the total is the estimator's allowance.
 `dose.rest_after_item_seconds` on every multi-set exercise, and `dose.seconds` (or
 `dose.reps` with a real `dose.tempo`) where the work is short.
 
-**One rep max.** `query_training_data`'s `strength_exercises` holds each lift's
-estimated one and three rep max; before a test it can read high for an endurance
-athlete. Test only a lift with `testable` 1 that they have trained in recent
-weeks, on a machine, in a rack with safeties or with a spotter: 5 reps at 50 % of
-the one rep max, 3 at 70 %, 2 at 80 %, then at most six singles from 90 %, 3 to 5
-min apart. The reps left after each set the next: 5 % more with two or more, 2.5 %
-with one, done at none or a miss. Log every single with the `actual_effort` they
-stated: rir 0, or a miss at the next step, makes it a max.
+**One rep max.** `query_training_data`'s `strength_exercises` estimates each
+lift's one and three rep max; before a test it can read high for an endurance
+athlete. Test only a lift with `testable` 1 trained in recent weeks, on a machine,
+in a rack with safeties or with a spotter: 5 reps at 50 % of the one rep max, 3 at
+70 %, 2 at 80 %, then at most six singles from 90 %, 3 to 5 min apart. The reps
+left after each set the next: 5 % more with two or more, 2.5 % with one, done at
+none or a miss (miss the first: 5 % off, once). Log every single with the
+`actual_effort` they stated: rir 0, or a miss at the next step, makes it a max.
 
 Recurring exercises carry both stable ids: `program_exercise_id` (the movement
 across sessions, e.g. `back-squat`) and `prescription_id` (its program slot);

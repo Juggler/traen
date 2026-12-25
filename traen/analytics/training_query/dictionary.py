@@ -438,7 +438,8 @@ TABLES: tuple[Table, ...] = (
                "means the planned load; 0 when all are the athlete's own.",
                TRAEN, _BINARY),
             _c("effort", "REAL", None, "The athlete's effort for the set on effort_scale.", ATHLETE),
-            _c("effort_scale", "TEXT", None, "rpe (0-10) or rir (reps in reserve).", ATHLETE, "rpe, rir"),
+            _c("effort_scale", "TEXT", None, "rpe (0-10) or rir (reps in reserve; 5 may mean 5 or more).", ATHLETE,
+               "rpe, rir"),
             _c("reps_left", "REAL", None, "Reps left in reserve after the set: effort's, else the middle of the "
                "planned effort for a set that went as planned.", TRAEN),
             _c("reps_left_from", "TEXT", None, "stated: the athlete said it; planned: the plan asked for it and "
@@ -469,7 +470,7 @@ TABLES: tuple[Table, ...] = (
             _c("load_unit", "TEXT", None, "Unit of every load here, the one last used; NULL when never done against "
                "an outside weight (weight added to the body is not covered).",
                TRAEN, "kg, lb"),
-            _c("best_load", "REAL", None, "Heaviest load done.", ATHLETE),
+            _c("best_load", "REAL", None, "Heaviest load done, a max typed in the app included.", ATHLETE),
             _c("best_reps", "INTEGER", None, "Most reps at best_load.", ATHLETE),
             _c("best_date", "TEXT", None, "Day of that set.", ATHLETE),
             _c("est_1rm", "REAL", None, "Estimated one rep max today, from sets of up to "
@@ -487,7 +488,7 @@ TABLES: tuple[Table, ...] = (
                "observed, so the estimate partly repeats the plan.", TRAEN, "tested, stated, planned"),
             _c("est_last_date", "TEXT", None, "Day of that set.", TRAEN),
             _c("tested_1rm", "REAL", None, "Last single lifted all out: logged with 0 reps in reserve, or with a "
-               "slightly heavier one missed that day.", ATHLETE),
+               "slightly heavier one missed that day, or typed in the app as a one rep max.", ATHLETE),
             _c("tested_date", "TEXT", None, "Its day.", ATHLETE),
             _c("testable", "INTEGER", None, "1 when a one rep max test fits the lift.", TRAEN, _BINARY),
         ),

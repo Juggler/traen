@@ -4,7 +4,7 @@ The owner reads Stats on a phone, one card at a time: every card, every chip and
 390 x 844 with the page not scrolling, nothing cut off and no label on another, and the card takes the
 screen down to the bottom navigation, with no tiles above it. A card has at most two rows of chips (a
 sport, a measure) and a row of ranges; a chip the others rule out is drawn disabled where it always is,
-so no row moves. A wide screen has the same 21 cards in a grid of two or more columns under five
+so no row moves. A wide screen has the same 22 cards in a grid of two or more columns under five
 chapters (three at the Small size from 1600 px, six at 3440), and a size control (Small, Medium, Large) that
 sets the columns and the plots' height, kept by the browser; a card wide enough sets its chips beside its title
 and figure, in at most two lines, so it is shorter (DESIGN.md, "Desktop"). Each measure is taken on the
@@ -205,7 +205,7 @@ _READOUT = """(card) => {
 
 
 #: The cards whose plot is a list of links: a finger on it opens a page, and there is no readout to tap.
-LISTS = ("tbl.bests", "well.illness")
+LISTS = ("tbl.bests", "tbl.strength", "well.illness")
 
 
 def _sweep(page, view: str, measure, *, tap: bool = False) -> None:
@@ -275,7 +275,7 @@ def _sweep(page, view: str, measure, *, tap: bool = False) -> None:
 
 
 def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, shared_seed):
-    """390 x 844, on a touch phone: all 21 cards in the registry's order, one at a time, stepped through
+    """390 x 844, on a touch phone: all 22 cards in the registry's order, one at a time, stepped through
     with the next button. No card, chip or range scrolls the page or the card, or draws a label on another,
     and every control the phone can reach, a disabled chip included, is a 44 px target. Each card reaches
     down to the bottom navigation, and the grid's size control is not on the phone."""
@@ -293,7 +293,7 @@ def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, sha
     expect(page.locator('[data-view="load.weekly"][data-focal]')).to_be_visible(timeout=TIMEOUT)
     expect(page.get_by_role("radiogroup", name="Chart size")).to_have_count(0)
 
-    assert len(CARDS) == 21
+    assert len(CARDS) == 22
     for i, (view, title) in enumerate(CARDS):
         card = page.locator(f'[data-view="{view}"][data-focal]')
         expect(card, f"card {i + 1} is {view}").to_be_visible(timeout=TIMEOUT)
@@ -306,7 +306,7 @@ def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, sha
 
 
 def test_every_card_chip_and_range_holds_in_a_wide_grid(page_factory, dashboard_url, shared_seed):
-    """1280 px, the narrowest grid: the same 21 cards in at least two columns, under their five chapters, no
+    """1280 px, the narrowest grid: the same 22 cards in at least two columns, under their five chapters, no
     page scrolling sideways, and no label on another on any chip or range, whether a card sets its chips beside
     its title or under it. A wider window only widens the tracks (the size control's test measures 3440)."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)

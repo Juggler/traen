@@ -32,6 +32,7 @@ def build_strength_progressions(
         delta = points[-1].top_load - points[0].top_load
         change = f"{delta:+g} {history.unit}" if delta else "unchanged"
         out[history.exercise_id] = StrengthProgressionView(
+            exercise=history.key,
             load_unit=history.unit,
             takeaway=(
                 f"Top set {points[-1].top_load:g} {history.unit} × {points[-1].top_reps}; "

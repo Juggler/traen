@@ -19,6 +19,12 @@ StrengthLoadSemantics = Literal[
     "bodyweight",
     "assistance",
 ]
+#: What an exercise trains (``analytics.strength_catalogue``).
+BodyPart = Literal["lower", "upper", "core", "other"]
+#: What a set behind the rep max rests on (``analytics.strength_max``). ``tested``: lifted all out, by the athlete's
+#: word. ``stated``: the athlete said how many reps were left. ``planned``: the plan's effort for a set that went as
+#: planned, which nobody observed.
+MaxBasis = Literal["tested", "stated", "planned"]
 StrengthSetOutcome = Literal[
     "pending",
     "on_target",

@@ -100,6 +100,21 @@ def add_activity(
     return row
 
 
+def lifted_set(
+    index: int, load: float | None, reps: int, *, title: str = "Back squat", exercise: str = "back-squat",
+    left: int | None = 2, unit: str = "kg", side: str = "bilateral",
+) -> dict[str, Any]:
+    """One set of a strength log (``ActivityResult.strength_sets``) as the app stores it: done, with ``left`` reps
+    left, or not said. No ``load`` is an exercise at bodyweight."""
+    return {
+        "block_index": 0, "item_index": 0, "set_index": index, "title": title, "program_exercise_id": exercise,
+        "mode": "reps", "actual_reps": reps, "actual_load": load,
+        "load_unit": "bodyweight" if load is None else unit,
+        "load_semantics": "bodyweight" if load is None else "external", "side": side, "status": "done",
+        "actual_effort": None if left is None else {"mode": "rir", "value": left},
+    }
+
+
 def garmin_listing(activity_id: int, start_gmt: str, *, type_key: str, seconds: float, name: str,
                    distance_m: float | None = None, avg_hr: float | None = None) -> dict:
     """One Garmin activity-listing row with the keys the census found the transformer reading, for

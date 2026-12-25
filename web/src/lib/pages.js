@@ -51,6 +51,11 @@ export function loadMemory(signal) {
   return fetchJson("/api/memory", { cache: "no-store", timeout: 60000, signal });
 }
 
+/** The Strength screen's read: `/api/strength`, every exercise done. */
+export function loadStrength(signal) {
+  return fetchJson("/api/strength", { cache: "no-store", timeout: 60000, signal });
+}
+
 // True unless the read threw or answered false (the loaders' "it failed" convention).
 const succeeded = (read) => Promise.resolve().then(read).then((ok) => ok !== false, () => false);
 
