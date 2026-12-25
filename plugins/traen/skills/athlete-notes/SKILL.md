@@ -7,10 +7,10 @@ The plan answers one question: given this athlete's goal, recent training and co
 session accomplish, and what dose serves that purpose? The records below keep what the athlete said and the
 limits set on their training; the plan answers that question within them.
 
-1. Before you plan, review or change training, read plan_brief, athlete_overview and list_interactions.
-   Together they hold the plan in force, what has been measured and what the athlete has reported. To log an
-   activity you need none of them. To answer a check-in you need only list_interactions, which gives the
-   check-in's id.
+1. Before you plan, review, change or record training, read plan_brief, athlete_overview and
+   list_interactions. Together they hold the plan in force, what has been measured and what the athlete has
+   reported. To log an activity you need none of them. To answer a check-in you need only list_interactions,
+   which gives the check-in's id.
 
    If one of them cannot be read, tell the athlete which one. What you could not read still applies. Without
    plan_brief, do not change the plan or advise a session from memory; ask the athlete what is in force.

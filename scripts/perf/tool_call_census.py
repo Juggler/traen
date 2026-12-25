@@ -194,8 +194,8 @@ REPEAT_AT = 3
 #: The reads the tool text asks for before a plan write, one row per read: ``(read, the writes it
 #: comes before)``. ``skipped_reads`` checks each against the write's first call in a visit.
 EXPECTED_READS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    # The skill (plugins/traen/skills/athlete-notes/SKILL.md), step 1: "Before you plan, review
-    # or change training, read plan_brief, athlete_overview and list_interactions"; "Without plan_brief, do not
+    # The skill (plugins/traen/skills/athlete-notes/SKILL.md), step 1: "Before you plan, review,
+    # change or record training, read plan_brief, athlete_overview and list_interactions"; "Without plan_brief, do not
     # change the plan".
     ("plan_brief", WRITE_TOOLS),
     ("athlete_overview", WRITE_TOOLS),
