@@ -52,14 +52,15 @@ def check_worklog_size() -> CheckResult:
 
 def check_guide_size() -> CheckResult:
     """`CLAUDE.md` and `AGENTS.md` stay under `GUIDE_LINES` lines together, and what they moved out still opens:
-    each `.claude/rules/` or `.claude/skills/` path they name exists, and each rule in `.claude/rules/` has a
-    `paths` list whose every pattern matches a file.
+    each `.claude/rules/` or `.claude/skills/` path they name exists, each rule in `.claude/rules/` has a
+    `paths` list whose every pattern matches a file, and no skill's description is cut short.
 
     Why: every session carries both files whole, and a rule in a long file is followed less. A rule file fails
     silently: Claude Code loads one whose frontmatter does not parse in every session, and one whose pattern
-    matches nothing (a renamed folder) in none.
+    matches nothing (a renamed folder) in none. A skill is found by its description, and YAML ends an unquoted
+    one at " #" (`old-records` lost its last words so on 2026-12-25).
     Fix: move what only one part of the code needs into that part's rule file, and a procedure into a skill
-    (`AGENTS.md`'s opening says where); point a pattern at the folder's new name.
+    (`AGENTS.md`'s opening says where); point a pattern at the folder's new name; quote the description.
     Blind spot: whether a rule's text is still true.
     """
     faults: list[str] = []
@@ -72,9 +73,9 @@ def check_guide_size() -> CheckResult:
                    if not (_paths.ROOT / target).exists()]
     for rule in sorted((_paths.ROOT / ".claude" / "rules").glob("**/*.md")):
         rel = rule.relative_to(_paths.ROOT).as_posix()
-        front = re.match(r"---\n(.*?)\n---\n", rule.read_text(encoding="utf-8"), re.DOTALL)
+        head = re.match(r"---\n(.*?)\n---\n", rule.read_text(encoding="utf-8"), re.DOTALL)
         try:
-            patterns = (yaml.safe_load(front[1]) or {}).get("paths") if front else None
+            patterns = (yaml.safe_load(head[1]) or {}).get("paths") if head else None
         except (yaml.YAMLError, AttributeError):
             patterns = None
         if not isinstance(patterns, list) or not patterns:
@@ -82,6 +83,10 @@ def check_guide_size() -> CheckResult:
             continue
         faults += [f"{rel}: its pattern {pattern!r} matches no file" for pattern in patterns
                    if not any(path.is_file() for path in _paths.ROOT.glob(pattern))]
+    for skill in sorted((_paths.ROOT / ".claude" / "skills").glob("*/SKILL.md")):
+        front = skill.read_text(encoding="utf-8").split("\n---", 1)[0]
+        if re.search(r"^description: [^\"'|>].* #", front, re.MULTILINE):
+            faults.append(f"{skill.relative_to(_paths.ROOT).as_posix()}: its description is cut at ' #'; quote it")
     if faults:
         return CheckResult("guide-size", False, "\n".join(faults))
     return CheckResult("guide-size", True, f"CLAUDE.md and AGENTS.md: {lines} lines together, under {GUIDE_LINES}.")
