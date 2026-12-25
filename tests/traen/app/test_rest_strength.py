@@ -8,7 +8,7 @@ import datetime as dt
 import pytest
 from sqlalchemy import select
 
-from tests.traen.activity_fixtures import add_activity
+from tests.traen.activity_fixtures import add_activity, lifted_set
 from traen.db.context import use_athlete
 from traen.db.session import open_session
 from traen.db.strength_models import StrengthMax
@@ -17,14 +17,6 @@ from traen.enums import SportType
 from traen.timezone import athlete_today
 
 SQUAT = "program:back-squat"
-
-
-def _set(index: int, load: float | None, reps: int, *, title: str = "Back squat", exercise: str = "back-squat",
-         left: int | None = 2, unit: str = "kg", semantics: str = "external", side: str = "bilateral") -> dict:
-    return {"block_index": 0, "item_index": 0, "set_index": index, "title": title, "program_exercise_id": exercise,
-            "mode": "reps", "actual_reps": reps, "actual_load": load, "load_unit": unit, "load_semantics": semantics,
-            "side": side, "status": "done",
-            "actual_effort": None if left is None else {"mode": "rir", "value": left}}
 
 
 @pytest.fixture
@@ -36,11 +28,11 @@ def athlete(client, monkeypatch):
         today = athlete_today()
         for days_ago, load in ((14, 100), (3, 105)):
             _log(today - dt.timedelta(days=days_ago), [
-                _set(1, 60, 8, left=None), _set(2, load, 5), _set(3, load, 4),
-                *(_set(n, None, 12, title="Pull-up", exercise="pull-up", unit="bodyweight", semantics="bodyweight")
+                lifted_set(1, 60, 8, left=None), lifted_set(2, load, 5), lifted_set(3, load, 4),
+                *(lifted_set(n, None, 12, title="Pull-up", exercise="pull-up")
                   for n in (4, 5)),
-                _set(6, 20, 8, title="Goblet split squat", exercise="split", side="each_side"),
-                _set(7, 20, 10, title="Bike warm-up", exercise="warm"),
+                lifted_set(6, 20, 8, title="Goblet split squat", exercise="split", side="each_side"),
+                lifted_set(7, 20, 10, title="Bike warm-up", exercise="warm"),
             ])
     return athlete_id
 
@@ -85,7 +77,7 @@ def test_a_test_is_offered_for_a_lift_done_twice_in_four_weeks(client, athlete):
     assert test["first"] == pytest.approx(0.9 * rows[SQUAT]["one"]["load"], abs=1.3)
     assert rows["program:split"]["test"] is None
     with use_athlete(athlete):
-        _log(athlete_today() - dt.timedelta(days=5), [_set(1, 80, 5, title="Leg press", exercise="press")])
+        _log(athlete_today() - dt.timedelta(days=5), [lifted_set(1, 80, 5, title="Leg press", exercise="press")])
     press = _rows(client)["program:press"]
     assert press["testable"] and press["test"] is None, "once is not enough to have learned it"
 

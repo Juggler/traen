@@ -3527,8 +3527,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** systematic review (results), two studies (protocol) and two by their abstracts; judgement: the
   opening, the steps and the limit
 - **Checked:** 2026-12-25, by sport-science-reviewer, for the strength history and rep max (D317, pre and post review)
-- **Used in:** `traen/analytics/strength_max.py` (`NOISE`, `NEXT_STEP`), `docs/mcp/authoring-contract.md` (the test);
-  **Status:** current
+- **Used in:** `traen/analytics/strength_max.py` (`NOISE`, `NEXT_STEP`, `ladder_of`), `docs/mcp/authoring-contract.md`
+  and the Strength screen (the test); **Status:** current
 
 ### E-S303: How many reps a person gets at a share of the max is their own, and lasts
 - **Claim:** bench press reps to failure repeated a week later to 0.7 reps at 90 and 80 % of the max and 1.1 at 70 %

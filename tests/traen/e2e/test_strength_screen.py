@@ -9,7 +9,7 @@ import datetime as dt
 import pytest
 from playwright.sync_api import expect
 
-from tests.traen.activity_fixtures import add_activity
+from tests.traen.activity_fixtures import add_activity, lifted_set
 from tests.traen.e2e.conftest import SMOKE_EMAIL
 from tests.traen.e2e.page_checks import TIMEOUT, sign_in
 from tests.traen.plan_seed import seed_week
@@ -29,15 +29,6 @@ LIFTS = (
 )
 
 
-def _set(index: int, title: str, exercise: str, load: float | None, reps: int, left: int | None) -> dict:
-    return {"block_index": 0, "item_index": 0, "set_index": index, "title": title, "program_exercise_id": exercise,
-            "mode": "reps", "actual_reps": reps, "actual_load": load,
-            "load_unit": "bodyweight" if load is None else "kg",
-            "load_semantics": "bodyweight" if load is None else "external",
-            "side": "each_side" if "split" in exercise else "bilateral", "status": "done",
-            "actual_effort": None if left is None else {"mode": "rir", "value": left}}
-
-
 def seed_lifts(weeks: int = 26) -> None:
     """A strength session a week for ``weeks`` weeks, the last three days ago; the hip thrust left off half way."""
     with use_athlete(provision_user(SMOKE_EMAIL)), open_session() as s:
@@ -47,12 +38,13 @@ def seed_lifts(weeks: int = 26) -> None:
             sets: list[dict] = []
             for title, exercise, start, gain, reps, left, count in LIFTS:
                 load = round((start + gain * n) / 2.5) * 2.5
-                sets += [_set(len(sets) + 1 + k, title, exercise, load, reps - (k == count - 1), left)
+                sets += [lifted_set(len(sets) + 1 + k, load, reps - (k == count - 1), title=title, exercise=exercise,
+                                    left=left, side="each_side" if "split" in exercise else "bilateral")
                          for k in range(count)]
             if n < weeks // 2:
-                sets.append(_set(len(sets) + 1, "Hip thrust", "hip-thrust", 90, 8, 2))
-            sets += [_set(len(sets) + 1, "Pull-up", "pull-up", None, 8, None),
-                     _set(len(sets) + 2, "Dead bug", "dead-bug", None, 12, None)]
+                sets.append(lifted_set(len(sets) + 1, 90, 8, title="Hip thrust", exercise="hip-thrust"))
+            sets += [lifted_set(len(sets) + 1, None, 8, title="Pull-up", exercise="pull-up", left=None),
+                     lifted_set(len(sets) + 2, None, 12, title="Dead bug", exercise="dead-bug", left=None)]
             add_activity(s, dt.datetime.combine(day, dt.time(16), dt.timezone.utc), sport=SportType.STRENGTH,
                          minutes=50, key=f"strength-{n}", provider="manual", generated_by="dashboard",
                          title="Strength", strength_sets=sets)

@@ -64,6 +64,45 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe("the reps left", () => {
+  const session = (rep_max) => {
+    const value = blank();
+    const [item] = value.structure.blocks[0].items;
+    Object.assign(item, { rep_max, sets: item.sets.map((one) => ({ ...one, target_reps_max: 5, target_load_max: 80 })) });
+    return value;
+  };
+  const tick = (number) => {
+    target.querySelector(`button[aria-label="Set ${number} as prescribed"]`).click();
+    flushSync();
+  };
+  const answers = () => [...target.querySelectorAll(".left button")];
+
+  it("are asked after the last set at the heaviest weight, stored with it, and taken back by a second tap", async () => {
+    open({ session: session(true) });
+    tick(1);
+    expect(answers()).toEqual([]);
+    tick(2);
+    expect(answers().map((b) => b.textContent)).toEqual(["0", "1", "2", "3", "4", "5+"]);
+    answers()[1].click();
+    flushSync();
+    expect(answers()[1].getAttribute("aria-pressed")).toBe("true"); // the log's last exercise: its answer stays in view
+    target.querySelector("button.savebutton").click();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(body(0).sets.map((one) => one.actual_effort)).toEqual([null, { mode: "rir", value: 1 }]);
+    await vi.waitFor(() => expect(target.querySelector(".save").textContent).toBe("Saved")); // none left over for the next test
+    answers()[1].click();
+    flushSync();
+    expect(answers()[1].getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("are not asked of an exercise with no rep max, which closes on its last set", () => {
+    open({ session: session(false) });
+    tick(1);
+    tick(2);
+    expect(target.querySelector(".settable")).toBeNull();
+  });
+});
+
 describe("the open strength form when a kept log comes back", () => {
   it("shows the sets and the duration a plain tick brought back, without a reload", async () => {
     open();

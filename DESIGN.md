@@ -170,7 +170,7 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
   outlined button, over a hairline as wide as the content (`TopBar`); the band takes the content's
   scrollbar gutters, so its edges are the content's at every width (`AppShell`).
 - **Widths** (`desk.js`): from 1280 px Today and the Plan take the window's width, up to 3600 px; a
-  session and an activity read at 1280, a session with its recording at 1760, the activity list at 960, Profile
+  session, an activity and Strength read at 1280, a session with its recording at 1760, the activity list at 960, Profile
   and its tabs at 1040 (text keeps a reading width); the Calendar is the grid from 1360 px (four weeks, a column for each week's figures; D220) and,
   like Stats, takes the whole width.
 - **Columns are stacks.** A desktop screen is two or more columns, each a stack of cards 16 px apart
@@ -210,6 +210,11 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
   whom it was said by, what it names and what names it. The search reads every text and shows where the word
   stands. Two columns from a 900 px window, each cut where the two are nearest one height, the order down them
   the phone's.
+- **Strength** (Stats' Strength card; D317): every exercise done, a card a body part. A row is its name, its last
+  sets and, where the lift has one, its one and three rep max; what was not done in three months is folded under
+  its card. An exercise leads with those figures and their likely range, then the curve with that range behind it
+  and the heaviest set of each day as dots, so an estimate never reads as something lifted. The test and a max typed
+  in are folded: they are for a day a month. Two columns from a 1000 px window, the sessions beside the rest.
 - **A session**: its card (title, figures, the intensity profile) on the left, held in view while the
   sheet on the right (the action, structure, kit, purpose, notes, changes) scrolls. A card is held only
   while it fits the window; a taller one scrolls with the page, so its foot is never out of reach.

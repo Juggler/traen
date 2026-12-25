@@ -15,6 +15,7 @@ ROWS = {
     "perf.efficiency": {"sport": ["bike", "run"]},
     "perf.aerobic": {"metric": ["endurance", "vo2_run", "vo2_bike"]},
     "tbl.bests": {"sport": ["bike", "run"]},
+    "tbl.strength": {"part": ["lower", "upper"]},
     "vol.year_over_year": {"sport": ["all", "run", "bike", "swim"], "measure": ["hours", "km", "tss"]},
     "vol.year_by_year": {"sport": _SPORTS, "measure": ["hours", "km", "tss"]},
     "vol.months_by_year": {"sport": _SPORTS, "measure": ["hours", "km", "tss"]},
@@ -22,6 +23,7 @@ ROWS = {
 #: The words the screen draws for each row's and chip's key.
 LABELS = {
     "sport": "Sport", "measure": "Measure", "threshold": "Threshold", "metric": "Metric",
+    "part": "Body part", "lower": "Lower body", "upper": "Upper body",
     "all": "All", "run": "Run", "bike": "Bike", "swim": "Swim", "strength": "Strength",
     "tss": "TSS", "hours": "Hours", "km": "Km", "time": "Time",
     "ftp": "FTP", "threshold_pace": "Threshold pace", "css": "CSS",
