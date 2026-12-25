@@ -162,7 +162,7 @@ The owner's mockups of 2026-12-11 (Today, Calendar and Stats on a PC) set the de
 quiet side navigation, a header band over a hairline, and each screen's cards in columns that use the
 width; on 12-13 he asked for the whole width, and for a Today that shows more the bigger the screen. They are a template, not a specification: the screens keep their own data, words and rules, and
 nothing the app does not have is drawn (no search, "log workout", export, month view or photo panel).
-A phone is unchanged, and below 1280 px every screen keeps its one column.
+A phone is unchanged, and below 1280 px every screen but Memory keeps its one column.
 
 - **The frame.** From 721 px the side navigation replaces the tab bar: the wordmark, then each page as
   its glyph (the tab bar's) and its name; the page you are on a pill in bold, its glyph in the
@@ -208,7 +208,7 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   changes last; a card shows its first three and links to the rest, what no longer counts folded under it. A
   row is a title, two lines of its text and its day, and opens in place to every field that says something,
   whom it was said by, what it names and what names it. The search reads every text and shows where the word
-  stands. Two columns from a 900 px page, each cut where the two are nearest one height, the order down them
+  stands. Two columns from a 900 px window, each cut where the two are nearest one height, the order down them
   the phone's.
 - **A session**: its card (title, figures, the intensity profile) on the left, held in view while the
   sheet on the right (the action, structure, kit, purpose, notes, changes) scrolls. A card is held only
