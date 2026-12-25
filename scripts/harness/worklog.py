@@ -1,6 +1,11 @@
-"""`WORKLOG.md` stays under its size cap."""
+"""What every session reads at start stays small: `WORKLOG.md` under its byte cap, `CLAUDE.md` and
+`AGENTS.md` under their line cap, with the rest in files that open when needed."""
 
 from __future__ import annotations
+
+import re
+
+import yaml
 
 from scripts.harness import paths as _paths
 from scripts.harness.common import CheckResult
@@ -9,6 +14,13 @@ from scripts.harness.common import CheckResult
 #: decisions moved to the wiki); 40,000 from the code-quality rounds; 45,000 on 2026-12-11, when the wiki
 #: was removed and new decisions came back here as short rows (D241). It was 101,641 before the first move.
 WORKLOG_CAP_BYTES = 45_000
+
+#: The lines `CLAUDE.md` and `AGENTS.md`, which it imports, stay under together: Claude Code's documentation says
+#: "target under 200 lines per CLAUDE.md file", as longer ones "consume more context and reduce adherence"
+#: (code.claude.com/docs/en/memory, read 2026-12-25). They held 370 before D316.
+GUIDE_LINES = 200
+#: A pointer from a guide to a file or folder that opens when needed.
+_ON_DEMAND = re.compile(r"`(\.claude/(?:rules|skills)/[\w./-]*[\w-](?:\.md|/))`")
 
 
 def check_worklog_size() -> CheckResult:
@@ -36,3 +48,40 @@ def check_worklog_size() -> CheckResult:
             "(scripts/harness/worklog.py says how to bring it under)",
         )
     return CheckResult("worklog-size", True, f"{rel}: {size:,} of {WORKLOG_CAP_BYTES:,} bytes.")
+
+
+def check_guide_size() -> CheckResult:
+    """`CLAUDE.md` and `AGENTS.md` stay under `GUIDE_LINES` lines together, and what they moved out still opens:
+    each `.claude/rules/` or `.claude/skills/` path they name exists, and each rule in `.claude/rules/` has a
+    `paths` list whose every pattern matches a file.
+
+    Why: every session carries both files whole, and a rule in a long file is followed less. A rule file fails
+    silently: Claude Code loads one whose frontmatter does not parse in every session, and one whose pattern
+    matches nothing (a renamed folder) in none.
+    Fix: move what only one part of the code needs into that part's rule file, and a procedure into a skill
+    (`AGENTS.md`'s opening says where); point a pattern at the folder's new name.
+    Blind spot: whether a rule's text is still true.
+    """
+    faults: list[str] = []
+    guides = {name: (_paths.ROOT / name).read_text(encoding="utf-8") for name in ("CLAUDE.md", "AGENTS.md")}
+    lines = sum(len(text.splitlines()) for text in guides.values())
+    if lines >= GUIDE_LINES:
+        faults.append(f"CLAUDE.md and AGENTS.md: {lines} lines together, not under {GUIDE_LINES}")
+    for name, text in guides.items():
+        faults += [f"{name}: names {target}, which does not exist" for target in _ON_DEMAND.findall(text)
+                   if not (_paths.ROOT / target).exists()]
+    for rule in sorted((_paths.ROOT / ".claude" / "rules").glob("**/*.md")):
+        rel = rule.relative_to(_paths.ROOT).as_posix()
+        front = re.match(r"---\n(.*?)\n---\n", rule.read_text(encoding="utf-8"), re.DOTALL)
+        try:
+            patterns = (yaml.safe_load(front[1]) or {}).get("paths") if front else None
+        except (yaml.YAMLError, AttributeError):
+            patterns = None
+        if not isinstance(patterns, list) or not patterns:
+            faults.append(f"{rel}: no `paths` list in its frontmatter, so every session would load it")
+            continue
+        faults += [f"{rel}: its pattern {pattern!r} matches no file" for pattern in patterns
+                   if not any(path.is_file() for path in _paths.ROOT.glob(pattern))]
+    if faults:
+        return CheckResult("guide-size", False, "\n".join(faults))
+    return CheckResult("guide-size", True, f"CLAUDE.md and AGENTS.md: {lines} lines together, under {GUIDE_LINES}.")

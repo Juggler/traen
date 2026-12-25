@@ -146,7 +146,7 @@ def dashboard_url(db_write_log):
     if not (DIST / "index.html").is_file():
         pytest.fail(
             f"{DIST.relative_to(ROOT).as_posix()} is not built, so there is no dashboard to smoke — "
-            "run `npm --prefix web run build` (CLAUDE.md already requires it whenever web/src changes)."
+            "run `npm --prefix web run build` (.claude/rules/dashboard.md requires it whenever web/src changes)."
         )
 
     port = _free_port()

@@ -117,5 +117,5 @@ the device write path, and the past/done guard on every session write.
 - [`PRINCIPLES.md`](PRINCIPLES.md): the architecture and development principles.
 - [`DESIGN.md`](DESIGN.md): how the screens look and behave.
 - [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md): the rules the coding agents that build traen
-  work by, and how to set it up and run it.
+  work by, and how to set it up and run it; `.claude/rules/` holds the rules for one part of the code.
 - [`WORKLOG.md`](WORKLOG.md): goals, open work and the decisions.

@@ -11,7 +11,7 @@ in its own transaction inside ``use_athlete`` so RLS scopes every query.
 **Which tools a write follows** (``writes``): for each of the plugin's write tools, its answered
 calls and, per tool, how many of them followed an answered call of it within ``--before`` minutes.
 That is the third question the owner's principle asks of a change to the plugin, which tools Claude
-actually calls (``AGENTS.md``, "The MCP surface"): whether a draft audit or a load read comes before
+actually calls (``AGENTS.md``, "Product invariants"): whether a draft audit or a load read comes before
 a session write, for example. Only the plugin's calls count (``caller`` ``mcp``).
 
 **Which refusals** (``refusals``): per tool and caller, the refused calls by outcome and refusal
