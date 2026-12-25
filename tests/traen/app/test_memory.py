@@ -211,7 +211,8 @@ def test_an_id_that_starts_a_line_or_a_quote_is_read_like_any_other(mine):
         s.add(PlanSession(id="s_ride000001", iso_week="2026-W48", ordinal=0, title="Long ride", prescription={},
                           revision=1))
         seed_item(s, "i_fact00000001", {**MINIMAL["fact"], "quote": "The calf is fine."})
-        seed_item(s, "i_note00000001", {**MINIMAL["note"], "text": "Moved:\ns_ride000001, for\u201ci_fact00000001\u201d"})
+        seed_item(s, "i_note00000001", {
+            **MINIMAL["note"], "text": "Moved:\ns_ride000001, for \u201ci_fact00000001\u201d"})
     note = _entry(_read(mine), "i_note00000001")
     assert "Long ride" in note.body and "removed" not in note.body
     assert _fields(note) == {"Mentions": ["i_fact00000001"]}
