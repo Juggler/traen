@@ -423,8 +423,9 @@ TABLES: tuple[Table, ...] = (
             _c("load_unit", "TEXT", None, "The load's unit.", ATHLETE, "kg, lb, bodyweight, assisted"),
             _c("load_semantics", "TEXT", None, "What load means.", ATHLETE,
                "external, added_to_bodyweight, bodyweight, assistance"),
-            _c("from_plan", "INTEGER", None, "1 when the set was logged as prescribed and reps, time_s and load "
-               "are its planned set's exact values (a range stays NULL); 0 when they are the athlete's own.",
+            _c("from_plan", "INTEGER", None, "1 when a value here is its planned set's (a range stays NULL): reps, "
+               "time_s and load of a set logged as prescribed, or the load of a done set that left it empty, which "
+               "means the planned load; 0 when all are the athlete's own.",
                TRAEN, _BINARY),
             _c("effort", "REAL", None, "The athlete's effort for the set on effort_scale.", ATHLETE),
             _c("effort_scale", "TEXT", None, "rpe (0-10) or rir (reps in reserve).", ATHLETE, "rpe, rir"),

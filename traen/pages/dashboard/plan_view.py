@@ -34,8 +34,8 @@ from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, sen
 from traen.analytics.prediction.models import OwnHrUsed, PredictionRecord
 from traen.analytics.prediction.scoring import RevisionStamp, record_in_force, session_revisions
 from traen.analytics.response.models import BoutExpectation, ExpectedHr, ExpectedRpe
-from traen.analytics.strength_execution import build_planned_strength_rows
-from traen.analytics.strength_progression import build_strength_progressions, exercise_identity
+from traen.analytics.strength_execution import build_planned_strength_rows, exercise_identity
+from traen.analytics.strength_progression import build_strength_progressions
 from traen.analytics.week import get_week_execution_summary, status_on
 from traen.analytics.zones_view import (
     AsOf,

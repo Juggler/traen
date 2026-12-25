@@ -9,6 +9,7 @@ Public API, each read in the caller's session (the domain core never acquires on
   load_week_file(session, iso_week) → WeekFile | None   (request-memoized)
   load_all_weeks(session)           → list[WeekFile]    (request-memoized)
   load_weeks(session, iso_weeks)    → list[WeekFile]
+  readable_weeks(session, iso_weeks) → list[WeekFile]   (a week that fails to load left out)
   load_week_in(session, iso_week)   → WeekFile | None   (no memo: the rows as they stand now)
 
 Polarity contract (the Stats cards read both sides, ``pages.dashboard.stats_context``):
@@ -22,6 +23,7 @@ field path — the agent's edit-fix feedback loop, same as the YAML era.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 from collections.abc import Iterable
 
@@ -118,6 +120,20 @@ def load_weeks(session: Session, iso_weeks: list[str]) -> list[WeekFile]:
                            .options(selectinload(PlanWeek.sessions)).order_by(PlanWeek.iso_week))
     return [memoized(("plan_week", tenant_key(), row.iso_week), lambda row=row: _week_from_rows(row))
             for row in rows]
+
+
+def readable_weeks(session: Session, iso_weeks: Iterable[str]) -> list[WeekFile]:
+    """:func:`load_weeks` with a stored week that fails to load left out, for a view of many weeks: only then is
+    each week read alone, so one malformed week never blanks the rest."""
+    wanted = sorted(set(iso_weeks))
+    try:
+        return load_weeks(session, wanted)
+    except PlanLoadError:
+        weeks: list[WeekFile] = []
+        for iso_week in wanted:
+            with contextlib.suppress(PlanLoadError):
+                weeks += load_weeks(session, [iso_week])
+        return weeks
 
 
 def weeks_holding(session: Session, ids: Iterable[str | None]) -> list[WeekFile]:

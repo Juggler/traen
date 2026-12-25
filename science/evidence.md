@@ -1477,7 +1477,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [McBride et al. 2009](sources/mcbride-2009-resistance-volume-methods.md)
 - **Strength:** method definition (VL); none (each-side doubling)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (B-6, B-10; abstract-level summary only)
-- **Used in:** `traen/analytics/strength_progression.py` (`counted_sets`, `volume_load`, `top_set`), `traen/analytics/strength_execution.py` (`build_strength_execution`); **Status:** current, full text unread
+- **Used in:** `traen/analytics/strength_execution.py` (`counted_sets`, `volume_load`, `top_set`, `build_strength_execution`); **Status:** superseded by E-S297 (which sets count), full text unread
 
 ### E-S151: The swim fill never states more metres than the athlete's total
 - **Claim:** open parts share the metres a stated total leaves, in whole pool lengths, weighted few 4 / some 8 / many 16 (no word = some). Every rep takes at least one length, and the parts above one length a rep give back what that floor costs, smallest remainder first, so the filled sets never pass the total (fill version 3). A total the shares cannot meet is left short and the gate asks (`TOTAL_DISTANCE_UNMET`). The table and the share rule are traen's heuristics.
@@ -3424,3 +3424,21 @@ The checked claims traen's rules rest on. The rules for this file and the source
   recordings
 - **Checked:** 2026-12-24, by the build (D312) and sport-science-reviewer, post review
 - **Used in:** `traen/analytics/ability_curve.py` (`RUN`), `traen/analytics/ability_outings.py`; **Status:** current
+
+### E-S297: Strength volume load and the top set count a set left to the plan at the plan's one weight
+- **Claim:** volume load = Σ reps × external load over the performed sets of at least one rep, in kg or lb, all in one
+  unit (none on a mix), extras included. It is one of several volume methods, which give substantially different values
+  across protocols. A set done each side counts its reps twice (traen's choice). The top set is the heaviest, more reps
+  breaking a tie. A set ticked as prescribed counts at its planned reps and load, and a done set whose load was left
+  empty at its planned load, only where the plan's minimum equals its maximum: a range or a single bound stays unknown,
+  an extra set is never filled, and a typed load of 0 is 0. Neither figure is given when a set at an unknown weight was
+  planned heavier than every known one. Assisted, added-to-body-weight and timed sets are in neither figure. A filled
+  load records what the athlete says was done; it is no evidence of a maximum.
+- **Source:** [McBride et al. 2009](sources/mcbride-2009-resistance-volume-methods.md) for volume load; one athlete's
+  word (2026-12-25) for what an empty weight means
+- **Strength:** method definition (VL, abstract only); the athlete's confirmation (a ticked set); traen's convention, no
+  study (an empty weight, applied to every athlete and to earlier logs); none (each-side doubling)
+- **Checked:** 2026-12-25, by sport-science-reviewer, pre and post review (D317)
+- **Used in:** `traen/analytics/strength_execution.py` (`set_as_done`, `counted_sets`, `volume_load`, `top_set`),
+  `traen/analytics/strength_progression.py`, `traen/analytics/execution_lines.py`,
+  `traen/analytics/training_query/snapshot.py`; **Status:** current, full text unread
