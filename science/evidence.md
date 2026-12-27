@@ -3606,7 +3606,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
   under 3 min and 1 km), at its own value, never rescaled, with the size it was all out for in the readout. That size is
   read from the recording at sizes no more than a third apart: on the curve's own few, an even 2-hour race read as its
   best hour, 6 % under what that rider holds for one. One between two points is named and stands on none; one at the
-  longest size read is not drawn. Only what the athlete called all out counts: a race may be paced for what comes after it.
+  longest size read is not drawn, nor one over well before a minute or 800 m: its best 30 s above 1.3 times its best minute
+  (2.21 / 1.70, E-S290), its 400 m above 1.09 times its 800 m in speed (a judgement). 45 s still reads as a minute, some
+  10 % low. Only what the athlete called all out counts: a race may be paced for what comes after it.
 - **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [MacInnis
   2019](sources/macinnis-2019-tt-reliability.md), [Klitzke Borszcz 2020](sources/klitzke-borszcz-2020-ftp-reliability.md),
   [Laursen 2007](sources/laursen-2007-running-time-trial-reliability.md)

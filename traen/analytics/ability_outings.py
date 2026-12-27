@@ -44,6 +44,9 @@ EFFORT_SIZES = {
     SportType.BIKE: (75, 90, 120, 150, 240, 360, 480, 600, 900, 1500, 1800, 2400, 3000, 4500, 5400, 7200, 9000, 10800),
     SportType.RUN: (1200, 1500, 2000, 2400, 2700, 4000, 6000, 8000, 12000, 15000, 18000, 21097.5, 25000, 30000, 35000,
                     42195, 50000)}
+#: The stored best under a shape's shortest, and how many times that one it is in an effort over before it: the usual
+#: 30 seconds over a minute (E-S290), and a judgement for 400 m over 800.
+_SOONER = {SportType.BIKE: (30, 1.3), SportType.RUN: (400, 1.09)}
 
 
 def best_means(power: list[float | None], step_s: int, durations: tuple[float, ...]) -> dict[float, float]:
@@ -134,13 +137,19 @@ class AllOutEffort(NamedTuple):
 
 def all_out_efforts(session: Session, sport: SportType) -> list[AllOutEffort]:
     """Every all-out effort, oldest first, at the size it was all out for: where it stands highest over the usual shape,
-    drawn on past the shape's longest. One that stands highest at the longest size read may have gone on, so it is left
-    out; one over before the shape's shortest reads as that."""
-    shape, longest = SHAPES[sport], EFFORT_SIZES[sport][-1]
-    held = [(outing, shape.gone_for({size: math.log(best) for size, best in outing.bests.items()
-                                     if best > 0 and size >= shape.sizes[0]}))
-            for outing in read_outings(session, sport, all_out_only=True)]
-    return [AllOutEffort(outing.day, size, outing.bests[size]) for outing, size in held if size and size < longest]
+    drawn on past the shape's longest. Left out are one that stands highest at the longest size read, which may have
+    gone on, and one over well before the shape's shortest (:data:`_SOONER`; three quarters of it still reads as it)."""
+    shape = SHAPES[sport]
+    shortest, longest = shape.sizes[0], EFFORT_SIZES[sport][-1]
+    sooner, times = _SOONER[sport]
+    found = []
+    for outing in read_outings(session, sport, all_out_only=True):
+        bests = outing.bests
+        size = shape.gone_for({s: math.log(best) for s, best in bests.items() if best > 0 and s >= shortest})
+        over = size == shortest and bests.get(sooner, 0) > times * bests[shortest]
+        if size and size < longest and not over:
+            found.append(AllOutEffort(outing.day, size, bests[size]))
+    return found
 
 
 def outings(session: Session, sport: SportType) -> list[Outing]:

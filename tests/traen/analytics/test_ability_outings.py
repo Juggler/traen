@@ -141,6 +141,19 @@ def test_a_test_after_five_hard_minutes_is_read_as_the_test():
     assert _efforts(SportType.BIKE) == [(1200, 260.0)]
 
 
+@pytest.mark.parametrize(("sport", "stored", "size"), [
+    (SportType.BIKE, {30: 560.0, 60: 370.0}, None),  # half a minute, then easy
+    (SportType.BIKE, {30: 480.0, 60: 440.0}, 60),
+    (SportType.RUN, {400: 64.0, 800: 190.0}, None),  # 400 m, then a jog
+    (SportType.RUN, {400: 72.0, 800: 148.0}, 800),
+])
+def test_an_effort_over_before_the_shortest_size_is_not_read_as_it(sport, stored, size):
+    """E-S307: half a minute all out stood 18 % under what the rider holds for a minute."""
+    with open_session() as s:
+        (_ride if sport == SportType.BIKE else _run)(s, DAY, stored, said={"effort_label": "all_out"})
+    assert [found for found, _ in _efforts(sport)] == ([size] if size else [])
+
+
 def test_an_even_marathon_is_a_marathon():
     speed = 4.5 * math.exp(RUN.share(42195))
     with open_session() as s:
