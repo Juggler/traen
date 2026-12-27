@@ -19,6 +19,9 @@ the app's own OAuth. A release raises `version` there and in `plugins/traen/.cla
   means moving it alone into `ALL_TOOLS`. Registering a tool: that module's docstring.
 - **The definitions are a budget**, sent in every conversation: `mcp-tool-budget` holds them to the caps
   `traen/app/mcp/budget.py` states once (`python -m traen.app.mcp.budget [--optional]` prints the sizes).
+- **A released tool or definition reaches Claude late**: Claude keeps a connector's tool list for hours, in new
+  chats too. The athlete renews it in claude.ai (Settings, Connectors, traen, "Refresh tools list"). Look for
+  the tool in a new session before anything rests on it.
 - A call runs as the athlete its token names, inside RLS, bound by every gate a writer meets. Tools take
   and return ISO dates; storage keeps `(iso_week, day)`.
 - **A definition is the tool's whole docstring and its schema** (`traen/app/mcp/toolspec.py`). Write it for
