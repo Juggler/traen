@@ -7,7 +7,8 @@ low-trust (manual entry) unless the caller names the test protocol behind it —
 then it is a protocol_test the pipeline can actually set zones from — and,
 with ``activity_key`` (or ``activity_keys`` for a multi-trial battery), a reviewed
 result recomputed from the file. ``test_review`` is the read that makes the
-reviewed tier possible. Each enters through ``traen.app.tools.entry``.
+reviewed tier possible. ``record_estimate`` stores what an AI agent makes of the athlete's data, which is
+no evidence and sets nothing. Each enters through ``traen.app.tools.entry``.
 
 Both take the activity by its durable ``activity_key``, the handle every other activity
 tool takes (the toolkit evaluation's item 1, 2026-10-17); the core resolves it
@@ -22,6 +23,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from traen.analytics.ai_estimates import EstimateSport
 from traen.analytics.threshold_state.config import DeclarableProtocol
 from traen.analytics.threshold_state.vocabulary import AnchorName
 from traen.app.surface import write_author
@@ -215,3 +217,37 @@ def declare_threshold(
             activity_keys=activity_keys, declared_date=declared_date, note=note, via=write_author(),
         ).published()
 
+
+# The weekly task outside traen (WORKLOG D318) starts a few agents, and each saves both sports with this.
+# Every other conversation holds the definition too, so it says first when to call it: an estimate in
+# passing belongs in the answer, not in the record Stats draws. The core checks the points, their order
+# and the units, and a refusal names what is wrong (``ai_estimates``). A curve is one object rather than
+# nine parameters, since the points differ by sport.
+def record_estimate(
+    sport: Annotated[EstimateSport, Field(description="bike or run; one call saves one sport.")],
+    curve: Annotated[
+        dict[str, float | str], Field(description="Every point with its W, or its pace as '4:15/km'.")
+    ],
+    zones: Annotated[
+        list[float | str], Field(description="The limits Z1/Z2, Z2/Z3, Z3/Z4 and Z4/Z5, in W or pace.")
+    ],
+    source: Annotated[
+        str, Field(pattern=r"^[a-z0-9-]{1,40}$", description="The agent's name, the same every week, like opus-1.")
+    ],
+    evidence: Annotated[
+        str, Field(min_length=1, max_length=600, description="One or two sentences: the sessions that counted most.")
+    ],
+    date: Annotated[
+        dt.date | None, Field(description="The day it speaks for; use no data after it. Default: the athlete's today.")
+    ] = None,
+) -> dict:
+    """Save one agent's estimate of the athlete's power or pace curve and five training zones. Call it only
+    when you are asked to estimate them for the record. A bike curve holds the power at 5s, 30s, 1min, 3min,
+    5min, 12min, 20min, 60min and 2h; a run curve holds the pace at 400m, 800m, 1km, 1mile, 3km, 5km, 10km,
+    21.1km and 42.2km. A longer effort never beats a shorter one. The zones are the ones `thresholds`
+    names, with everything above Z4 as Z5. The same sport, date and source again replaces the earlier
+    estimate. An estimate sets no zone, target or load; declare_threshold records a test."""
+    from traen.analytics.ai_estimates import save
+
+    with tool_entry() as session:
+        return save(session, sport=sport, curve=curve, zones=zones, source=source, evidence=evidence, day=date)

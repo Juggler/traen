@@ -35,6 +35,7 @@ from traen.analytics.threshold_state.models import (
 )
 from traen.analytics.threshold_state.selector import (
     TRUSTWORTHY_SOURCES,
+    filter_candidates,
     score_confidence,
     select_authoritative,
 )
@@ -274,6 +275,15 @@ def get_threshold_state(
             include_execution_flags=include_execution_flags,
         ),
     )
+
+
+def latest_test_day(session: Session, sport: AnchorSport, as_of: datetime) -> date | None:
+    """The newest day a lab test, a protocol test or a race measured the sport's power or pace threshold, whichever
+    evidence is selected: selection ranks the stronger and the better repeated before the newer. None with no test in
+    the year the pipeline reads."""
+    found = [*stored_candidates_for_sport(session, sport, as_of), *workout_candidates_for_sport(session, sport, as_of)]
+    return max((c.source_date for c in filter_candidates(found) if c.source_type in TRUSTWORTHY_SOURCES
+                and c.anchor_id in _FAMILY_MEMBERSHIP[AnchorFamily.UPPER_BOUNDARY]), default=None)
 
 
 def _get_threshold_state_uncached(

@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from itertools import accumulate
+from typing import NamedTuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
@@ -61,9 +62,9 @@ def best_speeds(speed: list[float | None], step_s: int, distances: tuple[float, 
     return best
 
 
-def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Outing]:
+def read_outings(session: Session, sport: SportType = SportType.BIKE, *, all_out_only: bool = False) -> list[Outing]:
     """Every ride (or run) of the athlete in scope, in the order they were done; one without a usable reading brings its
-    day."""
+    day. ``all_out_only``: the few they called all out, and nothing else read."""
     said = {report.raw_activity_id: report for report in session.execute(
         select(SessionReport.raw_activity_id, SessionReport.effort_label, SessionReport.fresh,
                SessionReport.minutes_in_reserve).where(SessionReport.raw_activity_id.is_not(None)))}
@@ -75,7 +76,8 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Ou
                ActivityResult.max_speed_ms, RawActivity.provider_activity_id,
                RawActivity.raw_data["activityType"]["typeKey"].as_string().label("kind"))
         .join(RawActivity, RawActivity.id == ActivityResult.raw_activity_id)
-        .where(ActivityResult.sport_type == sport).order_by(ActivityResult.started_at, ActivityResult.id)
+        .where(ActivityResult.sport_type == sport, ActivityResult.raw_activity_id.in_(spent) if all_out_only else True)
+        .order_by(ActivityResult.started_at, ActivityResult.id)
     ).all()
     run = sport == SportType.RUN
     usable = {row.id for row in rows if not BLOCKING_ANOMALIES.intersection(row.anomalies or []) and not (
@@ -85,7 +87,8 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Ou
     size = PeakEffort.distance_meters if run else PeakEffort.duration_seconds
     for key, over, value in session.execute(
         select(PeakEffort.activity_result_id, size, PeakEffort.value)
-        .where(PeakEffort.effort_type == ("pace" if run else "power"), size.is_not(None))
+        .where(PeakEffort.effort_type == ("pace" if run else "power"), size.is_not(None),
+               PeakEffort.activity_result_id.in_(usable) if all_out_only else True)
     ):
         if key not in usable:
             continue
@@ -109,6 +112,23 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE) -> list[Ou
     return [Outing(athlete_day(row.started_at), bests[row.id], raw in spent, raw in pushed,
                    raw in said and said[raw].fresh is True, row.provider_activity_id)
             for row in rows for raw in [row.raw_activity_id]]
+
+
+class AllOutEffort(NamedTuple):
+    """What the athlete held in an effort they called all out, over the size it was all out for."""
+
+    day: dt.date
+    size: float
+    #: Watts, or m/s.
+    value: float
+
+
+def all_out_efforts(session: Session, sport: SportType) -> list[AllOutEffort]:
+    """Every all-out effort at a size the curve covers, oldest first."""
+    shape = SHAPES[sport]
+    return [AllOutEffort(outing.day, size, outing.bests[size])
+            for outing in read_outings(session, sport, all_out_only=True)
+            if (size := shape.gone_for(shape.logs(outing.bests))) is not None]
 
 
 def outings(session: Session, sport: SportType) -> list[Outing]:

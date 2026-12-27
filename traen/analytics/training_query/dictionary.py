@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import NamedTuple, get_args
 
+from traen.analytics.ai_estimates import POINTS, UNITS, ZONE_LIMITS
 from traen.analytics.strength_catalogue import BODY_PART
 from traen.analytics.strength_max import MOST_REPS
 from traen.analytics.swim_pace import SWIM_PACE_BASIS
@@ -26,9 +27,10 @@ DEVICE = "device"
 GARMIN = "Garmin estimate"
 TRAEN = "traen calculation"
 ATHLETE = "athlete"
+AI = "AI estimate"
 
-#: Who measured a column: the watch or sensor, Garmin's own model, traen's derivation, the athlete.
-MEASURED_BY = (DEVICE, GARMIN, TRAEN, ATHLETE)
+#: Who measured a column: the watch or sensor, Garmin's own model, traen's derivation, the athlete, an AI agent.
+MEASURED_BY = (DEVICE, GARMIN, TRAEN, ATHLETE, AI)
 
 #: The snapshot's numbers the text below states, here so the text and the code read one value: a title's
 #: characters (``snapshot``), the days ``days`` runs past today, the months of threshold samples, and the
@@ -359,6 +361,28 @@ TABLES: tuple[Table, ...] = (
             _c("evidence_date", "TEXT", None, "Day of the evidence.", TRAEN),
             _c("valid_from", "TEXT", None, "First day of the period.", TRAEN),
             _c("valid_to", "TEXT", None, "Last day of the period; NULL while it stands.", TRAEN),
+        ),
+    ),
+    Table(
+        "estimates", "table",
+        "One row per AI agent's estimate and point: what the agent, given the data as it stood that day, thought the "
+        "athlete could hold (curve) and where the five zones part (zone). Not tests; they set nothing. The agents of "
+        "one week read the same data, so take their median.",
+        "date, sport, source, point",
+        "thresholds by sport and date BETWEEN valid_from AND coalesce(valid_to, date); days by date.",
+        (
+            _c("date", "TEXT", None, "Day the estimate speaks for.", AI),
+            _c("sport", "TEXT", None, "Sport.", AI, ", ".join(POINTS)),
+            _c("source", "TEXT", None, "The agent (opus-1, opus-2 …).", AI),
+            _c("kind", "TEXT", None, "curve: held for the point's duration or distance, all out; zone: a limit "
+               "between two zones.", AI, "curve, zone"),
+            _c("point", "TEXT", None, "; ".join(
+                [f"{sport}: {', '.join(points)}" for sport, points in POINTS.items()]
+                + [f"zone limits: {', '.join(ZONE_LIMITS)}"]) + ".", AI),
+            _c("value", "REAL", None, "The estimate, in unit; a pace is lower when faster.", AI),
+            _c("unit", "TEXT", None, "The value's unit.", AI, ", ".join(UNITS.values())),
+            _c("evidence", "TEXT", None, "The agent's own words on the sessions that counted most, the same on each of "
+               "its rows of a day and sport: read it with DISTINCT.", AI),
         ),
     ),
     Table(

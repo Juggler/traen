@@ -120,6 +120,11 @@ class Shape:
         return (self.walk_long ** 2 * math.log(max(high, self.long_from) / max(low, self.long_from))
                 + self.walk_short ** 2 * math.log(min(high, self.long_from) / min(low, self.long_from)))
 
+    def logs(self, bests: Mapping[float, float]) -> dict[float, float]:
+        """The log of each best. A stopped meter's 0 W, and what lies outside the curve, say nothing."""
+        shortest, longest = self.sizes
+        return {s: math.log(w) for s, w in bests.items() if w > 0 and shortest <= s <= longest}
+
     def gone_for(self, bests: Mapping[float, float]) -> float | None:
         """The size an all-out effort was all out for, from its log bests: where it stands highest over the usual shape,
         a sprint in the warm-up not among them."""
@@ -214,14 +219,13 @@ class AbilityCurve:
         self.judged: list[Judged] = []
         # What else a day with an all-out effort holds is no ordinary training: often the same ride, recorded twice.
         spent = {r.day for r in rides if r.all_out}
-        ridden, (shortest, longest) = -math.inf, shape.sizes
+        ridden = -math.inf
         for ride in sorted(rides, key=lambda r: r.day):
             day = ride.day.toordinal()
             if day - ridden > RECENT_DAYS:
                 self._began.append(day)
             ridden = day
-            # A stopped meter's 0 W, and what lies outside the curve, say nothing.
-            bests = {s: math.log(w) for s, w in ride.bests.items() if w > 0 and shortest <= s <= longest}
+            bests = shape.logs(ride.bests)
             if bests:
                 self._read.append(day)
             held = bests.get(shape.reference)

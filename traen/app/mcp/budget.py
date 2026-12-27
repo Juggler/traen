@@ -57,6 +57,9 @@ PER_TOOL_CAPS: dict[str, int] = {
     # sentence that says what they are about 162. 1,344 measured; 1,471 with the ratings' scales in
     # words (D315).
     "record_session_report": 1_500,
+    # An AI agent's whole curve and zones in one call (WORKLOG D318): the eighteen points named, or the
+    # first call is refused for guessing them, and which zones they are. 1,577 measured.
+    "record_estimate": 1_600,
     # What a candidate state is and why resting HR does not confirm it, said in full (D315): 1,065.
     "wellness": 1_100,
 }

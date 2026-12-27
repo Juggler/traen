@@ -33,8 +33,9 @@ The rules every table of it keeps (``dictionary`` says what each column means):
   ``shoe_totals``), what Profile shows (WORKLOG D244); a logged strength set against its planned set is the session
   view's comparison (``strength_execution``; WORKLOG D257).
 - **No athlete words.** The only free text is ``activities.title``, ``planned_sessions.title`` and
-  ``strength_sets.exercise``, cut to ``TITLE_CHARS``, and ``shoes.name`` (at most 60 characters, its table's
-  check); notes are a ``has_notes`` flag, and a strength set's notes are not read. The one field no other read serves is
+  ``strength_sets.exercise``, cut to ``TITLE_CHARS``, ``shoes.name`` (at most 60 characters, its table's
+  check) and ``estimates.evidence``, an AI agent's words, which the advisors' export leaves out (WORKLOG
+  D318); notes are a ``has_notes`` flag, and a strength set's notes are not read. The one field no other read serves is
   Garmin's ``deviceId`` (``activities.device``).
 - **Illness by its id alone** (WORKLOG D221). ``days.illness_id`` is the recorded illness whose days
   hold the day, by the one rule (``traen.plan.items_read.illness_spans`` and ``ill_days``), never its
@@ -71,6 +72,7 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.activity_clock import clocked_end, raw_clocks
 from traen.analytics.activity_history import all_activities
+from traen.analytics.ai_estimates import UNITS, read_ai_estimates
 from traen.analytics.duration_curve import RUN_MAX_CREDIBLE_SPEED_MS
 from traen.analytics.efficiency import decoupling_basis, decoupling_pct, resolve_effort, session_efficiency
 from traen.analytics.environment import resolve_activity_conditions
@@ -130,7 +132,7 @@ logger = structlog.get_logger(__name__)
 
 #: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
 #: build is never served.
-SNAPSHOT_BUILD = 10
+SNAPSHOT_BUILD = 11
 #: ``strength_exercises``' estimate columns, each with the ``strength_max.Estimate`` field it holds.
 _ESTIMATE_COLUMNS = (("1rm", "one"), ("1rm_low", "one_low"), ("1rm_high", "one_high"),
                      ("3rm", "three"), ("3rm_low", "three_low"), ("3rm_high", "three_high"))
@@ -171,6 +173,12 @@ _CACHE: OrderedDict[uuid.UUID, Snapshot] = OrderedDict()
 ILLNESS_NOT_READ_NOTE = "days.illness_id left out: this connection's role cannot read the plan store"
 #: The column a snapshot without the plan store drops, with its dictionary row.
 _ILLNESS_COLUMN = ("days", "illness_id")
+#: What each mode drops: the export also an AI agent's words, which may retell the athlete's (D208: numbers only).
+_DROPPED: dict[IllnessMode, frozenset[tuple[str, str]]] = {
+    "read": frozenset(),
+    "not_read": frozenset({_ILLNESS_COLUMN}),
+    "left_out": frozenset({_ILLNESS_COLUMN, ("estimates", "evidence")}),
+}
 
 
 def clear_cache() -> None:
@@ -220,8 +228,8 @@ def _build(session: Session, key: tuple, today: dt.date, zone: dt.tzinfo, mode: 
     # A fresh request memo in bulk mode: every windowed read below is a slice of one load, read in this
     # session, inside this transaction.
     with analytics_memo():
-        tables, synced = _collect(session, today, zone, illness=mode == "read")
-    dropped = frozenset() if mode == "read" else frozenset({_ILLNESS_COLUMN})
+        tables, synced = _collect(session, today, zone, illness=mode == "read", agent_words=mode != "left_out")
+    dropped = _DROPPED[mode]
     conn = sqlite3.connect(":memory:")
     try:
         conn.executescript(DDL)
@@ -289,7 +297,7 @@ class _Raw(NamedTuple):
 
 
 def _collect(
-    session: Session, today: dt.date, zone: dt.tzinfo, *, illness: bool,
+    session: Session, today: dt.date, zone: dt.tzinfo, *, illness: bool, agent_words: bool,
 ) -> tuple[dict[str, list[dict]], dt.datetime | None]:
     activities = all_activities(session)
     raws = _raw_facts(session)
@@ -309,6 +317,7 @@ def _collect(
         "fitness": _fitness_rows(activities, first, today),
         "planned_sessions": planned,
         "thresholds": _threshold_rows(session, today),
+        "estimates": _estimate_rows(session, words=agent_words),
         "peak_efforts": _peak_rows(session, activities, raws, zone),
         "shoes": shoes,
         "strength_sets": _strength_rows(strength),
@@ -754,6 +763,16 @@ def _threshold_row(sport: str, anchor: str, state: tuple, valid_from: dt.date, v
         "source": source, "evidence_date": evidence.isoformat() if evidence else None,
         "valid_from": valid_from.isoformat(), "valid_to": valid_to.isoformat() if valid_to else None,
     }
+
+
+def _estimate_rows(session: Session, *, words: bool) -> list[dict]:
+    """Every AI agent's estimate, a row per point (``ai_estimates``); ``words``: with what the agent wrote."""
+    return [
+        {"date": e.day.isoformat(), "sport": e.sport, "source": e.source, "kind": kind, "point": point,
+         "value": value, "unit": UNITS[e.sport], **({"evidence": e.evidence} if words else {})}
+        for e in read_ai_estimates(session) for kind, held in (("curve", e.curve), ("zone", e.zones))
+        for point, value in held.items()
+    ]
 
 
 def _peak_rows(session: Session, activities: list, raws: dict, zone: dt.tzinfo) -> list[dict]:

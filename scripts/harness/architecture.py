@@ -493,6 +493,16 @@ CONFINED: tuple[Confined, ...] = (
         ("traen/db/models.py", "traen/sync/activity_flags.py", *sorted(data_kept.ACTIVITY_FLAG_READERS)),
         "read and write a flag through traen.sync.activity_flags", tables=("activity_flags",),
     ),
+    # An AI agent's estimate stands beside the tested thresholds and sets nothing (WORKLOG D318): no zone, no
+    # target, no load, on the owner's word (his specification, 2026-12-27). What serves or draws it is here
+    # by name, so a rule that would compute with one has to join this row, with its reason.
+    Confined(
+        "an AI estimate read outside what shows it",
+        ("AiEstimate", "read_ai_estimates", "estimated_weeks", "latest_estimates"), "code",
+        ("traen/db/estimate_models.py", "traen/analytics/ai_estimates.py",
+         "traen/analytics/training_query/snapshot.py", "traen/app/tools/reads.py"),
+        "compute with a tested threshold (traen.analytics.threshold_state)", tables=("ai_estimates",),
+    ),
 )
 
 
@@ -2035,9 +2045,10 @@ def check_no_db_exception_text(root: Path | None = None) -> CheckResult:
 
 #: The athlete's text, by the attribute names the models give it: an activity's ``title``, a planned
 #: session's ``purpose``, ``notes`` and ``description``, a check-in's ``prompt``, a ``note``, a comment's or
-#: suggestion's ``body``, a stored ``text``, a ``why``. A call (``x.title()``) is not a read.
+#: suggestion's ``body``, a stored ``text``, a ``why``, an AI estimate's ``evidence``. A call (``x.title()``)
+#: is not a read.
 LOG_ATHLETE_TEXT_ATTRIBUTES = frozenset(
-    {"title", "purpose", "notes", "note", "prompt", "description", "body", "text", "why"}
+    {"title", "purpose", "notes", "note", "prompt", "description", "body", "text", "why", "evidence"}
 )
 #: The athlete's login, by the names code gives it, as an attribute, a variable or a keyword: a ``subject``
 #: (an email under Google sign-in) or an ``email``.

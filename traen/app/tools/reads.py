@@ -732,8 +732,10 @@ def thresholds(
     """Actions due (retest, promote, data gap); the zones a session target names, with bounds
     and, for bike and run, where a current LT1 sits; each threshold anchor's status (current,
     provisional, stale, unsupported), value, source, confidence, repeat_error and whether it
-    sets zones. Read it before writing intensity targets. declare_threshold records a new
-    value (test_review first for a recorded test)."""
+    sets zones. `ai_estimates` is what AI agents estimated last (each number the median of their
+    week), beside the day of the latest real test: they are not tests and set nothing. Read it
+    before writing intensity targets. declare_threshold records a new value (test_review first
+    for a recorded test)."""
     # Never assume a threshold: this is the one read of the selection pipeline's answer, in
     # the order of use (WORKLOG D247): what is due, the zones a target names, then the anchors.
     # `status` is the anchor's one status (``threshold_state.status``), from the targeting pass
@@ -751,6 +753,8 @@ def thresholds(
     # used to drop; `hold_anchor` is left out because it asks for nothing. The three
     # pipeline passes share one request memo, so the candidate reads and the 90-day
     # workout scan run once.
+    # `ai_estimates` stands last and apart (`analytics.ai_estimates`, WORKLOG D318).
+    from traen.analytics.ai_estimates import POINTS, latest_estimates
     from traen.analytics.lt1_stage import stage_hr
     from traen.analytics.threshold_state.models import AnchorStatus
     from traen.analytics.threshold_state.service import get_threshold_state
@@ -810,11 +814,14 @@ def thresholds(
             if (standing := standings.get(anchor_id)) is not None and standing.status is AnchorStatus.CURRENT
             and standing.anchor is not None
         }
+        estimated = {word: view for word in ([sport] if sport else SPORT_WORDS.values()) if word in POINTS
+                     and (view := latest_estimates(session, word, as_of)) is not None}
     actions = action_flag_rows(result, stale)
     return {
         **({"actions": actions} if actions else {}),
         "zones": served_zone_rows(served, [sport] if sport else list(SPORT_WORDS.values()), standings, stage),
         **threshold_agent_view(result, standings),
+        **({"ai_estimates": estimated} if estimated else {}),
     }
 
 

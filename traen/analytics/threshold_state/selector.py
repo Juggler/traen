@@ -56,7 +56,8 @@ _STALENESS_RANK = {
 }
 
 
-def _filter_candidates(cands: list[AnchorCandidate]) -> list[AnchorCandidate]:
+def filter_candidates(cands: list[AnchorCandidate]) -> list[AnchorCandidate]:
+    """The candidates selection may take: of the sport itself, and no sensor's artefact."""
     return [c for c in cands if c.sport_specificity_ok and c.outlier_status != OutlierStatus.SENSOR_ARTIFACT_SUSPECTED]
 
 
@@ -162,7 +163,7 @@ def select_authoritative(
             selection_reason="no candidates",
         )
 
-    filtered = _filter_candidates(candidates)
+    filtered = filter_candidates(candidates)
     if not filtered:
         return AuthoritativeAnchor(
             anchor_id=anchor_id,
@@ -416,7 +417,7 @@ def _disagreement_against(
     the notes, and the major result furthest from the selected one (None when none is major).
 
     **Who is compared.** ``others`` are the candidates selection could have chosen
-    (``_filter_candidates``). Of them, only a trustworthy source with no outlier flag counts: a
+    (``filter_candidates``). Of them, only a trustworthy source with no outlier flag counts: a
     possible high outlier the selector did not choose is no more a disagreeing result than it is
     an administration of the repeat-error estimate (``retest._eligible``). And never the selected
     result's own other row (``retest.same_administration``: a recorded test and its declaration),
@@ -539,7 +540,7 @@ def score_confidence(
     # or a suspected sensor artifact) flags no vendor disagreement, counts as no second source and
     # disagrees with nothing (the science review of 2026-11-28).
     sel_cand = selected.candidate
-    others = [c for c in _filter_candidates(candidates) if c is not sel_cand]
+    others = [c for c in filter_candidates(candidates) if c is not sel_cand]
 
     # vendor-disagreement signal (does NOT drop confidence; only annotates)
     if sel_cand is not None and any(

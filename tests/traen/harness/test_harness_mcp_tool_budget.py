@@ -50,7 +50,9 @@ def test_the_registry_is_within_its_budget_and_the_report_carries_the_total():
     # (D165, +348: without it a long-run question could only be asked daily). The core 33 with
     # query_training_data (D206, +806) measured 29,853; the core 32 without zone_distribution
     # (D226, -667) measure 29,186, and 29,208 with the load tools' descriptions without ratios (D227, +22).
-    assert len(sizes) == 32 and total <= 31_660 <= budget.HARD_CAP_CHARS
+    # Full sentences took them to 31,628 (D315); the core 33 with record_estimate (D318, +1,577, and 239 to
+    # say what an AI estimate is where two reads serve it) measure 33,444.
+    assert len(sizes) == 33 and total <= 33_450 <= budget.HARD_CAP_CHARS
 
 
 def test_a_published_set_over_the_hard_cap_fails_though_every_tool_fits():
