@@ -168,6 +168,8 @@
   // control beside it (beside the swim report, in its card); nothing once a device recorded the session,
   // whose card already says Done (a line saying it stays completed said it a second time, the design
   // critic of 2026-12-02).
+  // What a pressed toggle says: one done in part said "Completed" under its card's own "Partial".
+  const doneWords = $derived(session?.status === "partial" ? "Logged in part" : "Completed");
   const toggleLook = $derived(actions?.primary?.kind === "toggle" ? "primary" : "secondary");
   // The toggle's own row; a swim's finishing is its own card, toggle and all.
   const actionRow = $derived(!!actions && !actions.swim && !!actions.toggle && !actions.toggle.locked);
@@ -249,10 +251,11 @@
 {/snippet}
 
 {#snippet toggleButton(variant, full)}
-  <Button {variant} {full} chevron={false} aria-pressed={actions.toggle.done ? "true" : "false"} onclick={toggle}>
+  <Button {variant} {full} chevron={false} aria-pressed={actions.toggle.done ? "true" : "false"}
+          data-state={session.status} onclick={toggle}>
     <span class="withicon">
       {#if actions.toggle.done}
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path class="tick" d="M7.5 12.5l3 3 6-6.5" /></svg>Completed
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path class="tick" d="M7.5 12.5l3 3 6-6.5" /></svg>{doneWords}
       {:else}
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /></svg>Mark completed
       {/if}

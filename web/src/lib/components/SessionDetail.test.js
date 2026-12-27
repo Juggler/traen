@@ -92,6 +92,13 @@ describe("the record card's note", () => {
 });
 
 describe("finishing", () => {
+  it("never calls a session done in part completed, beside its card's Partial", () => {
+    app = mount(SessionDetail, { target, props: { session: { ...run(), status: "partial" }, embedded: true } });
+    flushSync();
+    expect(button("Logged in part").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Completed")).toBeUndefined();
+  });
+
   it("keeps a hand mark's pressed toggle first, calm, and the same button once its activity is read back", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ report: null })));
     const marked = { ...run(), status: "completed", activity_key: "m_1",
