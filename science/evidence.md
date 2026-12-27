@@ -3622,27 +3622,31 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** a planned strength session reads partial when under 85 % of its planned `must_do` sets were performed;
   `nice_to_have` sets count on neither side, and a session with no required set is judged on all its sets. Under 7
   required sets that means every one; 7 to 13 allow one missed, 14 to 19 two. No source found sets a share of sets at
-  which a session counts as done. Research reports the share itself: 47 men with metastatic prostate cancer attended
-  79.5 % of sessions and lifted a mean 77.4 % of the prescribed reps × sets × load, and the authors warn that
-  attendance alone overstates adherence. So the coach's line gives required and optional counts apart. The status
+  which one session counts as done; one hip osteoarthritis trial calls 80 % of the prescribed sets over three months
+  high fidelity. Research reports the share itself: 47 men with metastatic prostate cancer attended 79.5 % of sessions
+  and lifted a mean 77.4 % of the prescribed reps × sets × load, and the authors warn that attendance alone overstates
+  adherence. So the coach's line gives required and optional counts apart. The status
   describes the plan's own marking, not the stimulus lost. Known limits: a whole must-do exercise of three sets can be
   missed at 20 required sets; without a rating or minutes a skipped optional block still scores the plan's full load.
-- **Source:** [Fairman et al. 2020](sources/fairman-2020-resistance-dose-adherence.md) (context, not the threshold)
+- **Source:** [Fairman et al. 2020](sources/fairman-2020-resistance-dose-adherence.md), [Kjeldsen et al.
+  2022](sources/kjeldsen-2022-hip-booster-sap.md) (context, not the threshold)
 - **Strength:** none (convention)
-- **Checked:** 2026-12-27, by sport-science-reviewer (D319, pre review)
+- **Checked:** 2026-12-27, by sport-science-reviewer (D319, pre and post review)
 - **Used in:** `traen/analytics/execution.py` (`_STRENGTH_DONE_SHARE`, `_classify_completed`),
   `traen/analytics/strength_execution.py`, `traen/analytics/execution_lines.py`; **Status:** current
 
 ### E-S309: A prefilled set is a suggestion, and its default leans to the easier record
 - **Claim:** no source found tests what a set-logging form should prefill. Defaults move choices (d = 0.68, 95 % CI
   0.53 to 0.83, 58 studies, 73,675 people; choices, not training logs), so an unedited value can be recorded unmeant.
-  Progression advice adds 2 to 10 % load once one or two reps over the target are done, so a default at the top of a
-  rep range on a fixed load can signal progress nobody made; there the form offers the bottom. Where the load is a
-  range it offers the most reps at the easiest load, since lighter loads allow more reps (E-S298). For assisted lifts
-  the easiest load is the most help. A last-time set under today's minimum reps is not offered again. Nothing is
-  saved until the athlete taps a button that states the values.
+  Progression advice adds 2 to 10 % load once one or two reps over the target are done, so a top-of-range default on a
+  fixed load can signal progress nobody made. The rules are judgement. An exact target stands. Inside a range last
+  time's set is offered if its load fits today's plan, it met today's fewest reps or its seconds, and it is at most 21
+  days old (E-S300); reps are capped at today's most. Otherwise: the fewest reps at a fixed load, or the most reps at a
+  range's easiest load (E-S298; for assisted lifts, the most help). In a session a changed load carries on with no more
+  reps than were done at it; a missed set carries nothing. A figure is saved only by a tap on or beside it; "Round done"
+  and "Log all" save none.
 - **Source:** [Jachimowicz et al. 2019](sources/jachimowicz-2019-default-effects.md),
   [ACSM 2009](sources/acsm-2009-progression-models.md)
 - **Strength:** meta-analysis (defaults, another field, abstract); position stand (abstract); judgement: the rules
-- **Checked:** 2026-12-27, by sport-science-reviewer (D319, pre review)
+- **Checked:** 2026-12-27, by sport-science-reviewer (D319, pre and post review)
 - **Used in:** `traen/analytics/strength_suggestion.py`, `web/src/lib/strength.js`; **Status:** current

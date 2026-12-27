@@ -132,7 +132,10 @@
 
     <div class="body">
       {#if saveLine}<p class="notice" role="status">{saveLine}</p>{/if}
-      {#if timerError}<p class="notice" role="alert">{timerError}</p>{/if}
+      {#if timerError}
+        <p class="notice" role="alert">{timerError}
+          {#if !log.timer}<button type="button" class="word" onclick={() => log.startClock()}>Start the clock</button>{/if}</p>
+      {/if}
 
       {#if receipt.length}
         <section class="receipt" aria-label="Last set">

@@ -404,6 +404,8 @@ describe("Log all sets", () => {
     target.querySelector(".undoall").click();
     flushSync();
     expect(log.draft.rows.map((one) => one.status)).toEqual(["pending", "pending"]);
+    // Nothing is logged any more, so the session is not done either.
+    await vi.waitFor(() => expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ completed: false }));
   });
 
   it("makes one save when the whole log came back: nothing was left to confirm", async () => {

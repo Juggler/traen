@@ -38,15 +38,16 @@
   import { fuellingPlanLabel } from "../sessionReport.js";
   import { mainSegment, repeatsTheStep } from "../intensityProfile.js";
   import { goTo } from "../routes.js";
+  import { planKey } from "../strength.js";
   import { photoFor } from "../photos.js";
   import { fmtDate, localToday } from "../dates.js";
-  import { closeLog, sessionNav } from "../sessionNav.svelte.js";
+  import { sessionNav } from "../sessionNav.svelte.js";
   import { completionLocked, isExecuted } from "../status.js";
   import { doneFigures, doneWhen, doneWhere, plannedLine, showsRecording } from "../recordingView.js";
   import { asLine, athleteNotes, noteParagraphs, SPORT_LABEL } from "../words.js";
   import { amountOf, keyFigures, mainSet, planDistance, sessionActions, splitAmount, strengthCounts, targetParts } from "../sessionView.js";
 
-  let { session = null, embedded = false } = $props();
+  let { session = null, embedded = false, oncloselog = () => {} } = $props();
   const uid = $props.id();
 
   // The athlete's note: its box opens from the record card's row, and takes the focus as it opens.
@@ -271,7 +272,8 @@
     {/if}
     <div class="steps">
       {#if kind === "strength"}
-        <StrengthSetTable {session} {locked} bulk={actions?.primary?.kind === "log"} bind:log={strengthLog} />
+        <!-- A plan changed under an open log is another log: the old one's sets are kept where they still fit. -->
+        {#key planKey(session)}<StrengthSetTable {session} {locked} bulk={actions?.primary?.kind === "log"} bind:log={strengthLog} />{/key}
       {:else if kind === "endurance" && hasStructure}
         <SessionStructure steps={session.structure.steps} main={main?.top ?? null} />
       {:else}
@@ -528,7 +530,7 @@
   {/if}
 </div>
 <!-- Outside the column: its container would hold a fixed view inside itself. -->
-{#if live}<StrengthLive {session} log={strengthLog} onclose={closeLog} />{/if}
+{#if live}<StrengthLive {session} log={strengthLog} onclose={oncloselog} />{/if}
 
 <style>
   /* The shell's column (`--column`, desk.js: 640 px up to a desktop's), centred beside the side navigation;

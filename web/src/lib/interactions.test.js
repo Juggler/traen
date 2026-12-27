@@ -307,6 +307,15 @@ describe("a session whose clock runs", () => {
     expect(completionsFor(pageReadStamp())).toEqual({ s1: "live" });
     interactions.timers = {};
   });
+
+  it("is over once it is ticked: a short session's box on Today stayed empty while its clock ran on", async () => {
+    interactions.timers = { s1: { running: true, elapsed_seconds: 600, received_at: Date.now() } };
+    fetchJson.mockResolvedValueOnce({ session_id: "s1", completed: true, activity: {} });
+    fetchJson.mockResolvedValueOnce({ running: false, elapsed_seconds: 605 });
+    await toggleCompletion("s1", false);
+    expect(completionsFor(0)).toEqual({ s1: true });
+    interactions.timers = {};
+  });
 });
 
 describe("a session report read never puts back a record older than a save that landed", () => {

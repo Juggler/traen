@@ -6,6 +6,7 @@ Invented lifts only; ``tests/traen/app/test_rest_strength.py`` holds the numbers
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -205,6 +206,22 @@ def test_a_session_is_logged_one_set_at_a_time(page_factory, dashboard_url):
     expect(live).to_be_hidden(timeout=TIMEOUT)
     expect(page.locator(".counts")).to_contain_text("2 of 4 sets")
     expect(page.get_by_role("region", name="How it went")).to_be_visible(timeout=TIMEOUT)
+
+
+def test_the_one_set_view_put_away_leaves_the_screens_own_back(page_factory, dashboard_url):
+    """A session opened from a link: the view opened and put away by its arrow, twice, then the session's Back is Today.
+    The arrow left history a step off, so that Back went nowhere, or showed the session again."""
+    seed_session_today()
+    page = page_factory(viewport={"width": 390, "height": 844})
+    sign_in(page, dashboard_url, f"#/session/{SESSION_ID}")
+    live = page.get_by_role("dialog", name="Lower strength")
+    for button in ("Start session", "Resume"):
+        page.get_by_role("button", name=button).click(timeout=TIMEOUT)
+        live.get_by_role("button", name="Back to the session").click(timeout=TIMEOUT)
+        expect(live).to_be_hidden(timeout=TIMEOUT)
+        expect(page).to_have_url(re.compile(f"#/session/{SESSION_ID}$"))
+    page.get_by_role("button", name="Back to Today").click()
+    expect(page.get_by_role("region", name="This week")).to_be_visible(timeout=TIMEOUT)
 
 
 def test_back_from_an_exercise_a_card_opened_leads_to_the_list_and_out(page_factory, dashboard_url):

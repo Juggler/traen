@@ -8,7 +8,7 @@
   import Inbox from "./lib/components/Inbox.svelte";
   import Login from "./lib/components/Login.svelte";
   import SessionPage from "./lib/components/SessionPage.svelte";
-  import { sessionNav, closeSession, openSession } from "./lib/sessionNav.svelte.js";
+  import { sessionNav, closeLog, closeSession, openSession } from "./lib/sessionNav.svelte.js";
   import { activityNav, closeActivity } from "./lib/activityNav.svelte.js";
   import { showWeek, weekNav } from "./lib/weekNav.svelte.js";
   import { PAGES, parseAppHash, routeHash } from "./lib/routes.js";
@@ -175,13 +175,9 @@
       history.replaceState(history.state, "", want);
       scrollMemory.stepped();
     } else if (cur === `${want}/log`) {
-      // The one-set view put away: back to its session's screen, which takes its place in history when the view was
-      // opened past it, so the screen's own Back never opens the log again.
-      if (scrollMemory.cameFrom()?.endsWith(want)) history.back();
-      else {
-        history.replaceState(history.state, "", want);
-        scrollMemory.stepped();
-      }
+      // The one-set view put away, opened past its session's screen (`leaveLog`): the screen takes its place in history.
+      history.replaceState(history.state, "", want);
+      scrollMemory.stepped();
     } else window.location.hash = want;
   });
   /** An activity that completed a planned session is that session's screen: its address, an old link's or a
@@ -203,6 +199,10 @@
   // An in-app Back is the browser's Back when the screen was opened from one this tab showed, so the
   // screen returned to opens where it was left; opened from a link or a notification, it closes.
   const backOr = (close) => () => (scrollMemory.cameFrom() ? history.back() : close());
+
+  // The one-set view goes back to its session's screen; opened past it (Today, a link), the screen takes the view's
+  // place in history, so its own Back never opens the log again.
+  const leaveLog = () => (scrollMemory.cameFrom()?.endsWith(routeHash({ kind: "session", id: sessionNav.openId })) ? history.back() : closeLog());
 
   // A page of Memory goes back to its overview: where the athlete left it, when they came from there.
   const MEMORY = routeHash({ kind: "profile", sub: "memory" });
@@ -513,7 +513,7 @@
       {/snippet}
       {@render lazyScreen(SCREENS.activity, activity)}
     {:else if sessionNav.openId}
-      {#key sessionNav.openId}<SessionPage id={sessionNav.openId} {refreshVersion} onread={trackForeground}
+      {#key sessionNav.openId}<SessionPage id={sessionNav.openId} {refreshVersion} onread={trackForeground} oncloselog={leaveLog}
                                                 bind:day={sessionDay} bind:recorded={sessionRecorded} />{/key}
     {:else if activityMode === "index"}
       {#snippet activities(m)}<m.default {refreshVersion} onread={trackForeground} />{/snippet}

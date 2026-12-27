@@ -131,7 +131,7 @@ function clearSet(row, status = "pending", effort = null) {
  *  plan's range leaves nothing to show. */
 export function tickSet(rows, row) {
   if (PERFORMED.has(row.status)) return undoSet(row);
-  if (row.undone && row.undone.status !== "skipped") {
+  if (row.undone && row.undone.status !== "skipped" && finiteOrNull(row.actual_load) == null) {
     Object.assign(row, row.undone, { undone: null });
     return;
   }
@@ -170,20 +170,42 @@ export function setsLeft(draft) {
   return draft.rows.filter((row) => row.status === "pending" && !hasPartialInput(row) && (all || row.required !== false));
 }
 
-/** Take in sets this browser kept because they never reached the server: the athlete's own last word on them. */
-export function adoptUnsentSets(draft, sets) {
-  const unsent = new Map(sets.map((set) => [rowKey(set), set]));
+/** What the server is still to be told of a draft, kept in this browser until it holds it: every set as it stands, and
+ *  the ones taken back since the last save (`undone`). */
+export const unsentOf = (draft) => ({
+  sets: serializeStrengthDraft(draft).sets,
+  undone: draft.rows.filter((row) => row.status === "pending" && row.persisted_actual != null).map(rowKey),
+});
+
+/** What makes a logged set the plan's set at its place (`_same_planned_set`, traen/sync/manual.py). */
+const SAME_SET = ["title", "mode", "load_unit", "load_semantics", "side", "program_exercise_id", "prescription_id"];
+const samePlannedSet = (row, set) => SAME_SET.every((field) => (row[field] ?? null) === (set[field] ?? null));
+
+/** Take in what this browser kept (`unsentOf`): the athlete's own last word. Never on another exercise the plan has put
+ *  in its place since. Whether anything was taken in. */
+export function adoptUnsent(draft, { sets, undone }) {
+  let changed = false;
   for (const row of draft.rows) {
-    const set = unsent.get(rowKey(row));
-    if (!set) continue;
-    row.status = set.status;
-    row.actual_reps = set.actual_reps;
-    row.actual_seconds = set.actual_seconds;
-    row.actual_load = set.actual_load;
-    row.effort = set.actual_effort ? { ...set.actual_effort } : null;
-    row.notes = set.notes ?? "";
+    const set = sets.find((one) => rowKey(one) === rowKey(row) && samePlannedSet(row, one));
+    if (set) {
+      row.status = set.status;
+      row.actual_reps = set.actual_reps;
+      row.actual_seconds = set.actual_seconds;
+      row.actual_load = set.actual_load;
+      row.effort = set.actual_effort ? { ...set.actual_effort } : null;
+      row.notes = set.notes ?? "";
+    } else if (undone.includes(rowKey(row))) undoSet(row);
+    else continue;
+    changed = true;
   }
+  return changed;
 }
+
+/** What a session's plan asks set by set, as one string: a log is of the plan it started from, and a plan changed
+ *  under it is a new one. */
+export const planKey = (session) => JSON.stringify((session.structure?.blocks ?? []).map((block) => (block.items ?? []).map((item) =>
+  (item.sets ?? []).filter((set) => !isExtra(set)).map((set) => [...SAME_SET, "target_reps_min", "target_reps_max", "target_seconds",
+    "target_load_min", "target_load_max"].map((field) => set[field] ?? null)))));
 
 /** Pending with nothing in it, and nothing the server held for it: a row they emptied keeps that until the next save. */
 const untouched = (row) =>
@@ -375,25 +397,29 @@ const doneAt = (row, field, low, high) => finiteOrNull(row[field]) ?? exactly(lo
 
 /**
  * What the form of one of an exercise's `rows` holds before it is touched: the set as logged, else as it was before
- * an Undo, else where it starts from, with a load changed on an earlier set carried on to the sets that started from
- * the same load as that one. A warm-up's later, heavier sets keep their own (E-S309).
+ * an Undo, else where it starts from. A load changed on an earlier set carries on to the sets that started from the
+ * same load as that one, with no more reps or seconds than were done at it; a missed set carries nothing, and a
+ * warm-up's later, heavier sets keep their own (E-S309). A load typed ahead of its reps stays.
  */
 export function formStart(rows, row) {
+  const typed = finiteOrNull(row.actual_load);
   const held = row.status === "pending" ? (row.undone?.status === "skipped" ? null : row.undone) : row;
   if (held && held.status !== "skipped") {
     return {
       reps: doneAt(held, "actual_reps", row.target_reps_min, row.target_reps_max),
       seconds: doneAt(held, "actual_seconds", row.target_seconds, row.target_seconds),
-      load: doneAt(held, "actual_load", row.target_load_min, row.target_load_max),
+      load: typed ?? doneAt(held, "actual_load", row.target_load_min, row.target_load_max),
     };
   }
-  const own = row.start ?? {};
-  const load = rows.reduce((carried, earlier) => {
-    if (earlier.set_index >= row.set_index || !PERFORMED.has(earlier.status)) return carried;
-    const lifted = doneAt(earlier, "actual_load", earlier.target_load_min, earlier.target_load_max);
-    return lifted != null && (earlier.start?.load ?? null) === (own.load ?? null) ? lifted : carried;
-  }, own.load ?? null);
-  return { reps: own.reps ?? null, seconds: own.seconds ?? null, load };
+  const { reps = null, seconds = null, load = null } = row.start ?? {};
+  const before = rows.filter((one) => one.set_index < row.set_index && PERFORMED.has(one.status) && (one.start?.load ?? null) === load)
+    .map((one) => ({ reps: doneAt(one, "actual_reps", one.target_reps_min, one.target_reps_max),
+                     seconds: doneAt(one, "actual_seconds", one.target_seconds, one.target_seconds),
+                     load: doneAt(one, "actual_load", one.target_load_min, one.target_load_max) }))
+    .findLast((one) => one.load != null && (row.mode === "time" ? one.seconds : one.reps) !== 0);
+  if (!before || before.load === load) return { reps, seconds, load: typed ?? load };
+  const atMost = (own, done) => (own == null || done == null ? own : Math.min(own, done));
+  return { reps: atMost(reps, before.reps), seconds: atMost(seconds, before.seconds), load: typed ?? before.load };
 }
 
 /** A step of a load's − and +: a small plate a side, or one kilogram on a light weight; never under nothing. */
@@ -416,7 +442,8 @@ export function currentRound(draft, blockIndex) {
 }
 
 /**
- * Confirm one round across every member of a block. Returns true if anything changed.
+ * Confirm one round across every member of a block, as prescribed: the figures of the exercises not open are not on
+ * screen, so none is stored as measured (E-S309). Returns true if anything changed.
  *
  * A row holding a load but no reps stays deliberately `pending` so validation can
  * ask for the dose — confirming it here would erase the number the athlete just
@@ -428,7 +455,8 @@ export function confirmRound(draft, blockIndex, round) {
   for (const row of draft.rows) {
     if (row.block_index !== blockIndex || row.set_index !== round) continue;
     if (row.status !== "pending" || hasPartialInput(row)) continue;
-    tickSet(rowsForExercise(draft, blockIndex, row.item_index), row);
+    clearSet(row, "as_prescribed");
+    row.undone = null;
     changed = true;
   }
   return changed;
@@ -667,6 +695,8 @@ export function createStrengthSaveQueue({
   };
 
   return {
+    /** Whether an edit waits that no save has carried. */
+    waiting: () => completedRevision < requestedRevision,
     queue() {
       requestedRevision += 1;
       clear();

@@ -362,11 +362,15 @@ export async function toggleCompletion(id, current) {
       if (next) rememberRestoredSets(id, answer?.activity);
       else takeRestoredSets(id);
     }
+    // Ticked, the session is over: a clock left running would go on saying it is under way.
+    if (next && interactions.timers[id]?.running) await stopSessionTimer(id);
     // The mark is a real activity row now — plan status AND the load/stats
     // views changed. Signal App to refetch the snapshot.
     interactions.planVersion += 1;
+    return true;
   } catch {
     if (rollBack(write)) setWriteError(`done:${id}`, next ? "mark" : "unmark");
+    return false;
   }
 }
 

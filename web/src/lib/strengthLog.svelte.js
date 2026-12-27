@@ -15,11 +15,12 @@ import {
   stopSessionTimer,
   strengthRefused,
   takeRestoredSets,
+  toggleCompletion,
 } from "./interactions.svelte.js";
 import { isExecuted } from "./status.js";
 import {
   adoptRestoredSets,
-  adoptUnsentSets,
+  adoptUnsent,
   canRecord,
   commitTyped,
   confirmRound,
@@ -47,13 +48,15 @@ import {
   strengthProgress,
   tickSet,
   undoSet,
+  unsentOf,
 } from "./strength.js";
 import { keepPlace, readPlace } from "./strengthPlace.js";
 import { elapsedMinutes, elapsedSeconds } from "./timer.js";
 
 /** A second tap this soon after a set was logged is the same tap: the next set's button stands where it was. */
 const DOUBLE_TAP_MS = 500;
-/** A clock left running this long after the last set was forgotten: the session lasted until that set. */
+/** A clock left running this long after the last set was forgotten: the session lasted until that set. A judgement, not a
+ *  finding: what followed the last set unlogged is cut with it, and the athlete can type over the minutes. */
 const FORGOTTEN_MS = 10 * 60_000;
 /** How long a save that did not reach the server waits before each next try; the last goes on. */
 const RETRY_MS = [5_000, 15_000, 45_000, 120_000];
@@ -68,6 +71,8 @@ export class StrengthLog {
   #left = false;     // the screen was left
   #retry = null;
   #loggedAt = 0;
+  #performed = 0;    // how many sets were done at the last change
+  #emptied = false;  // an Undo took the only set logged back
   #loggingAll = false;
   #beforeClock;      // the duration the clock took over from
 
@@ -84,11 +89,12 @@ export class StrengthLog {
   cursor = $state(null);     // the set on the form, by its key
   typed = $state(null);      // what its form holds once touched: { key, reps, seconds, load }
   last = $state(null);       // what the last tap changed, as it was before: [{ key, was }]
-  lastAt = $state(null);     // when, in ms
+  lastAt = $state(null);     // when a set was last done, in ms, in either view
   rest = $state(null);       // { from, until } in ms, so it is right after a locked screen or a reload
   optional = $state(false);  // the athlete chose to go on to the optional exercises
   picked = $state(false);    // the athlete chose the set on the form themselves
-  unsent = $state(null);     // the sets as they stand, until the server says it holds them
+  unsent = $state(null);     // the sets as they stand (`unsentOf`), until the server says it holds them
+  marked = $state(false);    // this log is what marked the session done
   /** What "Log all" logged, to take back in one tap. */
   bulk = $state(null);
 
@@ -132,7 +138,9 @@ export class StrengthLog {
     const place = locked() ? {} : readPlace(id);
     for (const field of ["cursor", "typed", "last", "lastAt", "rest", "unsent"]) this[field] = place[field] ?? null;
     this.optional = !!place.optional;
-    if (this.unsent) adoptUnsentSets(this.draft, this.unsent);
+    this.marked = !!place.marked;
+    if (this.unsent && !adoptUnsent(this.draft, this.unsent)) this.unsent = null;
+    this.#performed = this.progress.done;
     const known = this.draft.rows.some((row) => exerciseKey(row.block_index, row.item_index) === place.open);
     // The first exercise with sets to log, so a finished log opens flat, as does one the watch recorded.
     this.openKey = locked() ? null : known ? place.open : nextPendingExercise(this.draft, null);
@@ -146,7 +154,7 @@ export class StrengthLog {
         return settled.then((ok) => { if (ok) this.takeInRestored(); return ok; });
       },
       snapshot: () => ({ payload: serializeStrengthDraft(this.draft), issues: strengthDraftIssues(this.draft) }),
-      save: (payload) => saveStrengthCompletion(id, payload, this.draft),
+      save: (payload) => this.#save(payload),
       onSaved: (payload) => markStrengthDraftSaved(this.draft, payload),
       onState: (state) => this.#saved(state),
     });
@@ -201,26 +209,55 @@ export class StrengthLog {
 
   #keep() {
     if (this.#locked()) return;
-    const { cursor, typed, last, lastAt, rest, optional, unsent, openKey } = this;
-    keepPlace(this.#session().id, $state.snapshot({ cursor, typed, last, lastAt, rest, optional: optional || null, unsent, open: openKey }));
+    const { cursor, typed, last, lastAt, rest, optional, unsent, marked, openKey } = this;
+    keepPlace(this.#session().id, $state.snapshot({ cursor, typed, last, lastAt, rest, optional: optional || null, unsent,
+                                                    marked: marked || null, open: openKey }));
+  }
+
+  /** The draft changed: it is kept here until the server holds it, and a set done is when the session last was. */
+  #changed() {
+    const held = this.#emptied || !!this.unsent?.sets.length || this.draft.rows.some((row) => row.persisted_actual != null);
+    this.unsent = unsentOf(this.draft);
+    this.#emptied = held && !this.unsent.sets.length;
+    const { done } = strengthProgress(this.draft);
+    if (done > this.#performed) this.lastAt = Date.now();
+    this.#performed = done;
   }
 
   queueSave() {
     if (this.#locked()) return;
-    this.unsent = serializeStrengthDraft(this.draft).sets;
+    this.#changed();
     this.#queue.queue();
   }
 
-  saveNow() {
+  /** Save at once. `asked`: the athlete says the session is done, so a log emptied by an Undo is sent too. */
+  saveNow({ asked = false } = {}) {
     this.#commitAll();
+    this.#changed();
+    if (asked) this.#emptied = false;
     return this.#queue.flush({ force: true });
+  }
+
+  /** Save the log. One whose only set was undone says no session was done: it is not sent, or the mark its first save
+   *  set is taken back, after the server has the empty log, so the undone set never returns with it. */
+  async #save(payload) {
+    const { id, status } = this.#session();
+    const over = this.#emptied && !this.durationEdited && ["rpe", "feel", "notes"].every((word) => payload[word] == null);
+    const done = this.marked || isExecuted(status);
+    if (over && !done) return true;
+    if (!(await saveStrengthCompletion(id, payload, this.draft))) return false;
+    if (!done) this.marked = true;
+    if (!over || !this.marked) return true;
+    const back = await toggleCompletion(id, true);
+    this.marked = !back;
+    return back;
   }
 
   #saved(state) {
     this.saveState = state;
     clearTimeout(this.#retry);
     if (state === "saved" || state === "needs_input") {
-      this.unsent = null;
+      if (!this.#queue.waiting()) this.unsent = null;  // a set logged while this save was on its way waits for the next
       this.#tries = 0;
       this.#keep();  // the answer can land after the screen was left, when no effect runs
     } else if (state === "error" && strengthRefused(this.#session().id)) {
@@ -270,6 +307,7 @@ export class StrengthLog {
   async startClock() {
     if (this.#locked() || this.starting) return;
     this.#beforeClock = { minutes: this.draft.duration_minutes, held: this.draft.held.duration_minutes };
+    if (!this.timer) this.lastAt = null;  // a set logged before the clock began does not end it
     this.starting = true;
     try { await startSessionTimer(this.#session().id); } finally { this.starting = false; }
   }
@@ -295,9 +333,10 @@ export class StrengthLog {
     }
     this.rest = null;
     this.last = null;
+    if (!(await this.saveNow({ asked: true }))) return false;  // the review stays, with what it asks
     this.optional = false;
     this.reviewing = false;
-    return this.saveNow();
+    return true;
   }
 
   // ── the exercise list ───────────────────────────────────────────────────────
@@ -382,7 +421,7 @@ export class StrengthLog {
     try {
       const fresh = !isExecuted(this.#session().status);
       if (fresh) {
-        if (!(await this.saveNow())) return;
+        if (!(await this.saveNow({ asked: true }))) return;
         this.takeInRestored();
       }
       const logged = setsLeft(this.draft);  // not `left`: a derived value stands still once the screen is left
@@ -445,7 +484,6 @@ export class StrengthLog {
     this.#loggedAt = at;
     this.now = at;
     this.last = was;
-    this.lastAt = at;
     this.typed = null;
     this.picked = false;
     const next = nextRow(this.order, was.at(-1).key);
@@ -461,6 +499,8 @@ export class StrengthLog {
     if (!row || this.#twice()) return true;
     if (!canRecord(row, form)) return false;
     const correcting = row.status !== "pending";
+    // A session finished early and taken up again: its clock goes on from what it had counted.
+    if (!correcting && this.timer && !this.timer.running) void this.startClock();
     this.#move([row], () => recordSet(row, form), correcting ? null : restAfter(this.#session(), row));
     return true;
   }

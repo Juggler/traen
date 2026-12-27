@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import {
   adoptRestoredSets,
-  adoptUnsentSets,
+  adoptUnsent,
   besideLine,
   commitTyped,
   confirmRound,
@@ -15,6 +15,7 @@ import {
   markStrengthDraftSaved,
   nextPendingExercise,
   nextRow,
+  planKey,
   repsLeftOf,
   repsLeftRow,
   restAfter,
@@ -31,6 +32,8 @@ import {
   strengthProgress,
   strengthTargetLabel,
   tickSet,
+  undoSet,
+  unsentOf,
 } from "./strength.js";
 
 const set = {
@@ -163,9 +166,34 @@ describe("one set at a time", () => {
     Object.assign(warm, { status: "done", actual_reps: 5, actual_load: 45 });
     expect(formStart(draft.rows, ramp).load).toBe(80);
     Object.assign(first, { status: "done", actual_reps: 3, actual_load: 95 });
-    expect(formStart(draft.rows, second)).toEqual({ reps: 5, seconds: null, load: 95 }); // the reps stay the plan's
+    expect(formStart(draft.rows, second)).toEqual({ reps: 3, seconds: null, load: 95 }); // no more than were done at it
     first.status = "skipped";
     expect(formStart(draft.rows, second).load).toBe(100);
+  });
+
+  test("the load of a set that was missed is not the next one's, and fewer reps at the same load leave the plan's", () => {
+    const starts = [1, 2, 3].map((set_index) => ({ set_index, reps: 5, seconds: null, load: 100 }));
+    const [, draft] = draftOf({ items: [{ starts, sets: starts.map(({ set_index }) => ({ ...set, ...given(100, 5), set_index })) }] });
+    const [first, second, third] = draft.rows;
+    Object.assign(first, { status: "done", actual_reps: 4, actual_load: 100 });
+    expect(formStart(draft.rows, second)).toEqual({ reps: 5, seconds: null, load: 100 });
+    Object.assign(second, { status: "done", actual_reps: 0, actual_load: 105 }); // it offered 105 kg for 5
+    expect(formStart(draft.rows, third)).toEqual({ reps: 5, seconds: null, load: 100 });
+  });
+
+  test("a load typed ahead of its reps is the one the tick logs", () => {
+    const starts = [{ set_index: 1, reps: 6, seconds: null, load: 80 }];
+    const [, draft] = draftOf({ items: [{ starts, sets: [{ ...set, target_reps_min: 5, target_reps_max: 6, target_load_min: 80, target_load_max: 85 }] }] });
+    const [row] = draft.rows;
+    row.typed = { actual_load: "85" };
+    commitTyped(row);
+    tickSet(draft.rows, row); // it logged the suggested 80
+    expect(row).toMatchObject({ status: "done", actual_reps: 6, actual_load: 85 });
+    tickSet(draft.rows, row);
+    row.typed = { actual_load: "82.5" };
+    commitTyped(row);
+    tickSet(draft.rows, row);
+    expect(row).toMatchObject({ status: "done", actual_reps: 6, actual_load: 82.5 });
   });
 
   test("steps a load by a plate a side, a light one by a kilogram, and nothing under zero", () => {
@@ -198,11 +226,37 @@ describe("one set at a time", () => {
     expect(said()[0]).toBe("2 of 3 sets");
   });
 
+  const unsent = { ...set, set_index: 2, status: "done", actual_reps: 6, actual_load: 24, actual_effort: { mode: "rir", value: 1 } };
+
   test("takes in the sets that never reached the server over what the page read", () => {
     const [, draft] = draftOf({ items: [{ sets: [set, { ...set, set_index: 2 }] }] });
-    adoptUnsentSets(draft, [{ ...set, set_index: 2, status: "done", actual_reps: 6, actual_load: 24, actual_effort: { mode: "rir", value: 1 } }]);
+    expect(adoptUnsent(draft, { sets: [unsent], undone: [] })).toBe(true);
     expect(draft.rows.map((row) => row.status)).toEqual(["pending", "done"]);
     expect(draft.rows[1]).toMatchObject({ actual_reps: 6, actual_load: 24, effort: { mode: "rir", value: 1 }, notes: "" });
+  });
+
+  test("a set taken back without a connection stays taken back", () => {
+    const actual = { ...unsent, set_index: 1 };
+    const logged = () => draftOf({ items: [{ sets: [{ ...set, actual }] }] })[1];
+    const before = logged();
+    undoSet(before.rows[0]);
+    const after = logged(); // the page read again: the server still holds it
+    expect(after.rows[0].status).toBe("done");
+    adoptUnsent(after, unsentOf(before));
+    expect(after.rows[0].status).toBe("pending");
+  });
+
+  test("never puts a kept set on another exercise the plan has in its place since", () => {
+    const [, draft] = draftOf({ items: [{ sets: [{ ...set, set_index: 2, title: "Bench press" }] }] });
+    expect(adoptUnsent(draft, { sets: [unsent], undone: [] })).toBe(false);
+    expect(draft.rows[0].status).toBe("pending");
+  });
+
+  test("a plan is another once what it asks changes, not once a set is logged", () => {
+    const of = (change) => planKey({ structure: { blocks: [{ items: [{ sets: [{ ...set, ...change }] }] }] } });
+    expect(of({ actual: unsent, outcome: "on_target" })).toBe(of({}));
+    expect(of({ target_load_min: 99 })).not.toBe(of({}));
+    expect(of({ title: "Bench press" })).not.toBe(of({}));
   });
 });
 
@@ -550,11 +604,13 @@ describe("strength capture", () => {
     expect(roundGroup({ format_kind: "superset", rounds: 3, items: [items[0]] })).toBeNull();
   });
 
-  test("a round confirms every member's set at that index", () => {
+  test("a round confirms every member's set at that index, as planned: the suggested figures are not on screen", () => {
     const draft = createStrengthDraft(twoExercises());
+    draft.rows.forEach((row) => { row.start = { set_index: row.set_index, reps: 7, seconds: null, load: 22 }; });
     expect(currentRound(draft, 0)).toBe(1);
     expect(confirmRound(draft, 0, 1)).toBe(true);
     expect(draft.rows.filter((row) => row.set_index === 1).every((row) => row.status === "as_prescribed")).toBe(true);
+    expect(draft.rows.every((row) => row.actual_reps == null && row.actual_load == null)).toBe(true);
     expect(currentRound(draft, 0)).toBe(2);
     expect(confirmRound(draft, 0, 1)).toBe(false);  // nothing pending left in round 1
     confirmRound(draft, 0, 2);

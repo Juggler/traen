@@ -4,6 +4,7 @@ import { flushSync, mount, unmount } from "svelte";
 import StrengthLive from "./StrengthLive.svelte";
 import StrengthSetTable from "./StrengthSetTable.svelte";
 import { interactions } from "../interactions.svelte.js";
+import { readPlace } from "../strengthPlace.js";
 
 const row = (item, set, given = {}) => ({
   block_index: 0, item_index: item, set_index: set, title: ["Back squat", "Pull-up", "Bench press"][item], program_exercise_id: `x${item}`,
@@ -254,5 +255,98 @@ describe("the end", () => {
     expect(interactions.timers.s_live000042).toBeUndefined();
     expect(closed).toHaveBeenCalledOnce();
     expect(fetch.mock.calls.every(([url]) => String(url).includes("/timer"))).toBe(true);
+  });
+});
+
+// The independent review of 2026-12-27, each on what it lost or logged.
+describe("the log behind it", () => {
+  const ID = "s_live000042";
+  const running = (seconds) => ({ [ID]: { running: true, elapsed_seconds: seconds, received_at: at } });
+  const saves = () => fetch.mock.calls.filter(([url]) => String(url).endsWith("/completion")).map(([, init]) => JSON.parse(init.body));
+  const saved = () => new Response(JSON.stringify({ completed: true, activity: { restored_sets: null, duration_minutes: 28 } }));
+  const inList = (label) => { document.querySelector(`#list button[aria-label="${label}"]`).click(); flushSync(); };
+  const later = async (ms) => { await vi.advanceTimersByTimeAsync(ms); at = Date.now(); flushSync(); };
+
+  it("keeps a set logged while an earlier save is on its way, should its own not get through", async () => {
+    open();
+    let land;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => { land = resolve; }));
+    fetch.mockImplementation(() => Promise.reject(new TypeError("offline")));
+    tap(/^Log/);
+    await later(700); // the first save is on its way
+    tap(/Skip rest/);
+    tap(/^Log/);
+    land(saved());
+    await later(3000);
+    expect(log.saveState).toBe("error");
+    expect(readPlace(ID).unsent.sets.map((one) => one.set_index)).toEqual([1, 2]);
+  });
+
+  it("keeps what Log all logged until the server holds it", async () => {
+    open();
+    fetch.mockImplementationOnce(async () => saved());
+    fetch.mockImplementation(() => Promise.reject(new TypeError("offline")));
+    void log.logAll();
+    await later(3000);
+    expect(readPlace(ID).unsent.sets).toHaveLength(3);
+  });
+
+  it("its only set undone, the session is not done: nothing is sent, or the mark is taken back", async () => {
+    open();
+    tap(/^Log/);
+    tap(/^Undo$/, 100);
+    await later(3000);
+    expect(saves()).toEqual([]);
+    tap(/^Log/);
+    await later(3000);
+    tap(/^Undo$/);
+    await later(3000);
+    expect(saves().map((one) => [one.completed, one.strength?.sets.length])).toEqual([[true, 1], [true, 0], [false, undefined]]);
+    expect(log.marked).toBe(false);
+  });
+
+  it("a clock left running ends at the last set done, in either view, and not at a skip", async () => {
+    interactions.timers = running(0);
+    open();
+    tap(/^Log/);
+    await later(20 * 60_000);
+    inList("Set 2 as prescribed");
+    await later(60_000);
+    log.skip(log.draft.rows[2]);
+    flushSync();
+    expect(log.draft.duration_minutes).toBe(21);
+    await later(2 * 3600_000);
+    expect(log.draft.duration_minutes).toBe(20);
+  });
+
+  it("a set logged after the session was finished starts its clock again", () => {
+    interactions.timers = { [ID]: { running: false, elapsed_seconds: 1200, received_at: at } };
+    open();
+    tap(/^Log/);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([expect.stringContaining("/timer/start")]);
+  });
+
+  it("the review stays while the finish is saved, so no set's button comes under the thumb", async () => {
+    open();
+    tap(/^Log/);
+    log.reviewing = true;
+    flushSync();
+    fetch.mockImplementation(() => Promise.reject(new TypeError("offline")));
+    tap(/^Finish session$/);
+    expect(heading()).toBe("Finish here?");
+    await later(3000);
+    expect(heading()).toBe("Finish here?");
+    expect(live().textContent).toContain("Waiting to sync");
+    expect(closed).not.toHaveBeenCalled();
+  });
+
+  it("a clock that did not start can be started from the view", async () => {
+    open();
+    fetch.mockImplementation(async () => new Response("{}", { status: 500 }));
+    await log.startClock();
+    flushSync();
+    fetch.mockClear();
+    tap(/^Start the clock$/);
+    expect(String(fetch.mock.calls[0][0])).toContain("/timer/start");
   });
 });
