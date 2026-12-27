@@ -174,12 +174,15 @@ def test_the_plans_words_on_a_load_are_kept_beside_its_figures(load, label, note
     ([(80, 5), (80, 5), (80, 4)], "80 kg × 5, 5, 4"),
     ([(40, 5), (62.5, 3)], "40 kg × 5 · 62.5 kg × 3"),
     ([(None, 9), (None, 8)], "9, 8 reps"),
+    ([(80, 5), (80, 0)], "80 kg × 5, 0"),
 ])
 def test_last_times_sets_as_one_line(sets, label):
     assert pv._sets_label([StrengthSetActual.model_validate(lifted_set(n, load, reps))
                            for n, (load, reps) in enumerate(sets, 1)]) == label
     each = [StrengthSetActual.model_validate(lifted_set(1, 20.0, 8, side="each_side"))]
     assert pv._sets_label(each) == "20 kg × 8/side"
+    ticked = each[0].model_copy(update={"status": "as_prescribed", "actual_reps": None, "actual_load": None})
+    assert pv._sets_label([ticked]) == "as planned"
 
 
 def test_a_session_carries_last_time_and_where_each_set_starts():

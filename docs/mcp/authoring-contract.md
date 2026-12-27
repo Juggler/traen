@@ -306,8 +306,9 @@ never match on titles. `dose.side` is required: `each_side` means reps per side,
 `alternating` the total.
 
 `priority`, `must_do` or `nice_to_have`, required on every item, a `type: note`
-too, says what survives a session cut short: a strength session is done or
-partial by its `must_do` sets alone.
+too, says what survives a session cut short: a strength session reads done at
+85 % of its `must_do` sets (all of them under 7), else partial; with no
+`must_do` set, all its sets count.
 
 ## Strength sets: `log_activity`'s `strength_sets`
 

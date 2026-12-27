@@ -163,6 +163,8 @@ def test_a_skipped_set_is_not_a_done_one(done, skipped, status):
     ((8, 6), (4, 4), PARTIAL),  # an optional set never makes up for a required one
     ((5, 4), (0, 0), PARTIAL),
     ((7, 6), (0, 0), COMPLETED),
+    ((19, 16), (0, 0), PARTIAL),
+    ((20, 17), (0, 0), COMPLETED),  # a known limit (E-S308): three missed sets can be a whole exercise
     ((0, 0), (4, 3), PARTIAL),  # a session of optional exercises alone is judged on them all
     ((0, 0), (4, 4), COMPLETED),
 ])

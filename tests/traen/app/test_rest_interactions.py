@@ -460,9 +460,20 @@ def test_session_timer_start_stop_and_restore(client, monkeypatch):
     assert client.post("/api/sessions/s_1123abcd45/timer/stop").json() == stopped
     assert client.get("/api/state").json()["timers"]["s_1123abcd45"]["ended_at"] == stopped["ended_at"]
 
-    # Starting a finished session again is a fresh clock.
-    restarted = client.post("/api/sessions/s_1123abcd45/timer/start").json()
-    assert restarted["running"] is True and restarted["started_at"] != body["started_at"]
+
+def test_a_stopped_clock_goes_on_from_what_it_had_counted():
+    """A session finished early and taken up again: it began from nothing, so the first part of it was lost."""
+    aid = provision_user("dev@example.com")
+    at = dt.datetime(2026, 3, 2, 17, tzinfo=dt.timezone.utc)
+    with use_athlete(aid), open_session() as s, time_machine.travel(at, tick=False) as now:
+        store.start_timer(s, "s_1123abcd45")
+        now.shift(20 * 60)
+        store.stop_timer(s, "s_1123abcd45")
+        now.shift(30 * 60)
+        again = store.start_timer(s, "s_1123abcd45")
+        assert (again["running"], again["elapsed_seconds"]) == (True, 20 * 60)
+        now.shift(15 * 60)
+        assert store.stop_timer(s, "s_1123abcd45")["elapsed_seconds"] == 35 * 60
 
 
 def test_two_first_starts_at_once_return_the_one_running_timer():

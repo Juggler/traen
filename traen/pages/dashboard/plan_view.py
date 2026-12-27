@@ -762,7 +762,9 @@ def _normalize_item(
 
 def _sets_label(sets: list[StrengthSetActual]) -> str:
     """Sets as they were done, those in a row at one load together: "80 kg × 5, 5, 4", "40 kg × 5 · 60 kg × 3",
-    "9, 9, 8 reps"."""
+    "9, 9, 8 reps"; "as planned" where one was ticked against a range, which says no figures."""
+    if any((v.actual_reps if v.mode == "reps" else v.actual_seconds) is None for v in sets):
+        return "as planned"
     side = "/side" if sets[0].side == "each_side" else ""
     parts = []
     for load, group in groupby(sets, key=lambda value: value.actual_load):

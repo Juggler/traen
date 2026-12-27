@@ -77,7 +77,8 @@ def test_inside_a_range_the_same_set_of_last_time_is_offered_again():
 @pytest.mark.parametrize("past", [
     _log(7, _done(1, 60, 1)),  # reps under today's fewest: never 60 kg for 3, a set they failed
     _log(7, _done(1, 65, 4)),  # a load outside today's range
-    _log(29, _done(1, 50, 5)),  # more than four weeks ago
+    _log(7, _done(1, 60, 0)),  # a miss
+    _log(22, _done(1, 50, 5)),  # more than three weeks ago
     _log(7, _done(1, None, None, status="as_prescribed")),  # ticked against a range: nothing is known of it
     _log(7, _done(1, 50, 5, status="skipped")),
     _log(0, _done(1, 50, 5)),  # the session's own day is not last time
@@ -88,7 +89,22 @@ def test_a_last_time_that_does_not_fit_leaves_the_plans_own(past):
 
 
 def test_the_oldest_day_a_last_time_is_offered_from():
-    assert _starts(_plan((3, 5), (40, 60)), _log(28, _done(1, 50, 5))) == [(50, 5)]
+    assert _starts(_plan((3, 5), (40, 60)), _log(21, _done(1, 50, 5))) == [(50, 5)]
+
+
+def test_a_missed_set_is_not_offered_as_done():
+    """The third set was missed, and read as if last time ended at the second: it was offered 55 kg for 3 again."""
+    rows = _plan((3, 5), (40, 60), sets=3)
+    log = _log(7, _done(1, 55, 3), _done(2, 55, 3), _done(3, 55, 0))
+    assert _starts(rows, log) == [(55, 3), (55, 3), (40, 5)]
+    assert [one.actual_reps for one in last_time([log], rows, before=DAY, session_id=None).sets] == [3, 3, 0]
+
+
+@pytest.mark.parametrize("newest", [_done(1, 60, 0), _done(1, None, None, status="as_prescribed")])
+def test_last_time_is_the_newest_day_whatever_it_says(newest):
+    """A day of misses, or one ticked against a range, was passed over, and an older day read as last time."""
+    logs = [_log(14, _done(1, 50, 5)), _log(7, newest)]
+    assert last_time(logs, _plan((3, 5), (40, 60)), before=DAY, session_id=None).day == DAY - dt.timedelta(days=7)
 
 
 def test_a_warm_up_and_its_lift_share_an_id_and_never_each_others_last_time():
@@ -107,6 +123,15 @@ def test_the_same_slot_comes_before_the_same_exercise():
 def test_a_timed_set_starts_from_its_planned_seconds():
     (start,) = set_starts(_plan(None, None, unit="bodyweight", seconds=40), None, day=DAY)
     assert (start.seconds, start.reps, start.load) == (40, None, None)
+
+
+@pytest.mark.parametrize(("held", "load"), [(40, 20), (15, 10)])
+def test_a_load_not_held_for_the_planned_seconds_is_not_offered_again(held, load):
+    timed = _done(1, 20, None)
+    log = _log(7, timed._replace(done=timed.done.model_copy(update={"mode": "time", "actual_seconds": held})))
+    rows = _plan(None, (10, 20), seconds=40)
+    (start,) = set_starts(rows, last_time([log], rows, before=DAY, session_id=None), day=DAY)
+    assert (start.load, start.seconds) == (load, 40)
 
 
 def test_an_item_with_no_planned_set_has_no_start():
