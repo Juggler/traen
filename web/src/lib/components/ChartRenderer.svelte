@@ -20,6 +20,8 @@
     trend: () => import("./stats/Trend.svelte"),
     bests: () => import("./stats/Bests.svelte"),
     illnesses: () => import("./stats/Illnesses.svelte"),
+    ai_curve: () => import("./stats/AiCurve.svelte"),
+    ai_zones: () => import("./stats/AiZones.svelte"),
     month_running: () => import("./stats/MonthRunning.svelte"),
   };
   const moduleCache = new Map();

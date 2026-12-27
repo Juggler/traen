@@ -134,6 +134,11 @@ describe("spreadLabels", () => {
     spreadLabels(tight);
     expect(tight[1].y).toBe(12);
   });
+
+  it("goes back up where the last would pass the bottom", () => {
+    const out = spreadLabels([{ y: 20 }, { y: 90 }, { y: 95 }, { y: 100 }], { bottom: 104 });
+    expect(out.map((o) => o.y)).toEqual([20, 74, 89, 104]);
+  });
 });
 
 describe("yearEndLabels", () => {

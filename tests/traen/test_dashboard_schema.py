@@ -11,6 +11,9 @@ from pydantic import ValidationError
 
 from tests.traen.dashboard_plots import option_at, trend_points
 from traen.schemas.dashboard import (
+    AiCurvePlot,
+    AiZonesPlot,
+    AllOutDot,
     BestCurvePlot,
     BestRow,
     BestsPlot,
@@ -20,6 +23,7 @@ from traen.schemas.dashboard import (
     DashboardSnapshot,
     EffortCurve,
     EffortPoint,
+    EstimatedLine,
     HeatmapCell,
     HeatmapPlot,
     IllnessBand,
@@ -88,6 +92,11 @@ def _every_plot() -> list:
             IllnessRow(id="i_illness00002", site="flu"),
         ]),
         MonthRunningPlot(month=date(2026, 9, 1), today=date(2026, 9, 2), values=[0.75, 1.5] + [None] * 28),
+        AiCurvePlot(sport="bike", unit="W", start=TODAY, end=TODAY, days=[TODAY], agents=[3],
+                    lines=[EstimatedLine(anchor="20min", shown=True, medians=[260.0], lows=[255.0], highs=[268.0])],
+                    efforts=[AllOutDot(date=TODAY, size="30 min", value=250.0)]),
+        AiZonesPlot(sport="bike", unit="W", start=TODAY, end=TODAY, weeks=[TODAY],
+                    limits=[[140.0], [190.0], [225.0], [262.0]], tested=[]),
     ]
 
 

@@ -359,7 +359,7 @@
 
   /* A wide screen: the same cards in a grid, the chapters as headings. The size control sets a card's least
      width and its plot's height, and the grid fits as many across as the width holds (the owner, 12-13: use
-     the full width): Small at least 416 px and at most six across, the most cards a chapter holds (three
+     the full width): Small at least 416 px and at most six across (three
      from 1600 px, two at 1280, DESIGN.md "Desktop"; six at 3440), Medium half the row up to 640 px (two up
      to about 1600 px of grid, four at 3440), Large the whole row up to 1200 px (one, two from about 2400 px
      of grid). A track never asks more than the row, so a card never runs past a narrow window; the extra

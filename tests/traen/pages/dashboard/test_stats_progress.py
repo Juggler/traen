@@ -113,15 +113,32 @@ def test_an_ageing_threshold_says_so(seed_coach_db):
     assert ", ageing." in option(snapshot(), "perf.threshold_history", "ftp").takeaway
 
 
-def test_a_threshold_gone_stale_keeps_its_line_and_has_no_number(seed_coach_db):
-    """Past its bands the pipeline selects nothing today: the step line says so and ends empty."""
+def test_a_threshold_gone_stale_ends_its_line_the_day_it_lapsed_and_has_no_number(seed_coach_db):
+    """Past its 98 days the pipeline selects nothing: the line stops there, not today or at the next test."""
     seed_coach_db()
     day = TODAY - dt.timedelta(days=130)
     _seed_candidates(AnchorSport.CYCLING, AnchorId.FTP, "W", (day, 280.0))
     card = option(snapshot(), "perf.threshold_history", "ftp")
-    assert [(step.date, step.value) for step in card.plot.steps] == [(day, 280.0), (TODAY, None)]
+    assert [(step.date, step.value) for step in card.plot.steps] == [
+        (day, 280.0), (day + dt.timedelta(days=99), None)]
     assert (card.value, card.unit, card.caption) == ("—", None, "None in use today")
     assert card.takeaway == "The last was 280 W."
+
+
+def test_a_recorded_test_nobody_stored_is_drawn_for_the_days_the_pipeline_read_it(seed_coach_db):
+    """It is read for 90 days from its own workout, so a test before the last 90 is found only by asking then."""
+    from tests.traen.analytics.threshold_state.evidence_fixtures import protocol_activity
+
+    seed_coach_db()
+    day = TODAY - dt.timedelta(days=250)
+    with open_session() as s:
+        protocol_activity(s, sport=SportType.BIKE, protocol_id="ftp_20min", main_duration_seconds=1200, channel="power",
+                          main_value=300.0, started_at=dt.datetime.combine(day, dt.time(9)))
+    start = day - dt.timedelta(days=30)
+    with open_session() as s:
+        steps = progress.threshold_steps(progress.threshold_replays(s, TODAY, start), AnchorId.FTP, start)
+    assert [(step.date, step.value) for step in steps] == [
+        (start, None), (day, 285.0), (day + dt.timedelta(days=91), None)]
 
 
 def test_no_threshold_on_file_is_one_option_with_no_plot():
@@ -213,7 +230,7 @@ def test_the_bike_card_draws_what_they_could_hold_now_with_its_range(efforts):
     assert list(now) == ["3min", "5min", "12min", "20min", "60min"]  # shorter, the range says too little yet
     assert now["20min"].value == 290 and now["20min"].low < 290 < now["20min"].high
     assert card.takeaway == (
-        f"All-time 310 W, May 2026. Estimate on trial: 20 min all out about 290 W (80% range "
+        f"All-time 310 W, May 2026. traen's estimate, on trial: 20 min all out about 290 W (80% range "
         f"{now['20min'].low:.0f} to {now['20min'].high:.0f}). Last all-out effort: 20 min, Fri 25 Sep.")
     run = option(snap, "perf.best_efforts", "run")
     assert run.plot.estimate == [] and "trial" not in run.takeaway
@@ -229,8 +246,8 @@ def test_the_run_card_draws_a_pace_and_says_the_time(efforts):
     assert now["5km"].value == pytest.approx(3000 / 675 / 1.03, abs=0.001)
     fast, slow = (clock_text(5000 / v) for v in (now["5km"].high, now["5km"].low))
     assert card.takeaway == (
-        f"All-time 4:00 /km, Sep 2026. Estimate on trial: 5 km all out about 19:19 (80% range {fast} to {slow}). "
-        "Last all-out effort: 3 km, Fri 25 Sep.")
+        f"All-time 4:00 /km, Sep 2026. traen's estimate, on trial: 5 km all out about 19:19 "
+        f"(80% range {fast} to {slow}). Last all-out effort: 3 km, Fri 25 Sep.")
 
 
 def test_the_bike_card_says_how_the_trial_goes(monkeypatch):

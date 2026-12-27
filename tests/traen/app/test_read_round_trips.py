@@ -119,7 +119,10 @@ EMAIL = "dev@example.com"
 #
 # Snapshot re-measured 2026-12-25 at 28, two ABOVE (D317): the Rep max card reads the strength logs and the
 # typed maxes, one SELECT each.
-SNAPSHOT_CEILING = 28
+#
+# Snapshot re-measured 2026-12-27 at 29, one ABOVE (D318): the AI estimate cards read the estimates, one SELECT; an
+# athlete who has some adds their all-out efforts, read once per sport. The seeded shape here has none.
+SNAPSHOT_CEILING = 29
 
 # Answer reads are batched by cadence. Once a cadence is represented, more
 # due questions must add ZERO statements (daily by date, others latest-created).

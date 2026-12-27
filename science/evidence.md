@@ -3594,3 +3594,26 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** arithmetic; one study by its abstract, on multiple-choice questions, not of fitness
 - **Checked:** 2026-12-27, by sport-science-reviewer (D318, pre review)
 - **Used in:** `traen/analytics/ai_estimates.py` (`Spread`, `estimated_weeks`); **Status:** current
+
+### E-S307: An all-out effort within a quarter of a duration or distance tests an estimate of that one to about 5 %
+- **Claim:** on traen's usual shapes (E-S290, E-S296) a size 1.25 times longer or shorter moves the power by 1.7 to 2.2 %
+  at 12 to 60 min and by 3.3 to 4.6 % at 3 and 5 min, and the pace by 0.9 to 1.5 % from 1 mile to the half marathon and
+  up to 2.7 % at 1 km. A repeated laboratory trial alone moves 1.3 to 2.9 % at 20 min (E-S139), 2.0 % at 4 min, 2.0 % at
+  5 km and 3.3 % at 1,500 m (E-S296). So the step in size is of the order of the effort's own noise from 12 min and 1 km
+  up, and about twice it at 3 and 5 min, where a gap under about 5 % says nothing. From 1 to 2 min the power curve falls
+  three to four times as steeply as from 10 to 60: 6.3 to 6.7 % for a quarter, 2.7 to 2.8 % for a tenth.
+  So Stats sets an all-out effort beside the estimates of the point nearest its size within a quarter of it (a tenth
+  under 3 min and 1 km), at its own value, never rescaled, with the size it was all out for in the readout. That size is
+  read from the recording at sizes no more than a third apart: on the curve's own few, an even 2-hour race read as its
+  best hour, 6 % under what that rider holds for one. One between two points is named and stands on none; one at the
+  longest size read is not drawn, nor one over well before a minute or 800 m: its best 30 s above 1.3 times its best minute
+  (2.21 / 1.70, E-S290), its 400 m above 1.09 times its 800 m in speed (a judgement). 45 s still reads as a minute, some
+  10 % low. Only what the athlete called all out counts: a race may be paced for what comes after it.
+- **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [MacInnis
+  2019](sources/macinnis-2019-tt-reliability.md), [Klitzke Borszcz 2020](sources/klitzke-borszcz-2020-ftp-reliability.md),
+  [Laursen 2007](sources/laursen-2007-running-time-trial-reliability.md)
+- **Strength:** arithmetic on E-S290's and E-S296's shapes; three small laboratory studies (abstracts) for the noise; the
+  cut-offs are a judgement
+- **Checked:** 2026-12-27, by sport-science-reviewer (D318, pre and post review), figures recomputed
+- **Used in:** `traen/analytics/ai_estimates.py` (`nearest_point`), `traen/analytics/ability_outings.py`
+  (`all_out_efforts`), `traen/pages/dashboard/ai_estimates.py`; **Status:** current

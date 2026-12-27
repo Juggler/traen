@@ -135,4 +135,4 @@ pod's, hills and treadmills are not told apart, and a hard repetition
 with rest after it can pass for an all-out 800 m or 1 km, which would make the curve read fast there.
 
 ## Used by
-E-S290, E-S291, E-S295, E-S296
+E-S290, E-S291, E-S295, E-S296, E-S307
