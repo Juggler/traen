@@ -174,15 +174,13 @@ describe("a row's words", () => {
 });
 
 describe("a strength session done in part", () => {
-  const session = (status, log) => ({ sport: "strength", status, execution: { strength: {
-    planned_set_count: 12, logged_set_count: 6, required_set_count: 8, required_logged_count: 5, ...log } } });
-  it("says how many of its required sets were done, or of them all where none is required", () => {
+  const session = (status) => ({ sport: "strength", status, execution: { judged_sets: [5, 8] } });
+  it("says how many of the sets its status is read from were done", () => {
     expect(setsDone(session("partial"))).toBe("5 of 8 sets");
-    expect(setsDone(session("partial", { required_set_count: 0, required_logged_count: 0 }))).toBe("6 of 12 sets");
   });
   it("says nothing of one done whole, or of another sport", () => {
     expect(setsDone(session("completed"))).toBeNull();
-    expect(setsDone({ sport: "run", status: "partial", execution: { strength: null } })).toBeNull();
+    expect(setsDone({ sport: "run", status: "partial", execution: { judged_sets: null } })).toBeNull();
   });
 });
 

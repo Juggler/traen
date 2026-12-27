@@ -7,7 +7,15 @@ import pytest
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
-from tests.traen.pages.dashboard.week_fixtures import NOW, TODAY, ZONE_TARGET_WEEK_YAML, day_activity, run_week
+from tests.traen.activity_fixtures import add_activity, lifted_set
+from tests.traen.pages.dashboard.week_fixtures import (
+    MIXED_WEEK_YAML,
+    NOW,
+    TODAY,
+    ZONE_TARGET_WEEK_YAML,
+    day_activity,
+    run_week,
+)
 from traen.db.coach_models import PlanSession
 from traen.db.models import ActivityResult
 from traen.db.session import get_engine, open_session, session_scope
@@ -43,6 +51,22 @@ def test_summary_preserves_shifted_completion_and_provenance(seed_coach_db, minu
     assert "structure" not in summary.model_dump()
     assert "deltas" not in summary.execution.model_dump()
     assert TodayPayload.model_validate_json(read.model_dump_json()) == read
+
+
+def test_a_strength_session_done_in_part_says_how_many_sets_on_both_reads(seed_coach_db):
+    """The desktop Calendar and Today read the summary, which held no count to show."""
+    seed_coach_db(weeks={"2026-W27": MIXED_WEEK_YAML})
+    with open_session() as db:
+        lifts = next(sv for sv in pv.build_plan_payload(db, as_of=TODAY, requested_weeks=["2026-W27"]).weeks[0].sessions
+                     if sv.sport == "strength")
+        add_activity(db, datetime.combine(lifts.date, NOW.time()), sport="strength", minutes=20, distance_km=None,
+                     planned_session_id=lifts.id, data_tier="manual", strength_sets=[lifted_set(1, 70, 6)])
+    with open_session() as db, analytics_memo():
+        (full,) = pv.build_plan_payload(db, as_of=lifts.date, requested_weeks=["2026-W27"]).weeks
+        (brief,) = build_today_payload(db, as_of=lifts.date, generated_at=NOW).plan.weeks
+    for week in (full, brief):
+        done = next(sv for sv in week.sessions if sv.id == lifts.id)
+        assert (done.status, done.execution.judged_sets) == ("partial", (1, 3))
 
 
 def test_today_materializes_only_current_and_distant_next_week(seed_coach_db, monkeypatch):

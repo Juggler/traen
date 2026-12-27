@@ -176,10 +176,7 @@ export function verdictWords(session) {
 /** How many of its sets a strength session done in part was, "5 of 8 sets": the ones its status is read from, the
  *  required ones, or every set where all are optional (E-S308). Null for any other session. */
 export function setsDone(session) {
-  const log = session?.status === "partial" ? session.execution?.strength : null;
-  if (!log) return null;
-  const [done, planned] = log.required_set_count ? [log.required_logged_count, log.required_set_count]
-    : [log.logged_set_count, log.planned_set_count];
+  const [done, planned] = (session?.status === "partial" && session.execution?.judged_sets) || [];
   return planned ? `${done} of ${count(planned, "set")}` : null;
 }
 

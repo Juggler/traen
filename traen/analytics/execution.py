@@ -1315,7 +1315,7 @@ def _session_report(
             deltas=[_metric_delta("duration_min", entry.duration_minutes, actual_min)], flags=flags,
             adherence_score=(adherence or {}).get("adherence_score") if applicable else None,
             adherence_verdict=_enum_value((adherence or {}).get("verdict")) if applicable else None,
-            adherence_applicable=applicable, comparison=adherence, reps_as_one_effort=one_effort,
+            adherence_applicable=applicable, comparison=adherence, reps_as_one_effort=one_effort, strength=strength,
         )
 
     # Time-in-zone is a detail read; completion classification above does not use it.

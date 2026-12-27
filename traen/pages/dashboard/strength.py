@@ -36,19 +36,25 @@ def build_strength_view(session: Session, *, as_of: dt.date) -> ViewPayload:
             options.append(_option(part, listed, exercises=len(histories), as_of=as_of))
     if histories and not options:
         options = [CardOption(key="all", chips={"part": "all"}, takeaway=_NO_MAX,
-                              plot=BestsPlot(exercises=len(histories), rows=[_row(history, as_of) for history in others[:_SHOWN]]))]
+                              plot=_rows(others[:_SHOWN], len(histories), as_of))]
     return chip_view(options, [("part", "Body part", _PARTS)], empty=_NO_MAX)
 
 
+def _rows(listed: list[ExerciseHistory], exercises: int, as_of: dt.date) -> BestsPlot:
+    return BestsPlot(exercises=exercises, rows=[_row(history, as_of) for history in listed])
+
+
 def _row(history: ExerciseHistory, as_of: dt.date) -> BestRow:
-    now, last = history.estimate(as_of), history.days[-1] if history.days else None
-    top = max((value.done.actual_load for value in last.sets if value.done.actual_load
-               and value.done.load_semantics == "external"), default=None) if last else None
-    return BestRow(
-        metric=history.title, value=f"≈ {now.one:.0f} {history.unit}" if now else None, exercise=history.key,
-        date=last.log.day if last else history.evidence[-1].day,
-        last=sets_label([value for value in last.sets if top is None or value.done.actual_load == top]) if last else None,
-    )
+    now = history.estimate(as_of)
+    row = BestRow(metric=history.title, value=f"≈ {now.one:.0f} {history.unit}" if now else None,
+                  exercise=history.key, date=history.evidence[-1].day if history.evidence else history.days[-1].log.day)
+    if not history.days:  # its maxes were all typed in
+        return row
+    sets = history.days[-1].sets
+    loads = [value.done.actual_load for value in sets if value.done.actual_load
+             and value.done.load_semantics == "external"]
+    heaviest = [value for value in sets if not loads or value.done.actual_load == max(loads)]
+    return row.model_copy(update={"date": history.days[-1].log.day, "last": sets_label(heaviest)})
 
 
 def _option(part: str, listed: list[ExerciseHistory], *, exercises: int, as_of: dt.date) -> CardOption:
@@ -60,5 +66,5 @@ def _option(part: str, listed: list[ExerciseHistory], *, exercises: int, as_of: 
     return CardOption(
         key=part, chips={"part": part}, value=f"{now.one:.0f}", unit=lead.unit,
         caption=f"{lead.title}, estimated 1 rep max", takeaway=f"{lead.title} {said}.",
-        plot=BestsPlot(exercises=exercises, rows=[_row(history, as_of) for history in listed]),
+        plot=_rows(listed, exercises, as_of),
     )

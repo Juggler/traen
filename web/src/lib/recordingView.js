@@ -82,13 +82,14 @@ export function plannedLine(session) {
 
 /** Where a steady session was planned and how long it was there: "In Z1 for 10 of the 65 min planned". A card can say
  *  Done and the planned minutes over a run that was hardly in its zone, and the zones' chart comes last (the phone
- *  review of 12-27). Null where no zone holds more than half of the planned minutes, or none was compared. */
+ *  review of 12-27). Null where no zone holds more than half of the planned minutes, or the recording has no minutes in
+ *  the system the plan's zone is of (a power target on a ride without a power meter). */
 function steadyLine(session) {
-  const zones = session?.execution?.zones ?? [];
-  if (!comparesZones(zones)) return null;
-  const main = zones.reduce((a, b) => ((b.planned_min ?? 0) > (a.planned_min ?? 0) ? b : a));
+  const all = session?.execution?.zones ?? [];
+  const main = all.reduce((a, b) => ((b.planned_min ?? 0) > (a?.planned_min ?? 0) ? b : a), null);
+  if (!main || !comparesZones(all.filter((z) => z.sport === main.sport && z.metric === main.metric))) return null;
+  if (2 * main.planned_min <= all.reduce((t, z) => t + (z.planned_min ?? 0), 0)) return null;
   const [asked, done] = [main.planned_min, main.actual_min ?? 0].map(Math.round);
-  if (2 * main.planned_min <= zones.reduce((t, z) => t + (z.planned_min ?? 0), 0)) return null;
   return `In ${main.zone} for ${done < asked ? `${done} of ` : ""}the ${asked} min planned`;
 }
 

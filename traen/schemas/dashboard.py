@@ -758,6 +758,7 @@ class ExecutionView(BaseModel):
     sets: list[SetCompareView] = Field(default_factory=list)
     zones: list[ZoneCompareView] = Field(default_factory=list)
     strength: StrengthExecutionSummary | None = None
+    judged_sets: tuple[int, int] | None = None  # as CompletionSummary's
 
 
 class StrengthProgressPoint(BaseModel):
@@ -1238,6 +1239,8 @@ class CompletionSummary(BaseModel):
     executed: bool = True
     provenance: str
     no_device_data: bool = False
+    #: A strength log's sets done and planned, those its status is read from (``StrengthExecutionSummary.judged``).
+    judged_sets: tuple[int, int] | None = None
 
 
 class SessionSummary(BaseModel):

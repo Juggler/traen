@@ -114,7 +114,7 @@ describe("SessionRow state", () => {
     expect(planned).toMatch(/<span class="tt[^"]*">Strength A<\/span>/);
     expect(planned).toMatch(/28 min<\/span>.*<span class="holds[^"]*">Squat, bench and pull-ups<\/span>/s);
     const partial = bare(markup(SessionRow, { session: { ...session, status: "partial",
-      execution: { strength: { required_set_count: 8, required_logged_count: 5 } } } }));
+      execution: { judged_sets: [5, 8] } } }));
     expect(partial).toMatch(/<span class="vd[^"]*">5 of 8 sets<\/span>/);
     expect(partial).toContain("Partial");
   });
