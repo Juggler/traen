@@ -259,7 +259,7 @@ class AuthoritativeAnchor(BaseModel):
     #: ``actions.build_action_flags`` raises ``reject_candidate`` on.
     demoted_as_outlier: bool = False
     #: How many other administrations selection chose among: the candidates it could have
-    #: chosen (``selector._filter_candidates``) other than the selected one and its own other
+    #: chosen (``selector.filter_candidates``) other than the selected one and its own other
     #: row (``retest.same_administration``, a recorded test and its declaration). What
     #: ``promote_candidate`` is gated on: a first test, recorded and declared, replaces nothing.
     #: ``selected_from_n_candidates`` still counts every row. Never serialised (``exclude``).

@@ -3581,3 +3581,16 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-25, by sport-science-reviewer (D317, third part, post review)
 - **Used in:** `traen/pages/strength.py` (`READY_SESSIONS`, `READY_DAYS`, `READY_WITHIN_DAYS`),
   `web/src/lib/components/strength/MaxCard.svelte`; **Status:** current
+
+### E-S306: The spread of a few AI estimates is their disagreement, not how well the athlete's number is known
+- **Claim:** three independent, unbiased estimates would span the true value 75 % of the time (1 − 2 × 0.5³), and three
+  agents of one model reading one athlete's data are not independent: over 350 language models, two that were both wrong
+  on a question gave the same wrong answer 60 % of the time on one leaderboard. traen's own curve
+  misses the next all-out effort by more than about 12 % riding and 9 % running one time in five (E-S291, E-S296), and
+  three agents can agree far closer than that.
+  So traen shows the median of the agents, which one wild estimate cannot carry off, names the band "lowest to highest
+  estimate" and never a range the athlete is likely in, and keeps every estimate away from zones, targets and loads.
+- **Source:** [Kim et al. 2025](sources/kim-2025-correlated-llm-errors.md)
+- **Strength:** arithmetic; one study by its abstract, on multiple-choice questions, not of fitness
+- **Checked:** 2026-12-27, by sport-science-reviewer (D318, pre review)
+- **Used in:** `traen/analytics/ai_estimates.py` (`Spread`, `estimated_weeks`); **Status:** current

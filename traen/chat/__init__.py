@@ -24,7 +24,7 @@ third model call. Its rules, each said once, here:
   compacts again once it is answered.
 - **Search** (``tools``): ``search_conversation`` and ``read_conversation`` find and read any message of the
   thread, with its date, so nothing the athlete said is lost to a summary.
-- **Tools**: the 32 published traen tools, called in process as the athlete (``caller="coach"``, same gates
+- **Tools**: the 33 published traen tools, called in process as the athlete (``caller="coach"``, same gates
   and row-level security), the two chat tools, ``read_training_evidence`` (the plugin's evidence skill), and
   PubMed, which traen proxies (``pubmed``).
 - **Cost**: every request is one ``llm_cost_events`` row (consumer ``coach:turn`` or ``coach:compact``); a

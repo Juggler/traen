@@ -11,7 +11,8 @@ leaves one out, fails the build.
 week with no session of a sport is a row of zeros rather than a missing row.
 
 ``days.illness_id`` is dropped from a snapshot built without the plan store (``snapshot``'s
-``illness`` rule): no view or index names it, so the drop never touches another object.
+``illness`` rule), ``estimates.evidence`` from the advisors' export: no view or index names either, so a
+drop never touches another object.
 """
 
 from __future__ import annotations
@@ -71,6 +72,9 @@ CREATE TABLE thresholds (
     sport TEXT, anchor TEXT, value REAL, unit TEXT, display TEXT, status TEXT, source TEXT,
     evidence_date TEXT, valid_from TEXT, valid_to TEXT
 );
+CREATE TABLE estimates (
+    date TEXT, sport TEXT, source TEXT, kind TEXT, point TEXT, value REAL, unit TEXT, evidence TEXT
+);
 CREATE TABLE peak_efforts (
     activity_key TEXT, date TEXT, sport TEXT, kind TEXT, duration_s INTEGER, distance_m REAL,
     power_w REAL, time_s REAL
@@ -123,6 +127,7 @@ CREATE INDEX ix_zones_key ON zones (activity_key);
 CREATE INDEX ix_wellness_date ON wellness (morning_date);
 CREATE INDEX ix_fitness_date ON fitness (date);
 CREATE INDEX ix_planned_date ON planned_sessions (date);
+CREATE INDEX ix_estimates_date ON estimates (date);
 CREATE INDEX ix_peaks_key ON peak_efforts (activity_key);
 CREATE INDEX ix_strength_key ON strength_sets (activity_key);
 """

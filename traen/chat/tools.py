@@ -53,6 +53,7 @@ LABELS = {
     "thresholds": "Reading thresholds",
     "test_review": "Reviewing a test",
     "declare_threshold": "Recording a threshold",
+    "record_estimate": "Recording an estimate",
     "session_context": "Reading a session",
     "session_structure": "Reading a session",
     "session_stats": "Reading a session",
