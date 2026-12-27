@@ -446,3 +446,22 @@ def test_the_sets_done_are_counted_once(log, done):
     assert performed_set_count(log) == done
     summary = build_strength_execution(_session(), log)
     assert (summary.logged_set_count if summary is not None else 0) == done
+
+
+def test_one_exercise_as_a_required_and_an_optional_item_is_counted_apart():
+    """The two items share a stable id, so one exercise row holds both: the plan's marking goes with the set."""
+    session = _session()
+    item = session.prescription.blocks[0].items[0]
+    session.prescription.blocks[0].items.append(item.model_copy(update={"priority": "nice_to_have"}))
+    assert [row.required for row in build_planned_strength_rows(session)] == [True, True, False, False]
+    summary = build_strength_execution(session, [_actual(1), _actual(2), _actual(1, item_index=1)])
+    assert summary.judged == (2, 2) and summary.optional == (1, 2)
+    assert summary.statement == "Completed 2 of 2 required sets and 1 of 2 optional — 3 at target."
+
+
+def test_a_session_of_optional_exercises_alone_counts_them_all():
+    session = _session()
+    session.prescription.blocks[0].items[0].priority = "nice_to_have"
+    summary = build_strength_execution(session, [_actual(1)])
+    assert summary.judged == (1, 2) and summary.optional == (0, 0)
+    assert summary.statement == "Completed 1 of 2 planned sets — 1 at target."

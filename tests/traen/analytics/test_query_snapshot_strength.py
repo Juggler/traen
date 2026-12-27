@@ -15,7 +15,7 @@ import pytest
 import time_machine
 
 from tests.traen.plan_seed import seed_week
-from traen.analytics.strength_progression import build_strength_progressions
+from traen.analytics.strength_progression import strength_past
 from traen.analytics.training_query import snapshot
 from traen.app import tools
 from traen.app.surface import use_tool_caller
@@ -157,7 +157,7 @@ def test_a_weight_left_to_the_plan_reaches_every_reader(athlete):
             sport="strength", title="Gym", date=dt.date(2026, 10, 5), duration_minutes=30, source="mcp",
             strength_sets=[StrengthSetActual(**_set(0, 1, "done", actual_reps=5, actual_load=75.0))]))
     with use_athlete(athlete), open_session() as s:
-        progression = build_strength_progressions(s, as_of=NOW.date())["program:back-squat"]
+        progression = strength_past(s, as_of=NOW.date()).progressions["program:back-squat"]
         assert [(p.top_load, p.top_reps, p.volume_load) for p in progression.points] == [(75, 5, 375), (80, 5, 720)]
     with use_subject(SUBJECT):
         sets = tools.activity_detail(key)["strength_sets"]
@@ -183,7 +183,7 @@ def test_the_trend_reads_the_plan_as_the_other_reads_do(athlete):
 
     def points() -> list[float]:
         with use_athlete(athlete), open_session() as s:
-            return [p.top_load for p in build_strength_progressions(s, as_of=NOW.date())["program:back-squat"].points]
+            return [p.top_load for p in strength_past(s, as_of=NOW.date()).progressions["program:back-squat"].points]
 
     assert points() == [75, 75, 80]
     with use_athlete(athlete), open_session() as s:

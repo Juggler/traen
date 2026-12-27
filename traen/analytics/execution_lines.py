@@ -6,7 +6,8 @@ that read (WORKLOG D249). There each becomes the one line below. The full sets s
 is read: ``activity_detail`` (``strength_sets``, ``interval_adherence``) and ``session_structure``.
 The dashboard reads ``SessionExecutionReport`` itself and keeps every set.
 
-- :func:`strength_line`: the planned sets done, their outcomes, and each exercise's top load beside
+- :func:`strength_line`: the planned sets done, the required and the optional apart, their outcomes, any
+  required exercise with no set done, and each exercise's top load beside
   the top planned set's range, the delta to the nearer bound only when outside it (``plan 20-24,
   -0.5``). The top set is :func:`traen.analytics.strength_execution.top_set` over ``counted_sets``,
   the one rule the session view and the progression chart read.
@@ -20,13 +21,18 @@ Facts only, in the comparator's own outcome words; neither line judges the sessi
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 
 from traen.analytics.strength_execution import counted_sets, set_as_done, top_set
 from traen.clock_text import clock_text
 from traen.schemas.execution import BoutView, SetView
-from traen.schemas.strength import PERFORMED, StrengthExecutionSummary, StrengthExerciseExecution
+from traen.schemas.strength import (
+    PERFORMED,
+    StrengthExecutionSummary,
+    StrengthExerciseExecution,
+    StrengthSetComparison,
+)
 
 #: The order outcomes are counted in, across both lines: a strength set's
 #: (``StrengthSetOutcome``) and a rep's (``BoutView.outcome``).
@@ -68,15 +74,27 @@ def _top_load(exercise: StrengthExerciseExecution) -> str | None:
 
 
 def strength_line(summary: StrengthExecutionSummary) -> str:
-    """``13/13 sets done: 12 on target, 1 under; top load Back squat 82.5 kg (plan 80-85), ...``."""
+    """``13/13 sets done: 12 on target, 1 under; top load Back squat 82.5 kg (plan 80-85), ...``. With optional
+    exercises, ``8/8 required sets done, 0/4 optional: ...``; a required exercise with no set done is named."""
     rows = [s for e in summary.exercises for s in e.sets]
     done = [s.outcome for s in rows if s.actual is not None and s.actual.status in PERFORMED]
     skipped = [s.outcome for s in rows if s.outcome == "skipped"]
-    line = f"{summary.logged_set_count}/{summary.planned_set_count} sets done"
+    (count, planned), (extra_done, extra) = summary.judged, summary.optional
+    line = f"{count}/{planned} {'required ' if extra else ''}sets done"
+    if extra:
+        line += f", {extra_done}/{extra} optional"
     if outcomes := _outcomes(done + skipped):
         line += f": {outcomes}"
     loads = [text for e in summary.exercises if (text := _top_load(e)) is not None]
-    return line + (f"; top load {', '.join(loads)}" if loads else "")
+    if loads:
+        line += f"; top load {', '.join(loads)}"
+    items: dict[tuple[int, int], list[StrengthSetComparison]] = defaultdict(list)
+    for s in rows:
+        if s.required and s.outcome != "extra":
+            items[s.block_index, s.item_index].append(s)
+    left_out = [sets[0].title for sets in items.values()
+                if not any(s.actual is not None and s.actual.status in PERFORMED for s in sets)]
+    return line + (f"; no set done of {', '.join(left_out)}" if left_out else "")
 
 
 def _fade(bouts: list[BoutView]) -> str | None:

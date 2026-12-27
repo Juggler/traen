@@ -38,7 +38,7 @@ from traen.schemas.activity_detail import ActivityDetailPayload
 from traen.schemas.fuelling import FuellingPlan
 from traen.schemas.plan_vocabulary import KEY_SESSION_RULE
 from traen.schemas.shoes import PlannedShoe, ShoesCard
-from traen.schemas.strength import StrengthExecutionSummary, StrengthSetComparison
+from traen.schemas.strength import StrengthExecutionSummary, StrengthSetComparison, StrengthSetStart
 
 
 class PlotKind(StrEnum):
@@ -717,6 +717,14 @@ class StrengthProgressionView(BaseModel):
     points: list[StrengthProgressPoint]
 
 
+class LastTimeView(BaseModel):
+    """The sets of an exercise the last time it was done before this session (``analytics.strength_suggestion``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    date: date
+    label: str   # "80 kg × 5, 5, 4", "40 kg × 5 · 60 kg × 3"
+
+
 class ExerciseView(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["exercise", "note"] = "exercise"
@@ -725,9 +733,11 @@ class ExerciseView(BaseModel):
     cue: str | None = None
     dose_label: str | None = None     # "3 × 6–8", "2 × 30 s/side"
     load_label: str | None = None     # "67.5–72.5 kg", "Bodyweight", "Light band"
+    load_note: str | None = None      # the plan's words on the load, when the label is its figures
     effort_label: str | None = None   # "RIR 3"
     tempo: str | None = None
     rest_label: str | None = None     # "rest 2:00"
+    rest_seconds: float | None = None
     equipment: list[str] = Field(default_factory=list)
     priority: str = "must_do"
     regression: str | None = None
@@ -735,6 +745,8 @@ class ExerciseView(BaseModel):
     prescription_id: str | None = None
     rep_max: bool = False             # its sets say something of a one rep max, so the log asks the reps left
     sets: list[StrengthSetComparison] = Field(default_factory=list)
+    starts: list[StrengthSetStart] = Field(default_factory=list)  # one a planned set, by set_index
+    last: LastTimeView | None = None
     progression: StrengthProgressionView | None = None
 
 

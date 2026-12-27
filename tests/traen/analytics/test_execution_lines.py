@@ -80,6 +80,20 @@ def test_a_skipped_set_is_counted_a_set_not_logged_is_not_and_body_weight_has_no
     assert strength_line(_summary(("Push-up", sets))) == "1/3 sets done: 1 on target, 1 skipped"
 
 
+def test_required_and_optional_sets_are_counted_apart_and_a_required_exercise_left_out_is_named():
+    squat = [_set("Squat", n, 80, 85, load=82.5) for n in (1, 2)]
+    pull_up = [_set("Pull-up", 1, None, None, status=None, unit="bodyweight")]
+    bench = [_set("Bench press", 1, 60, 60, status=None)]
+    summary = _summary(("Squat", squat), ("Pull-up", pull_up), ("Bench press", bench))
+    for i, exercise in enumerate(summary.exercises):
+        for row in exercise.sets:
+            row.item_index, row.required = i, exercise.title != "Bench press"
+    summary.required_set_count, summary.required_logged_count = 3, 2
+    assert strength_line(summary) == (
+        "2/3 required sets done, 0/1 optional: 2 on target; top load Squat 82.5 kg (plan 80-85); "
+        "no set done of Pull-up")
+
+
 def _rep(order: int, distance: float | None, seconds: float, outcome: str = "on_target", **deltas) -> BoutView:
     return BoutView(order=order, set_id=1, outcome=outcome, planned_distance_m=distance,
                     actual_duration_s=seconds, actual_distance_m=distance,

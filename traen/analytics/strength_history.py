@@ -36,7 +36,7 @@ from traen.db.strength_models import StrengthMax
 from traen.enums import SportType
 from traen.plan.dates import iso_week_of
 from traen.plan.loader import readable_weeks
-from traen.schemas.strength import PERFORMED, StrengthSetActual
+from traen.schemas.strength import PERFORMED, StrengthSetActual, StrengthSetComparison
 from traen.timezone import athlete_day, athlete_zone, utc_bounds_for_local_days
 
 _LB_PER_KG = 2.20462
@@ -101,7 +101,7 @@ class ExerciseHistory(NamedTuple):
         return estimate(self.states[-1], as_of)
 
 
-def exercise_key(done: StrengthSetActual) -> str:
+def exercise_key(done: StrengthSetActual | StrengthSetComparison) -> str:
     return (exercise_identity(done.program_exercise_id, done.prescription_id)
             or f"title:{' '.join(done.title.lower().split())}")
 

@@ -271,12 +271,25 @@ class StrengthSetComparison(BaseModel):
     load_unit: StrengthLoadUnit
     load_semantics: StrengthLoadSemantics
     side: Literal["bilateral", "each_side", "alternating"]
+    #: Whether the plan marks its exercise ``must_do``: the sets a session's status is judged on (E-S307).
+    required: bool = True
     target_effort: StrengthSetEffort | None = None
     #: The middle of the planned effort as reps left (RPE as 10 less them): the rep max reads it
     #: (``analytics.strength_max.reps_left``), no screen does.
     target_reps_left: float | None = Field(default=None, exclude=True)
     outcome: StrengthSetOutcome = "pending"
     actual: StrengthSetActual | None = None
+
+
+class StrengthSetStart(BaseModel):
+    """What one planned set's form starts from (``analytics.strength_suggestion``): offered, never recorded."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    set_index: int = Field(ge=1)
+    reps: int | None = None
+    seconds: float | None = None
+    load: float | None = None
 
 
 class StrengthExerciseExecution(BaseModel):
@@ -311,6 +324,9 @@ class StrengthExecutionSummary(BaseModel):
     #: sets: done as prescribed plus done exactly is the logged count. A set beyond the plan is in
     #: the statement ("N extra recorded") and on its exercise's row.
     logged_set_count: int = 0
+    #: Of the planned and the logged sets, those of ``must_do`` exercises; the rest are optional.
+    required_set_count: int = 0
+    required_logged_count: int = 0
     as_prescribed_count: int = 0
     exact_set_count: int = 0
     skipped_count: int = 0
@@ -321,3 +337,18 @@ class StrengthExecutionSummary(BaseModel):
     notes: str | None = None
     statement: str
     exercises: list[StrengthExerciseExecution] = Field(default_factory=list)
+
+    @property
+    def judged(self) -> tuple[int, int]:
+        """The sets done and planned a session's status is read from: the required ones, or every set of a
+        session whose exercises are all optional (E-S307)."""
+        if self.required_set_count:
+            return self.required_logged_count, self.required_set_count
+        return self.logged_set_count, self.planned_set_count
+
+    @property
+    def optional(self) -> tuple[int, int]:
+        """The optional sets done and planned, beside required ones; (0, 0) where :attr:`judged` counts them."""
+        if not self.required_set_count:
+            return 0, 0
+        return self.logged_set_count - self.required_logged_count, self.planned_set_count - self.required_set_count

@@ -149,6 +149,7 @@ def build_planned_strength_rows(session: PlannedSession) -> list[StrengthSetComp
                     load_unit=load.get("mode") or "bodyweight",
                     load_semantics=_load_semantics(load),
                     side=dose.get("side") or "bilateral",
+                    required=item.get("priority") != "nice_to_have",
                     target_effort=_effort_target(item.get("effort_target") or {}),
                     target_reps_left=_reps_left_target(item.get("effort_target") or {}),
                 ))
@@ -352,7 +353,13 @@ def build_strength_execution(
     ]
     on_target = sum(row.outcome == "on_target" for row in performed)
     skipped = sum(row.outcome == "skipped" for row in comparisons)
-    statement = f"Completed {len(performed)} of {len(planned)} planned sets"
+    required = sum(row.required for row in planned)
+    required_done = sum(row.required for row in performed)
+    if 0 < required < len(planned):
+        statement = (f"Completed {required_done} of {required} required sets and {len(performed) - required_done} of "
+                     f"{len(planned) - required} optional")
+    else:
+        statement = f"Completed {len(performed)} of {len(planned)} planned sets"
     details: list[str] = []
     if performed:
         details.append(f"{on_target} at target")
@@ -366,6 +373,8 @@ def build_strength_execution(
     return StrengthExecutionSummary(
         planned_set_count=len(planned),
         logged_set_count=len(performed),
+        required_set_count=required,
+        required_logged_count=required_done,
         as_prescribed_count=sum(r.actual.status == "as_prescribed" for r in performed),
         exact_set_count=sum(r.actual.status == "done" for r in performed),
         skipped_count=skipped,

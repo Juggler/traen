@@ -7,8 +7,11 @@ from datetime import date
 
 import pytest
 
-from tests.traen.activity_fixtures import add_activity
+from tests.traen.activity_fixtures import add_activity, lifted_set
 from tests.traen.pages.dashboard.week_fixtures import MIXED_WEEK_YAML, TUE_RUN_YAML, ZONE_TARGET_WEEK_YAML, run_week
+from traen.analytics.strength_execution import LoggedSet
+from traen.analytics.strength_history import StrengthLog
+from traen.analytics.strength_progression import StrengthPast
 from traen.db.session import open_session
 from traen.pages.dashboard import plan_view as pv
 from traen.plan.schema import PlannedSession
@@ -19,6 +22,7 @@ from traen.schemas.dashboard import (
     StructureView,
     WeekView,
 )
+from traen.schemas.strength import StrengthSetActual
 
 
 def test_plan_payload_round_trips_and_nests():
@@ -149,8 +153,53 @@ def test_strength_block_normalizer():
     assert ex.dose_label == "3 \xd7 6–8"
     assert ex.load_label == "67.5–72.5 kg"
     assert ex.effort_label == "RIR 3"
-    assert ex.rest_label == "rest 2 min"
+    assert ex.rest_label == "rest 2 min" and ex.rest_seconds == 120
     assert ex.priority == "must_do"
+    assert ex.load_note is None and ex.last is None and ex.starts == []
+
+
+@pytest.mark.parametrize(("load", "label", "note"), [
+    ({"mode": "kg", "min": 28, "max": 28, "note": "the kettlebell in one hand"}, "28 kg", "the kettlebell in one hand"),
+    ({"mode": "bodyweight", "note": "or a light band"}, "Bodyweight", "or a light band"),
+    ({"mode": "kg", "note": "a light band"}, "a light band", None),
+])
+def test_the_plans_words_on_a_load_are_kept_beside_its_figures(load, label, note):
+    """They were dropped wherever the plan gave figures too, so no screen said how to use them."""
+    item = {"type": "exercise", "title": "Calf raise", "load_prescription": load}
+    (block,) = pv.normalize_blocks([{"title": "Main", "items": [item]}])
+    assert (block.items[0].load_label, block.items[0].load_note) == (label, note)
+
+
+@pytest.mark.parametrize(("sets", "label"), [
+    ([(80, 5), (80, 5), (80, 4)], "80 kg × 5, 5, 4"),
+    ([(40, 5), (62.5, 3)], "40 kg × 5 · 62.5 kg × 3"),
+    ([(None, 9), (None, 8)], "9, 8 reps"),
+])
+def test_last_times_sets_as_one_line(sets, label):
+    assert pv._sets_label([StrengthSetActual.model_validate(lifted_set(n, load, reps))
+                           for n, (load, reps) in enumerate(sets, 1)]) == label
+    each = [StrengthSetActual.model_validate(lifted_set(1, 20.0, 8, side="each_side"))]
+    assert pv._sets_label(each) == "20 kg × 8/side"
+
+
+def test_a_session_carries_last_time_and_where_each_set_starts():
+    item = {"type": "exercise", "title": "Back squat", "priority": "must_do", "program_exercise_id": "back-squat",
+            "dose": {"mode": "reps", "sets": 2, "reps": {"min": 3, "max": 5}, "side": "bilateral"},
+            "load_prescription": {"mode": "kg", "min": 70, "max": 90}}
+    session = PlannedSession.model_validate({
+        "id": "s_lower00001", "day": "wed", "sport": "strength", "title": "Lower", "purpose": "hold it",
+        "prescription": {
+            "description": "two sets",
+            "general_info": {"title": "Lower", "purpose": "hold it", "workout_type": "lower", "difficulty": 4,
+                             "estimated_duration_minutes": 20, "equipment_needed": []},
+            "blocks": [{"block_type": "main", "title": "Main", "format": {"kind": "straight_sets"}, "items": [item]}],
+        },
+    })
+    done = StrengthSetActual.model_validate(lifted_set(1, 80, 4))
+    past = StrengthPast([StrengthLog(dt.date(2026, 6, 24), "k", "s_earlier", [LoggedSet(done, None, None, False)])], {})
+    exercise = pv._structure_view(session, past=past, day=dt.date(2026, 7, 1)).blocks[0].items[0]
+    assert (exercise.last.date, exercise.last.label) == (dt.date(2026, 6, 24), "80 kg × 4")
+    assert [(start.set_index, start.load, start.reps) for start in exercise.starts] == [(1, 80, 4), (2, 80, 4)]
 
 
 def _swim_session():
