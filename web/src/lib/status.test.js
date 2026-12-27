@@ -28,6 +28,13 @@ describe("effectiveStatus", () => {
     expect(effectiveStatus(s, { s_1: false })).toBe("completed");
   });
 
+  test("a session under way is still to do, whatever its first sets made of it, and never missed at midnight", () => {
+    const s = { id: "s_1", date: "2026-06-29", status: "partial", execution: { executed: true, provenance: "manual_logged" } };
+    expect(effectiveStatus(s, { s_1: "live" }, "2026-06-29")).toBe("today");
+    expect(effectiveStatus(s, { s_1: "live" }, "2026-06-30")).toBe("today");
+    expect(effectiveStatus({ ...s, execution: { provenance: "garmin_matched" } }, { s_1: "live" }, "2026-06-29")).toBe("partial");
+  });
+
   test("only the matching id's overlay entry is consulted", () => {
     const s = { id: "s_1", status: "missed" };
     expect(effectiveStatus(s, { s_2: true })).toBe("missed");

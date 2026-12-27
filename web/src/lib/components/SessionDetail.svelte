@@ -31,6 +31,7 @@
   import SessionStructure from "./SessionStructure.svelte";
   import ShoePick from "./ShoePick.svelte";
   import StatusBadge from "./StatusBadge.svelte";
+  import StrengthLive from "./StrengthLive.svelte";
   import StrengthSetTable from "./StrengthSetTable.svelte";
   import SwimReportComposer from "./SwimReportComposer.svelte";
   import { interactions, toggleCompletion, addComment, loadSessionReport, sessionReports } from "../interactions.svelte.js";
@@ -39,7 +40,8 @@
   import { goTo } from "../routes.js";
   import { photoFor } from "../photos.js";
   import { fmtDate, localToday } from "../dates.js";
-  import { completionLocked, isExecuted, strengthCapture } from "../status.js";
+  import { closeLog, sessionNav } from "../sessionNav.svelte.js";
+  import { completionLocked, isExecuted } from "../status.js";
   import { doneFigures, doneWhen, doneWhere, plannedLine, showsRecording } from "../recordingView.js";
   import { asLine, athleteNotes, noteParagraphs, SPORT_LABEL } from "../words.js";
   import { amountOf, keyFigures, mainSet, planDistance, sessionActions, splitAmount, strengthCounts, targetParts } from "../sessionView.js";
@@ -96,16 +98,20 @@
   // already claimed the session: that completion is device-owned, not the athlete's to un-toggle.
   // A manual mark stays an interactive toggle: un-marking deletes the manual activity row.
   const locked = $derived(completionLocked(session));
-  // A strength session goes "completed" on its first logged set. While sets are still
-  // outstanding, say so rather than claiming a session that isn't finished.
-  const capture = $derived(session ? strengthCapture(session) : null);
-  const logging = $derived(capture != null && !capture.complete && !locked ? capture : null);
   const kind = $derived(session?.structure?.kind);
-  // The strength log's live counts, before any autosave, and the log itself, whose "log the rest
-  // as prescribed" is the primary action while sets are left.
-  let strengthLive = $state(null);
-  let strengthLog = $state(null);
-  const actions = $derived(session ? sessionActions(session, kind === "strength" ? strengthLive : null) : null);
+  // The strength log (StrengthLog), which its exercise list makes: what it holds before any autosave.
+  let strengthLog = $state.raw(null);
+  const actions = $derived(session ? sessionActions(session, strengthLog?.stage ?? null) : null);
+  // A strength session goes "completed" on its first logged set. While it is under way, say so rather than claiming a
+  // session that isn't finished.
+  const logging = $derived(actions?.primary?.kind === "resume" ? strengthLog.progress.required : null);
+  // The log one set at a time, over the screen; the week's side panel opens it on the session's own page.
+  const live = $derived(!embedded && sessionNav.log && !!strengthLog && !locked && !!actions && session.status !== "planned");
+  function openLog({ start = false } = {}) {
+    if (start) void strengthLog.startClock();
+    goTo({ kind: "session", id: session.id, log: true });
+  }
+  let sets = $state(null);
 
   // Fetch the record once the session has an activity to attach it to.
   //
@@ -253,19 +259,8 @@
   </Button>
 {/snippet}
 
-{#snippet logRow()}
-  {#if actions?.primary?.kind === "log"}
-    <!-- The strength log's primary action, directly under the sets it logs. -->
-    <div class="logrow">
-      <Button variant="primary" full chevron={false} aria-describedby="{uid}-loghint"
-              onclick={() => strengthLog?.logAll()}>{actions.primary.label}</Button>
-      <p class="loghint" id="{uid}-loghint">Each set is logged as prescribed. You can change any of them afterwards.</p>
-    </div>
-  {/if}
-{/snippet}
-
 {#snippet structure()}
-  <section class="card" aria-labelledby="{uid}-structure">
+  <section class="card" aria-labelledby="{uid}-structure" bind:this={sets}>
     <h2 class="h" id="{uid}-structure">{kind === "strength" ? "Exercises" : "Session structure"}</h2>
     {#if spread}
       <!-- The plan as it was drawn before the session: how hard it was meant to be, and its profile. -->
@@ -276,7 +271,7 @@
     {/if}
     <div class="steps">
       {#if kind === "strength"}
-        <StrengthSetTable {session} {locked} bind:live={strengthLive} bind:this={strengthLog} after={logRow} />
+        <StrengthSetTable {session} {locked} bulk={actions?.primary?.kind === "log"} bind:log={strengthLog} />
       {:else if kind === "endurance" && hasStructure}
         <SessionStructure steps={session.structure.steps} main={main?.top ?? null} />
       {:else}
@@ -422,7 +417,8 @@
       {#if executed}<p class="ms-name">{planned ?? "Planned"}</p>{/if}
       <div class="ms-figs">
         <FigureBlock value={counts.exercises} caption={counts.exercises === 1 ? "Exercise" : "Exercises"} size="normal" />
-        {#if counts.sets}<FigureBlock value={counts.sets} caption={counts.sets === 1 ? "Set" : "Sets"} size="normal" />{/if}
+        {#if counts.sets}<FigureBlock value={counts.sets} caption={counts.optional ? "Required sets" : counts.sets === 1 ? "Set" : "Sets"} size="normal" />{/if}
+        {#if counts.optional}<FigureBlock value={counts.optional} caption="Optional" size="normal" />{/if}
       </div>
     </section>
   {/if}
@@ -459,6 +455,18 @@
         {/if}
       </div>
     </section>
+  {/if}
+  {#if actions?.primary?.kind === "start" || actions?.primary?.kind === "resume"}
+    <!-- A strength session of the day starts here, on its first screen: it opens one set at a time. -->
+    <div class="actions">
+      {#if actions.primary.kind === "start"}
+        <Button variant="primary" full onclick={() => openLog({ start: true })}>Start session</Button>
+        <button type="button" class="addnote after" onclick={() => sets?.scrollIntoView({ block: "start", behavior: "smooth" })}>Log it afterwards</button>
+      {:else}
+        <Button variant="primary" full aria-describedby="{uid}-at" onclick={() => openLog()}>Resume</Button>
+        <p class="at" id="{uid}-at">{strengthLog.whereLine}</p>
+      {/if}
+    </div>
   {/if}
   {#if actionRow}
     <!-- Marking it done by hand: one toggle in one place, whatever its look, so a mark or an unmark
@@ -519,6 +527,8 @@
     <DetailColumns {spread} bare={!told && !drawn} {card} main={happened} {more} own={record} {plan} />
   {/if}
 </div>
+<!-- Outside the column: its container would hold a fixed view inside itself. -->
+{#if live}<StrengthLive {session} log={strengthLog} onclose={closeLog} />{/if}
 
 <style>
   /* The shell's column (`--column`, desk.js: 640 px up to a desktop's), centred beside the side navigation;
@@ -565,8 +575,8 @@
   /* The actions: the session's one primary action, then what else it offers. */
   .actions { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5); }
   .toggle { display: flex; flex-direction: column; }
-  .logrow { display: flex; flex-direction: column; gap: var(--space-2); }
-  .loghint { margin: 0; font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); text-align: center; }
+  .at { margin: 0; font: 500 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-2); text-align: center; }
+  .addnote.after { align-self: center; }
   .swum { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   .swum[hidden] { display: none; }
   /* A swim's other way to finish, under its report: the words, and the toggle beside them. */

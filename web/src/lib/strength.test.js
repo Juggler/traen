@@ -1,25 +1,36 @@
 import { describe, expect, test, vi } from "vitest";
 import {
   adoptRestoredSets,
+  adoptUnsentSets,
+  besideLine,
+  commitTyped,
   confirmRound,
   createStrengthSaveQueue,
   createStrengthDraft,
   currentRound,
-  editExact,
   exerciseState,
+  formStart,
+  liveOrder,
   liveOutcome,
-  markAllAsPrescribed,
   markStrengthDraftSaved,
   nextPendingExercise,
+  nextRow,
   repsLeftOf,
   repsLeftRow,
+  restAfter,
   roundGroup,
+  rowKey,
   rowsForExercise,
   serializeStrengthDraft,
-  setAsPrescribed,
+  setLabel,
+  setsLeft,
+  setsLine,
+  stepAmount,
+  stepLoad,
   strengthDraftIssues,
   strengthProgress,
   strengthTargetLabel,
+  tickSet,
 } from "./strength.js";
 
 const set = {
@@ -67,6 +78,17 @@ const twoExercises = () => ({
   },
 });
 
+/** What the list does with a row: its tick, a field typed in and left, and "Log all sets". */
+const tick = (draft, index = 0) => {
+  const row = draft.rows[index];
+  tickSet(rowsForExercise(draft, row.block_index, row.item_index), row);
+};
+const typeIn = (row, field, value) => {
+  row.typed = { [field]: value };
+  commitTyped(row);
+};
+const logLeft = (draft) => setsLeft(draft).forEach((row) => { row.status = "as_prescribed"; });
+
 describe("the set whose reps left the log asks for", () => {
   /** An exercise's rows, each `[status, planned load, typed load, typed reps]`, planned at 5 reps. */
   const rows = (...given) => given.map(([status, load, actual_load = null, actual_reps = null], i) => ({
@@ -97,6 +119,93 @@ describe("the set whose reps left the log asks for", () => {
   });
 });
 
+describe("one set at a time", () => {
+  const given = (load, reps) => ({ target_load_min: load, target_load_max: load, target_reps_min: reps, target_reps_max: reps });
+  const draftOf = (block) => {
+    const one = { ...session, structure: { kind: "strength", blocks: [block] } };
+    return [one, createStrengthDraft(one)];
+  };
+
+  test("goes exercise by exercise, and round by round where the block is done in rounds", () => {
+    const superset = twoExercises();
+    const order = (value) => liveOrder(value, createStrengthDraft(value)).map(rowKey);
+    expect(order(superset)).toEqual(["0:0:1", "0:1:1", "0:0:2", "0:1:2"]);
+    superset.structure.blocks[0].format_kind = "straight_sets";
+    expect(order(superset)).toEqual(["0:0:1", "0:0:2", "0:1:1", "0:1:2"]);
+  });
+
+  test("the next set is the one after, and past the end the first still waiting", () => {
+    const value = twoExercises();
+    const rows = liveOrder(value, createStrengthDraft(value));
+    rows[1].status = "skipped";
+    expect(rowKey(nextRow(rows))).toBe("0:0:1");
+    expect(rowKey(nextRow(rows, "0:0:1"))).toBe("0:0:2");
+    expect(rowKey(nextRow(rows, "0:1:2"))).toBe("0:0:1");
+    rows.forEach((row) => { row.status = "as_prescribed"; });
+    expect(nextRow(rows, "0:0:1")).toBeNull();
+  });
+
+  test("rests as the exercise says, and between the rounds of a superset as its block says", () => {
+    const value = twoExercises();
+    const [block] = value.structure.blocks;
+    block.rest_between_rounds_seconds = 90;
+    block.items[0].rest_seconds = 15;
+    const [a1, b1] = liveOrder(value, createStrengthDraft(value));
+    expect([restAfter(value, a1), restAfter(value, b1)]).toEqual([15, 90]);
+    block.format_kind = "straight_sets";
+    expect(restAfter(value, b1)).toBeNull();
+  });
+
+  test("a load changed on one set is the next one's too, but a warm-up's heavier set keeps its own", () => {
+    const starts = [50, 80, 100, 100].map((load, i) => ({ set_index: i + 1, reps: 5, seconds: null, load }));
+    const [, draft] = draftOf({ items: [{ starts, sets: starts.map(({ load }, i) => ({ ...set, ...given(load, 5), set_index: i + 1 })) }] });
+    const [warm, ramp, first, second] = draft.rows;
+    Object.assign(warm, { status: "done", actual_reps: 5, actual_load: 45 });
+    expect(formStart(draft.rows, ramp).load).toBe(80);
+    Object.assign(first, { status: "done", actual_reps: 3, actual_load: 95 });
+    expect(formStart(draft.rows, second)).toEqual({ reps: 5, seconds: null, load: 95 }); // the reps stay the plan's
+    first.status = "skipped";
+    expect(formStart(draft.rows, second).load).toBe(100);
+  });
+
+  test("steps a load by a plate a side, a light one by a kilogram, and nothing under zero", () => {
+    const kg = { load_unit: "kg" };
+    expect([stepLoad(kg, 80, 1), stepLoad(kg, "82,5", -1), stepLoad(kg, 20, -1), stepLoad(kg, 20, 1), stepLoad(kg, 0, -1)])
+      .toEqual([82.5, 80, 19, 22.5, 0]);
+    expect(stepLoad({ load_unit: "lb" }, 100, 1)).toBe(105);
+    expect([stepAmount({ mode: "reps" }, 5, -1), stepAmount({ mode: "reps" }, 0, -1), stepAmount({ mode: "time" }, 5, -1)]).toEqual([4, 0, 5]);
+  });
+
+  test("says a set in the words its button logs it with", () => {
+    const said = (change, values) => setLabel({ ...set, side: "bilateral", ...change }, values);
+    expect(said({}, { reps: "5", load: "107,5" })).toBe("107.5 kg × 5");
+    expect(said({ side: "each_side" }, { reps: 8, load: 24 })).toBe("24 kg × 8/side");
+    expect(said({ load_unit: "bodyweight", load_semantics: "added_to_bodyweight" }, { reps: 6, load: 10 })).toBe("+10 kg × 6");
+    expect(said({ load_unit: "bodyweight", load_semantics: "bodyweight" }, { reps: 1, load: null })).toBe("1 rep");
+    expect(said({ mode: "time", load_unit: "bodyweight", load_semantics: "bodyweight" }, { seconds: 30 })).toBe("30 s");
+  });
+
+  test("counts the required sets, with the skipped and the optional beside them", () => {
+    const [, draft] = draftOf({ items: [{ sets: [set, { ...set, set_index: 2 }, { ...set, set_index: 3, required: false }] }] });
+    const said = () => [setsLine(strengthProgress(draft)), besideLine(strengthProgress(draft))];
+    expect(said()).toEqual(["0 of 2 required sets", "1 optional"]);
+    draft.rows[0].status = "as_prescribed";
+    draft.rows[1].status = "skipped";
+    expect(said()).toEqual(["1 of 2 required sets", "1 skipped · 1 optional"]);
+    draft.rows[2].status = "done";
+    expect(besideLine(strengthProgress(draft))).toBe("1 skipped · 1 of 1 optional");
+    draft.rows.forEach((row) => { row.required = false; }); // all optional: they are what there is to do
+    expect(said()[0]).toBe("2 of 3 sets");
+  });
+
+  test("takes in the sets that never reached the server over what the page read", () => {
+    const [, draft] = draftOf({ items: [{ sets: [set, { ...set, set_index: 2 }] }] });
+    adoptUnsentSets(draft, [{ ...set, set_index: 2, status: "done", actual_reps: 6, actual_load: 24, actual_effort: { mode: "rir", value: 1 } }]);
+    expect(draft.rows.map((row) => row.status)).toEqual(["pending", "done"]);
+    expect(draft.rows[1]).toMatchObject({ actual_reps: 6, actual_load: 24, effort: { mode: "rir", value: 1 }, notes: "" });
+  });
+});
+
 describe("strength capture", () => {
   test("keeps range targets visible without preselecting an invented exact", () => {
     const draft = createStrengthDraft(session);
@@ -108,7 +217,7 @@ describe("strength capture", () => {
 
   test("as prescribed serializes without fake reps or load", () => {
     const draft = createStrengthDraft(session);
-    setAsPrescribed(draft.rows[0]);
+    tick(draft);
     const actual = serializeStrengthDraft(draft).sets[0];
     expect(actual.status).toBe("as_prescribed");
     expect(actual.actual_reps).toBeNull();
@@ -117,8 +226,8 @@ describe("strength capture", () => {
 
   test("an exact edit switches to done and preserves side semantics", () => {
     const draft = createStrengthDraft(session);
-    editExact(draft.rows[0], "actual_reps", "7");
-    editExact(draft.rows[0], "actual_load", "22.5");
+    typeIn(draft.rows[0], "actual_reps", "7");
+    typeIn(draft.rows[0], "actual_load", "22.5");
     const actual = serializeStrengthDraft(draft).sets[0];
     expect(actual).toMatchObject({
       status: "done",
@@ -128,14 +237,26 @@ describe("strength capture", () => {
     });
   });
 
-  test("tapping an exact row never wipes athlete-entered values", () => {
+  test("the tick takes a logged set back, and a second one brings it back as it was", () => {
     const draft = createStrengthDraft(session);
-    editExact(draft.rows[0], "actual_reps", "7");
-    editExact(draft.rows[0], "actual_load", "22.5");
-    expect(setAsPrescribed(draft.rows[0])).toBe(false);
-    expect(serializeStrengthDraft(draft).sets[0]).toMatchObject({
-      status: "done", actual_reps: 7, actual_load: 22.5,
-    });
+    typeIn(draft.rows[0], "actual_reps", "7");
+    typeIn(draft.rows[0], "actual_load", "22,5");
+    tick(draft);
+    expect(serializeStrengthDraft(draft).sets).toEqual([]);
+    tick(draft);
+    expect(serializeStrengthDraft(draft).sets[0]).toMatchObject({ status: "done", actual_reps: 7, actual_load: 22.5 });
+  });
+
+  test("a figure half typed is not the set's yet: a save meanwhile carries what the set held", () => {
+    const draft = createStrengthDraft(session);
+    typeIn(draft.rows[0], "actual_reps", "12");
+    draft.rows[0].typed = { actual_reps: "1" };
+    expect(serializeStrengthDraft(draft).sets[0].actual_reps).toBe(12);
+    expect(strengthProgress(draft)).toMatchObject({ done: 1, pending: 0 });
+    draft.rows[0].typed = { actual_reps: "" };
+    expect(commitTyped(draft.rows[0])).toBe(true);
+    expect(draft.rows[0].status).toBe("pending"); // emptied, so not logged any more
+    expect(commitTyped(draft.rows[0])).toBe(false); // nothing typed since
   });
 
   test("effort recorded elsewhere survives a dashboard edit", () => {
@@ -149,7 +270,7 @@ describe("strength capture", () => {
       ...session,
       structure: { kind: "strength", blocks: [{ items: [{ sets: [logged] }] }] },
     });
-    editExact(draft.rows[0], "actual_reps", "7");
+    typeIn(draft.rows[0], "actual_reps", "7");
     expect(serializeStrengthDraft(draft).sets[0]).toMatchObject({
       status: "done", actual_reps: 7, actual_effort: { mode: "rpe", value: 8 },
     });
@@ -164,15 +285,15 @@ describe("strength capture", () => {
       ...session,
       structure: { kind: "strength", blocks: [{ items: [{ sets: [logged] }] }] },
     });
-    setAsPrescribed(draft.rows[0]);
+    tick(draft);
     expect(draft.rows[0]).toMatchObject({ status: "pending", effort: null });
     expect(serializeStrengthDraft(draft).sets).toEqual([]);
   });
 
   test("load-only input is visible as incomplete without deleting confirmation", () => {
     const draft = createStrengthDraft(session);
-    setAsPrescribed(draft.rows[0]);
-    editExact(draft.rows[0], "actual_load", "24");
+    tick(draft);
+    typeIn(draft.rows[0], "actual_load", "24");
     expect(draft.rows[0].status).toBe("as_prescribed");
     expect(strengthDraftIssues(draft)[0].message).toContain("enter reps");
     expect(serializeStrengthDraft(draft).sets[0]).toMatchObject({
@@ -180,24 +301,27 @@ describe("strength capture", () => {
     });
   });
 
-  test("log remaining preserves exact and partial rows, and says nothing changed", () => {
+  test("log remaining leaves a row with anything entered in it", () => {
     const draft = createStrengthDraft({
       ...session,
       structure: { kind: "strength", blocks: [{ items: [{ sets: [set, { ...set, set_index: 2 }] }] }] },
     });
-    editExact(draft.rows[0], "actual_reps", "7");
-    editExact(draft.rows[0], "actual_load", "22.5");
-    editExact(draft.rows[1], "actual_load", "20");
-    expect(markAllAsPrescribed(draft)).toBe(false);
+    typeIn(draft.rows[0], "actual_reps", "7");
+    typeIn(draft.rows[0], "actual_load", "22.5");
+    typeIn(draft.rows[1], "actual_load", "20");
+    expect(setsLeft(draft)).toEqual([]);
     expect(draft.rows[0]).toMatchObject({ status: "done", actual_reps: "7", actual_load: "22.5" });
     expect(draft.rows[1]).toMatchObject({ status: "pending", actual_load: "20" });
   });
 
-  test("log remaining says when it confirmed a row", () => {
-    const draft = createStrengthDraft(session);
-    expect(markAllAsPrescribed(draft)).toBe(true);
-    expect(draft.rows[0].status).toBe("as_prescribed");
-    expect(markAllAsPrescribed(draft)).toBe(false);
+  test("log remaining is of the required sets: an optional one is never logged for the athlete", () => {
+    const draft = createStrengthDraft({
+      ...session,
+      structure: { kind: "strength", blocks: [{ items: [{ sets: [set, { ...set, set_index: 2, required: false }] }] }] },
+    });
+    expect(setsLeft(draft).map((row) => row.set_index)).toEqual([1]);
+    draft.rows[0].required = false; // a session of optional exercises alone: each of them counts
+    expect(setsLeft(draft).map((row) => row.set_index)).toEqual([1, 2]);
   });
 
   // The same class as the words below (OD-8): a blank form opened after an un-tick holds no duration, only
@@ -241,8 +365,8 @@ describe("strength capture", () => {
 
   test("serialization normalizes values to server bounds", () => {
     const draft = createStrengthDraft(session);
-    editExact(draft.rows[0], "actual_reps", "1001");
-    editExact(draft.rows[0], "actual_load", "2400");
+    typeIn(draft.rows[0], "actual_reps", "1001");
+    typeIn(draft.rows[0], "actual_load", "2400");
     draft.duration_minutes = 700;
     draft.held.duration_minutes = true;
     draft.rpe = 11;
@@ -354,25 +478,25 @@ describe("strength capture", () => {
   test("live outcome reacts to a tap instead of waiting for the server", () => {
     const draft = createStrengthDraft(session);
     expect(liveOutcome(draft.rows[0])).toBe("pending");
-    setAsPrescribed(draft.rows[0]);
+    tick(draft);
     expect(liveOutcome(draft.rows[0])).toBe("on_target");
 
     const under = createStrengthDraft(session);
-    editExact(under.rows[0], "actual_reps", "4");        // target 6–8
+    typeIn(under.rows[0], "actual_reps", "4");        // target 6–8
     expect(liveOutcome(under.rows[0])).toBe("under");
 
     const over = createStrengthDraft(session);
-    editExact(over.rows[0], "actual_reps", "12");
+    typeIn(over.rows[0], "actual_reps", "12");
     expect(liveOutcome(over.rows[0])).toBe("over");
 
     const inRange = createStrengthDraft(session);
-    editExact(inRange.rows[0], "actual_reps", "7");
-    editExact(inRange.rows[0], "actual_load", "22");     // target 20–24
+    typeIn(inRange.rows[0], "actual_reps", "7");
+    typeIn(inRange.rows[0], "actual_load", "22");     // target 20–24
     expect(liveOutcome(inRange.rows[0])).toBe("on_target");
 
     const mixed = createStrengthDraft(session);
-    editExact(mixed.rows[0], "actual_reps", "4");        // under
-    editExact(mixed.rows[0], "actual_load", "30");       // over
+    typeIn(mixed.rows[0], "actual_reps", "4");        // under
+    typeIn(mixed.rows[0], "actual_load", "30");       // over
     expect(liveOutcome(mixed.rows[0])).toBe("adjusted");
 
     const skipped = createStrengthDraft(session);
@@ -382,31 +506,31 @@ describe("strength capture", () => {
 
   test("progress and exercise state count only confirmed rows", () => {
     const draft = createStrengthDraft(twoExercises());
-    expect(strengthProgress(draft)).toMatchObject({ planned: 4, logged: 0, complete: false });
+    expect(strengthProgress(draft)).toMatchObject({ planned: 4, done: 0, pending: 4 });
     expect(exerciseState(rowsForExercise(draft, 0, 0))).toBe("pending");
 
-    setAsPrescribed(draft.rows[0]);
+    tick(draft);
     expect(exerciseState(rowsForExercise(draft, 0, 0))).toBe("partial");
-    setAsPrescribed(draft.rows[1]);
+    tick(draft, 1);
     expect(exerciseState(rowsForExercise(draft, 0, 0))).toBe("done");
 
-    markAllAsPrescribed(draft);
-    expect(strengthProgress(draft)).toMatchObject({ planned: 4, logged: 4, pending: 0, complete: true });
+    logLeft(draft);
+    expect(strengthProgress(draft)).toMatchObject({ planned: 4, done: 4, pending: 0 });
   });
 
   test("auto-advance walks forward, wraps once, then stops", () => {
     const draft = createStrengthDraft(twoExercises());
     expect(nextPendingExercise(draft, null)).toBe("0:0");
 
-    draft.rows.filter((row) => row.item_index === 0).forEach(setAsPrescribed);
+    draft.rows.filter((row) => row.item_index === 0).forEach((row) => { row.status = "as_prescribed"; });
     expect(nextPendingExercise(draft, "0:0")).toBe("0:1");
 
     // Finishing the last exercise wraps back to one left behind earlier.
     const skipped = createStrengthDraft(twoExercises());
-    skipped.rows.filter((row) => row.item_index === 1).forEach(setAsPrescribed);
+    skipped.rows.filter((row) => row.item_index === 1).forEach((row) => { row.status = "as_prescribed"; });
     expect(nextPendingExercise(skipped, "0:1")).toBe("0:0");
 
-    markAllAsPrescribed(draft);
+    logLeft(draft);
     expect(nextPendingExercise(draft, "0:1")).toBeNull();
   });
 
@@ -441,7 +565,7 @@ describe("strength capture", () => {
     // A load without reps stays pending so validation can ask for the dose.
     // Confirming the round must not overwrite it with the prescription.
     const draft = createStrengthDraft(twoExercises());
-    editExact(draft.rows[0], "actual_load", "22.5");
+    typeIn(draft.rows[0], "actual_load", "22.5");
     expect(confirmRound(draft, 0, 1)).toBe(true);   // the other member still confirms
     expect(draft.rows[0]).toMatchObject({ status: "pending", actual_load: "22.5" });
     expect(strengthDraftIssues(draft)[0].message).toContain("enter reps");
@@ -463,13 +587,13 @@ describe("strength capture", () => {
       structure: { kind: "strength", blocks: [{ items: [{ sets: [set, { ...set, set_index: 2 }, extra] }] }] },
     });
     // Planned progress must agree with the server's planned_set_count of 2.
-    expect(strengthProgress(draft)).toMatchObject({ planned: 2, logged: 0, complete: false });
+    expect(strengthProgress(draft)).toMatchObject({ planned: 2, done: 0, pending: 2 });
     expect(liveOutcome(draft.rows[2])).toBe("extra");
     // The rail still reflects what is on screen, extras included.
     expect(exerciseState(rowsForExercise(draft, 0, 0))).toBe("partial");
 
-    markAllAsPrescribed(draft);
-    expect(strengthProgress(draft)).toMatchObject({ planned: 2, logged: 2, complete: true });
+    logLeft(draft);
+    expect(strengthProgress(draft)).toMatchObject({ planned: 2, done: 2, pending: 0 });
     expect(liveOutcome(draft.rows[2])).toBe("extra");
   });
 
@@ -548,7 +672,7 @@ describe("adoptRestoredSets", () => {
     });
     expect(draft.rows[0].effort).not.toBe(exact.actual_effort);
     expect(draft.rows[1]).toMatchObject({ status: "pending", actual_reps: null, persisted_actual: null });
-    expect(strengthProgress(draft)).toMatchObject({ planned: 2, logged: 1, pending: 1 });
+    expect(strengthProgress(draft)).toMatchObject({ planned: 2, done: 1, pending: 1 });
   });
 
   test("a set confirmed as prescribed comes back confirmed, with nothing invented", () => {
@@ -605,7 +729,7 @@ describe("adoptRestoredSets", () => {
     const draft = createStrengthDraft(twoSets());
     adoptRestoredSets(draft, [exact]);
 
-    markAllAsPrescribed(draft);
+    logLeft(draft);
     const { sets } = serializeStrengthDraft(draft);
 
     expect(sets[0]).toEqual(exact);
@@ -615,7 +739,7 @@ describe("adoptRestoredSets", () => {
   test("the save whose answer brought it back did not carry it, and does not forget it", () => {
     // The answer's effect runs before the save queue marks the payload saved.
     const draft = createStrengthDraft(twoSets());
-    setAsPrescribed(draft.rows[1]);
+    tick(draft, 1);
     const payload = serializeStrengthDraft(draft);
     adoptRestoredSets(draft, [exact]);
 
@@ -624,17 +748,17 @@ describe("adoptRestoredSets", () => {
     expect(draft.rows[0].persisted_actual).toEqual(exact);
     expect(draft.rows[1].persisted_actual).toMatchObject({ set_index: 2, status: "as_prescribed" });
     // Blanked on the way to a new value, the set still goes out as the server holds it.
-    editExact(draft.rows[0], "actual_reps", "");
+    typeIn(draft.rows[0], "actual_reps", "");
     expect(serializeStrengthDraft(draft).sets[0]).toEqual(exact);
   });
 
   test("a row emptied since still lets go of what the server held", () => {
     const draft = createStrengthDraft(twoSets());
-    setAsPrescribed(draft.rows[0]);
+    tick(draft);
     markStrengthDraftSaved(draft, serializeStrengthDraft(draft));
     expect(draft.rows[0].persisted_actual).not.toBeNull();
 
-    setAsPrescribed(draft.rows[0]); // tapped again: pending
+    tick(draft); // tapped again: pending
     markStrengthDraftSaved(draft, serializeStrengthDraft(draft));
 
     expect(draft.rows[0].persisted_actual).toBeNull();

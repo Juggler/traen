@@ -28,18 +28,19 @@ const stored = (setIndex, reps) => ({
 const answer = (activity) => new Response(JSON.stringify({ session_id: "s_str0000042", completed: true, activity }));
 
 let app;
+let log = null; // the log the list hands out (StrengthLog)
 let target;
 
 const input = (label) => target.querySelector(`input[aria-label="${label}"]`);
 const duration = () => target.querySelector(".timed input");
-const logged = () => target.querySelector(".counts strong").textContent;
+const logged = () => target.querySelector(".counts strong").textContent.split(" ")[0];
 const type = (element, value) => {
   element.value = value;
   element.dispatchEvent(new Event("input", { bubbles: true }));
   flushSync();
 };
 const open = (props = {}) => {
-  app = mount(StrengthSetTable, { target, props: { session: blank(), ...props } });
+  app = mount(StrengthSetTable, { target, props: { session: blank(), ...props, get log() { return log; }, set log(value) { log = value; } } });
   flushSync();
 };
 /** What the form's nth request said. */
@@ -49,6 +50,7 @@ const nothingBack = () => answer({ restored_sets: null, duration_minutes: 40 });
 beforeEach(() => {
   document.body.innerHTML = '<div id="form"></div>';
   target = document.querySelector("#form");
+  localStorage.clear();
   interactions.strengthRestored = {};
   interactions.completions = {};
   interactions.timers = {};
@@ -110,7 +112,7 @@ describe("the reps left", () => {
 
   it("are asked after Log all sets too, which logs them with nobody looking", async () => {
     open({ session: session(true) });
-    await app.logAll();
+    await log.logAll();
     flushSync();
     expect(answers()).toHaveLength(6);
   });
@@ -145,16 +147,16 @@ describe("the open strength form when a kept log comes back", () => {
   it("shows the sets and the duration a plain tick brought back, without a reload", async () => {
     open();
     expect(logged()).toBe("0");
-    expect(input("Set 1 actual reps").value).toBe("");
+    expect(input("Set 1 reps").value).toBe("");
     fetch.mockResolvedValueOnce(answer({ restored_sets: [stored(1, 5), stored(2, 6)], duration_minutes: 33 }));
 
     await toggleCompletion("s_str0000042", false);
     flushSync();
 
     expect(logged()).toBe("2");
-    expect(input("Set 1 actual reps").value).toBe("5");
-    expect(input("Set 2 actual reps").value).toBe("6");
-    expect(input("Set 1 actual load").value).toBe("82.5");
+    expect(input("Set 1 reps").value).toBe("5");
+    expect(input("Set 2 reps").value).toBe("6");
+    expect(input("Set 1 load").value).toBe("82.5");
     expect(duration().value).toBe("33");
     expect(interactions.strengthRestored).toEqual({}); // taken, once
   });
@@ -181,7 +183,7 @@ describe("the open strength form when a kept log comes back", () => {
     flushSync();
     fetch.mockResolvedValueOnce(answer({ restored_sets: null, duration_minutes: 33 }));
 
-    await app.logAll();
+    await log.logAll();
 
     expect(fetch).toHaveBeenCalledTimes(2);
     const { sets } = body(1);
@@ -191,15 +193,15 @@ describe("the open strength form when a kept log comes back", () => {
 
   it("leaves a set the athlete touched, and a duration they typed", async () => {
     open();
-    type(input("Set 1 actual reps"), "4");
+    type(input("Set 1 reps"), "4");
     type(duration(), "28");
     fetch.mockResolvedValueOnce(answer({ restored_sets: [stored(1, 5), stored(2, 6)], duration_minutes: 33 }));
 
     await toggleCompletion("s_str0000042", false);
     flushSync();
 
-    expect(input("Set 1 actual reps").value).toBe("4");
-    expect(input("Set 2 actual reps").value).toBe("6");
+    expect(input("Set 1 reps").value).toBe("4");
+    expect(input("Set 2 reps").value).toBe("6");
     expect(duration().value).toBe("28");
   });
 
@@ -214,7 +216,7 @@ describe("the open strength form when a kept log comes back", () => {
     await toggleCompletion("s_str0000042", false);
     flushSync();
 
-    expect(input("Set 1 actual reps").value).toBe("5");
+    expect(input("Set 1 reps").value).toBe("5");
     expect(duration().value).toBe(running);
     expect(duration().value).not.toBe("33");
   });
@@ -226,7 +228,7 @@ describe("the open strength form when a kept log comes back", () => {
 
     open();
 
-    expect(input("Set 2 actual reps").value).toBe("6");
+    expect(input("Set 2 reps").value).toBe("6");
     expect(duration().value).toBe("33");
     expect(interactions.strengthRestored).toEqual({});
   });
@@ -236,7 +238,7 @@ describe("the open strength form when a kept log comes back", () => {
 
     open();
 
-    expect(input("Set 1 actual reps").value).toBe("");
+    expect(input("Set 1 reps").value).toBe("");
     expect(duration().value).toBe("40");
     expect(Object.keys(interactions.strengthRestored)).toEqual(["s_other00042"]);
   });
@@ -249,12 +251,12 @@ describe("the open strength form when a kept log comes back", () => {
 
     target.querySelector("button.savebutton").click();
 
-    await vi.waitFor(() => expect(input("Set 1 actual reps").value).toBe("5"));
+    await vi.waitFor(() => expect(input("Set 1 reps").value).toBe("5"));
     expect(logged()).toBe("2");
     await vi.waitFor(() => expect(target.querySelector(".save").textContent).toBe("Saved"));
     // Saved in between: the form still knows what the server holds, so a blanked field keeps it.
     fetch.mockResolvedValueOnce(answer({ restored_sets: null, duration_minutes: 40 }));
-    type(input("Set 1 actual reps"), "");
+    type(input("Set 1 reps"), "");
     target.querySelector("button.savebutton").click();
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(JSON.parse(fetch.mock.calls[1][1].body).strength.sets[0]).toEqual(stored(1, 5));
@@ -319,7 +321,7 @@ describe("a save taken but whose answer was cut off", () => {
     fetch.mockImplementationOnce(async () => cutOff());
     fetch.mockImplementationOnce(async () => held([stored(1, 5), body(0).sets[0]]));
     target.querySelector("button.savebutton").click();
-    await vi.waitFor(() => expect(input("Set 1 actual reps").value).toBe("5"));
+    await vi.waitFor(() => expect(input("Set 1 reps").value).toBe("5"));
     expect(urls().slice(0, 2)).toEqual(["PUT /api/sessions/s_str0000042/completion", "GET /api/plan/sessions/s_str0000042"]);
 
     target.querySelector("button.savebutton").click();
@@ -337,14 +339,15 @@ describe("a save taken but whose answer was cut off", () => {
     target.querySelector("button.savebutton").click();
     await vi.waitFor(() => expect(cut).toBeTypeOf("function"));
     const sent = body(0).sets[0];
-    // The athlete leaves and comes back: the form opens again from a page read that raced the save.
+    // The athlete leaves and comes back: the form opens again from a page read that raced the save, with the set the
+    // server has not said it holds (strengthPlace.js).
     await unmount(app);
     app = null;
     open();
-    expect(logged()).toBe("0");
+    expect(logged()).toBe("1");
     fetch.mockImplementationOnce(async () => held([stored(1, 5), sent]));
     cut();
-    await vi.waitFor(() => expect(input("Set 1 actual reps").value).toBe("5"));
+    await vi.waitFor(() => expect(input("Set 1 reps").value).toBe("5"));
     expect(logged()).toBe("2");
   });
 
@@ -377,7 +380,7 @@ describe("Log all sets", () => {
     fetch.mockResolvedValueOnce(answer({ restored_sets: [stored(1, 5)], duration_minutes: 33 }));
     fetch.mockResolvedValueOnce(answer({ restored_sets: null, duration_minutes: 33 }));
 
-    await app.logAll();
+    await log.logAll();
     flushSync();
 
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -389,11 +392,25 @@ describe("Log all sets", () => {
     expect(duration().value).toBe("33");
   });
 
+  it("leaves an optional set to the athlete, says what it will log, and is taken back in one tap", async () => {
+    const session = blank();
+    session.structure.blocks[0].items[0].sets[1].required = false;
+    open({ session });
+    const all = target.querySelector(".logall");
+    expect(all.textContent).toContain("As planned: Back squat 1. Optional sets stay open.");
+    all.querySelector("button").click();
+    await vi.waitFor(() => expect(target.querySelector(".undoall")).not.toBeNull());
+    expect(target.querySelector(".counts").textContent).toMatch(/1 of 1 required set\s*1 optional/);
+    target.querySelector(".undoall").click();
+    flushSync();
+    expect(log.draft.rows.map((one) => one.status)).toEqual(["pending", "pending"]);
+  });
+
   it("makes one save when the whole log came back: nothing was left to confirm", async () => {
     open();
     fetch.mockResolvedValueOnce(answer({ restored_sets: [stored(1, 5), stored(2, 6)], duration_minutes: 33 }));
 
-    await app.logAll();
+    await log.logAll();
     flushSync();
 
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -405,7 +422,7 @@ describe("Log all sets", () => {
     fetch.mockResolvedValueOnce(nothingBack());
     fetch.mockResolvedValueOnce(nothingBack());
 
-    await app.logAll();
+    await log.logAll();
     flushSync();
 
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -414,15 +431,15 @@ describe("Log all sets", () => {
     expect(body(1).sets.map((one) => [one.set_index, one.status])).toEqual([[1, "as_prescribed"], [2, "as_prescribed"]]);
     expect(logged()).toBe("2");
     expect(duration().value).toBe("40");
-    expect(input("Set 1 actual reps")).toBeNull(); // nothing left to log, so the cursor closes
+    expect(input("Set 1 reps")).toBeNull(); // nothing left to log, so the cursor closes
   });
 
   it("states what is stated in the first save, and confirms around it", async () => {
     open();
-    type(input("Set 1 actual reps"), "4");
+    type(input("Set 1 reps"), "4");
     fetch.mockResolvedValueOnce(answer({ restored_sets: [stored(2, 6)], duration_minutes: 33 }));
 
-    await app.logAll();
+    await log.logAll();
     flushSync();
 
     expect(fetch).toHaveBeenCalledTimes(1); // the kept set was the one left
@@ -433,11 +450,11 @@ describe("Log all sets", () => {
 
   it("leaves a row holding only a load pending, and confirms the rest", async () => {
     open();
-    type(input("Set 1 actual load"), "80");
+    type(input("Set 1 load"), "80");
     fetch.mockResolvedValueOnce(nothingBack());
     fetch.mockResolvedValueOnce(nothingBack());
 
-    await app.logAll();
+    await log.logAll();
     flushSync();
 
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -450,18 +467,18 @@ describe("Log all sets", () => {
     open();
     fetch.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "no" }), { status: 500 }));
 
-    await app.logAll();
+    await log.logAll();
     flushSync();
 
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(logged()).toBe("0");
-    expect(input("Set 1 actual reps")).not.toBeNull(); // the exercise stays open, and its rows pending
+    expect(input("Set 1 reps")).not.toBeNull(); // the exercise stays open, and its rows pending
     expect(target.querySelector("button.retry")).not.toBeNull(); // shown as any save error is
 
     fetch.mockResolvedValueOnce(answer({ restored_sets: [stored(1, 5)], duration_minutes: 33 }));
     fetch.mockResolvedValueOnce(answer({ restored_sets: null, duration_minutes: 33 }));
 
-    await app.logAll();
+    await log.logAll();
     flushSync();
 
     expect(fetch).toHaveBeenCalledTimes(3);
@@ -473,7 +490,7 @@ describe("Log all sets", () => {
     open({ session: { ...blank(), status: "completed" } });
     fetch.mockResolvedValueOnce(nothingBack());
 
-    await app.logAll();
+    await log.logAll();
     flushSync();
 
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -483,11 +500,11 @@ describe("Log all sets", () => {
 
   it("saves on a session already done even with nothing to confirm, as it did", async () => {
     open({ session: { ...blank(), status: "completed" } });
-    type(input("Set 1 actual load"), "80");
-    type(input("Set 2 actual load"), "80");
+    type(input("Set 1 load"), "80");
+    type(input("Set 2 load"), "80");
     fetch.mockResolvedValueOnce(nothingBack());
 
-    await app.logAll();
+    await log.logAll();
 
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -498,8 +515,8 @@ describe("Log all sets", () => {
     fetch.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
     fetch.mockResolvedValueOnce(nothingBack());
 
-    const running = app.logAll();
-    await app.logAll();
+    const running = log.logAll();
+    await log.logAll();
     expect(fetch).toHaveBeenCalledTimes(1);
 
     release(nothingBack());
@@ -515,7 +532,7 @@ describe("Log all sets", () => {
     fetch.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
     fetch.mockResolvedValueOnce(answer({ restored_sets: null, duration_minutes: 33 }));
 
-    const running = app.logAll();
+    const running = log.logAll();
     await unmount(app);
     app = null;
     release(answer({ restored_sets: [stored(1, 5)], duration_minutes: 33 }));
@@ -530,7 +547,7 @@ describe("Log all sets", () => {
   it("does nothing on a session the watch recorded", async () => {
     open({ locked: true });
 
-    await app.logAll();
+    await log.logAll();
 
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -601,7 +618,7 @@ describe("the duration a save says", () => {
     interactions.timers = { s_str0000042: { running: true, elapsed_seconds: 600, received_at: Date.now() } };
     open();
 
-    await app.logAll(); // any save will do, one that does not stop the clock
+    await log.logAll(); // any save will do, one that does not stop the clock
 
     expect(body(0).duration_minutes).toBe(10);
   });
@@ -620,22 +637,46 @@ describe("the duration a save says", () => {
 });
 
 describe("the session clock", () => {
-  it("that did not start stays a start button and says so beside the clock", async () => {
+  it("that did not start says so in the bar, and the log goes on without it", async () => {
     fetch.mockImplementation(async (url) => (String(url).endsWith("/timer/start")
       ? new Response(JSON.stringify({ detail: "boom" }), { status: 500 }) : nothingBack()));
     open();
-    target.querySelector(".start").click();
+    await log.startClock();
     await vi.waitFor(() => expect(target.querySelector(".statusbar .clockerror")?.textContent)
       .toBe("Couldn’t start the clock. Try again."));
-    expect(target.querySelector(".start")).not.toBeNull();
     expect(target.querySelector(".clock")).toBeNull();
   });
 
-  it("is not offered on a session already done: there is nothing left to time", () => {
-    open({ session: { ...blank(), status: "completed" } });
-    expect(target.querySelector(".start")).toBeNull();
-    expect(target.textContent).not.toContain("Start session");
-    expect(logged()).toBe("0"); // the counter stays
+  const running = (seconds) => ({ s_str0000042: { running: true, elapsed_seconds: seconds, received_at: Date.now() } });
+
+  it("discarded puts back the duration it took over from, and says so to the server when a save had said the clock's", async () => {
+    vi.stubGlobal("confirm", () => true);
+    open();
+    interactions.timers = running(600);
+    flushSync();
+    expect(duration().value).toBe("10");
+    target.querySelector("button.savebutton"); // nothing sent yet
+    log.discardClock();
+    flushSync();
+    expect(duration().value).toBe("40"); // the plan's, which says nothing
+    interactions.strengthSavedAt = { s_str0000042: 1 };
+    interactions.timers = running(1200);
+    flushSync();
+    log.discardClock();
+    await log.saveNow();
+    expect(body(fetch.mock.calls.length - 1).duration_minutes).toBe(40);
+  });
+
+  it("left running long after the last set says how long the session lasted, not how long the clock ran", () => {
+    interactions.timers = running(3600);
+    open();
+    target.querySelector('button[aria-label="Set 1 as prescribed"]').click();
+    log.lastAt = Date.now() - 20 * 60_000;
+    flushSync();
+    expect(duration().value).toBe("40");
+    log.lastAt = Date.now() - 5 * 60_000; // a long rest is not a clock forgotten
+    flushSync();
+    expect(duration().value).toBe("60");
   });
 });
 
@@ -714,8 +755,98 @@ describe("a set's row", () => {
     flushSync();
     target.querySelector('button[aria-label="Set 2 as prescribed"]').click();
     flushSync();
-    expect(logged()).toBe("2");
+    expect(target.querySelector(".counts").textContent).toMatch(/1 of 2 sets\s*1 skipped/); // a set skipped is not done
     expect(target.querySelector(".meter")).toBeNull();
+  });
+
+  const click = (label) => { target.querySelector(`button[aria-label="${label}"]`).click(); flushSync(); };
+  const leave = (element) => { element.dispatchEvent(new Event("change", { bubbles: true })); flushSync(); };
+
+  it("logs what was typed once the field is left, never at a keystroke, and takes a decimal comma", () => {
+    open();
+    type(input("Set 1 reps"), "1");
+    expect(logged()).toBe("0");
+    type(input("Set 1 reps"), "12");
+    leave(input("Set 1 reps"));
+    type(input("Set 1 load"), "82,5");
+    leave(input("Set 1 load"));
+    expect(logged()).toBe("1");
+    expect(target.querySelector('button[aria-label="Set 1 at 82.5 kg × 12"]').getAttribute("aria-pressed")).toBe("true");
+    expect(target.querySelector(".rowissue").textContent).toBe("Over, planned 5–6 reps, 80–85 kg"); // the plan stays readable
+  });
+
+  it("has the same Undo whether it was ticked, typed or skipped", () => {
+    open();
+    click("Set 1 as prescribed");
+    type(input("Set 2 reps"), "6");
+    leave(input("Set 2 reps"));
+    click("Undo set 2");
+    click("Undo set 1");
+    expect(logged()).toBe("0");
+    click("Skip set 1");
+    click("Undo set 1");
+    expect(target.querySelectorAll(".skip")[0].textContent).toBe("Skip");
+  });
+
+  it("starts from last time where the plan gives a range: shown in its fields, and logged by its tick", () => {
+    const session = blank();
+    session.structure.blocks[0].items[0].starts = [{ set_index: 1, reps: 6, seconds: null, load: 82.5 }];
+    session.structure.blocks[0].items[0].last = { date: "2026-10-01", label: "82.5 kg × 6, 5" };
+    open({ session });
+    expect([input("Set 1 reps").placeholder, input("Set 1 load").placeholder]).toEqual(["6", "82.5"]);
+    expect([input("Set 2 reps").placeholder, input("Set 2 load").placeholder]).toEqual(["5–6", "80–85"]);
+    expect(target.querySelector(".panel").textContent).toContain("Last time, 1 Oct: 82.5 kg × 6, 5");
+    click("Set 1 at 82.5 kg × 6");
+    expect(log.draft.rows[0]).toMatchObject({ status: "done", actual_reps: 6, actual_load: 82.5 });
+  });
+});
+
+describe("a set the server does not hold yet", () => {
+  const dead = () => Promise.reject(new TypeError("offline"));
+  it("waits here through a reload, and is sent once the server answers again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fetch.mockImplementation(dead);
+      open();
+      target.querySelector('button[aria-label="Set 1 as prescribed"]').click();
+      flushSync();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(target.querySelector("button.retry").textContent).toContain("Waiting to sync");
+      await unmount(app); // the page goes with the phone's memory
+      app = null;
+      fetch.mockReset();
+      fetch.mockImplementation(async () => nothingBack());
+      open();
+      expect(logged()).toBe("1");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(body(0).sets.map((one) => one.set_index)).toEqual([1]);
+      await unmount(app);
+      app = null;
+      open(); // saved: the server's copy is the log again
+      expect(logged()).toBe("0");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("goes out by itself when the network is back", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fetch.mockImplementation(dead);
+      open();
+      target.querySelector('button[aria-label="Set 1 as prescribed"]').click();
+      flushSync();
+      await vi.advanceTimersByTimeAsync(3000);
+      fetch.mockReset();
+      fetch.mockImplementation(async () => nothingBack());
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(target.querySelector(".save").textContent).toBe("Saved");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

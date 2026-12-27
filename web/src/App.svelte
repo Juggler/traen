@@ -8,7 +8,7 @@
   import Inbox from "./lib/components/Inbox.svelte";
   import Login from "./lib/components/Login.svelte";
   import SessionPage from "./lib/components/SessionPage.svelte";
-  import { sessionNav, closeSession } from "./lib/sessionNav.svelte.js";
+  import { sessionNav, closeSession, openSession } from "./lib/sessionNav.svelte.js";
   import { activityNav, closeActivity } from "./lib/activityNav.svelte.js";
   import { showWeek, weekNav } from "./lib/weekNav.svelte.js";
   import { PAGES, parseAppHash, routeHash } from "./lib/routes.js";
@@ -91,7 +91,7 @@
   let memoryAt = $state(null);  // Memory's page: a group's or an entry's id, null for its overview
 
   // ── Hash routing ──────────────────────────────────────────────────────────
-  // #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>] · #/session/<id> · #/strength[/<key>] ·
+  // #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>] · #/session/<id>[/log] · #/strength[/<key>] ·
   // #/profile[/memory[/<id>]|/zones|/settings|/suggest]. The hash is the source of truth on load and on back/forward; state changes
   // write it back. Every #/coach… link opens the Coach page, an old one with a thread in it too.
   // Refresh keeps your place, links are shareable, and the phone back button
@@ -107,6 +107,7 @@
     activityNav.openKey = r.kind === "activity" ? r.key : null;
     activityMode = r.kind === "activities" ? "index" : null;
     sessionNav.openId = r.kind === "session" ? r.id : null;
+    sessionNav.log = !!r.log;
     strengthAt = r.kind === "strength" ? r.key ?? "" : null;
     if (["activity", "activities", "session", "strength"].includes(r.kind)) return;
     // Past the overlays, this is a real page route.
@@ -136,7 +137,7 @@
     write: ({ y, main }) => { window.scrollTo(0, y); mainColumn()?.scrollTo(0, main); },
   });
   const place = $derived([mode, activityNav.openKey ? "activity" : activityMode ?? "", activityNav.openKey ?? "",
-    sessionNav.openId ?? "", strengthAt ?? "-", profileSub, memoryAt ?? ""].join("|"));
+    sessionNav.openId ?? "", sessionNav.log, strengthAt ?? "-", profileSub, memoryAt ?? ""].join("|"));
   $effect.pre(() => {
     void place;
     untrack(() => scrollMemory.leave());
@@ -156,7 +157,7 @@
   });
   $effect(() => {
     const want = routeHash(activityNav.openKey ? { kind: "activity", key: activityNav.openKey }
-      : sessionNav.openId ? { kind: "session", id: sessionNav.openId }
+      : sessionNav.openId ? { kind: "session", id: sessionNav.openId, log: sessionNav.log }
       : activityMode === "index" ? { kind: "activities" }
       : strengthAt != null ? { kind: "strength", key: strengthAt }
       : mode === "profile" ? { kind: "profile", sub: profileSub, at: memoryAt }
@@ -173,6 +174,14 @@
     if (flip(routeHash({ kind: "stats" })) || flip(routeHash({ kind: "calendar" }))) {
       history.replaceState(history.state, "", want);
       scrollMemory.stepped();
+    } else if (cur === `${want}/log`) {
+      // The one-set view put away: back to its session's screen, which takes its place in history when the view was
+      // opened past it, so the screen's own Back never opens the log again.
+      if (scrollMemory.cameFrom()?.endsWith(want)) history.back();
+      else {
+        history.replaceState(history.state, "", want);
+        scrollMemory.stepped();
+      }
     } else window.location.hash = want;
   });
   /** An activity that completed a planned session is that session's screen: its address, an old link's or a
@@ -180,7 +189,7 @@
   function showPlanned(id) {
     history.replaceState(history.state, "", routeHash({ kind: "session", id }));
     activityNav.openKey = null;
-    sessionNav.openId = id;
+    openSession(id);
   }
   // After the hash effect above, so a navigation the app made has its own history entry by now.
   $effect(() => {

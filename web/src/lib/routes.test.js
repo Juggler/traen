@@ -76,6 +76,7 @@ describe("routeHash — the hash each route is written as", () => {
     [{ kind: "activity", key: "1955" }, "#/activity/1955"],
     [{ kind: "activities" }, "#/activities"],
     [{ kind: "session", id: "s_42" }, "#/session/s_42"],
+    [{ kind: "session", id: "s_42", log: true }, "#/session/s_42/log"],
     [{ kind: "stats", viewId: "load.weekly" }, "#/stats/load.weekly"],
     [{ kind: "profile", sub: "zones" }, "#/profile/zones"],
     [{ kind: "profile", sub: "memory", at: null }, "#/profile/memory"],
