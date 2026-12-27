@@ -1,6 +1,7 @@
 <script>
   // The sessions coming up after today (`comingUp`, todayView.js), on a desktop's Today beside the week and
-  // the body (DESIGN.md, "Desktop"); a phone has the week's strip and the Calendar for them. Each is a list
+  // the body (DESIGN.md, "Desktop"); a phone has the week's strip and the Calendar for them, and shows the first
+  // of them alone, under its day (`title`), once today's are done. Each is a list
   // row as Today's recent activities are (DESIGN.md, Rows): its sport's glyph, its title on one line, and a
   // line under it with its day, its time, its distance and "Key" when it is one, opening the session. Planned
   // says nothing (the date does, principle 3), so a row has no state.
@@ -9,16 +10,16 @@
   import { distanceLine } from "../sessionView.js";
   import { fmtDate } from "../dates.js";
   import { fmtDuration } from "../durations.js";
-  import { displayTitle, SPORT_LABEL } from "../words.js";
+  import { displayTitle, rowTitle, SPORT_LABEL } from "../words.js";
 
-  let { sessions } = $props();
+  let { sessions, title = "Coming up" } = $props();
 
   const line = (s) => [fmtDate(s.date), fmtDuration(s.duration_min) || null, distanceLine(s),
-    s.key ? "Key" : null].filter(Boolean).join(" · ");
+    s.key ? "Key" : null, rowTitle(s).holds].filter(Boolean).join(" · ");
 </script>
 
 <section class="card" aria-labelledby="coming-h">
-  <div class="head"><h2 class="h" id="coming-h">Coming up</h2></div>
+  <div class="head"><h2 class="h" id="coming-h">{title}</h2></div>
   <ul class="coming">
     {#each sessions as s (s.id)}
       <li>
@@ -26,7 +27,7 @@
         <button type="button" class="crow" data-session={s.id} title={displayTitle(s.title)} onclick={() => openSession(s.id)}>
           <SportGlyph sport={s.sport} size={34} />
           <span class="main">
-            <span class="cttl">{displayTitle(s.title)}<span class="sr">, {SPORT_LABEL[s.sport] ?? SPORT_LABEL.other}</span></span>
+            <span class="cttl">{rowTitle(s).name}<span class="sr">, {SPORT_LABEL[s.sport] ?? SPORT_LABEL.other}</span></span>
             <span class="cmeta tnum">{line(s)}</span>
           </span>
           <svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>

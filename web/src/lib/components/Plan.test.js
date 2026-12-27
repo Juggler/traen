@@ -20,6 +20,17 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
+  // The week's intent read its sources aloud ("(R19)", "fact i_…"; the phone review of 2026-12-27).
+  test("a week's intent is its words, without the coach's sources: this week's whole, the others' first lines", () => {
+    const plan = fullPlan();
+    const [past, now] = [plan.weeks[0], plan.weeks.find((w) => w.start_date <= plan.today && w.end_date >= plan.today)];
+    past.intent = "more bike time (R19)";
+    now.intent = "hold the hours (episode i_a1b2)";
+    const body = bare(markup(Plan, { plan }));
+    expect(body).toMatch(/<span class="body[^"]* clamp"[^>]*>More bike time\.</);
+    expect(body).toMatch(/<span class="body(?![^"]*clamp)[^"]*"[^>]*>Hold the hours\.</);
+  });
+
   test("a due line says its state in words, never by colour alone, and never as a chip", () => {
     const body = bare(markup(Plan, { plan: fullPlan() }));
     const html = text(body);

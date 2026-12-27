@@ -208,11 +208,11 @@ describe("the intensity profile's geometry (m003 FEAT-005, UX-006)", () => {
     near(segs.filter((s) => s.top === 2 && s.kind === "work").reduce((t, s) => t + s.width, 0), rest * (800 / 1800));
     // The main set is marked as the main work, flat, and keyed by the threshold it is missing.
     const reps = segs.filter((s) => s.top === 2 && s.kind === "work");
-    expect(reps.every((s) => s.tone === "main" && s.missing && s.word === "No CSS yet" && s.height === NO_TARGET_HEIGHT))
+    expect(reps.every((s) => s.tone === "main" && s.missing && s.word === "No current CSS test" && s.height === NO_TARGET_HEIGHT))
       .toBe(true);
     // The key dots the missing threshold, as on every sport, though only the main work lacks it.
     expect(keyOf(segs)).toEqual([
-      { swatch: "hatch", word: "No target" }, { swatch: "dots", word: "No CSS yet" }, { swatch: null, word: "Bar widths show distance" },
+      { swatch: "hatch", word: "No target" }, { swatch: "dots", word: "No current CSS test" }, { swatch: null, word: "Bar widths show distance" },
     ]);
     // A run's distances say the same, in the same words.
     const run = layout(segmentsOf([untimed("Warm-up", "2 km"), untimed("Cool-down", "1 km")]), { sport: "run" });
@@ -228,13 +228,13 @@ describe("the intensity profile's geometry (m003 FEAT-005, UX-006)", () => {
       { ...step("Cool-down", 600, null, rel("50% FTP")), intent: "cooldown" }];
     const segs = layout(segmentsOf(ride));
     expect(segs.map((s) => s.tone)).toEqual(["relative", "main", "relative", "main", "relative", "main", "relative", "relative"]);
-    expect(segs.every((s) => s.missing && s.word === "No FTP yet" && s.height === NO_TARGET_HEIGHT)).toBe(true); // nothing estimated
+    expect(segs.every((s) => s.missing && s.word === "No current FTP test" && s.height === NO_TARGET_HEIGHT)).toBe(true); // nothing estimated
     expect(segs.every((s) => s.basis === "time")).toBe(true);
-    expect(keyOf(segs)).toEqual([{ swatch: "dots", word: "No FTP yet" }]);
+    expect(keyOf(segs)).toEqual([{ swatch: "dots", word: "No current FTP test" }]);
     // The run's Z2 steady run without threshold pace: its own words; the warm-up has no target.
     const pace = { of: "threshold_pace", relative: "Z2", is_relative: true, value: null, unit: null, threshold: null };
     const run = layout(segmentsOf([step("Warm-up", 480, null), step("Steady run", 1920, null, pace), step("Cool-down", 300, null)]));
-    expect(keyOf(run)).toEqual([{ swatch: "hatch", word: "No target" }, { swatch: "dots", word: "No threshold pace yet" }]);
+    expect(keyOf(run)).toEqual([{ swatch: "hatch", word: "No target" }, { swatch: "dots", word: "No current threshold pace test" }]);
     expect(run.map((s) => s.missing)).toEqual([false, true, false]);
     // A resolved main effort is never marked missing: solid ink means a resolved main effort.
     expect(laid(SWEET_SPOT).some((s) => s.missing)).toBe(false);
@@ -253,7 +253,7 @@ describe("the intensity profile's geometry (m003 FEAT-005, UX-006)", () => {
     const segs = layout(segmentsOf([step("Warm-up", 600, null), untimed("Climb", "to the top", "open_step"), untimed("Swim", "400 m")]),
       { sport: "swim" });
     expect(segs.map((s) => s.basis)).toEqual(["time", "time", "time"]);
-    expect(keyOf(segs).map((k) => k.word)).toEqual(["No target", "No duration", "No CSS yet"]);
+    expect(keyOf(segs).map((k) => k.word)).toEqual(["No target", "No duration", "No current CSS test"]);
   });
 
   it("draws a step without a duration as tall as its intensity, and as low as no target without one", () => {

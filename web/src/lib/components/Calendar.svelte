@@ -27,7 +27,7 @@
   import { showWeek, weekNav } from "../weekNav.svelte.js";
   import { localToday, mondayOf, weekDates } from "../dates.js";
   import { countAside, nextPlannedWeek, quietLine, roleLine, weekFigures, weekList, weekTitle } from "../weekView.js";
-  import { WEEK_ROLE } from "../words.js";
+  import { WEEK_ROLE, asLine } from "../words.js";
 
   let { plan } = $props();
 
@@ -171,7 +171,7 @@
             <h3 class="roleh" id="{uid}-role">{WEEK_ROLE[week.role.role] ?? week.role.role}</h3>
             <span class="rolesub">Week role</span>
           </div>
-          <p class="roleintent">{week.role.intent}</p>
+          <p class="roleintent">{asLine(week.role.intent)}</p>
           {#if roleLine(week.role)}<p class="rolemeta">{roleLine(week.role)}</p>{/if}
         </section>
       {/if}

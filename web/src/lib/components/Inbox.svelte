@@ -209,14 +209,15 @@
   .sent { margin: var(--space-3) 0 0; font: 500 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
   .sent strong { color: var(--ink-1); font-weight: 600; }
 
-  /* The folded row: check, question, what was sent, chevron. One line, 52 px. */
+  /* The folded row: check, question, what was sent, chevron. 52 px, and a second line for a question that needs it:
+     cut at one, it no longer said what was asked (the phone review of 12-27). */
   .foldrow { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 52px;
              padding: var(--space-3) var(--space-4); background: none; border: 0; border-radius: var(--r-card);
              cursor: pointer; text-align: left; }
   .foldrow:hover .foldtitle { color: var(--ink-0); }
   .foldrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .foldtitle { flex: 1 1 auto; min-width: 0; font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-1);
-               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .foldtitle { flex: 1 1 auto; min-width: 0; font: 600 var(--fs-ui)/1.3 var(--font-ui); color: var(--ink-1);
+               display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   /* The answer never shrinks below itself (a shrinking answer beside a long question was squeezed to a
      sliver, the UI review of 2026-12-02); a long written one is cut at 40 % of the row. */
   .foldanswer { flex: 0 0 auto; max-width: 40%; font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2);

@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "vitest";
 import {
   countAside, doneMinutes, emptyWeek, hoursAimed, nextPlannedWeek, phasePlace, quietDay, quietLine,
-  calendarPlan, roleLine, rowAmount, rowDistance, rowTarget, verdictWords, weekDays, weekFigures, weekList, weekTitle,
+  calendarPlan, roleLine, rowAmount, rowDistance, rowTarget, setsDone, verdictWords, weekDays, weekFigures, weekList, weekTitle,
 } from "./weekView.js";
 
 const week = (start, sessions = [], extra = {}) => ({
@@ -170,6 +170,19 @@ describe("a row's words", () => {
     expect(rowAmount({ duration_min: 90 })).toBe("1:30 h");
     expect(rowAmount({ duration_min: null, distance_label: "2.1 km" })).toBe("2.1 km");
     expect(rowAmount({})).toBe("");
+  });
+});
+
+describe("a strength session done in part", () => {
+  const session = (status, log) => ({ sport: "strength", status, execution: { strength: {
+    planned_set_count: 12, logged_set_count: 6, required_set_count: 8, required_logged_count: 5, ...log } } });
+  it("says how many of its required sets were done, or of them all where none is required", () => {
+    expect(setsDone(session("partial"))).toBe("5 of 8 sets");
+    expect(setsDone(session("partial", { required_set_count: 0, required_logged_count: 0 }))).toBe("6 of 12 sets");
+  });
+  it("says nothing of one done whole, or of another sport", () => {
+    expect(setsDone(session("completed"))).toBeNull();
+    expect(setsDone({ sport: "run", status: "partial", execution: { strength: null } })).toBeNull();
   });
 });
 

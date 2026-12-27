@@ -140,7 +140,7 @@
   /* Two figures or more are one row across the card, below the photo's curve: beside it the column is too
      narrow for two, and they stacked one above the other (the design critic of 2026-12-02). One figure
      stays beside the curve, at most half the row wide, so a long caption wraps between its parts there
-     instead of leaving a blank band under the title ("Distance · time shows once your CSS is known", the
+     instead of leaving a blank band under the title ("Distance · no current CSS test", the
      production read-back of 2026-12-02). The small print (pool, difficulty) comes before them. */
   .figs:has(> :global(.fig + .fig)) { clear: right; }
   .figs :global(.fig) { display: inline-flex; vertical-align: top; max-width: 50%;

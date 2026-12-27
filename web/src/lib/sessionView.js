@@ -4,7 +4,7 @@
 // from the snapshot's structured fields (StepView's `measure`, `intensity_target`, `profile`),
 // never from a description (the Structured Authoring Contract). Pure, so each wording is a test.
 import { durationParts, fmtDuration, stepDuration } from "./durations.js";
-import { PACE_ANCHOR, THRESHOLD_NAME as THRESHOLD, mainSegment } from "./intensityProfile.js";
+import { PACE_ANCHOR, THRESHOLD_NAME as THRESHOLD, mainSegment, noTest, segmentsOf } from "./intensityProfile.js";
 import { completionLocked, isExecuted } from "./status.js";
 import { metresOf } from "./units.js";
 import { capitalised, inSentence } from "./words.js";
@@ -14,6 +14,13 @@ export function untimedDistance(steps) {
   const walk = (list) => (list ?? []).some((s) => s.profile?.unresolved === "distance_without_speed_anchor"
     || (s.kind === "group" && walk(s.children)));
   return walk(steps);
+}
+
+/** The coach's own minutes for a session with a distance its thresholds cannot time, or null: with none written, the
+ *  plan stores the sum of its timed steps, which is no length of the session's (a swim's rests). */
+function estimatedMinutes(session) {
+  const timed = segmentsOf(session.structure.steps).reduce((t, s) => t + (s.seconds ?? 0), 0) / 60;
+  return session.duration_min > timed + 1 ? session.duration_min : null;
 }
 
 /**
@@ -83,9 +90,9 @@ const deltaOf = (session, metric) => (session?.execution?.deltas ?? []).find((d)
  * - **executed**, once its result has arrived: the done duration, with the plan as its caption,
  *   and nothing else, so the result is stated once: "How it went" carries the distance and the
  *   execution score (a done distance only when no duration was recorded);
- * - **a distance the thresholds cannot time** (a swim without CSS, a run without threshold pace):
- *   the planned distance, with a caption saying plainly that its time shows once that threshold is
- *   known, and no duration, because the derived one would count only the timed rests;
+ * - **a distance the thresholds cannot time** (a swim without a CSS that sets its zones, a run without
+ *   such a threshold pace): the coach's own time where it wrote one, and the planned distance; without one,
+ *   the distance alone, its caption saying why it has no time, never the sum of the timed rests;
  * - **otherwise** the plan: its duration, and its distance when it has one.
  *
  * Each is `{ value, unit, caption, size, metric, done }`: `caption` is its parts ("Duration",
@@ -113,7 +120,9 @@ export function keyFigures(session) {
   }
   if (untimedDistance(session.structure?.steps)) {
     const anchor = PACE_ANCHOR[session.sport] ?? "threshold";
-    push(splitAmount(planDistance(session)), ["Distance", `time shows once your ${anchor} is known`], "distance");
+    const minutes = estimatedMinutes(session);
+    push(durationParts(minutes), ["Duration"], "duration");
+    push(splitAmount(planDistance(session)), minutes ? ["Distance"] : ["Distance", inSentence(noTest(anchor))], "distance");
     return out;
   }
   push(durationParts(session.duration_min), ["Duration"], "duration");
@@ -203,13 +212,13 @@ export function extraTargets(step) {
 /**
  * A target as the screen writes it: the absolute value with its unit, and the relative target
  * under it ("245" W, "98% FTP"). Without the threshold, the relative target is the value and the
- * note says it is relative and why ("Relative: no FTP yet", FEAT-004).
+ * note says it is relative and why ("Relative: no current FTP test", FEAT-004).
  */
 export function targetParts(target) {
   if (!target) return null;
   if (target.is_relative) {
     const name = THRESHOLD[target.of];
-    return { value: target.relative, unit: null, note: name ? `Relative: no ${name} yet` : "Relative", relative: true };
+    return { value: target.relative, unit: null, note: name ? `Relative: ${inSentence(noTest(name))}` : "Relative", relative: true };
   }
   return { value: target.value, unit: target.unit, note: target.relative, relative: false };
 }

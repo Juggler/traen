@@ -8,6 +8,7 @@ import { bare, fmtNum, kmh, pace, paceUnit, tempC, whole } from "./units.js";
 import { isExecuted } from "./status.js";
 import { verdictWords } from "./weekView.js";
 import { capitalised } from "./words.js";
+import { comparesZones } from "./zones.js";
 
 /** Under this many metres a course is flat: its climbing, its descent and its profile say nothing. */
 export const FLAT_M = 10;
@@ -79,13 +80,26 @@ export function plannedLine(session) {
   return parts.length ? `Planned ${parts.join(", ")}` : null;
 }
 
+/** Where a steady session was planned and how long it was there: "In Z1 for 10 of the 65 min planned". A card can say
+ *  Done and the planned minutes over a run that was hardly in its zone, and the zones' chart comes last (the phone
+ *  review of 12-27). Null where no zone holds more than half of the planned minutes, or none was compared. */
+function steadyLine(session) {
+  const zones = session?.execution?.zones ?? [];
+  if (!comparesZones(zones)) return null;
+  const main = zones.reduce((a, b) => ((b.planned_min ?? 0) > (a.planned_min ?? 0) ? b : a));
+  const [asked, done] = [main.planned_min, main.actual_min ?? 0].map(Math.round);
+  if (2 * main.planned_min <= zones.reduce((t, z) => t + (z.planned_min ?? 0), 0)) return null;
+  return `In ${main.zone} for ${done < asked ? `${done} of ` : ""}the ${asked} min planned`;
+}
+
 /** How closely the session followed its plan, and how its efforts landed: "As planned", "7 on target, 1
- *  under". Parts of one line; empty where nothing was compared. */
+ *  under"; a session with no efforts, how long it was in its zone. Parts of one line; empty where nothing was
+ *  compared. */
 export function resultParts(session, parts = []) {
   const judged = parts.filter((p) => p.kind === "effort" && p.outcome && p.outcome !== "extra").map((p) => p.outcome);
   const sets = session?.execution?.sets ?? [];
   const outcomes = judged.length ? judged : sets.flatMap((s) => s.outcomes ?? []);
-  return [verdictWords(session), outcomes.length ? outcomeSummary(outcomes) : null].filter(Boolean);
+  return [verdictWords(session), outcomes.length ? outcomeSummary(outcomes) : steadyLine(session)].filter(Boolean);
 }
 
 /** What a part or a lap put out, as its table's column: watts on a ride that has them, speed on one that

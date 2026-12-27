@@ -80,8 +80,8 @@ describe("the structure table's words (UX-008, FEAT-004)", () => {
   it("writes an absolute target with its relative one, and a relative one as relative", () => {
     expect(targetParts(watts("245", "98% FTP"))).toEqual({ value: "245", unit: "W", note: "98% FTP", relative: false });
     expect(targetParts({ of: "ftp", relative: "98% FTP", is_relative: true })).toEqual(
-      { value: "98% FTP", unit: null, note: "Relative: no FTP yet", relative: true });
-    expect(targetParts({ of: "css", relative: "CSS +5 s/100 m", is_relative: true }).note).toBe("Relative: no CSS yet");
+      { value: "98% FTP", unit: null, note: "Relative: no current FTP test", relative: true });
+    expect(targetParts({ of: "css", relative: "CSS +5 s/100 m", is_relative: true }).note).toBe("Relative: no current CSS test");
     expect(targetParts(null)).toBeNull();
     expect(targetWords(watts("245", "98% FTP"))).toBe("245 W (98% FTP)");
   });
@@ -298,8 +298,12 @@ describe("the session card's figures, true in every state (UX-003, UX-008)", () 
                    structure: { kind: "endurance", steps: SWIM.map(untimed) }, execution: null };
     expect(untimedDistance(swim.structure.steps)).toBe(true);
     expect(untimedDistance(SWIM)).toBe(false);
-    expect(keyFigures(swim)).toEqual([{ value: "1,800", unit: "m", caption: ["Distance", "time shows once your CSS is known"],
+    expect(keyFigures(swim)).toEqual([{ value: "1,800", unit: "m", caption: ["Distance", "no current CSS test"],
                                         size: "hero", metric: "distance", done: false }]);
+    // The coach's own time for it is no sum of the rests: it leads (the phone review of 2026-12-27, where the
+    // caption promised a time "once your CSS is known" beside a CSS the athlete had typed in).
+    expect(keyFigures({ ...swim, duration_min: 40 }).map((f) => [f.value, f.unit, f.caption]))
+      .toEqual([["40", "min", ["Duration"]], ["1,800", "m", ["Distance"]]]);
   });
 });
 
