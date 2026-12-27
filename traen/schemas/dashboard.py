@@ -55,6 +55,8 @@ class PlotKind(StrEnum):
     MONTH_GRID = "month_grid"
     ILLNESSES = "illnesses"
     MONTH_RUNNING = "month_running"
+    AI_CURVE = "ai_curve"
+    AI_ZONES = "ai_zones"
 
 
 #: A card's ranges, shortest first: the range row's chips, labelled as their keys.
@@ -371,6 +373,61 @@ class BestCurvePlot(BaseModel):
     estimate: list[EstimatePoint] = Field(default_factory=list)
 
 
+class EstimatedLine(BaseModel):
+    """One point of the curve over the plot's ``days``: the middle of that week's AI estimates, the
+    lowest and the highest. ``shown``: drawn when the card opens; the legend turns each on and off."""
+
+    model_config = ConfigDict(extra="forbid")
+    anchor: str  # "20min" · "5km"
+    shown: bool
+    medians: list[float]
+    lows: list[float]
+    highs: list[float]
+
+
+class AllOutDot(BaseModel):
+    """What the athlete rode or ran all out, at its own size and value. ``anchor`` is the line it can be
+    read against, None when its size lies between two (E-S307)."""
+
+    model_config = ConfigDict(extra="forbid")
+    date: date
+    size: str  # "20 min" · "half marathon"
+    value: float
+    anchor: str | None = None
+
+
+class AiCurvePlot(BaseModel):
+    """The AI agents' weekly estimates of one sport's curve (WORKLOG D318): a line per point, and the
+    all-out efforts beside them. ``days`` holds a day a week, of its newest estimate."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal[PlotKind.AI_CURVE] = PlotKind.AI_CURVE
+    sport: Literal["bike", "run"]
+    unit: Literal["W", "m/s"]
+    start: date
+    end: date
+    days: list[date]
+    agents: list[int]
+    lines: list[EstimatedLine]
+    efforts: list[AllOutDot] = Field(default_factory=list)
+
+
+class AiZonesPlot(BaseModel):
+    """The AI agents' weekly estimates of one sport's five zones: ``limits`` holds the four between them,
+    easiest first, each at the middle of a week's estimates over ``weeks`` (Mondays). ``tested`` is the
+    threshold the pipeline selected from a test or a race, None where it rested on neither."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal[PlotKind.AI_ZONES] = PlotKind.AI_ZONES
+    sport: Literal["bike", "run"]
+    unit: Literal["W", "m/s"]
+    start: date
+    end: date
+    weeks: list[date]
+    limits: list[list[float]] = Field(min_length=4, max_length=4)
+    tested: list[ThresholdStep] = Field(default_factory=list)
+
+
 class WeekSeries(BaseModel):
     """A measure's weekly means from ``start`` (a Monday), None for a week with no reading."""
 
@@ -515,7 +572,7 @@ class MonthRunningPlot(BaseModel):
 Plot = Annotated[
     WeekBarsPlot | LoadTrajectoryPlot | IntensityWeeksPlot | HeatmapPlot | YearOverYearPlot
     | ThresholdStepsPlot | BestCurvePlot | TrendPlot | BestsPlot | YearBarsPlot | MonthGridPlot | IllnessesPlot
-    | MonthRunningPlot,
+    | MonthRunningPlot | AiCurvePlot | AiZonesPlot,
     Field(discriminator="kind"),
 ]
 
@@ -587,8 +644,9 @@ class ViewPayload(BaseModel):
     ranges: list[RangeChip] = Field(default_factory=list)
     default_range: RangeKey | None = None
     options: list[CardOption] = Field(min_length=1)
-    #: Only CTL's "describe training, not fitness" (``DESIGN.md``'s chart rule 4), on the two CTL cards. A
-    #: note that holds for one option alone is the option's (``CardOption.note``).
+    #: CTL's "describe training, not fitness" (``DESIGN.md``'s chart rule 4), on the two CTL cards, and
+    #: that no session is set by the AI's zones, on theirs. A note that holds for one option alone is the
+    #: option's (``CardOption.note``).
     note: str | None = None
 
     @model_validator(mode="after")

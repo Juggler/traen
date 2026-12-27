@@ -104,6 +104,7 @@ from tests.traen import session_analysis_fixtures as fx
 from tests.traen.activity_fixtures import lifted_set
 from tests.traen.e2e import synthetic_athlete as synth
 from tests.traen.plan_seed import seed_macro, seed_week
+from traen.analytics import ai_estimates
 from traen.app.surface import use_tool_caller
 from traen.db.context import use_athlete
 from traen.db.models import (
@@ -857,11 +858,33 @@ def _stats_peaks(s, today: dt.date) -> None:
                 duration_seconds=anchor if ride else None, distance_meters=None if ride else anchor,
                 value=value * edge if ride else value / edge, recorded_at=row.started_at,
             ))
-    # The latest of each was all out, so the best efforts card draws what they could hold now (D310, D312).
-    said = {}
-    for row, (sport, *_rest) in zip(made, plan, strict=True):  # PEAK_DAYS begins at the latest
-        said.setdefault(sport, row.raw_activity_id)
-    s.add_all([SessionReport(raw_activity_id=raw, source="dashboard", effort_label="all_out") for raw in said.values()])
+    # The latest two of each were all out, so the best efforts card draws what they could hold now (D310, D312) and
+    # the AI curve has efforts to stand beside (D318).
+    s.add_all([SessionReport(raw_activity_id=row.raw_activity_id, source="dashboard", effort_label="all_out")
+               for row, (_sport, back, _edge) in zip(made, plan, strict=True) if back <= 151])
+
+
+#: How far each agent stands from the seed's curve, as a share: they agree within a few per cent.
+AI_AGENTS = {"opus-1": -0.015, "opus-2": 0.0, "opus-3": 0.02}
+#: Weeks back with an estimate: most of a year, eight weeks of it silent, and one week alone before that.
+AI_WEEKS = (*range(18), *range(26, 44), 60)
+
+
+def _stats_ai_estimates(s, today: dt.date) -> None:
+    """Three AI agents' estimates of the curve and the zones each week, slowly rising to today (D318)."""
+    size = {"bike": BIKE_PEAKS | {7200: 225.0},
+            "run": {m: t / m * 1000 for m, t in RUN_PEAKS.items()} | {21097.5: 274.0, 42195: 292.0}}
+    zones = {"bike": [138.0, 188.0, 225.0, 262.0], "run": [345.0, 300.0, 281.0, 259.0]}
+    for back in AI_WEEKS:
+        for source, off in AI_AGENTS.items():
+            for sport, points in ai_estimates.POINTS.items():
+                # Fitter each week, and one agent never quite sure of itself.
+                level = 0.97 * (1 - back * 0.0012) * (1 + off * (1 + back % 3) / 3)
+                scale = level if sport == "bike" else 1 / level
+                ai_estimates.save(
+                    s, sport=sport, source=source, evidence="Invented.", day=today - dt.timedelta(weeks=back),
+                    curve={name: size[sport][at] * scale for name, at in points.items()},
+                    zones=[limit * scale for limit in zones[sport]])
 
 
 def _stats_body(s, today: dt.date) -> None:
@@ -934,6 +957,7 @@ def _seed_stats_evidence(aid, today: dt.date) -> None:
         _stats_coach_cost(s)
         _stats_earlier_years(s, today)
         _stats_peaks(s, today)
+        _stats_ai_estimates(s, today)
         _stats_body(s, today)
         _stats_illnesses(s, today)
         # Thresholds that have moved, a year and more back and again three months back, so each chip's

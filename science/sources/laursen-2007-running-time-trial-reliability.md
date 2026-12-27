@@ -14,4 +14,4 @@ Typical error of a repeated time trial: 2.0 % over 5 km, 3.3 % over 1,500 m.
 Eight trained men on a treadmill, days apart.
 
 ## Used by
-E-S296
+E-S296, E-S307

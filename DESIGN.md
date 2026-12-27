@@ -110,7 +110,7 @@ pool. Calm, dense where density helps, never decorated.
 - **Selected, one look for each kind.** A chosen answer (a number on the one scale, a swim option, a
   kind) takes the accent's thicker edge and tint and a bold label, so it never rests on colour alone; a
   view of the same figures (a range, a sport, an axis) is the segmented control, a white pill on a
-  grey track; a part of a screen is a tab, in ink over an underline as wide as its word; the screen
+  grey track, and the lines a chart draws are the same pills, as many on at once as the athlete likes; a part of a screen is a tab, in ink over an underline as wide as its word; the screen
   you are on is the navigation's current page, in its own ink and bold, its glyph or bar in the
   accent. Never a chip filled in ink.
 - **Colour** (the owner, 12-04: "a few more colours... where it makes sense"). Six jobs, each with
@@ -232,8 +232,7 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
   figures, the week's TSS ("72 of ≈ 531 TSS"), CTL, ATL and TSB with their bands, then the intent.
 - **Stats**: the grid takes the whole width. A card wide enough sets its chips beside its title and
   figure, in at most two lines, rather than under them, so a desktop's cards are shorter. The size sets a
-  card's least width, so a wider screen fits more across: Small 416 px (three from 1600 px, at most six,
-  the most cards a chapter holds), Medium half the row up to 640 px, Large the row up to 1200 px.
+  card's least width, so a wider screen fits more across: Small 416 px (three from 1600 px, at most six), Medium half the row up to 640 px, Large the row up to 1200 px.
 
 ## Coach
 

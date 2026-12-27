@@ -1,4 +1,4 @@
-"""The 21 cards the Stats page builds, as a set: one shape, one question each, few words. The 22nd, Coach
+"""The 23 cards the Stats page builds, as a set: one shape, one question each, few words. The 24th, Coach
 cost, is added as the snapshot is served (``tests/traen/app/test_coach_cost.py``).
 
 The titles live in the client's registry (``web/src/lib/views.js``), so they are restated here:
@@ -32,10 +32,12 @@ from tests.traen.pages.dashboard.stats_seed import (
     week,
 )
 from tests.traen.plan_items.seed import seed_item
+from traen.analytics import ai_estimates
 from traen.coach.commitments import put_commitment
 from traen.db.models import AnchorId, AnchorSport, PeakEffort, WellnessMetric
 from traen.db.session import open_session
 from traen.enums import SportType
+from traen.pages.dashboard.ai_estimates import ZONES_NOTE
 from traen.pages.dashboard.load import CTL_NOTE, TRAJECTORY_NOTE
 from traen.plan.commitments import StandingCommitment
 from traen.schemas.dashboard import DashboardSnapshot
@@ -50,6 +52,8 @@ CARDS = {
     "cons.heatmap": ("heatmap", "Consistency"),
     "perf.threshold_history": ("threshold_steps", "Thresholds"),
     "perf.best_efforts": ("best_curve", "Best efforts"),
+    "perf.ai_curve": ("ai_curve", "AI curve estimates"),
+    "perf.ai_zones": ("ai_zones", "AI zone estimates"),
     "perf.efficiency": ("trend", "Efficiency"),
     "perf.aerobic": ("trend", "Endurance score and VO2max"),
     "tbl.bests": ("bests", "Personal bests"),
@@ -130,6 +134,12 @@ def _seed_full(seed_coach_db) -> DashboardSnapshot:
             add_wellness(s, day, WellnessMetric.ENDURANCE_SCORE, 6000.0 + back)
             if back % 10 == 0:
                 add_wellness(s, day, WellnessMetric.WEIGHT, 74.0 + back / 100)
+        for sport, first, step, zones in (("bike", 800, -70, [140, 190, 225, 262]),
+                                          ("run", 190, 12, [340, 295, 270, 252])):
+            for source, more in (("opus-1", 0), ("opus-2", 3)):
+                curve = {point: first + step * i + more for i, point in enumerate(ai_estimates.POINTS[sport])}
+                ai_estimates.save(s, sport=sport, curve=curve, zones=zones, source=source,
+                                  evidence="Invented.", day=MONDAY)
         # Two recorded illnesses, this year and last (made-up): the Illness card's list and its comparison.
         for item_id, onset, closed_on in (("i_illfull00001", "2026-03-02", "2026-03-06"),
                                           ("i_illfull00002", "2025-02-10", "2025-02-13")):
@@ -153,7 +163,7 @@ def _texts(snap: DashboardSnapshot):
                 yield view_id, option, key, words
 
 
-def test_stats_has_exactly_the_21_cards_each_of_its_kind(full):
+def test_stats_has_exactly_the_23_cards_each_of_its_kind(full):
     assert list(full.views) == list(CARDS)
     for view_id, (kind, _title) in CARDS.items():
         for option in full.views[view_id].options:
@@ -220,17 +230,18 @@ def test_no_takeaway_reads_a_verdict_the_data_cannot_carry(full):
             assert not re.search(rf"\b{word}\b", lowered), (view_id, option.key, range_key, words.takeaway)
 
 
-def test_only_ctl_carries_a_note_where_no_load_is_estimated(full):
-    """CTL's label is the two CTL cards' note; a Years TSS option notes its estimated years itself, once
-    a year's load is mostly estimated (``test_stats_years``)."""
+def test_only_ctl_and_the_ais_zones_carry_a_note_where_no_load_is_estimated(full):
+    """CTL's label is the two CTL cards' note, and the AI's zones say they set nothing. A Years TSS option
+    notes its estimated years itself, once a year's load is mostly estimated (``test_stats_years``)."""
     notes = {view_id: view.note for view_id, view in full.views.items() if view.note}
-    assert notes == {"load.trajectory": TRAJECTORY_NOTE, "load.ctl_year_over_year": CTL_NOTE}
+    assert notes == {"load.trajectory": TRAJECTORY_NOTE, "load.ctl_year_over_year": CTL_NOTE,
+                     "perf.ai_zones": ZONES_NOTE}
     assert TRAJECTORY_NOTE.startswith("CTL, ATL and TSB describe training, not fitness. ")
     assert CTL_NOTE == "CTL describes training, not fitness."
     assert not [option.key for view in full.views.values() for option in view.options if option.note]
 
 
-def test_an_empty_athlete_has_the_21_cards_each_one_option_saying_why(request):
+def test_an_empty_athlete_has_the_23_cards_each_one_option_saying_why(request):
     snap = snapshot()
     assert list(snap.views) == list(CARDS)
     for view_id, view in snap.views.items():

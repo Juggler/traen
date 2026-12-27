@@ -500,7 +500,8 @@ CONFINED: tuple[Confined, ...] = (
         "an AI estimate read outside what shows it",
         ("AiEstimate", "read_ai_estimates", "estimated_weeks", "latest_estimates"), "code",
         ("traen/db/estimate_models.py", "traen/analytics/ai_estimates.py",
-         "traen/analytics/training_query/snapshot.py", "traen/app/tools/reads.py"),
+         "traen/analytics/training_query/snapshot.py", "traen/app/tools/reads.py",
+         "traen/pages/dashboard/ai_estimates.py"),  # Stats' two charts, the owner's part C
         "compute with a tested threshold (traen.analytics.threshold_state)", tables=("ai_estimates",),
     ),
 )

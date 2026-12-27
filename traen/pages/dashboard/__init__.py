@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from traen.analytics.wellness_view import fetch_wellness_observations
 from traen.memo import bounded_reads, bulk_memo_reads
 from traen.pages.dashboard._data import load_activities
+from traen.pages.dashboard.ai_estimates import build_ai_views, first_monday
 from traen.pages.dashboard.bests import build_bests
 from traen.pages.dashboard.comparison import build_ctl_year_over_year, build_year_over_year
 from traen.pages.dashboard.consistency import build_consistency_view
@@ -20,7 +21,7 @@ from traen.pages.dashboard.load import build_load_views
 from traen.pages.dashboard.performance import AEROBIC_DAYS, build_performance_views
 from traen.pages.dashboard.plan_view import build_plan_payload, build_session_detail
 from traen.pages.dashboard.profile import build_profile_payload
-from traen.pages.dashboard.progress import build_progress_views
+from traen.pages.dashboard.progress import build_progress_views, threshold_replays
 from traen.pages.dashboard.readiness import build_readiness
 from traen.pages.dashboard.stats_context import build_stats_context
 from traen.pages.dashboard.stats_plan import build_stats_plan
@@ -47,7 +48,9 @@ def build_dashboard_snapshot(
     ctx = build_stats_context(session, acts, as_of=as_of, plan=build_stats_plan(session, as_of=as_of))
     load = build_load_views(ctx)
     volume = build_volume_views(session, acts, ctx)
-    progress = build_progress_views(session, ctx)
+    replays = threshold_replays(session, as_of, first_monday(as_of))
+    progress = build_progress_views(session, ctx, replays)
+    estimated = build_ai_views(session, ctx, replays)
     performance = build_performance_views(session, acts, ctx)
     # The recorded illnesses, read once for the body cards and Consistency; None where this role
     # cannot read the plan store (`items_readable`), so neither shows illness and nothing fails.
@@ -67,6 +70,8 @@ def build_dashboard_snapshot(
             # Progress
             "perf.threshold_history": progress["perf.threshold_history"],
             "perf.best_efforts": progress["perf.best_efforts"],
+            "perf.ai_curve": estimated["perf.ai_curve"],
+            "perf.ai_zones": estimated["perf.ai_zones"],
             "perf.efficiency": performance["perf.efficiency"],
             "perf.aerobic": performance["perf.aerobic"],
             "tbl.bests": build_bests(session, acts, as_of=as_of),

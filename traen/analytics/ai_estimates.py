@@ -12,6 +12,7 @@ checks refuse only what cannot be meant: a longer effort over a shorter one, zon
 from __future__ import annotations
 
 import datetime as dt
+import math
 import re
 from collections.abc import Mapping, Sequence
 from itertools import groupby, pairwise
@@ -29,6 +30,7 @@ from traen.analytics.threshold_state.vocabulary import sport_for
 from traen.clock_text import clock_seconds, clock_text
 from traen.db.estimate_models import AiEstimate
 from traen.enums import SportType
+from traen.memo import memoized, tenant_key
 from traen.plan.dates import monday_of
 from traen.refusal import Refused
 from traen.timezone import athlete_today
@@ -46,6 +48,9 @@ POINTS: dict[str, dict[str, float]] = {
 #: The limits between the five zones, easiest first.
 ZONE_LIMITS = ("Z1/Z2", "Z2/Z3", "Z3/Z4", "Z4/Z5")
 UNITS = {"bike": "W", "run": "s/km"}
+#: From this point up an effort within a quarter of the point's size says how close its line was; under it the curve
+#: falls too steeply for more than a tenth (E-S307).
+_NEAR_FROM = {"bike": 180, "run": 1000}
 
 #: What no estimate reaches, so a number outside is a slip (judgement): 2,500 W over 5 s is some 740 W over 20 min on
 #: the usual shape (E-S290), and 15:00 /km is slower than a walk.
@@ -167,13 +172,20 @@ class EstimatedWeek(NamedTuple):
     zones: dict[str, Spread]
 
 
-def read_ai_estimates(session: Session, sport: str | None = None) -> list[Estimate]:
-    """Every estimate of the athlete in scope, oldest first."""
-    rows = session.scalars(
-        select(AiEstimate).where(AiEstimate.sport == sport if sport else True)
-        .order_by(AiEstimate.estimated_on, AiEstimate.sport, AiEstimate.source))
+def read_ai_estimates(session: Session) -> list[Estimate]:
+    """Every estimate of the athlete in scope, oldest first; memoised per request, so two sports are one read."""
+    rows = memoized(("ai_estimates", tenant_key()), lambda: list(session.scalars(
+        select(AiEstimate).order_by(AiEstimate.estimated_on, AiEstimate.sport, AiEstimate.source))))
     return [Estimate(row.sport, row.estimated_on, row.source, {point: row.curve[point] for point in POINTS[row.sport]},
                      {name: row.zones[name] for name in ZONE_LIMITS}, row.evidence) for row in rows]
+
+
+def nearest_point(sport: str, size: float) -> str | None:
+    """The point whose line an effort of ``size`` (seconds ridden, metres run) can be read against; None when it lies
+    between two."""
+    point, at = min(POINTS[sport].items(), key=lambda known: abs(math.log(size / known[1])))
+    within = 1.25 if at >= _NEAR_FROM[sport] else 1.1
+    return point if max(size / at, at / size) <= within else None
 
 
 def _spreads(held: list[dict[str, float]]) -> dict[str, Spread]:
@@ -184,7 +196,8 @@ def _spreads(held: list[dict[str, float]]) -> dict[str, Spread]:
 def estimated_weeks(session: Session, sport: str) -> list[EstimatedWeek]:
     """Each week with an estimate of ``sport``, oldest first."""
     weeks = []
-    for monday, sent in groupby(read_ai_estimates(session, sport), key=lambda e: monday_of(e.day)):
+    found = [e for e in read_ai_estimates(session) if e.sport == sport]
+    for monday, sent in groupby(found, key=lambda e: monday_of(e.day)):
         newest = {e.source: e for e in sent}  # an agent that estimated twice in a week counts once
         weeks.append(EstimatedWeek(
             monday, max(e.day for e in newest.values()), len(newest), _spreads([e.curve for e in newest.values()]),
