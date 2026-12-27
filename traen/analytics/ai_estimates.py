@@ -30,6 +30,7 @@ from traen.analytics.threshold_state.vocabulary import sport_for
 from traen.clock_text import clock_seconds, clock_text
 from traen.db.estimate_models import AiEstimate
 from traen.enums import SportType
+from traen.memo import memoized, tenant_key
 from traen.plan.dates import monday_of
 from traen.refusal import Refused
 from traen.timezone import athlete_today
@@ -171,11 +172,10 @@ class EstimatedWeek(NamedTuple):
     zones: dict[str, Spread]
 
 
-def read_ai_estimates(session: Session, sport: str | None = None) -> list[Estimate]:
-    """Every estimate of the athlete in scope, oldest first."""
-    rows = session.scalars(
-        select(AiEstimate).where(AiEstimate.sport == sport if sport else True)
-        .order_by(AiEstimate.estimated_on, AiEstimate.sport, AiEstimate.source))
+def read_ai_estimates(session: Session) -> list[Estimate]:
+    """Every estimate of the athlete in scope, oldest first; memoised per request, so two sports are one read."""
+    rows = memoized(("ai_estimates", tenant_key()), lambda: list(session.scalars(
+        select(AiEstimate).order_by(AiEstimate.estimated_on, AiEstimate.sport, AiEstimate.source))))
     return [Estimate(row.sport, row.estimated_on, row.source, {point: row.curve[point] for point in POINTS[row.sport]},
                      {name: row.zones[name] for name in ZONE_LIMITS}, row.evidence) for row in rows]
 
@@ -196,7 +196,8 @@ def _spreads(held: list[dict[str, float]]) -> dict[str, Spread]:
 def estimated_weeks(session: Session, sport: str) -> list[EstimatedWeek]:
     """Each week with an estimate of ``sport``, oldest first."""
     weeks = []
-    for monday, sent in groupby(read_ai_estimates(session, sport), key=lambda e: monday_of(e.day)):
+    found = [e for e in read_ai_estimates(session) if e.sport == sport]
+    for monday, sent in groupby(found, key=lambda e: monday_of(e.day)):
         newest = {e.source: e for e in sent}  # an agent that estimated twice in a week counts once
         weeks.append(EstimatedWeek(
             monday, max(e.day for e in newest.values()), len(newest), _spreads([e.curve for e in newest.values()]),

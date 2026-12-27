@@ -185,10 +185,10 @@ def test_each_protocol_test_stream_is_read_once_per_request(seed_coach_db, page)
 #: (the role's grant on the plan store, so a role fenced from it leaves illness out rather than abort
 #: the transaction, then the illness episodes). Today 29 since D284: Coming up reads the next ISO week
 #: too, and each week's activities are one read (``_week_views``). Stats 43 since D317: the Rep max card
-#: reads the maxes the athlete typed (the strength logs were read already). Stats 45 since D318: each
-#: sport's AI estimates; the all-out efforts beside them are read only where there are some.
+#: reads the maxes the athlete typed (the strength logs were read already). Stats 44 since D318: the
+#: AI agents' estimates; the all-out efforts beside them are read only where there are some.
 CEILINGS = {"today": 29, "week": 28, "session_run_test": 24, "session_w26": 24,
-            "activity_run_test": 30, "activity_ftp": 26, "stats": 45}
+            "activity_run_test": 30, "activity_ftp": 26, "stats": 44}
 
 
 def test_pages_stay_under_their_statement_ceilings(seed_coach_db):
