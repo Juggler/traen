@@ -94,10 +94,10 @@ never by its size; in doubt, go up a tier.
   after a dry run; a manual backup; a schema drop; a change under `infra/scaleway/` (its plan read
   before it applies). These limits stay: never touch the `traen-probe` container and never run
   `docker ... prune`; read his notes document for structure and counts only.
-- **The connected traen plugin:** a read tool whenever it is relevant; a write tool only with a
-  really good reason, such as a test or migration work, and then tell him what was written. Never to
-  coach. A read of more than a few calls goes through `traen tool` or `traen db export-snapshot` on
-  the read-only role from his PC, which the call record does not count as his Claude's (D271).
+- **The connected traen plugin:** a read tool when relevant; a write tool only with a really good
+  reason (a test, migration work, the weekly AI estimates he ordered, D318), and then tell him what
+  was written. Never to coach. Any other read of more than a few calls goes through `traen tool` or
+  `traen db export-snapshot` on the read-only role from his PC, uncounted as his Claude's (D271).
 - **Tier 2, the owner's decisions first, an independent review, a read-back on production:**
   `alembic/versions/` and the ORM models; row-level security, grants and sign-in; what the athlete's
   Claude reads (`plugins/traen/`, the contract, a published tool's docstring or schema, the published
