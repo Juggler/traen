@@ -31,7 +31,7 @@ for, in a measure the plan and the record share (:func:`_classify_completed`):
    (run, ride, swim), never an untimed partial sum, and only a measured or stated recorded load
    (:data:`COMPARABLE_LOAD_BASES`, E-S182). Strength is judged by its set log alone.
 1. **Strength** is judged by its set log: ``partial`` when the required sets done (performed, or
-   done as prescribed) are under 85 % of those planned (E-S307); a skipped set is not done (WORKLOG
+   done as prescribed) are under 85 % of those planned (E-S308); a skipped set is not done (WORKLOG
    D40). An exercise the plan marks ``nice_to_have`` counts on neither side, unless all are.
    Minutes never judge it, and with no set log it stays completed.
 2. **A typed entry** (``data_tier`` ``volume_only``: typed into Garmin Connect) **or a
@@ -167,7 +167,7 @@ logger = logging.getLogger(__name__)
 # Rule 0: minutes or load within this band of the plan's → COMPLETED (D192).
 _DONE_BAND = (0.8, 1.2)
 # Rule 1: the required sets done (``StrengthExecutionSummary.judged``: performed or as prescribed; a
-# skipped set is not done) under this share of those planned → PARTIAL. A convention (E-S307).
+# skipped set is not done) under this share of those planned → PARTIAL. A convention (E-S308).
 _STRENGTH_DONE_SHARE = 0.85
 # Rule 2: the tiers whose minutes were typed, not recorded.
 _TYPED_TIERS = frozenset({"volume_only", "manual"})

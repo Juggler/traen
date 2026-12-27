@@ -4,7 +4,8 @@
   // At rest every exercise is one row: title, dose, and a dot per planned set.
   // Opening one reveals its sets as single 44px lines; confirming the last set
   // collapses it and opens the next unlogged exercise. A sticky bar carries the
-  // session counter and the bulk action, so "where am I" never requires a scroll.
+  // session counter, so "where am I" never requires a scroll. The log itself is
+  // StrengthLog, which the one-set view (StrengthLive) writes too.
   //
   // `locked`: the watch recorded the session (`completionLocked`), so nothing is logged here. The log
   // is then the plan to read, headed "Planned" as How it went heads its column: each exercise one flat

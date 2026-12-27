@@ -107,6 +107,15 @@ pool. Calm, dense where density helps, never decorated.
   different things.
 - **Controls.** 44 px targets; pill buttons; chips only to choose (filters, ranges), never to state.
   A choice of up to 11 values is a row of buttons, as the check-in, not a select.
+- **A strength session, one set at a time** (D319). Start session, on the session's first card, opens the set to do
+  over the whole screen: its exercise, what the plan asks and what it was last time, the load and the reps with their
+  steps and their unit outside the figure, and one orange button that states what it saves. What was logged last stands
+  on top with its Undo in every phase, the rest counts down in the same place and ends by itself, and nothing the
+  athlete did not do is ever logged: a bulk log lists its sets first and leaves the optional ones out. Back leaves the
+  clock running and the session offers Resume. The exercise list under it is the same log, to read ahead or to log
+  afterwards.
+- **Strength counts.** The required sets are the count ("5 of 8 required sets"), the optional ones stand beside it, so a
+  left-out optional block never makes a finished session look unfinished.
 - **Selected, one look for each kind.** A chosen answer (a number on the one scale, a swim option, a
   kind) takes the accent's thicker edge and tint and a bold label, so it never rests on colour alone; a
   view of the same figures (a range, a sport, an axis) is the segmented control, a white pill on a

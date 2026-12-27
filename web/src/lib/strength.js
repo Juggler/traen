@@ -376,7 +376,7 @@ const doneAt = (row, field, low, high) => finiteOrNull(row[field]) ?? exactly(lo
 /**
  * What the form of one of an exercise's `rows` holds before it is touched: the set as logged, else as it was before
  * an Undo, else where it starts from, with a load changed on an earlier set carried on to the sets that started from
- * the same load as that one. A warm-up's later, heavier sets keep their own (E-S308).
+ * the same load as that one. A warm-up's later, heavier sets keep their own (E-S309).
  */
 export function formStart(rows, row) {
   const held = row.status === "pending" ? (row.undone?.status === "skipped" ? null : row.undone) : row;

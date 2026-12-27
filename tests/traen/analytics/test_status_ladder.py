@@ -168,7 +168,7 @@ def test_a_skipped_set_is_not_a_done_one(done, skipped, status):
 ])
 def test_strength_is_judged_on_its_required_sets(required, optional, status):
     """The UX review of 2026-12-27: a finished session read "Partial" for the bench block its plan marked optional
-    (WORKLOG D319, E-S307)."""
+    (WORKLOG D319, E-S308)."""
     log = StrengthExecutionSummary(
         planned_set_count=required[0] + optional[0], logged_set_count=required[1] + optional[1],
         required_set_count=required[0], required_logged_count=required[1], statement="synthetic")

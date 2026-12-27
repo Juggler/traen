@@ -1,4 +1,4 @@
-"""What a set's form starts from (``traen.analytics.strength_suggestion``, E-S308). Invented lifts only."""
+"""What a set's form starts from (``traen.analytics.strength_suggestion``, E-S309). Invented lifts only."""
 
 from __future__ import annotations
 

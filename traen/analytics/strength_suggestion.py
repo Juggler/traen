@@ -1,5 +1,5 @@
 """What the strength log offers for a set before it is lifted: the reps, seconds and load its form starts from, beside
-the last time the exercise was done (WORKLOG D319, E-S308).
+the last time the exercise was done (WORKLOG D319, E-S309).
 
 A suggestion is a start for the athlete's fingers, never a record: nothing is stored until they log the set, and the
 form says what it will store. The plan leads. An exact target is offered as it stands; inside a planned range the same

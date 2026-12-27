@@ -271,7 +271,7 @@ class StrengthSetComparison(BaseModel):
     load_unit: StrengthLoadUnit
     load_semantics: StrengthLoadSemantics
     side: Literal["bilateral", "each_side", "alternating"]
-    #: Whether the plan marks its exercise ``must_do``: the sets a session's status is judged on (E-S307).
+    #: Whether the plan marks its exercise ``must_do``: the sets a session's status is judged on (E-S308).
     required: bool = True
     target_effort: StrengthSetEffort | None = None
     #: The middle of the planned effort as reps left (RPE as 10 less them): the rep max reads it
@@ -341,7 +341,7 @@ class StrengthExecutionSummary(BaseModel):
     @property
     def judged(self) -> tuple[int, int]:
         """The sets done and planned a session's status is read from: the required ones, or every set of a
-        session whose exercises are all optional (E-S307)."""
+        session whose exercises are all optional (E-S308)."""
         if self.required_set_count:
             return self.required_logged_count, self.required_set_count
         return self.logged_set_count, self.planned_set_count
