@@ -130,10 +130,11 @@ Replays = Mapping[dt.date, Mapping[AnchorId, AuthoritativeAnchor]] | None
 
 
 def threshold_replays(session: Session, today: dt.date, start: dt.date) -> Replays:
-    """The pipeline replayed on ``start``, on the days its evidence changed after it, and today.
+    """The pipeline replayed on ``start``, on the days its evidence came or lapsed after it, and today.
 
-    Between them the selection holds or ages. (A switch that ageing alone causes, to another
-    candidate, shows at the next replay — at the latest today.) Which days those are is asked once
+    A candidate lapses the day after its last ageing one, and a recorded test nobody stored after
+    ``PROTOCOL_LOOKBACK_DAYS``; between the replays the selection holds or ages. (A switch that ageing alone
+    causes, to another candidate, shows at the next one.) Which days those are is asked once
     every ``PROTOCOL_LOOKBACK_DAYS``: a recorded test nobody stored is read no further back, and a
     read lists only the newest ten candidates of an anchor. With no evidence at all there is nothing
     it could select, today included, so nothing is replayed."""
@@ -142,8 +143,9 @@ def threshold_replays(session: Session, today: dt.date, start: dt.date) -> Repla
         asked = [today - dt.timedelta(days=back) for back in range(0, (today - start).days, PROTOCOL_LOOKBACK_DAYS)]
         # Every day's sources in one batch, for the three anchors the line selects.
         prime_threshold_reads(session, map(normalise_as_of, asked), anchor_ids=anchors)
-        dated = {c.source_date for day in asked
-                 for found in _evidence(_state(session, day, candidates=True)).values() for c in found}
+        dated = {c.source_date + dt.timedelta(days=after) for day in asked
+                 for anchor, found in _evidence(_state(session, day, candidates=True)).items() for c in found
+                 for after in (0, PROTOCOL_LOOKBACK_DAYS + 1, STALENESS_BANDS[anchor][1] + 1)}
         days = {start, today} | {day for day in dated if start < day < today} if dated else set()
         prime_threshold_reads(session, map(normalise_as_of, days), anchor_ids=anchors)
         return {day: _selected(_state(session, day)) for day in sorted(days)}

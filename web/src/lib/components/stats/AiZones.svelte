@@ -37,7 +37,7 @@
     return [Math.min(...vals) - around, Math.max(...vals) + around];
   });
   const y = $derived(linear(domain, [h - PAD.b, PAD.t]));
-  const yTicks = $derived(data.unit === "W" ? ticks(domain[0], domain[1], 4) : paceTicks(domain[0], domain[1], 4));
+  const yTicks = $derived(!columns.length && !tested.length ? [] : data.unit === "W" ? ticks(domain[0], domain[1], 4) : paceTicks(domain[0], domain[1], 4));
   const says = (value) => measure(value, data.unit, data.sport);
   const months = $derived(thinLabels(monthItems(monthTicks(data.start, data.end, x, 34), x), { left: PAD.l, right: w - PAD.r }));
 
@@ -49,9 +49,10 @@
 
   function reads(limits) {
     const [z1, z2, z3, z4] = limits.map(says);
-    const [under, up] = data.unit === "W" ? ["under", "and up"] : ["slower than", "and faster"];
-    return [["Z5", `${z4} ${up}`], ["Z4", `${bare(z3)} to ${z4}`], ["Z3", `${bare(z2)} to ${z3}`], ["Z2", `${bare(z1)} to ${z2}`],
-            ["Z1", `${under} ${z1}`]];
+    // The lower number first, so of two paces the faster.
+    const [under, up, span] = data.unit === "W" ? ["under", "and up", (easy, hard) => `${bare(easy)} to ${hard}`]
+      : ["slower than", "and faster", (easy, hard) => `${bare(hard)} to ${easy}`];
+    return [["Z5", `${z4} ${up}`], ["Z4", span(z3, z4)], ["Z3", span(z2, z3)], ["Z2", span(z1, z2)], ["Z1", `${under} ${z1}`]];
   }
 
   function onMove(event) {

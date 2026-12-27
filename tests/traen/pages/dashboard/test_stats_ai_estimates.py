@@ -122,7 +122,8 @@ def _threshold(day: dt.date, watts: float, source: CandidateSourceType) -> None:
 
 
 def test_the_zones_stand_beside_the_tested_threshold():
-    """The tested line reaches back past the year Thresholds draws, and starts with what was in use then."""
+    """The tested line reaches back past the year Thresholds draws, starts with what was in use then, and ends where a
+    test lapsed with none after it: 255 W stood 16 months here, 98 days of them in use."""
     _estimate(dt.date(2026, 9, 21))
     _estimate(dt.date(2026, 9, 28), more=4)
     _threshold(dt.date(2024, 8, 1), 240.0, CandidateSourceType.PROTOCOL_TEST)
@@ -133,7 +134,9 @@ def test_the_zones_stand_beside_the_tested_threshold():
     assert card.plot.weeks == [dt.date(2026, 9, 21), dt.date(2026, 9, 28)]
     assert card.plot.limits == [[140, 144], [190, 194], [225, 229], [262, 266]]
     assert card.plot.end == dt.date(2026, 10, 4)  # the week the newest estimate stands for, whole
-    assert [step.value for step in card.plot.tested] == [240, 255, 250]
+    assert [(step.date, step.value) for step in card.plot.tested] == [
+        (dt.date(2024, 10, 7), 240), (dt.date(2024, 11, 8), None), (dt.date(2025, 5, 10), 255),
+        (dt.date(2025, 8, 17), None), (dt.date(2026, 8, 15), 250)]
     assert card.plot.tested[0].date == card.plot.start == view.ranges[-1].start == dt.date(2024, 10, 7)
     assert (card.value, card.unit, card.caption) == ("229–266", "W", "Z4, AI-estimated Mon 28 Sep")
     assert card.takeaway == "1 agent; the tested FTP is 250 W, from Sat 15 Aug."
@@ -142,12 +145,28 @@ def test_the_zones_stand_beside_the_tested_threshold():
     assert [step.date for step in option(snap, "perf.threshold_history", "ftp").plot.steps] == [dt.date(2026, 8, 15)]
 
 
-def test_a_typed_in_threshold_is_no_test():
+@pytest.mark.parametrize(("source", "tested"), [
+    (CandidateSourceType.LAB_TEST, True), (CandidateSourceType.RACE_DERIVED, True),
+    (CandidateSourceType.MANUAL_ENTRY, False), (CandidateSourceType.VENDOR_ESTIMATE, False),
+    (CandidateSourceType.WORKOUT_DERIVED, False), (CandidateSourceType.SUBMAX_MODEL, False),
+])
+def test_only_a_test_or_a_race_is_a_tested_threshold(source, tested):
     _estimate(TODAY)
-    _threshold(dt.date(2026, 9, 1), 250.0, CandidateSourceType.MANUAL_ENTRY)
+    _threshold(dt.date(2026, 9, 1), 250.0, source)
     card = option(snapshot(), "perf.ai_zones", "bike")
-    assert all(step.value is None for step in card.plot.tested)
-    assert card.takeaway == "1 agent; no tested FTP is in use."
+    assert [step.value for step in card.plot.tested if step.value is not None] == ([250] if tested else [])
+    assert card.takeaway == ("1 agent; the tested FTP is 250 W, from Tue 1 Sep." if tested
+                             else "1 agent; no tested FTP is in use.")
+
+
+def test_thresholds_that_cannot_be_read_are_not_said_to_be_none(monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise ValueError("unreadable")
+
+    _estimate(TODAY)
+    monkeypatch.setattr("traen.pages.dashboard.progress.get_threshold_state", fail)
+    card = option(snapshot(), "perf.ai_zones", "bike")
+    assert (card.plot.tested, card.takeaway) == ([], "1 agent; the tested FTP couldn't be read.")
 
 
 def test_each_sport_has_its_own_chip():
@@ -157,4 +176,4 @@ def test_each_sport_has_its_own_chip():
     for view in ("perf.ai_curve", "perf.ai_zones"):
         assert keys(snap, view) == ["bike", "run"]
         assert [chip.label for chip in snap.views[view].rows[0].chips] == ["Bike", "Run"]
-    assert option(snap, "perf.ai_zones", "run").value == "4:30–4:12"
+    assert option(snap, "perf.ai_zones", "run").value == "4:12–4:30"

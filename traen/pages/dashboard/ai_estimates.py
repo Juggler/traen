@@ -118,14 +118,16 @@ def _zones(ctx: StatsContext, sport: str, weeks: list[EstimatedWeek], replays: R
     anchor, name = _TESTED[sport]
     tested = threshold_steps(replays, anchor, start, TRUSTWORTHY_SOURCES)
     latest = weeks[-1]
-    foot, top = (measure_parts(_drawn(sport, latest.zones[limit].median), unit, sport) for limit in ZONE_LIMITS[2:])
-    said = f"no tested {name} is in use"
+    # The lower number first, so of two paces the faster, as Profile writes a zone.
+    z4 = ("Z3/Z4", "Z4/Z5") if sport == "bike" else ("Z4/Z5", "Z3/Z4")
+    first, last = (measure_parts(_drawn(sport, latest.zones[limit].median), unit, sport) for limit in z4)
+    said = f"no tested {name} is in use" if replays is not None else f"the tested {name} couldn't be read"
     if tested and tested[-1].value is not None and tested[-1].source_date is not None:
         value, shown = measure_parts(tested[-1].value, unit, sport)
         day = tested[-1].source_date
         said = f"the tested {name} is {value} {shown}, from {day_span(day, day, today=ctx.today)}"
     return CardOption(
-        key=sport, chips={"sport": sport}, value=f"{foot[0]}–{top[0]}", unit=foot[1],
+        key=sport, chips={"sport": sport}, value=f"{first[0]}–{last[0]}", unit=first[1],
         caption=f"Z4, AI-estimated {day_span(latest.day, latest.day, today=ctx.today)}",
         takeaway=f"{_agents(latest)}; {said}.",
         plot=AiZonesPlot(

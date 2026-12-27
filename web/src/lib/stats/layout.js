@@ -125,14 +125,15 @@ export function paceTicks(slow, fast, count = 4, per = 1000) {
 /**
  * Vertical labels (a line's end label) that must not overlap: sorted top to
  * bottom, each is pushed down until it sits at least `minGap` px below the one
- * above it (a 12px label's box is about 15px tall). Returns new items with the
- * adjusted `y`.
+ * above it (a 12px label's box is about 15px tall), then back up where the last
+ * would pass `bottom`. Returns new items with the adjusted `y`.
  */
-export function spreadLabels(items, minGap = 15) {
+export function spreadLabels(items, { minGap = 15, bottom = Infinity } = {}) {
   const out = [...items].sort((a, b) => a.y - b.y).map((item) => ({ ...item }));
   for (let k = 1; k < out.length; k++) {
     if (out[k].y - out[k - 1].y < minGap) out[k].y = out[k - 1].y + minGap;
   }
+  for (let k = out.length - 1, most = bottom; k >= 0 && out[k].y > most; k--, most -= minGap) out[k].y = most;
   return out;
 }
 

@@ -8,17 +8,22 @@ const HELD_DAYS = 42;
 
 const apart = (from, to) => dayNumber(to) - dayNumber(from);
 
-/** The curve from `start`: each line's `points` ({ date, value, low, high, agents }), and the efforts. */
+/**
+ * The curve from `start`: each line's `points` ({ date, value, low, high, agents }), and the efforts, each with
+ * the estimate it can be held against (`held`), which may be from before `start`.
+ */
 export function curveFrom(plot, start = plot.start) {
+  const lines = plot.lines.map((line) => ({
+    anchor: line.anchor, shown: line.shown,
+    points: plot.days.map((date, i) => ({
+      date, value: line.medians[i], low: line.lows[i], high: line.highs[i], agents: plot.agents[i],
+    })),
+  }));
+  const known = (anchor) => lines.find((l) => l.anchor === anchor)?.points ?? [];
   return {
     ...plot, start,
-    lines: plot.lines.map((line) => ({
-      anchor: line.anchor, shown: line.shown,
-      points: plot.days.map((date, i) => ({
-        date, value: line.medians[i], low: line.lows[i], high: line.highs[i], agents: plot.agents[i],
-      })).filter((p) => p.date >= start),
-    })),
-    efforts: plot.efforts.filter((e) => e.date >= start),
+    lines: lines.map((line) => ({ ...line, points: line.points.filter((p) => p.date >= start) })),
+    efforts: plot.efforts.filter((e) => e.date >= start).map((e) => ({ ...e, held: estimateBefore(known(e.anchor), e.date) })),
   };
 }
 
@@ -30,6 +35,18 @@ export function runsOf(points) {
     else runs.push([p]);
   });
   return runs;
+}
+
+/** Those runs without the weeks of one agent, who had nobody to disagree with: a band reaches none of them. */
+export function bandsOf(points) {
+  return runsOf(points).flatMap((run) => {
+    const bands = [[]];
+    for (const p of run) {
+      if (p.agents > 1) bands.at(-1).push(p);
+      else bands.push([]);
+    }
+    return bands.filter((band) => band.length);
+  });
 }
 
 /** The estimate an all-out effort can be held against: the newest from before its day, if it still held. */

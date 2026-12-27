@@ -12,6 +12,7 @@ const plot = {
   efforts: [
     { date: "2026-12-16", size: "20 min", value: 281, anchor: "20min" },
     { date: "2026-12-05", size: "5 min", value: 330, anchor: "5min" },
+    { date: "2026-10-20", size: "30 min", value: 251, anchor: null },
     { date: "2026-11-08", size: "30 min", value: 255, anchor: null },
   ],
 };
@@ -42,6 +43,9 @@ const press = (name) => {
 };
 function readout(mark) {
   const [clientX, clientY] = ["cx", "cy"].map((at) => Number(mark.getAttribute(at)));
+  return readAt(clientX, clientY);
+}
+function readAt(clientX, clientY) {
   target.querySelector(".hit").dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX, clientY }));
   flushSync();
   return target.querySelector(".tip").textContent.replace(/\s+/g, " ");
@@ -62,12 +66,19 @@ it("turns lines on and off with their all-out efforts, keeps the choice, and nev
   press("60 min");
 });
 
-it("sets an effort beside the estimate from before it, and names one between two lines", () => {
+it("sets an effort beside the estimate from before it, and names the newest between two lines", () => {
   expect(readout(target.querySelector(".effort"))).toMatch(/20 min all out.*281 W.*AI, 20 min.*266 W/);
-  expect(target.querySelector(".between").textContent).toContain("30 min all out, 8 Nov 2026");
+  expect(target.querySelector(".between").textContent).toBe("Not drawn, between two lines: 30 min all out at 255 W, 8 Nov 2026, and 1 more");
   expect(button("5 min").getAttribute("aria-label")).toBe("5 min, with an all-out effort");
 });
 
 it("reads a week with how far its agents stand apart", () => {
-  expect(readout(target.querySelector(".end-dot"))).toMatch(/21 Dec · 3 agents.*20 min.*270 W, 264 to 276.*60 min.*240 W/);
+  expect(readAt(345, 100)).toMatch(/21 Dec · 3 agents.*20 min.*270 W, 264 to 276.*60 min.*240 W/);
+  expect(readAt(300, 299)).toMatch(/14 Dec · 1 agent.*20 min.*266 W.*60 min.*236 W$/);
+});
+
+it("draws a dot for nothing but what was done, and no band where one agent looked alone", () => {
+  expect(target.querySelectorAll("svg[role=img] circle")).toHaveLength(1);
+  const [band] = target.querySelectorAll('[data-line="20min"] .band');
+  expect(band.getAttribute("d").match(/,/g)).toHaveLength(4); // the newest week alone: a short box
 });

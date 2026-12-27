@@ -11,6 +11,7 @@ to 10, where a 10 km race whose speeds sum to 9.96 would count as its best 5. A 
 from __future__ import annotations
 
 import datetime as dt
+import math
 import uuid
 from itertools import accumulate
 from typing import NamedTuple
@@ -36,6 +37,13 @@ SHAPES = {SportType.BIKE: BIKE, SportType.RUN: RUN}
 #: Sizes read from the stream of an all-out effort beside the stored ones: seconds of a ride, metres of a run.
 ALL_OUT_SIZES = {SportType.BIKE: (600, 900, 1800, 2400, 3000),
                  SportType.RUN: (2000, 2400, 2700, 4000, 8000, 15000, 21097.5)}
+#: And where the effort itself is asked for (:func:`all_out_efforts`): with the stored ones no two are more than a third
+#: apart, and the longest is past what any estimate is compared at (E-S307). The curve keeps its own few, since its
+#: trial is frozen (D310).
+EFFORT_SIZES = {
+    SportType.BIKE: (75, 90, 120, 150, 240, 360, 480, 600, 900, 1500, 1800, 2400, 3000, 4500, 5400, 7200, 9000, 10800),
+    SportType.RUN: (1200, 1500, 2000, 2400, 2700, 4000, 6000, 8000, 12000, 15000, 18000, 21097.5, 25000, 30000, 35000,
+                    42195, 50000)}
 
 
 def best_means(power: list[float | None], step_s: int, durations: tuple[float, ...]) -> dict[float, float]:
@@ -64,7 +72,7 @@ def best_speeds(speed: list[float | None], step_s: int, distances: tuple[float, 
 
 def read_outings(session: Session, sport: SportType = SportType.BIKE, *, all_out_only: bool = False) -> list[Outing]:
     """Every ride (or run) of the athlete in scope, in the order they were done; one without a usable reading brings its
-    day. ``all_out_only``: the few they called all out, and nothing else read."""
+    day. ``all_out_only``: the few they called all out, at :data:`EFFORT_SIZES`, and nothing else read."""
     said = {report.raw_activity_id: report for report in session.execute(
         select(SessionReport.raw_activity_id, SessionReport.effort_label, SessionReport.fresh,
                SessionReport.minutes_in_reserve).where(SessionReport.raw_activity_id.is_not(None)))}
@@ -97,6 +105,7 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE, *, all_out
         elif value > 0:  # stored as seconds
             bests[key][over] = over / value
     all_out = [row.id for row in rows if row.id in usable and row.raw_activity_id in spent]
+    sizes = EFFORT_SIZES if all_out_only else ALL_OUT_SIZES
     for stream in session.scalars(
         select(ActivityStream).where(ActivityStream.activity_result_id.in_(all_out))
         .options(undefer(ActivityStream.payload))
@@ -104,7 +113,7 @@ def read_outings(session: Session, sport: SportType = SportType.BIKE, *, all_out
         payload = read_stream(stream, hr_source=None).payload
         channel = payload.channels.get("speed" if run else "power")
         if channel:
-            more = (best_speeds if run else best_means)(channel, payload.step_s, ALL_OUT_SIZES[sport])
+            more = (best_speeds if run else best_means)(channel, payload.step_s, sizes[sport])
             bests[stream.activity_result_id] = more | bests[stream.activity_result_id]
     if run:
         bests = {key: {m: v for m, v in held.items() if v > 0 and check_pace("run", m, m / v) == SanityVerdict.OK}
@@ -124,11 +133,14 @@ class AllOutEffort(NamedTuple):
 
 
 def all_out_efforts(session: Session, sport: SportType) -> list[AllOutEffort]:
-    """Every all-out effort at a size the curve covers, oldest first."""
-    shape = SHAPES[sport]
-    return [AllOutEffort(outing.day, size, outing.bests[size])
-            for outing in read_outings(session, sport, all_out_only=True)
-            if (size := shape.gone_for(shape.logs(outing.bests))) is not None]
+    """Every all-out effort, oldest first, at the size it was all out for: where it stands highest over the usual shape,
+    drawn on past the shape's longest. One that stands highest at the longest size read may have gone on, so it is left
+    out; one over before the shape's shortest reads as that."""
+    shape, longest = SHAPES[sport], EFFORT_SIZES[sport][-1]
+    held = [(outing, shape.gone_for({size: math.log(best) for size, best in outing.bests.items()
+                                     if best > 0 and size >= shape.sizes[0]}))
+            for outing in read_outings(session, sport, all_out_only=True)]
+    return [AllOutEffort(outing.day, size, outing.bests[size]) for outing, size in held if size and size < longest]
 
 
 def outings(session: Session, sport: SportType) -> list[Outing]:

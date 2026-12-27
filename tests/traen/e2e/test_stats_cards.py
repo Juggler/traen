@@ -251,6 +251,13 @@ def _sweep(page, view: str, measure, *, tap: bool = False) -> None:
             _press(_group(card, view, row), chips[0])
 
     look(view)
+    # A card whose legend chooses its lines: all of them on at once, the most names a plot's edge ever holds.
+    off = [b.inner_text() for b in card.locator('button[aria-pressed="false"]').all()]
+    for times in range(2 if off else 0):
+        for name in off:
+            card.locator("button[aria-pressed]").get_by_text(name, exact=True).click()
+        if not times:
+            look(f"{view}, every line on")
     for row, chips in rows.items():
         for chip in chips[1:]:
             if chip in DISABLED.get(view, {}).get(row, []):

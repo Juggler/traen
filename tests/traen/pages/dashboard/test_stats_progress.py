@@ -113,15 +113,32 @@ def test_an_ageing_threshold_says_so(seed_coach_db):
     assert ", ageing." in option(snapshot(), "perf.threshold_history", "ftp").takeaway
 
 
-def test_a_threshold_gone_stale_keeps_its_line_and_has_no_number(seed_coach_db):
-    """Past its bands the pipeline selects nothing today: the step line says so and ends empty."""
+def test_a_threshold_gone_stale_ends_its_line_the_day_it_lapsed_and_has_no_number(seed_coach_db):
+    """Past its 98 days the pipeline selects nothing: the line stops there, not today or at the next test."""
     seed_coach_db()
     day = TODAY - dt.timedelta(days=130)
     _seed_candidates(AnchorSport.CYCLING, AnchorId.FTP, "W", (day, 280.0))
     card = option(snapshot(), "perf.threshold_history", "ftp")
-    assert [(step.date, step.value) for step in card.plot.steps] == [(day, 280.0), (TODAY, None)]
+    assert [(step.date, step.value) for step in card.plot.steps] == [
+        (day, 280.0), (day + dt.timedelta(days=99), None)]
     assert (card.value, card.unit, card.caption) == ("—", None, "None in use today")
     assert card.takeaway == "The last was 280 W."
+
+
+def test_a_recorded_test_nobody_stored_is_drawn_for_the_days_the_pipeline_read_it(seed_coach_db):
+    """It is read for 90 days from its own workout, so a test before the last 90 is found only by asking then."""
+    from tests.traen.analytics.threshold_state.evidence_fixtures import protocol_activity
+
+    seed_coach_db()
+    day = TODAY - dt.timedelta(days=250)
+    with open_session() as s:
+        protocol_activity(s, sport=SportType.BIKE, protocol_id="ftp_20min", main_duration_seconds=1200, channel="power",
+                          main_value=300.0, started_at=dt.datetime.combine(day, dt.time(9)))
+    start = day - dt.timedelta(days=30)
+    with open_session() as s:
+        steps = progress.threshold_steps(progress.threshold_replays(s, TODAY, start), AnchorId.FTP, start)
+    assert [(step.date, step.value) for step in steps] == [
+        (start, None), (day, 285.0), (day + dt.timedelta(days=91), None)]
 
 
 def test_no_threshold_on_file_is_one_option_with_no_plot():

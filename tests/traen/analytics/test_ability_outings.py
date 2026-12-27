@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import datetime as dt
+import math
 
 import pytest
 
 from tests.traen.pages.dashboard.stats_seed import CPH, add_activity
-from traen.analytics.ability_curve import RUN, AbilityCurve, Outing
-from traen.analytics.ability_outings import best_means, best_speeds, read_outings, settled_ftp
+from traen.analytics.ability_curve import BIKE, RUN, AbilityCurve, Outing
+from traen.analytics.ability_outings import all_out_efforts, best_means, best_speeds, read_outings, settled_ftp
 from traen.db.models import ATHLETE_FLAGGED, ActivityStream, PeakEffort, RawActivity
 from traen.db.session import open_session
 from traen.db.session_report_models import SessionReport
@@ -114,6 +115,38 @@ def test_a_twelve_minute_test_short_of_three_kilometres_is_read_without_its_jogg
     [run] = _rides(SportType.RUN).values()
     five = AbilityCurve([run], RUN).on(DAY + dt.timedelta(1), [5000])[0].value
     assert five == pytest.approx(test * (5000 / 2500) ** -0.06, rel=0.01)
+
+
+def _efforts(sport: SportType) -> list[tuple[float, float]]:
+    with open_session() as s:
+        return [(size, value) for _, size, value in all_out_efforts(s, sport)]
+
+
+@pytest.mark.parametrize("minutes", [2, 4, 8, 20, 50, 90, 120, 300])
+def test_an_all_out_ride_has_the_length_it_was_all_out_for(minutes):
+    """E-S307: a 2-hour race read as its best hour stood 6 % under what the rider holds for one. One longer than any
+    size read is left out, since where it ended nobody knows."""
+    watts = 260 * math.exp(BIKE.share(minutes * 60))
+    ride = [150.0] * 120 + [watts] * (minutes * 6) + [110.0] * 60
+    stored = {s: w for s, w in best_means(ride, 10, (60, 180, 300, 720, 1200, 3600)).items()}
+    with open_session() as s:
+        _ride(s, DAY, stored, said={"effort_label": "all_out"}, power=ride)
+    assert _efforts(SportType.BIKE) == ([] if minutes == 300 else [(minutes * 60, pytest.approx(watts))])
+
+
+def test_a_test_after_five_hard_minutes_is_read_as_the_test():
+    ride = [150.0] * 120 + [300.0] * 30 + [130.0] * 60 + [260.0] * 120 + [110.0] * 60
+    with open_session() as s:
+        _ride(s, DAY, {300: 300.0, 1200: 260.0}, said={"effort_label": "all_out"}, power=ride)
+    assert _efforts(SportType.BIKE) == [(1200, 260.0)]
+
+
+def test_an_even_marathon_is_a_marathon():
+    speed = 4.5 * math.exp(RUN.share(42195))
+    with open_session() as s:
+        _run(s, DAY, {5000: 5000 / speed, 10000: 10000 / speed}, said={"effort_label": "race", "minutes_in_reserve": 0},
+             speed=[speed] * math.ceil(42400 / speed / 10))
+    assert _efforts(SportType.RUN) == [(42195, pytest.approx(speed))]
 
 
 def test_a_best_speed_is_read_inside_a_step_and_across_a_stop():

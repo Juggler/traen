@@ -5,19 +5,19 @@
 
 <script>
   // The AI agents' weekly estimates of a power or pace curve (D318): one line per duration or distance at the
-  // middle of each week's estimates, over a light band from the lowest to the highest. A line is always an
-  // estimate and a filled dot always something done: an effort the athlete called all out, at its own value on
-  // the line nearest its size (E-S307), so how close the estimates were is read by eye. A week alone, more than
-  // six from the next, is a short stroke and never joined. The legend turns each line on and off, and marks the
-  // ones with an all-out effort to compare with; an effort between two lines is on none, and named under them.
-  // Watts read upward and a pace faster up. The line the card's number speaks for is the bold one, its newest
-  // estimate the chart's one highlight.
+  // middle of each week's estimates, over a light band from the lowest to the highest, with none at a week only
+  // one agent estimated. A line is always an estimate and a dot always something done: an effort the athlete
+  // called all out, at its own value on the line nearest its size (E-S307), so how close the estimates were is
+  // read by eye. A week alone, more than six from the next, is a short stroke and never joined. The legend turns
+  // each line on and off, and marks the ones with an all-out effort to compare with; an effort between two lines
+  // is on none, and the newest is named under them. Watts read upward and a pace faster up. The line the card's
+  // number speaks for is the bold one.
   import { untrack } from "svelte";
   import Frame from "./Frame.svelte";
   import Tip from "./Tip.svelte";
   import { linear, monthTicks, niceDomain, ticks, time } from "../../stats/scale.js";
   import { monthItems, paceTicks, spreadLabels, thinLabels } from "../../stats/layout.js";
-  import { estimateBefore, runsOf } from "../../stats/estimates.js";
+  import { bandsOf, runsOf } from "../../stats/estimates.js";
   import { fmtDate, fullDate } from "../../dates.js";
   import { anchorWords, bare, measure } from "../../units.js";
   import { leave } from "../../stats/pointer.js";
@@ -62,21 +62,23 @@
   const says = (value) => measure(value, data.unit, data.sport);
   const months = $derived(thinLabels(monthItems(monthTicks(data.start, data.end, x, 34), x), { left: PAD.l, right: w - PAD.r }));
 
-  const at = (points, side) => points.map((p) => `${x(p.date).toFixed(1)},${y(p[side]).toFixed(1)}`);
+  /** One side of a run as path points; a week alone reaches a little to each side of its day. */
+  const at = (run, side) => {
+    const spots = run.map((p) => [x(p.date), y(p[side])]);
+    const ends = spots.length > 1 ? spots : [[spots[0][0] - ALONE, spots[0][1]], [spots[0][0] + ALONE, spots[0][1]]];
+    return ends.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`);
+  };
   const drawn = $derived(lines.map((line) => ({
     ...line, lead: line.anchor === LEAD[data.sport],
-    runs: runsOf(line.points).map((run) => (run.length === 1
-      ? { alone: true, x: x(run[0].date), y: y(run[0].value), top: y(run[0].high), foot: y(run[0].low) }
-      : { path: `M${at(run, "value").join("L")}`, band: `M${[...at(run, "high"), ...at(run, "low").reverse()].join("L")}Z` })),
+    strokes: runsOf(line.points).map((run) => `M${at(run, "value").join("L")}`),
+    bands: bandsOf(line.points).map((run) => `M${[...at(run, "high"), ...at(run, "low").reverse()].join("L")}Z`),
   })));
   // Each line's name past the axis's end, level with its newest estimate, pushed apart where two finish close together.
   const names = $derived(spreadLabels(drawn.filter((l) => l.points.length)
-    .map((l) => ({ anchor: l.anchor, lead: l.lead, y: y(l.points.at(-1).value) + 4 }))));
-  const newest = $derived(drawn.find((l) => l.lead)?.points.at(-1) ?? null);
+    .map((l) => ({ anchor: l.anchor, lead: l.lead, y: y(l.points.at(-1).value) + 4 })), { bottom: h - PAD.b }));
 
   // Two numbers as one span, the lower first: the weaker watts, the faster pace.
-  const span = (p) => (p.low === p.high ? "" : data.unit === "W"
-    ? `, ${bare(says(p.low))} to ${bare(says(p.high))}` : `, ${bare(says(p.high))} to ${bare(says(p.low))}`);
+  const span = (p) => (data.unit === "W" ? [p.low, p.high] : [p.high, p.low]).map((v) => bare(says(v))).join(" to ");
   const agents = (n) => (n === 1 ? "1 agent" : `${n} agents`);
 
   function onMove(event) {
@@ -86,11 +88,12 @@
     const near = efforts.map((e) => ({ e, off: Math.hypot(x(e.date) - px, y(e.value) - py) }))
       .filter((c) => c.off <= NEAR).sort((a, b) => a.off - b.off)[0]?.e;
     if (near) {
-      const held = estimateBefore(data.lines.find((l) => l.anchor === near.anchor).points, near.date);
+      const { held } = near;
       tip = {
         x: x(near.date), y: y(near.value), title: `${near.size} all out`,
         rows: [[fullDate(near.date), says(near.value)],
-               ...(held ? [[`AI, ${anchorWords(near.anchor)}`, `${says(held.value)}${span(held)}`]] : [])],
+               ...(held ? [[`AI, ${anchorWords(near.anchor)}`, says(held.value)]] : []),
+               ...(held?.agents > 1 ? [[agents(held.agents), span(held)]] : [])],
       };
       return;
     }
@@ -99,7 +102,8 @@
     const i = days.reduce((best, p, k) => (Math.abs(x(p.date) - px) < Math.abs(x(days[best].date) - px) ? k : best), 0);
     tip = {
       x: x(days[i].date), y: py, title: `${fmtDate(days[i].date)} · ${agents(days[i].agents)}`,
-      rows: lines.map((l) => [anchorWords(l.anchor), `${says(l.points[i].value)}${span(l.points[i])}`]),
+      rows: lines.map((l) => [anchorWords(l.anchor), says(l.points[i].value)
+        + (l.points[i].agents > 1 ? `, ${span(l.points[i])}` : "")]),
     };
   }
 </script>
@@ -117,18 +121,10 @@
     {/each}
     {#each drawn as line (line.anchor)}
       <g class:lead={line.lead} data-line={line.anchor}>
-        {#each line.runs as run}
-          {#if run.alone}
-            <rect x={run.x - ALONE} y={run.top} width={2 * ALONE} height={run.foot - run.top} class="band" />
-            <line x1={run.x - ALONE} x2={run.x + ALONE} y1={run.y} y2={run.y} class="line" />
-          {:else}
-            <path d={run.band} class="band" />
-            <path d={run.path} class="line" />
-          {/if}
-        {/each}
+        {#each line.bands as d}<path {d} class="band" />{/each}
+        {#each line.strokes as d}<path {d} class="line" />{/each}
       </g>
     {/each}
-    {#if newest}<circle cx={x(newest.date)} cy={y(newest.value)} r="4.5" class="end-dot" />{/if}
     {#each efforts as e}<circle cx={x(e.date)} cy={y(e.value)} r="4.5" class="effort" />{/each}
     {#each names as name (name.anchor)}
       <text x={w - PAD.r + 8} y={name.y} class="name" class:strong={name.lead}>{anchorWords(name.anchor)}</text>
@@ -154,7 +150,8 @@
       </div>
     </div>
     {#if between.length}
-      <p class="between">Not drawn, between two lines: {between.map((e) => `${e.size} all out, ${fullDate(e.date)}`).join("; ")}</p>
+      <p class="between">Not drawn, between two lines: {between.at(-1).size} all out at {says(between.at(-1).value)}, {fullDate(
+        between.at(-1).date)}{between.length > 1 ? `, and ${between.length - 1} more` : ""}</p>
     {/if}
   {/snippet}
 </Frame>

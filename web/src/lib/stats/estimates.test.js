@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateBefore, runsOf } from "./estimates.js";
+import { bandsOf, estimateBefore, runsOf } from "./estimates.js";
 import { plotAt } from "./window.js";
 
 // The two AI cards' plots as /api/stats serves them (traen/pages/dashboard/ai_estimates.py), invented numbers.
@@ -23,7 +23,7 @@ describe("the AI curve", () => {
     expect(drawn.lines[0].points).toEqual([
       { date: "2026-12-14", value: 260, low: 255, high: 266, agents: 3 }, { date: "2026-12-21", value: 262, low: 258, high: 268, agents: 3 },
     ]);
-    expect(drawn.efforts.map((e) => e.date)).toEqual(["2026-12-16"]);
+    expect(drawn.efforts.map((e) => [e.date, e.held])).toEqual([["2026-12-16", null]]);
     expect(plotAt(curve).lines[0].points).toHaveLength(4);
   });
 
@@ -32,6 +32,18 @@ describe("the AI curve", () => {
     expect(runsOf(points).map((run) => run.map((p) => p.date))).toEqual([["2026-06-01", "2026-06-08"], ["2026-12-14", "2026-12-21"]]);
     expect(runsOf([{ date: "2026-06-01" }, { date: "2026-07-13" }])).toHaveLength(1); // six weeks to the day
     expect(runsOf([])).toEqual([]);
+  });
+
+  it("has no band at a week of one agent, nor on the way to it", () => {
+    const week = (date, agents) => ({ date, agents });
+    const points = [week("2026-06-01", 3), week("2026-06-08", 1), week("2026-06-15", 3), week("2026-06-22", 2), week("2026-12-14", 3)];
+    expect(bandsOf(points).map((band) => band.map((p) => p.date))).toEqual([["2026-06-01"], ["2026-06-15", "2026-06-22"], ["2026-12-14"]]);
+    expect(bandsOf([week("2026-06-08", 1)])).toEqual([]);
+  });
+
+  it("holds an effort against the estimate before it, one from before the range too", () => {
+    const efforts = [{ date: "2026-12-16", size: "20 min", value: 262, anchor: "20min" }];
+    expect(plotAt({ ...curve, efforts }, { key: "3m", start: "2026-12-15" }).efforts[0].held.date).toBe("2026-12-14");
   });
 
   it("compares an effort with the estimate from before it, never one that had seen it", () => {
