@@ -1,10 +1,12 @@
 """The Strength screen in a real browser (WORKLOG D317): from its Stats card to an exercise, a max typed in moves the
-estimate there and then, and taking it back undoes it; and the set log's one question, the reps left after the last
-set at the heaviest weight. Invented lifts only; ``tests/traen/app/test_rest_strength.py`` holds the numbers."""
+estimate there and then, and taking it back undoes it; the set log's one question, the reps left after the last set at
+the heaviest weight; and the log one set at a time (D319), through a reload, a lost network and Back.
+Invented lifts only; ``tests/traen/app/test_rest_strength.py`` holds the numbers."""
 
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -93,7 +95,8 @@ def seed_session_today() -> None:
     def item(title: str, exercise: str, reps: int, load: str) -> str:
         return (f"            - type: exercise\n              title: {title}\n              priority: must_do\n"
                 f"              program_exercise_id: {exercise}\n"
-                f"              dose: {{mode: reps, sets: 2, reps: {{min: {reps}, max: {reps}}}, side: bilateral}}\n"
+                f"              dose: {{mode: reps, sets: 2, reps: {{min: {reps}, max: {reps}}}, side: bilateral, "
+                f"rest_after_item_seconds: 150}}\n"
                 f"              load_prescription: {load}\n")
 
     with use_athlete(provision_user(SMOKE_EMAIL)):
@@ -122,7 +125,7 @@ def test_the_log_asks_the_reps_left_once_an_exercise(page_factory, dashboard_url
     first = page.get_by_role("button", name="Set 1 as prescribed")
     expect(first).to_be_visible(timeout=TIMEOUT)
     first.click()
-    expect(page.locator(".counts")).to_contain_text("1 / 4 sets")
+    expect(page.locator(".counts")).to_contain_text("1 of 4 sets")
     expect(question).to_be_hidden()
     page.get_by_role("button", name="Set 2 as prescribed").click()
     expect(question).to_be_visible()
@@ -145,10 +148,9 @@ def test_the_log_asks_the_reps_left_once_an_exercise(page_factory, dashboard_url
     expect(page.get_by_role("region", name="Back squat")).to_contain_text("from the reps you said were left",
                                                                            timeout=TIMEOUT)
     page.get_by_role("button", name="Back to Session").click()
-    expect(squat).to_be_visible(timeout=TIMEOUT)
+    expect(squat).to_have_attribute("aria-expanded", "true", timeout=TIMEOUT)  # where the athlete was in the log
 
     # From the exercise to one of its sessions and Back: the exercise again, and it still leads to the session.
-    squat.click()
     page.get_by_role("link", name="Rep max and history").click()
     lead = page.get_by_role("region", name="Back squat")
     expect(lead).to_be_visible(timeout=TIMEOUT)
@@ -157,6 +159,69 @@ def test_the_log_asks_the_reps_left_once_an_exercise(page_factory, dashboard_url
     expect(lead).to_be_visible(timeout=TIMEOUT)
     page.get_by_role("button", name="Back to Session").click()
     expect(squat).to_be_visible(timeout=TIMEOUT)
+
+
+def test_a_session_is_logged_one_set_at_a_time(page_factory, dashboard_url):
+    """Start leads to the first set and its rest; a reload in the rest, the phone's Back and a lost network each come
+    back to it with nothing logged twice; finishing half way says what was done and no more."""
+    seed_session_today()
+    page = page_factory(viewport={"width": 390, "height": 844})
+    sign_in(page, dashboard_url, f"#/session/{SESSION_ID}")
+
+    def saved(count: int):
+        return lambda response: response.url.endswith("/completion") and response.request.method == "PUT" and len(
+            response.request.post_data_json["strength"]["sets"]) == count
+
+    page.get_by_role("button", name="Start session").click(timeout=TIMEOUT)
+    live = page.get_by_role("dialog", name="Lower strength")
+    with page.expect_response(saved(1), timeout=TIMEOUT) as answer:
+        live.get_by_role("button", name="Log 100 kg × 5").dblclick()  # one tap too many logs one set
+    assert answer.value.ok, answer.value.text()
+    rest = live.get_by_role("timer", name="Rest left")
+    expect(rest).to_have_text("2:27", timeout=TIMEOUT)
+
+    page.reload()
+    expect(rest).to_be_visible(timeout=TIMEOUT)
+    expect(live.get_by_role("region", name="Last set")).to_contain_text("100 kg × 5")
+
+    page.go_back()
+    expect(live).to_be_hidden(timeout=TIMEOUT)
+    expect(page.get_by_text("Under way, 1 of 4 sets")).to_be_visible(timeout=TIMEOUT)
+    expect(page.get_by_text("Back squat, set 2 of 2")).to_be_visible()
+    page.get_by_role("button", name="Resume").click()
+
+    page.context.set_offline(True)
+    live.get_by_role("button", name="Skip rest").click(timeout=TIMEOUT)
+    live.get_by_role("button", name="One rep less").click()
+    live.get_by_role("button", name="Log 100 kg × 4").click()
+    expect(live.get_by_role("status")).to_contain_text("Waiting to sync", timeout=TIMEOUT)
+    with page.expect_response(saved(2), timeout=TIMEOUT) as answer:
+        page.context.set_offline(False)
+    assert [(one["status"], one["actual_reps"]) for one in answer.value.request.post_data_json["strength"]["sets"]] == [
+        ("as_prescribed", None), ("done", 4)]
+
+    live.get_by_role("button", name="All sets").click()
+    page.get_by_role("dialog", name="All sets").get_by_role("button", name="Finish the session").click()
+    live.get_by_role("button", name="Finish session").click()
+    expect(live).to_be_hidden(timeout=TIMEOUT)
+    expect(page.locator(".counts")).to_contain_text("2 of 4 sets")
+    expect(page.get_by_role("region", name="How it went")).to_be_visible(timeout=TIMEOUT)
+
+
+def test_the_one_set_view_put_away_leaves_the_screens_own_back(page_factory, dashboard_url):
+    """A session opened from a link: the view opened and put away by its arrow, twice, then the session's Back is Today.
+    The arrow left history a step off, so that Back went nowhere, or showed the session again."""
+    seed_session_today()
+    page = page_factory(viewport={"width": 390, "height": 844})
+    sign_in(page, dashboard_url, f"#/session/{SESSION_ID}")
+    live = page.get_by_role("dialog", name="Lower strength")
+    for button in ("Start session", "Resume"):
+        page.get_by_role("button", name=button).click(timeout=TIMEOUT)
+        live.get_by_role("button", name="Back to the session").click(timeout=TIMEOUT)
+        expect(live).to_be_hidden(timeout=TIMEOUT)
+        expect(page).to_have_url(re.compile(f"#/session/{SESSION_ID}$"))
+    page.get_by_role("button", name="Back to Today").click()
+    expect(page.get_by_role("region", name="This week")).to_be_visible(timeout=TIMEOUT)
 
 
 def test_back_from_an_exercise_a_card_opened_leads_to_the_list_and_out(page_factory, dashboard_url):

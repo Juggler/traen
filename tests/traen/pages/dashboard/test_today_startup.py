@@ -63,7 +63,7 @@ def test_today_materializes_only_current_and_distant_next_week(seed_coach_db, mo
     def forbidden(*args, **kwargs):
         pytest.fail("Today performed detail-only computation")
 
-    monkeypatch.setattr(pv, "build_strength_progressions", forbidden)
+    monkeypatch.setattr(pv, "strength_past", forbidden)
     monkeypatch.setattr(pv, "session_revisions", forbidden)
     monkeypatch.setattr(execution, "_planned_zone_minutes", forbidden)
     monkeypatch.setattr(execution, "_actual_zone_minutes", forbidden)

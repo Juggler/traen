@@ -2,7 +2,7 @@
 // here and nowhere else, and the pages the navigation reaches (`PAGES`). Pure: it reads no window.
 //
 //   #/today · #/coach · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>]
-//   #/profile[/memory[/<group or entry id>]|/zones|/settings|/suggest] · #/session/<id>
+//   #/profile[/memory[/<group or entry id>]|/zones|/settings|/suggest] · #/session/<id>[/log]
 //   #/activity/<key> · #/activities · #/strength[/<exercise key>]
 //
 // A query is split off BEFORE the path is split on "/", so a route that carries
@@ -37,7 +37,7 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
  * @returns {{kind:"activity",key:string}
  *          |{kind:"activities"}
  *          |{kind:"strength",key:string|null}
- *          |{kind:"session",id:string}
+ *          |{kind:"session",id:string,log?:true}
  *          |{kind:"stats",viewId:string|null}
  *          |{kind:"profile",sub:string,at?:string|null}
  *          |{kind:"calendar",week:string}
@@ -50,7 +50,8 @@ export function parseAppHash(hash) {
   if (seg === "activity" && param) return { kind: "activity", key: param };
   if (seg === "activities") return { kind: "activities" };
   if (seg === "strength") return { kind: "strength", key: param ? decoded(param) : null };
-  if (seg === "session" && param) return { kind: "session", id: param };
+  // …/log: a strength session's log one set at a time, over its screen (StrengthLive).
+  if (seg === "session" && param) return { kind: "session", id: param, ...(at === "log" ? { log: true } : {}) };
   if (seg === "stats" || seg === "reel") {
     return { kind: "stats", viewId: (seg === "stats" && param) || null };
   }
@@ -77,7 +78,7 @@ export function routeHash(route) {
     case "activity": return `#/activity/${route.key}`;
     case "activities": return "#/activities";
     case "strength": return route.key ? `#/strength/${encodeURIComponent(route.key)}` : "#/strength";
-    case "session": return `#/session/${route.id}`;
+    case "session": return `#/session/${route.id}${route.log ? "/log" : ""}`;
     case "stats": return route.viewId ? `#/stats/${route.viewId}` : "#/stats";
     case "profile": return ["#/profile", route.sub !== "overview" && route.sub, route.sub === "memory" && route.at]
       .filter(Boolean).join("/");

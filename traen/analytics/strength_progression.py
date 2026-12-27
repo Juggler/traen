@@ -1,26 +1,36 @@
-"""Stable-identity strength history for the session UI."""
+"""The strength already done that a session page reads back: its trends, and the logs last time is found in."""
 
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Sequence
+from typing import NamedTuple
 
 from sqlalchemy.orm import Session
 
 from traen.analytics.strength_execution import counted_sets, top_set, volume_load
-from traen.analytics.strength_history import exercise_histories, strength_logs
+from traen.analytics.strength_history import StrengthLog, exercise_histories, strength_logs
 from traen.schemas.dashboard import StrengthProgressionView, StrengthProgressPoint
 
+_LOOKBACK_DAYS = 365
 
-def build_strength_progressions(
-    db: Session,
-    *,
-    as_of: dt.date,
-    lookback_days: int = 365,
-) -> dict[str, StrengthProgressionView]:
+
+class StrengthPast(NamedTuple):
+    logs: list[StrengthLog]
+    progressions: dict[str, StrengthProgressionView]
+
+
+def strength_past(db: Session, *, as_of: dt.date) -> StrengthPast:
+    """The last year's set logs, read once, and the trends in them."""
+    logs = strength_logs(db, as_of=as_of, lookback_days=_LOOKBACK_DAYS)
+    return StrengthPast(logs, strength_progressions(logs))
+
+
+def strength_progressions(logs: Sequence[StrengthLog]) -> dict[str, StrengthProgressionView]:
     """Return trends only where at least two comparable exact top sets exist, each point dated
     on the athlete's calendar."""
     out: dict[str, StrengthProgressionView] = {}
-    for history in exercise_histories(strength_logs(db, as_of=as_of, lookback_days=lookback_days)):
+    for history in exercise_histories(logs):
         counted = [(day.log.day, found) for day in history.days if (found := counted_sets(day.sets)) is not None]
         if history.exercise_id is None or len(counted) < 2:
             continue

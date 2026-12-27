@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.engines import create_db_engine
-from traen.analytics.strength_progression import build_strength_progressions
+from traen.analytics.strength_progression import strength_past
 from traen.coach import commitments as commitment_store
 from traen.db.base import Base
 from traen.db.commitment_models import StandingCommitmentRow
@@ -180,7 +180,7 @@ def test_the_strength_reader_filters_in_sql_and_still_tolerates_null_rows():
         as_of = DAY + dt.timedelta(days=10)
         with use_athlete(DEFAULT_ATHLETE_ID), session_scope(engine) as s:
             statements.clear()
-            progressions = build_strength_progressions(s, as_of=as_of)
+            progressions = strength_past(s, as_of=as_of).progressions
         assert [point.top_load for point in progressions[IDENTITY].points] == [80, 85]
         assert sum("strength_sets IS NOT NULL" in stmt for stmt in statements) == 1, statements
     finally:

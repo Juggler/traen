@@ -157,6 +157,26 @@ def test_a_skipped_set_is_not_a_done_one(done, skipped, status):
     assert _status(sport="strength", strength=_log(25, done, skipped=skipped)) is status
 
 
+@pytest.mark.parametrize(("required", "optional", "status"), [
+    ((8, 8), (4, 0), COMPLETED),  # the optional block left out: 8 of 12 sets, and every one that counts
+    ((8, 7), (4, 0), COMPLETED),  # 7 of 8 is over 85 %
+    ((8, 6), (4, 4), PARTIAL),  # an optional set never makes up for a required one
+    ((5, 4), (0, 0), PARTIAL),
+    ((7, 6), (0, 0), COMPLETED),
+    ((19, 16), (0, 0), PARTIAL),
+    ((20, 17), (0, 0), COMPLETED),  # a known limit (E-S308): three missed sets can be a whole exercise
+    ((0, 0), (4, 3), PARTIAL),  # a session of optional exercises alone is judged on them all
+    ((0, 0), (4, 4), COMPLETED),
+])
+def test_strength_is_judged_on_its_required_sets(required, optional, status):
+    """The UX review of 2026-12-27: a finished session read "Partial" for the bench block its plan marked optional
+    (WORKLOG D319, E-S308)."""
+    log = StrengthExecutionSummary(
+        planned_set_count=required[0] + optional[0], logged_set_count=required[1] + optional[1],
+        required_set_count=required[0], required_logged_count=required[1], statement="synthetic")
+    assert _status(sport="strength", strength=log) is status
+
+
 def test_strength_with_no_set_log_is_not_judged():
     assert _status(sport="strength", planned=60, actual=10, strength=None) is COMPLETED
     assert _status(sport="strength", planned=60, actual=10, strength=_log(0, 0)) is COMPLETED

@@ -8,8 +8,8 @@ can: **the log saves itself whole, on every set**, so a form opened after the un
 would overwrite what came back on its next autosave. The form has to take the answer in, and what it then shows has to
 be what the server stored.
 
-Three ways a log comes back, end to end: a form's first save that states no set, "Log all sets", the screen's primary
-action and the main path (WORKLOG D25), and a tick from Today. Each ``expect_response`` asserts what the server
+Three ways a log comes back, end to end: a form's first save that states no set, "Log all sets", the main path
+(WORKLOG D25), and a tick from Today. Each ``expect_response`` asserts what the server
 answered rather than what the optimistic overlay shows (``web/src/lib/interactions.svelte.js``), the bulk action's test
 reads what it stored, and each screen is read again after a reload.
 """
@@ -114,11 +114,11 @@ def _sets_of(response) -> list[dict]:
 
 
 def _reps(detail, number: int):
-    return detail.get_by_label(f"Set {number} actual reps")
+    return detail.get_by_label(f"Set {number} reps")
 
 
 def _load(detail, number: int):
-    return detail.get_by_label(f"Set {number} actual load")
+    return detail.get_by_label(f"Set {number} load")
 
 
 def _confirm(detail, number: int):
@@ -145,6 +145,7 @@ def _log_exact(page, detail, number: int, set_: dict) -> dict:
     with page.expect_response(stored, timeout=TIMEOUT) as answer:
         _reps(detail, number).fill(str(set_["actual_reps"]))
         _load(detail, number).fill(str(set_["actual_load"]))
+        _load(detail, number).blur()  # a field left is a set logged
     assert answer.value.ok, answer.value.text()
     return answer.value.json()
 
@@ -170,7 +171,7 @@ def _blank(page, detail) -> None:
     page.reload()
     expect(_reps(detail, 1)).to_have_value("", timeout=TIMEOUT)
     expect(_reps(detail, 2)).to_have_value("")
-    expect(detail.locator(".counts")).to_contain_text("0 / 2 sets")
+    expect(detail.locator(".counts")).to_contain_text("0 of 2 sets")
     expect(detail.get_by_label("Duration")).to_have_value(str(PLAN_MINUTES))
 
 
@@ -190,7 +191,7 @@ def _press_log_all(page, detail) -> tuple[dict, dict]:
 
 
 def _shows_both(detail, second: dict = SECOND) -> None:
-    expect(detail.locator(".counts")).to_contain_text("2 / 2 sets", timeout=TIMEOUT)
+    expect(detail.locator(".counts")).to_contain_text("2 of 2 sets", timeout=TIMEOUT)
     _exercise_open(detail)
     expect(_reps(detail, 1)).to_have_value(str(FIRST["actual_reps"]), timeout=TIMEOUT)
     expect(_load(detail, 1)).to_have_value(f"{FIRST['actual_load']:g}")
@@ -209,6 +210,7 @@ def _edit_second_and_read_it_back(page, detail) -> None:
 
     with page.expect_response(saved, timeout=TIMEOUT) as answer:
         _reps(detail, 2).fill(str(edited["actual_reps"]))
+        _reps(detail, 2).blur()
     assert answer.value.ok, answer.value.text()
     assert answer.value.json()["activity"]["restored_sets"] is None  # the first answer brought them, not this one
     assert answer.value.json()["activity"]["strength_sets_count"] == 2
@@ -241,7 +243,7 @@ def test_a_first_save_with_no_sets_brings_the_whole_log_back_into_the_open_form(
 
 
 def test_log_all_on_a_blank_form_brings_the_kept_log_back_and_confirms_only_the_rest(page_factory, dashboard_url):
-    """The screen's primary action, pressed first, on a session taken back: the main path past 15 minutes, which has no
+    """The bulk action, pressed first, on a session taken back: the main path past 15 minutes, which has no
     other way to re-tick (WORKLOG D25). What the log held comes back, exact sets and duration, and only the set it did
     not hold is confirmed: on the screen, in what the server stores, and after a reload."""
     athlete = _seed()
@@ -263,7 +265,7 @@ def test_log_all_on_a_blank_form_brings_the_kept_log_back_and_confirms_only_the_
     assert second.request.post_data_json["strength"]["duration_minutes"] == 33
 
     def shows_what_was_stored() -> None:
-        expect(detail.locator(".counts")).to_contain_text("2 / 2 sets", timeout=TIMEOUT)
+        expect(detail.locator(".counts")).to_contain_text("2 of 2 sets", timeout=TIMEOUT)
         expect(detail.get_by_label("Duration")).to_have_value("33")
         _exercise_open(detail)
         expect(_reps(detail, 1)).to_have_value(str(FIRST["actual_reps"]), timeout=TIMEOUT)

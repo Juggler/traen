@@ -19,6 +19,7 @@
   // `onclose` runs when the athlete dismisses it; `bind:scroller` hands out the body's scrolling
   // element. Render it outside any transformed ancestor: a transform would become the containing
   // block of its `position: fixed`.
+  import { clearKeyboard } from "../clearKeyboard.js";
   import { trapFocus } from "../focusTrap.js";
 
   let {
@@ -52,28 +53,6 @@
       event.preventDefault();
       close();
     }
-  }
-
-  // iOS draws the software keyboard over the page without resizing it (Android resizes the page,
-  // as index.html asks), which would leave a sheet's text field under the keyboard. Lift the
-  // sheet by the keyboard's height and keep it inside what is still visible.
-  function clearKeyboard(node) {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const fit = () => {
-      const page = document.documentElement.clientHeight;
-      const zoomed = vv.scale > 1.01; // pinch-zoomed: the two heights no longer compare
-      const lift = zoomed ? 0 : Math.max(0, page - vv.height - vv.offsetTop);
-      node.style.setProperty("--sheet-lift", `${Math.round(lift)}px`);
-      node.style.setProperty("--sheet-room", `${Math.round(zoomed ? page : vv.height)}px`);
-    };
-    vv.addEventListener("resize", fit);
-    vv.addEventListener("scroll", fit);
-    fit();
-    return () => {
-      vv.removeEventListener("resize", fit);
-      vv.removeEventListener("scroll", fit);
-    };
   }
 </script>
 

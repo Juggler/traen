@@ -12,6 +12,8 @@ Each ``expect_response`` asserts what the server stored rather than what the opt
 
 from __future__ import annotations
 
+import re
+
 from playwright.sync_api import expect
 
 from tests.traen.e2e.conftest import SMOKE_EMAIL, week_yaml_for
@@ -135,7 +137,7 @@ def test_the_strength_log_saves_set_after_set_and_the_words_stay(page_factory, d
 
     def _log_set(number: int) -> dict:
         with page.expect_response(_completion, timeout=TIMEOUT) as answer:
-            detail.get_by_role("button", name=f"Set {number} as prescribed").click()
+            detail.get_by_role("button", name=re.compile(rf"^Set {number} ")).click()
         assert answer.value.ok, answer.value.text()
         return {"sent": answer.value.request.post_data_json["strength"], "answer": answer.value.json()}
 

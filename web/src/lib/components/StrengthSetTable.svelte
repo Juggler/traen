@@ -4,7 +4,8 @@
   // At rest every exercise is one row: title, dose, and a dot per planned set.
   // Opening one reveals its sets as single 44px lines; confirming the last set
   // collapses it and opens the next unlogged exercise. A sticky bar carries the
-  // session counter and the bulk action, so "where am I" never requires a scroll.
+  // session counter, so "where am I" never requires a scroll. The log itself is
+  // StrengthLog, which the one-set view (StrengthLive) writes too.
   //
   // `locked`: the watch recorded the session (`completionLocked`), so nothing is logged here. The log
   // is then the plan to read, headed "Planned" as How it went heads its column: each exercise one flat
@@ -12,64 +13,46 @@
   // to open. Those read "0 / 8 sets" and greyed controls under a done session (the design audit of
   // 2026-12-03), and a sentence saying so explained the system (its critic). What a set already
   // holds still shows (its dots, the top set).
-  import { onDestroy, untrack } from "svelte";
+  import Button from "./Button.svelte";
   import ReportFields from "./ReportFields.svelte";
   import Scale from "./Scale.svelte";
   import SetDots from "./SetDots.svelte";
   import StrengthProgression from "./StrengthProgression.svelte";
   import {
     REPS_LEFT,
-    adoptRestoredSets,
-    confirmRound,
-    createStrengthSaveQueue,
-    createStrengthDraft,
+    amountUnit,
+    besideLine,
+    canRecord,
     currentRound,
-    editExact,
     exerciseKey,
     exerciseState,
+    isAsPlanned,
     liveOutcome,
-    markAllAsPrescribed,
-    markStrengthDraftSaved,
-    nextPendingExercise,
+    loadName,
     repsLeftOf,
-    repsLeftRow,
     roundGroup,
+    rowKey,
     rowsForExercise,
-    serializeStrengthDraft,
-    setAsPrescribed,
-    strengthDraftIssues,
+    setLabel,
+    setsLine,
     strengthLoadLabel,
-    strengthProgress,
     strengthTargetLabel,
+    takesLoad,
   } from "../strength.js";
-  import { elapsedMinutes, elapsedSeconds, formatElapsed } from "../timer.js";
-  import { isExecuted } from "../status.js";
-  import {
-    discardSessionTimer,
-    interactions,
-    saveStrengthCompletion,
-    settleStrengthLog,
-    startSessionTimer,
-    stopSessionTimer,
-    takeRestoredSets,
-  } from "../interactions.svelte.js";
+  import { StrengthLog } from "../strengthLog.svelte.js";
+  import { formatElapsed } from "../timer.js";
+  import { interactions, strengthRefused } from "../interactions.svelte.js";
+  import { shortDate } from "../dates.js";
   import { whole } from "../units.js";
-  import { capitalised } from "../words.js";
+  import { capitalised, count } from "../words.js";
 
-  // `live` hands the log's counts to the screen, whose one primary action logs what is left as
-  // prescribed (`logAll`, m003 TASK-011): the sets as the athlete has them, before any autosave.
-  // `after` is the screen's row directly under the sets, where that action sits: next to what it
-  // logs, before the record of how the session went.
-  let { session, locked = false, live = $bindable(null), after = null } = $props();
-  // Draft state intentionally snapshots this session; server refetches must not
-  // overwrite in-progress inputs while the athlete is between autosaves.
-  // svelte-ignore state_referenced_locally
-  let draft = $state(createStrengthDraft(session));
-  // Open the first exercise still holding pending sets — on a finished session
-  // that is null, so a completed log opens flat, as does one the watch recorded.
-  // svelte-ignore state_referenced_locally
-  let openKey = $state(locked ? null : nextPendingExercise(draft, null));
-  let saveState = $state("idle");
+  // `log` hands the log to the screen, whose Start opens the one-set view over it (StrengthLive). `bulk`: logging
+  // what is left is the screen's primary action, on a session of a day gone by.
+  const uid = $props.id();
+  let { session, locked = false, bulk = false, log = $bindable(null) } = $props();
+  // The log is of the session it opens on, for as long as the list stands (App keys the page by its session).
+  const own = new StrengthLog(() => session, () => locked);
+  $effect(() => { log = own; });
 
   // Top set and volume load are the only things the old server-side roll-up
   // carried that the exercise list doesn't. Fold them in here, keyed by plan
@@ -84,194 +67,19 @@
     ]),
   ));
 
-  const savedAt = $derived(interactions.strengthSavedAt[session.id]);
   const saveError = $derived(interactions.writeErrors[`strength:${session.id}`]);
-  const issues = $derived(strengthDraftIssues(draft));
-  const progress = $derived(strengthProgress(draft));
-  const saveLabel = $derived(
-    saveState === "saving" ? "Saving…"
-    : saveState === "needs_input" ? "Saved · needs input"
-    : saveState === "saved" || savedAt ? "Saved"
-    : "Autosaves",
-  );
-  const saveQueue = createStrengthSaveQueue({
-    // Before each save, what a save whose answer was unread brought back is read and taken in
-    // (`settleStrengthLog`): the log saves whole, so a blank row would overwrite a set it holds.
-    ready: () => {
-      const settled = settleStrengthLog(session.id);
-      if (settled === true) { takeInRestoredSets(); return true; }
-      return settled.then((ok) => { if (ok) takeInRestoredSets(); return ok; });
-    },
-    snapshot: () => ({ payload: serializeStrengthDraft(draft), issues: strengthDraftIssues(draft) }),
-    save: (payload) => saveStrengthCompletion(session.id, payload, draft),
-    onSaved: (payload) => markStrengthDraftSaved(draft, payload),
-    onState: (state) => { saveState = state; },
-  });
-
-  // The clock. Its start instant lives in a row, not here — a reload, a phone
-  // that sleeps in a gym bag, or a dropped connection all come back to the same
-  // running session (see traen/interactions/store.py::start_timer).
-  const timer = $derived(interactions.timers[session.id] ?? null);
   // A start, stop or discard of the clock that did not land, in the bar beside the clock.
   const clockError = $derived(interactions.writeErrors[`timer:${session.id}`] ?? null);
-  let now = $state(Date.now());
-  let starting = $state(false);
-  // Until the athlete types a duration the clock proposes it; from the first
-  // keystroke the number is theirs and nothing overwrites it.
-  let durationEdited = $state(false);
-  const elapsed = $derived(elapsedSeconds(timer, now));
-
-  $effect(() => {
-    if (!timer?.running) return;
-    const tick = setInterval(() => { now = Date.now(); }, 1000);
-    return () => clearInterval(tick);
-  });
-  // A duration that comes from anywhere but the athlete's keystrokes: the form holds it from here on, and
-  // a save says it (`serializeStrengthDraft`).
-  function holdDuration(minutes) {
-    draft.duration_minutes = minutes;
-    draft.held.duration_minutes = true;
-  }
-  $effect(() => {
-    if (timer?.running && !durationEdited) holdDuration(elapsedMinutes(elapsed));
-  });
-  // A tick brought a kept log back, and this draft is a snapshot that never saw it. It saves a whole log,
-  // so a blank row would overwrite its set on the next autosave: take in what the answer names.
-  function takeInRestoredSets() {
-    const restored = takeRestoredSets(session.id, draft);
-    if (!restored) return;
-    adoptRestoredSets(draft, restored.sets);
-    if (!durationEdited && !timer?.running && restored.duration_minutes != null) {
-      holdDuration(restored.duration_minutes);
-    }
-  }
-  // Tracks only that this session has an answer: taking it writes the store, and reading the draft here
-  // would re-run this on every keystroke.
-  $effect(() => {
-    if (interactions.strengthRestored[session.id]) untrack(takeInRestoredSets);
-  });
-
-  function toggleOpen(key) { openKey = openKey === key ? null : key; }
-  function queueSave() {
-    if (locked) return;
-    saveQueue.queue();
-  }
-  function saveNow() {
-    return saveQueue.flush({ force: true });
-  }
-  function durationEdit() {
-    durationEdited = true;
-    draft.held.duration_minutes = true;
-    queueSave();
-  }
-  async function startClock() {
-    if (locked || starting) return;
-    starting = true;
-    try { await startSessionTimer(session.id); } finally { starting = false; }
-  }
-  function discardClock() {
-    if (timer?.running
-      && !window.confirm("Discard the running clock? Its start time is gone for good.")) return;
-    void discardSessionTimer(session.id);
-  }
-  // The save that ends the session ends the clock with it: stop it, take the
-  // server's total as the duration, then flush. A stop that doesn't land falls
-  // back to the reading already on screen rather than losing the total.
-  async function finishSession() {
-    if (timer?.running) {
-      const stopped = await stopSessionTimer(session.id);
-      if (!durationEdited) holdDuration(elapsedMinutes(stopped?.elapsed_seconds ?? elapsed));
-    }
-    return saveNow();
-  }
-
-  // Auto-advance fires only on a discrete confirm — never while typing, which
-  // would collapse the field under the athlete's finger mid-entry. An exercise that has just asked how
-  // many reps were left stays open for the answer, which moves on in its place.
-  function advance(blockIndex, itemIndex) {
-    const key = exerciseKey(blockIndex, itemIndex);
-    if (rowsForExercise(draft, blockIndex, itemIndex).some((row) => row.status === "pending")) return;
-    if (!unsaid().includes(key)) openKey = onward(key);
-  }
-  /** The set of an exercise whose reps left are asked for, or null (`repsLeftRow`). */
-  const askedRow = (item, blockIndex, itemIndex) =>
-    (item.rep_max ? repsLeftRow(rowsForExercise(draft, blockIndex, itemIndex)) : null);
-  /** The exercises whose reps left are asked for and not said yet, in plan order. */
-  const unsaid = () => session.structure.blocks.flatMap((block, b) => block.items.map((item, i) => {
-    const row = askedRow(item, b, i);
-    return row && repsLeftOf(row) == null ? exerciseKey(b, i) : null;
-  })).filter(Boolean);
-  /** What opens after `key`: the next exercise with sets to log, and with none the first still asking. */
-  const onward = (key) => nextPendingExercise(draft, key) ?? unsaid()[0] ?? null;
-  function wasIncomplete(blockIndex, itemIndex) {
-    return rowsForExercise(draft, blockIndex, itemIndex).some((row) => row.status === "pending");
-  }
-
-  function confirm(row) {
-    const incomplete = wasIncomplete(row.block_index, row.item_index);
-    if (!setAsPrescribed(row)) return;
-    queueSave();
-    if (incomplete) advance(row.block_index, row.item_index);
-  }
-  function skip(row) {
-    const incomplete = wasIncomplete(row.block_index, row.item_index);
-    row.status = row.status === "skipped" ? "pending" : "skipped";
-    row.actual_reps = null;
-    row.actual_seconds = null;
-    row.actual_load = null;
-    row.effort = null;
-    queueSave();
-    if (incomplete) advance(row.block_index, row.item_index);
-  }
-  function pickLeft(row, left) {
-    const first = repsLeftOf(row) == null;
-    row.effort = repsLeftOf(row) === left ? null : { mode: "rir", value: left };
-    queueSave();
-    // The exercise stays open while it has a set to do, and when nothing is left to log or to say.
-    const key = exerciseKey(row.block_index, row.item_index);
-    if (first && !wasIncomplete(row.block_index, row.item_index)) openKey = onward(key) ?? key;
-  }
-  function exact(row, field, event) {
-    editExact(row, field, event.currentTarget.value);
-    queueSave();
-  }
-  function roundDone(blockIndex, round) {
-    if (!confirmRound(draft, blockIndex, round)) return;
-    queueSave();
-    // A superset cycles through the same members every round, so finishing one
-    // round is not a reason to move — and moving would collapse a member the
-    // athlete is still typing into. Advance only once the block is fully logged.
-    if (currentRound(draft, blockIndex) == null) {
-      openKey = unsaid().find((key) => key.startsWith(`${blockIndex}:`)) ?? onward(openKey);
-    }
-  }
-  $effect(() => {
-    live = { planned: progress.planned, logged: progress.logged, pending: progress.pending };
-  });
-
-  // "Log all sets" logs what is left, and it confirms only what stays pending: never over a kept log
-  // (WORKLOG D25). On a session with no completion yet that is not known until a save answers, so the
-  // first save states only what is stated, the form takes the answer in, and only then is the rest
-  // confirmed. Taken here too, not left to the effect: leaving the screen mid-way stops the effect, not
-  // this. A failed save marks nothing, so the rows and the button stay. A session already done keeps its
-  // one save.
-  let loggingAll = false;
-  export async function logAll() {
-    if (locked || loggingAll) return;
-    loggingAll = true;
-    try {
-      const fresh = !isExecuted(session.status);
-      if (fresh) {
-        if (!(await saveNow())) return;
-        takeInRestoredSets();
-      }
-      const marked = markAllAsPrescribed(draft);
-      openKey = onward(openKey);
-      if (marked || !fresh) await saveNow();
-    } finally {
-      loggingAll = false;
-    }
-  }
+  const saveLabel = $derived(
+    own.saveState === "saving" ? "Saving…"
+    : own.saveState === "needs_input" ? "Saved · needs input"
+    : own.saveState === "saved" || interactions.strengthSavedAt[session.id] ? "Saved"
+    : "Autosaves",
+  );
+  const { required } = $derived(own.progress);
+  /** What "Log all" logs, an exercise each: "Back squat 3, Pull-up 2". */
+  const left = $derived([...new Set(own.left.map((row) => row.title))]
+    .map((title) => `${title} ${own.left.filter((row) => row.title === title).length}`).join(", "));
   /** An exercise's effort, tempo and rest, as its open panel says them. */
   const panelFacts = (item) => [item.effort_label, item.tempo ? `Tempo ${item.tempo}` : null, item.rest_label].filter(Boolean);
   /** Whether a block's kind and its title say the same word ("main" and "Main"). */
@@ -283,31 +91,47 @@
     session.structure.blocks.length < 2 || sameWords(block.block_type, block.title) ? null : capitalised(block.block_type),
     group ? block.format_label : null,
   ].filter(Boolean).join(" · ");
-    function issueFor(row) {
-    const value = `${row.block_index}:${row.item_index}:${row.set_index}`;
-    return issues.find((issue) => issue.key === value)?.message ?? null;
-  }
+  const issueFor = (row) => own.issues.find((issue) => issue.key === rowKey(row))?.message ?? null;
 
-  // Leaving immediately after a tap must start the pending save, not cancel it.
-  onDestroy(() => { void saveQueue.destroy(); });
+  // A set's two fields: what the athlete typed or logged, over what a tap on the tick would log. The plan's own range
+  // stands in the exercise's line, so a value never hides it.
+  const amountField = (row) => (row.mode === "time" ? "actual_seconds" : "actual_reps");
+  const amountOf = (row, values) => (row.mode === "time" ? values.seconds : values.reps);
+  const held = (row, field) => row.typed?.[field] ?? row[field] ?? "";
+  /** A set's prescription in words: "5 reps, 107.5 kg". */
+  const planOf = (row) => [strengthTargetLabel(row), takesLoad(row) ? strengthLoadLabel(row) : null].filter(Boolean).join(", ");
+  /** What a set is, or would be, logged at, for its tick's name. */
+  const saidAs = (row, values) =>
+    (canRecord(row, values) && !isAsPlanned(row, values) ? `at ${setLabel(row, values)}` : "as prescribed");
 </script>
 
 {#snippet clockHint()}
-  {#if timer?.running}
+  {#if own.timer?.running}
     <p class="clockhint">
-      The clock is running: {formatElapsed(elapsed)}{durationEdited ? ", but the duration above is yours to keep" : ", and it fills in the duration above"}.
+      The clock is running: {formatElapsed(own.elapsed)}{own.durationEdited ? ", but the duration above is yours to keep"
+        : own.forgotten ? ". The duration above ends at your last set" : ", and it fills in the duration above"}.
       Finishing stops it.
     </p>
-  {:else if timer}
-    <p class="clockhint">Timed at {formatElapsed(elapsed)}.</p>
+  {:else if own.timer}
+    <p class="clockhint">Timed at {formatElapsed(own.elapsed)}.</p>
   {/if}
+{/snippet}
+
+{#snippet field(row, name, shown, word)}
+  <input
+    type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off"
+    value={held(row, name)} placeholder={shown} disabled={row.status === "skipped"}
+    aria-label={`Set ${row.set_index} ${word}`}
+    oninput={(event) => own.type(row, name, event.currentTarget.value)}
+    onchange={() => own.commit(row)} onblur={() => own.commit(row)}
+  />
 {/snippet}
 
 {#snippet exercise(item, blockIndex, itemIndex)}
   {@const key = exerciseKey(blockIndex, itemIndex)}
-  {@const rows = rowsForExercise(draft, blockIndex, itemIndex)}
+  {@const rows = rowsForExercise(own.draft, blockIndex, itemIndex)}
   {@const state = exerciseState(rows)}
-  {@const open = openKey === key}
+  {@const open = own.openKey === key}
   <article class="exercise" class:nice={item.priority === "nice_to_have"} data-state={state}>
     {#snippet head()}
       <span class="move">
@@ -339,7 +163,7 @@
     {#if locked}
       <div class="exercisehead flat">{@render head()}</div>
     {:else}
-      <button class="exercisehead" aria-expanded={open} onclick={() => toggleOpen(key)}>{@render head()}</button>
+      <button class="exercisehead" aria-expanded={open} onclick={() => own.toggleOpen(key)}>{@render head()}</button>
     {/if}
 
     {#if open || locked}
@@ -351,66 +175,60 @@
             {#if item.rest_label}<span>{item.rest_label}</span>{/if}
           </p>
         {/if}
+        {#if item.load_note}<p class="cue">{capitalised(item.load_note)}</p>{/if}
         {#if item.cue}<p class="cue">{item.cue}</p>{/if}
         {#if item.regression}<p class="cue">If needed: {item.regression}</p>{/if}
 
+        {#if item.last && !locked}<p class="cue tnum">Last time, {shortDate(item.last.date)}: {item.last.label}</p>{/if}
+
         {#if rows.length && !locked}
-          {@const asked = askedRow(item, blockIndex, itemIndex)}
+          {@const asked = own.asked(blockIndex, itemIndex)}
           <div class="settable">
+            <!-- What the figures under them are, once: a unit in each field left no room for "107.5" at 360 px. -->
+            <div class="setrow units" aria-hidden="true">
+              <span></span><span></span><span>{amountUnit(rows[0])}</span>
+              {#if rows.some(takesLoad)}<span>{loadName(rows.find(takesLoad))}</span>{/if}
+            </div>
             {#each rows as row (row.set_index)}
               {@const outcome = liveOutcome(row)}
-              <div class="setrow" class:skipped={row.status === "skipped"}>
+              {@const values = own.valuesOf(row)}
+              {@const skipped = row.status === "skipped"}
+              {@const logged = !skipped && row.status !== "pending"}
+              <div class="setrow" class:skipped>
                 <button
                   class="check"
                   data-outcome={outcome}
                   class:exact={row.status === "done"}
-                  aria-label={row.status === "done"
-                    ? `Set ${row.set_index} logged exactly`
-                    : `Set ${row.set_index} as prescribed`}
-                  aria-pressed={row.status === "as_prescribed" || row.status === "done"}
-                  disabled={locked || row.status === "skipped" || row.status === "done"}
-                  onclick={() => confirm(row)}
-                >{#if row.status !== "pending" && row.status !== "skipped"}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-6" /></svg>{/if}</button>
+                  aria-label={`Set ${row.set_index} ${saidAs(row, values)}`}
+                  aria-pressed={logged}
+                  onclick={() => own.tick(row)}
+                >{#if logged}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-6" /></svg>{/if}</button>
                 <span class="setno tnum">{row.set_index}</span>
-                <input
-                  class="ghost"
-                  type="number" min={row.mode === "time" ? "0.5" : "0"} max={row.mode === "time" ? "3600" : "1000"} step={row.mode === "time" ? "0.5" : "1"}
-                  inputmode={row.mode === "time" ? "decimal" : "numeric"}
-                  value={row.mode === "time" ? row.actual_seconds ?? "" : row.actual_reps ?? ""}
-                  placeholder={strengthTargetLabel(row)} disabled={locked || row.status === "skipped"}
-                  aria-label={`Set ${row.set_index} actual ${row.mode === "time" ? "seconds" : "reps"}`}
-                  oninput={(event) => exact(row, row.mode === "time" ? "actual_seconds" : "actual_reps", event)}
-                />
-                {#if row.load_semantics === "bodyweight"}
+                {@render field(row, amountField(row), amountOf(row, values) ?? strengthTargetLabel(row).split(" ")[0],
+                               row.mode === "time" ? "seconds" : "reps")}
+                {#if takesLoad(row)}
+                  {@render field(row, "actual_load", values.load ?? strengthLoadLabel(row).split(" ")[0], "load")}
+                {:else}
                   <!-- Nothing to load: the exercise's line says "Bodyweight" where the plan does ("BW" on
                        every set was shorthand to decode, the design audit of 2026-12-03). -->
                   <span class="bodyweight"></span>
-                {:else}
-                  <input
-                    class="ghost"
-                    class:prescribed={row.target_load_min != null || row.target_load_max != null}
-                    type="number" min="0" max="2000" step="0.5" inputmode="decimal" value={row.actual_load ?? ""}
-                    placeholder={strengthLoadLabel(row)} disabled={locked || row.status === "skipped"}
-                    aria-label={`Set ${row.set_index} actual load`}
-                    oninput={(event) => exact(row, "actual_load", event)}
-                  />
                 {/if}
                 <span class="slack"></span>
-                <button
-                  class="skip" class:on={row.status === "skipped"} disabled={locked}
-                  aria-label={`Skip set ${row.set_index}`} aria-pressed={row.status === "skipped"}
-                  onclick={() => skip(row)}
-                ><span aria-hidden="true">Skip</span></button>
+                {#if row.status === "pending"}
+                  <button class="skip" aria-label={`Skip set ${row.set_index}`} onclick={() => own.skip(row)}><span aria-hidden="true">Skip</span></button>
+                {:else}
+                  <button class="skip" aria-label={`Undo set ${row.set_index}`} onclick={() => own.undo(row)}><span aria-hidden="true">Undo</span></button>
+                {/if}
                 {#if issueFor(row)}
                   <span class="rowissue">{issueFor(row)}</span>
-                {:else if outcome !== "pending" && outcome !== "on_target" && outcome !== "skipped"}
-                  <span class="rowissue outcome">{capitalised(outcome.replaceAll("_", " "))}</span>
+                {:else if !["pending", "on_target", "skipped"].includes(outcome)}
+                  <span class="rowissue outcome">{capitalised(outcome.replaceAll("_", " "))}{outcome === "extra" ? "" : `, planned ${planOf(row)}`}</span>
                 {/if}
                 {#if row === asked}
                   <div class="left">
                     <p>How many more reps could you have done?</p>
                     <Scale values={REPS_LEFT} chosen={repsLeftOf(row)} label={`Set ${row.set_index}: how many more reps could you have done?`}
-                           textOf={(n) => (n === REPS_LEFT.at(-1) ? `${n}+` : n)} onpick={(n) => pickLeft(row, n)} />
+                           textOf={(n) => (n === REPS_LEFT.at(-1) ? `${n}+` : n)} onpick={(n) => own.pickLeft(row, n)} />
                   </div>
                 {/if}
               </div>
@@ -430,30 +248,27 @@
   <div class="statusbar">
     <div class="count">
       <span class="counts tnum">
-        <strong>{progress.logged}</strong> / {progress.planned} sets
+        <strong>{setsLine(own.progress)}</strong>{#if besideLine(own.progress)}<span>{besideLine(own.progress)}</span>{/if}
       </span>
-      <!-- The meter shows the way through the log; once every set is logged the count says it alone. -->
-      {#if progress.pending}
+      <!-- The meter shows the way through the log; once every required set is logged the count says it alone. -->
+      {#if required.pending}
         <span class="meter" aria-hidden="true">
-          <span style="width: {progress.planned ? (progress.logged / progress.planned) * 100 : 0}%"></span>
+          <span style="width: {(1 - required.pending / required.planned) * 100}%"></span>
         </span>
       {/if}
     </div>
-      {#if timer}
+      {#if own.timer}
         <span
-          class="clock" class:running={timer.running} role="timer"
-          aria-label={timer.running ? `Session running, ${formatElapsed(elapsed)}` : `Session took ${formatElapsed(elapsed)}`}
+          class="clock" class:running={own.timer.running} role="timer"
+          aria-label={own.timer.running ? `Session running, ${formatElapsed(own.elapsed)}` : `Session took ${formatElapsed(own.elapsed)}`}
         >
           <span class="dot" aria-hidden="true"></span>
-          <span class="tnum">{formatElapsed(elapsed)}</span>
+          <span class="tnum">{formatElapsed(own.elapsed)}</span>
         </span>
-        <button class="clockoff" aria-label="Discard the session clock" onclick={discardClock}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg></button>
-      {:else if !isExecuted(session.status)}
-        <!-- A clock times the session to come: a session already done has nothing left to start. -->
-        <button class="start" disabled={starting} onclick={startClock}>Start session</button>
+        <button class="clockoff" aria-label="Discard the session clock" onclick={() => own.discardClock()}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg></button>
       {/if}
-      {#if saveState === "error"}
-        <button class="save retry" onclick={saveNow}>Couldn't save. Try again</button>
+      {#if own.saveState === "error"}
+        <button class="save retry" onclick={() => own.saveNow()}>{strengthRefused(session.id) ? "Couldn't save. Try again" : "Waiting to sync. Try now"}</button>
       {:else}
         <span class="save">{saveLabel}</span>
       {/if}
@@ -464,7 +279,7 @@
   <div class="blocks">
     {#each session.structure.blocks as block, blockIndex}
       {@const group = roundGroup(block)}
-      {@const round = group?.rounds ? currentRound(draft, blockIndex) : null}
+      {@const round = group?.rounds ? currentRound(own.draft, blockIndex) : null}
       <section class="block">
         <!-- One block titled as its kind ("Main") has nothing to head: the Exercises heading above says it. -->
         {#if session.structure.blocks.length > 1 || !sameWords(block.block_type, block.title) || (group && block.format_label)}
@@ -484,7 +299,7 @@
           {#if group && round && !locked}
             <div class="roundbar">
               <span class="roundlabel">Round {round} of {group.rounds}</span>
-              <button class="rounddone" onclick={() => roundDone(blockIndex, round)}>Round {round} done</button>
+              <button class="rounddone" onclick={() => own.roundDone(blockIndex, round)}>Round {round} done</button>
             </div>
           {/if}
           {#each block.items as item, itemIndex}
@@ -499,7 +314,18 @@
     {/each}
   </div>
 
-  {#if after}{@render after()}{/if}
+  {#if !locked && (left || own.bulk)}
+    <!-- Every required set in one tap, for a session logged after it was done, saying what it logs. -->
+    <div class="logall">
+      {#if left}
+        <Button variant={bulk ? "primary" : "secondary"} full chevron={false} aria-describedby="{uid}-all"
+                onclick={() => own.logAll()}>{required.done ? "Log remaining sets" : "Log all sets"}</Button>
+        <p class="hint" id="{uid}-all">As planned: {left}.{own.progress.optional.pending ? " Optional sets stay open." : ""}</p>
+      {:else}
+        <p class="hint">{count(own.bulk.length, "set")} logged as planned. <button class="undoall" onclick={() => own.undoAll()}>Undo</button></p>
+      {/if}
+    </div>
+  {/if}
 
   {#if !locked}
     <section class="tail">
@@ -508,12 +334,12 @@
       </div>
       <!-- The post-session record's own fields (ReportFields), with the duration this log keeps. -->
       <div class="record">
-        <ReportFields bind:duration={draft.duration_minutes} ondurationinput={durationEdit} bind:effort={draft.rpe}
-                      bind:feel={draft.feel} bind:notes={draft.notes} onedit={queueSave} hint={clockHint} />
+        <ReportFields bind:duration={own.draft.duration_minutes} ondurationinput={() => own.durationTyped()} bind:effort={own.draft.rpe}
+                      bind:feel={own.draft.feel} bind:notes={own.draft.notes} onedit={() => own.queueSave()} hint={clockHint} />
       </div>
-      {#if saveState === "error"}<p class="saveerror">{saveError ?? "Your latest changes are still here. Try saving again."}</p>{/if}
-      <button class="savebutton" onclick={finishSession} disabled={saveState === "saving"}>
-        {timer?.running ? "Finish session" : "Save session"}
+      {#if own.saveState === "error"}<p class="saveerror">{saveError ?? "Your latest changes are still here. Try saving again."}</p>{/if}
+      <button class="savebutton" onclick={() => own.finish()} disabled={own.saveState === "saving"}>
+        {own.timer?.running ? "Finish session" : "Save session"}
       </button>
     </section>
   {/if}
@@ -521,8 +347,8 @@
 
 <style>
   /* m003 TASK-011: sentence case, the type scale and the tokens; the screen's one primary action
-     ("Log all sets") is the screen's, in `after`, so every button here is secondary:
-     outlined in the control colour, at least 44 px tall. */
+     is Start or Resume on its card, so every button here is secondary: outlined in the control
+     colour, at least 44 px tall ("Log all sets" is the primary one on a day gone by, `bulk`). */
   .workout { display: flex; flex-direction: column; gap: var(--space-4); container-type: inline-size; }
   button { font-family: var(--font-ui); }
   svg { display: block; }
@@ -534,20 +360,21 @@
                gap: var(--space-2) var(--space-3); padding: var(--space-2) 0 var(--space-3);
                border-bottom: 1px solid var(--divider); background: var(--surface); }
   .count { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; flex: 1 1 150px; max-width: 300px; }
-  .counts { font: 500 var(--fs-small) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+  .counts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); font: 500 var(--fs-small) var(--font-ui);
+            color: var(--ink-2); white-space: nowrap; }
   .counts strong { font: 700 var(--fs-lead) var(--font-ui); color: var(--ink-0); }
   .meter { display: block; height: 4px; border-radius: var(--r-bar); background: var(--pending-bar); overflow: hidden; }
   .meter span { display: block; height: 100%; background: var(--done); transition: width var(--dur-2) var(--ease); }
 
-  /* The clock: a start button until it runs, then the elapsed reading itself.
+  /* The clock: the elapsed reading itself.
      Stopping is the finish button's job; the cross is only the way out of a start
      left running overnight. */
-  .start, .rounddone, .savebutton, .retry {
+  .rounddone, .savebutton, .retry {
     flex: none; min-height: 44px; padding: 0 var(--space-4); border: 1.5px solid var(--border-control);
     border-radius: var(--r-control); background: var(--surface); color: var(--ink-0);
     font: 600 var(--fs-ui) var(--font-ui); cursor: pointer; }
-  .start:hover, .rounddone:hover, .savebutton:hover, .retry:hover { background: var(--surface-2); }
-  .start:disabled, .savebutton:disabled { background: var(--surface-2); color: var(--ink-3); border-color: transparent; cursor: default; }
+  .rounddone:hover, .savebutton:hover, .retry:hover { background: var(--surface-2); }
+  .savebutton:disabled { background: var(--surface-2); color: var(--ink-3); border-color: transparent; cursor: default; }
   .clock { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px;
            padding: 0 var(--space-3); border: 1.5px solid var(--border-control); border-radius: var(--r-control);
            background: var(--surface); font: 700 var(--fs-lead) var(--font-ui); font-variant-numeric: tabular-nums;
@@ -617,7 +444,7 @@
   .setrow { display: grid;
             grid-template-columns: 44px 16px minmax(0, 190px) minmax(0, 190px) minmax(0, 1fr) 44px;
             gap: 6px; align-items: center; min-height: 48px; }
-  .setrow.skipped .setno, .setrow.skipped input { text-decoration: line-through; color: var(--ink-2); }
+  .setrow.skipped .setno, .setrow.skipped input::placeholder { text-decoration: line-through; color: var(--ink-2); }
   /* Full-cell hit targets; the visual box is inset so the row still reads at 44px. */
   .check { position: relative; width: 44px; height: 44px; padding: 0; border: 0;
            background: transparent; color: transparent; cursor: pointer; display: inline-grid; place-items: center; }
@@ -639,30 +466,23 @@
   .check.exact[data-outcome="adjusted"]::before { border-color: var(--partial); }
   .setno { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); text-align: center; }
 
-  /* Ghost inputs: the target is the placeholder, the field appears on focus.
-     A row with a real prescribed load keeps its border: that number is worth
-     capturing, so it should look like somewhere to type. */
-  input.ghost { border-color: transparent; background: transparent; padding: 0 6px; }
-  input.ghost.prescribed { border-color: var(--border-control); background: var(--surface); }
-  input.ghost:focus { border-color: var(--border-control); background: var(--surface); }
-  /* No spinner: Chromium keeps its width even while hidden, and that width clipped the dose. */
-  input.ghost { appearance: textfield; -moz-appearance: textfield; }
-  input.ghost::-webkit-inner-spin-button, input.ghost::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  /* A field holds a figure and nothing else, its unit heading the column. Text fields, so a decimal comma is taken
+     as typed and no spinner takes a figure's room. */
   input { box-sizing: border-box; min-height: 44px; width: 100%;
           border: 1px solid var(--border-control); border-radius: var(--r-input); background: var(--surface);
-          color: var(--ink-0); padding: 0 var(--space-3); font: 600 var(--fs-body) var(--font-ui);
+          color: var(--ink-0); padding: 0 var(--space-2); font: 600 var(--fs-body) var(--font-ui);
           font-variant-numeric: tabular-nums; }
   input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  /* The prescribed dose as the placeholder, a size down so "8 reps/side" holds in a phone's column. */
-  input::placeholder { color: var(--ink-2); font-weight: 500; font-size: var(--fs-small); }
+  input:disabled { border-color: transparent; background: transparent; }
+  input::placeholder { color: var(--ink-2); font-weight: 500; }
+  .setrow.units { min-height: 0; padding-bottom: 2px; }
+  .units span { padding-left: var(--space-2); font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); }
   .bodyweight { min-height: 44px; }
   /* Skip is an inline action, so an underlined word (DESIGN.md, principle 4); a cross read as delete. */
   .skip { width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-control); background: transparent;
           color: var(--ink-2); cursor: pointer; display: inline-grid; place-items: center;
           font: 500 var(--fs-meta) var(--font-ui); text-decoration: underline; text-underline-offset: 3px; }
-  .skip:hover { color: var(--missed); }
-  .skip.on { color: var(--missed); }
-  .skip:disabled { text-decoration: none; color: var(--ink-3); }
+  .skip:hover { color: var(--ink-0); }
   .rowissue { grid-column: 3 / -1; padding: 0 0 var(--space-2); font: 600 var(--fs-meta) var(--font-ui); color: var(--warn); }
   .left { grid-column: 1 / -1; padding: var(--space-1) 0 var(--space-3); }
   .left p { margin: 0 0 var(--space-2); font: 500 var(--fs-small) var(--font-ui); color: var(--ink-1); }
@@ -674,6 +494,10 @@
   .record { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-3); }
   .clockhint { margin: 0; font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); }
   .savebutton { margin-top: var(--space-3); }
+  .logall { display: flex; flex-direction: column; gap: var(--space-2); }
+  .hint { margin: 0; font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); text-align: center; }
+  .undoall { min-height: 44px; padding: 0 var(--space-2); border: 0; background: none; cursor: pointer;
+             font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0); text-decoration: underline; text-underline-offset: 3px; }
   .saveerror { margin: var(--space-2) 0 0; color: var(--ink-2); font: 400 var(--fs-meta) var(--font-ui); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .check:focus-visible, .skip:focus-visible, .clockoff:focus-visible, .exercisehead:focus-visible { outline-offset: -2px; }
@@ -684,8 +508,7 @@
        buttons get a full-width second row instead of three cramped columns. */
     .count { flex: 1 1 100%; max-width: none; }
     /* With no clock to offer (a session done, or read only), the save word keeps the counter's row. */
-    .statusbar:not(:has(.start, .clock)) .count { flex-basis: 0; }
-    /* The reps column holds its placeholder ("8 reps/side"); the load or BW takes what is left. */
-    .setrow { grid-template-columns: 44px 14px minmax(88px, 1.6fr) minmax(44px, 1fr) 0 44px; gap: var(--space-1); }
+    .statusbar:not(:has(.clock)) .count { flex-basis: 0; }
+    .setrow { grid-template-columns: 44px 14px minmax(0, 1fr) minmax(0, 1fr) 0 44px; gap: var(--space-1); }
   }
 </style>

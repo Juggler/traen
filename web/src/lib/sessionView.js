@@ -295,10 +295,13 @@ export function mainSet(steps) {
            rest: null };
 }
 
-/** A strength session's size: its exercises and their planned sets. */
+/** A strength session's size: its exercises, the sets it asks for, and the optional ones beside them. */
 export function strengthCounts(session) {
   const items = (session?.structure?.blocks ?? []).flatMap((b) => b.items ?? []).filter((i) => i.kind !== "note");
-  return { exercises: items.length, sets: items.reduce((t, i) => t + (i.sets?.length ?? 0), 0) };
+  const sets = (of) => of.reduce((t, i) => t + (i.sets?.length ?? 0), 0);
+  const optional = sets(items.filter((i) => i.priority === "nice_to_have"));
+  const all = sets(items);
+  return optional < all ? { exercises: items.length, sets: all - optional, optional } : { exercises: items.length, sets: all, optional: 0 };
 }
 
 /**
@@ -309,9 +312,10 @@ export function strengthCounts(session) {
  * - **a swim the device has not recorded, not yet done**: the swim report's Send. The old screen
  *   made the composer the primary action and marking it done by hand a quiet link ("On a planned
  *   swim the composer is the primary action"), so the toggle stays, quiet.
- * - **a strength log with sets still to log**: logging them as prescribed (the old log's filled
- *   "Log rest as prescribed"), "Log all sets", then "Log remaining sets", each as prescribed, which
- *   the screen says under it. A strength session not yet done has no toggle: it completes by its sets.
+ * - **a strength session of the day**: "Start session", which opens its log one set at a time (StrengthLive), then
+ *   "Resume" while its clock runs or a required set is still to log. On a day gone by it is logged afterwards, and
+ *   the primary is the log's own "Log all sets" (`bulk`, StrengthSetTable) while a required set is left. A strength
+ *   session not yet done has no toggle: it completes by its sets.
  * - **recorded by a device**: none, since the recording is on the screen; the device match locks the
  *   toggle, which is a line that says why, not a control.
  * - **otherwise** (planned run, ride or other, missed, or completed by the athlete's own mark):
@@ -326,21 +330,23 @@ export function strengthCounts(session) {
  *
  * `toggle` is the completion control and whether it is locked. `swim` says the swim report's composer
  * shows, in one card with the toggle: its Send the primary action, or a secondary one on a swim
- * already marked done by hand, whose report upgrades the mark. `strength` is the live set count of the
- * log, `{ planned, logged, pending }`, or null.
+ * already marked done by hand, whose report upgrades the mark. `strength` is where the log stands
+ * (`StrengthLog.stage`: its clock running, a set logged, the required sets left), or null.
  */
 export function sessionActions(session, strength = null) {
   const done = isExecuted(session?.status);
   const locked = completionLocked(session);
   const log = session?.structure?.kind === "strength";
   const ahead = !done && session?.status === "planned";
+  const today = session?.date === session?.today;
   const toggle = (log && !done) || ahead ? null : { done, locked };
   const swim = session?.sport === "swim" && !locked && !ahead;
   let primary = null;
   if (swim && !done) {
     primary = { kind: "swim", label: "Send" };
-  } else if (log && !locked && !ahead && strength && strength.pending > 0) {
-    primary = { kind: "log", label: strength.logged ? "Log remaining sets" : "Log all sets" };
+  } else if (log && !locked && !ahead && strength && (strength.running || strength.left > 0)) {
+    primary = strength.running || (strength.started && today) ? { kind: "resume", label: "Resume" }
+      : today ? { kind: "start", label: "Start session" } : { kind: "log" };
   } else if (toggle && !locked) {
     primary = { kind: "toggle", label: done ? "Completed" : "Mark completed" };
   }

@@ -22,24 +22,6 @@ export const isExecuted = (status) => EXECUTED_STATUSES.has(status);
 // checklist) so they can't drift.
 export const completionLocked = (session) => session?.execution?.provenance === "garmin_matched";
 
-// Set-capture progress for a strength session, or null when there is nothing to
-// count. The first logged set materialises the manual activity, so a strength
-// session reads "completed" from the moment capture starts — this is what lets
-// the detail view say "logging 12/19" instead of claiming a finished session.
-// Server-side counts, so it trails the live draft by one autosave; the sticky
-// bar inside the log carries the instant number.
-export function strengthCapture(session) {
-  const strength = session?.execution?.strength;
-  if (!strength?.planned_set_count) return null;
-  // A skipped set is resolved — there is nothing left to do on it — but
-  // logged_set_count counts only sets actually performed. Count both, or the
-  // header reads 6/19 while the log's own counter reads 7/19 and a session with
-  // a skip can never finish.
-  const planned = strength.planned_set_count;
-  const logged = strength.logged_set_count + strength.skipped_count;
-  return { logged, planned, complete: logged >= planned };
-}
-
 // Display status for a session, resolved against two live inputs the baked
 // snapshot status can't see:
 //   1. the optimistic completion overlay — the just-clicked "Mark completed"
@@ -51,15 +33,18 @@ export function strengthCapture(session) {
 // execution data, or overlay true) wins over a date label — and a richer baked
 // status (partial/modified) wins over a plain overlay "completed". An explicit
 // overlay `false` (the athlete just un-marked it) demotes a manual completion —
-// the row is being deleted server-side — but never a device-recorded one.
+// the row is being deleted server-side — but never a device-recorded one. An overlay
+// "live" is a session under way, its clock running: its first logged set makes its row,
+// and it reads as still to do until it is finished, never as done or half done.
 export function effectiveStatus(session, completions, todayIso) {
   const overlay = completions?.[session.id];
   const bakedExecuted = isExecuted(session.status);
   let done = bakedExecuted || session.execution?.executed === true || overlay === true;
-  if (overlay === false && session.execution?.provenance !== "garmin_matched") done = false;
+  const live = overlay === "live" && !completionLocked(session);
+  if (live || (overlay === false && !completionLocked(session))) done = false;
   if (done) return bakedExecuted ? session.status : "completed";
   if (!todayIso || !session.date) return session.status;
-  if (session.date === todayIso) return "today";
+  if (live || session.date === todayIso) return "today";
   return session.date < todayIso ? "missed" : "planned"; // ISO dates compare lexically
 }
 
@@ -168,9 +153,13 @@ export function sessionState(session) {
   return { mark, label };
 }
 
-/** A session's status as a tag: its word and its tone; a strength log in progress says its count. */
+/** A session's status as a tag: its word and its tone; a strength session under way says its count, where one is
+ *  known (`logging`: its required sets `done` and `planned`). */
 export function statusTag(status, logging = null) {
-  if (logging) return { label: `Logging, ${logging.logged} of ${count(logging.planned, "set")}`, tone: "partial" };
+  if (logging) {
+    const sets = logging.planned ? `, ${logging.done} of ${count(logging.planned, "set")}` : "";
+    return { label: `Under way${sets}`, tone: "partial" };
+  }
   const { label, tone } = STATUS[status] ?? STATUS.planned;
   return { label, tone };
 }

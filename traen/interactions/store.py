@@ -88,10 +88,11 @@ def _timer_row(s: Session, session_id: str) -> SessionTimer | None:
 
 
 def start_timer(s: Session, session_id: str) -> dict:
-    """Start (or restart) the clock for a session. A second tap while it is
-    already running is a no-op that returns the running timer — the athlete
-    pressing start twice must never lose the first press. A finished timer is
-    overwritten: starting again means starting again."""
+    """Start the clock for a session. A second tap while it is already running
+    is a no-op that returns the running timer — the athlete pressing start twice
+    must never lose the first press. A stopped clock goes on from what it had
+    counted, the time it stood still left out: the sets done after a session was
+    finished early belong to it. To begin from nothing, discard it."""
     row = _timer_row(s, session_id)
     if row is None:
         # ``ON CONFLICT DO NOTHING``: a concurrent first press makes this insert wait for it, then
@@ -101,7 +102,8 @@ def start_timer(s: Session, session_id: str) -> dict:
         )
         return _timer(_timer_row(s, session_id))
     if row.ended_at is not None:
-        row.started_at = utc_stamp()
+        now = utc_stamp()
+        row.started_at = (dt.datetime.fromisoformat(now) - dt.timedelta(seconds=_elapsed_seconds(row, now))).isoformat()
         row.ended_at = None
         s.flush()
     return _timer(row)

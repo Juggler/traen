@@ -30,8 +30,9 @@ for, in a measure the plan and the record share (:func:`_classify_completed`):
    elsewhere reads done. Load is compared only where the plan's load is the prediction in force
    (run, ride, swim), never an untimed partial sum, and only a measured or stated recorded load
    (:data:`COMPARABLE_LOAD_BASES`, E-S182). Strength is judged by its set log alone.
-1. **Strength** is judged by its set log: ``partial`` when the sets done (performed, or done as
-   prescribed) are under 85 % of the sets planned; a skipped set is not done (WORKLOG D40).
+1. **Strength** is judged by its set log: ``partial`` when the required sets done (performed, or
+   done as prescribed) are under 85 % of those planned (E-S308); a skipped set is not done (WORKLOG
+   D40). An exercise the plan marks ``nice_to_have`` counts on neither side, unless all are.
    Minutes never judge it, and with no set log it stays completed.
 2. **A typed entry** (``data_tier`` ``volume_only``: typed into Garmin Connect) **or a
    self-report** (``manual``: the dashboard tick, ``log_activity``) gets no minutes verdict: its
@@ -165,8 +166,8 @@ logger = logging.getLogger(__name__)
 # ── Status-ladder thresholds (the module docstring's rules) ─────────────────
 # Rule 0: minutes or load within this band of the plan's → COMPLETED (D192).
 _DONE_BAND = (0.8, 1.2)
-# Rule 1: the sets done (``logged_set_count``: performed or as prescribed; a skipped set is not
-# done) under this share of the planned sets → PARTIAL.
+# Rule 1: the required sets done (``StrengthExecutionSummary.judged``: performed or as prescribed; a
+# skipped set is not done) under this share of those planned → PARTIAL. A convention (E-S308).
 _STRENGTH_DONE_SHARE = 0.85
 # Rule 2: the tiers whose minutes were typed, not recorded.
 _TYPED_TIERS = frozenset({"volume_only", "manual"})
@@ -740,7 +741,8 @@ def _classify_completed(
     if sport == SportType.STRENGTH.value:
         if strength is None or not strength.planned_set_count:
             return ExecutionStatus.COMPLETED
-        if strength.logged_set_count / strength.planned_set_count < _STRENGTH_DONE_SHARE:
+        done, planned = strength.judged
+        if done / planned < _STRENGTH_DONE_SHARE:
             return ExecutionStatus.PARTIAL
         return ExecutionStatus.COMPLETED
     if in_done_band(actual_min, planned_min) or in_done_band(actual_load, planned_load):

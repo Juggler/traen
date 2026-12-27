@@ -277,8 +277,7 @@ uses. Cost it first:
 
 Eight exercises at four sets with 2 min rest is **87 minutes**.
 
-The **declared minimum** is the declared work plus the prescribed rest; the rest
-of the total is the estimator's allowance.
+The **declared minimum** is the declared work plus the prescribed rest.
 
 | your number vs the computed total | verdict |
 |---|---|
@@ -306,11 +305,12 @@ never match on titles. `dose.side` is required: `each_side` means reps per side,
 `alternating` the total.
 
 `priority`, `must_do` or `nice_to_have`, required on every item, a `type: note`
-too, says what survives a session cut short.
+too, says what survives a session cut short: a strength session is done at 85 %
+of its `must_do` sets.
 
 ## Strength sets: `log_activity`'s `strength_sets`
 
-An array of objects, one per set the athlete reports, only when `sport` is
+One object per set the athlete reports, only when `sport` is
 `strength` (at most 300 sets).
 
 | Field | Required | Meaning |

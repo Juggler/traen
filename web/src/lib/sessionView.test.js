@@ -128,7 +128,12 @@ describe("a strength session's size", () => {
   it("counts its exercises and their planned sets, never a note", () => {
     const mobility = { title: "Mobility", date: "2026-10-07", duration_min: 15, structure: { kind: "strength", blocks: [
       { items: [{ kind: "exercise", sets: [{}, {}] }, { kind: "note" }, { kind: "exercise", sets: [{}, {}] }] }] } };
-    expect(strengthCounts(mobility)).toEqual({ exercises: 2, sets: 4 });
+    expect(strengthCounts(mobility)).toEqual({ exercises: 2, sets: 4, optional: 0 });
+    // Optional sets stand beside the ones asked for; where every one is optional they are the session.
+    mobility.structure.blocks[0].items[2].priority = "nice_to_have";
+    expect(strengthCounts(mobility)).toEqual({ exercises: 2, sets: 2, optional: 2 });
+    mobility.structure.blocks[0].items[0].priority = "nice_to_have";
+    expect(strengthCounts(mobility)).toEqual({ exercises: 2, sets: 4, optional: 0 });
   });
 });
 
@@ -157,17 +162,22 @@ describe("the session's one primary action (UX-004, UX-008)", () => {
     expect(sessionActions({ ...run, status: "completed" }).primary).toEqual({ kind: "toggle", label: "Completed" });
   });
 
-  it("logs a strength session's sets as prescribed until none are left", () => {
-    const strength = { status: "today", structure: { kind: "strength", blocks: [] }, activity_key: null, execution: null };
-    expect(sessionActions(strength, { planned: 8, logged: 0, pending: 8 })).toEqual({
-      primary: { kind: "log", label: "Log all sets" }, toggle: null, swim: false });
+  it("starts a strength session of the day, resumes it while a required set is left, then is calm", () => {
+    const strength = { status: "today", date: "2026-10-07", today: "2026-10-07", structure: { kind: "strength", blocks: [] },
+                       activity_key: null, execution: null };
+    const at = (session, running, started, left) => sessionActions(session, { running, started, left }).primary;
+    expect(sessionActions(strength, { running: false, started: false, left: 8 })).toEqual({
+      primary: { kind: "start", label: "Start session" }, toggle: null, swim: false });
+    expect(at(strength, true, false, 8)).toEqual({ kind: "resume", label: "Resume" });
     const logging = { ...strength, status: "completed", activity_key: "m1", execution: { provenance: "manual_logged" } };
-    expect(sessionActions(logging, { planned: 8, logged: 3, pending: 5 }).primary.label).toBe("Log remaining sets");
-    // Every set logged: the done state, calm.
-    expect(sessionActions(logging, { planned: 8, logged: 8, pending: 0 })).toMatchObject({
-      primary: { kind: "toggle", label: "Completed" } });
-    expect(sessionActions({ ...logging, execution: { provenance: "garmin_matched" } }, { planned: 8, logged: 3, pending: 5 })
-      .primary).toBe(null); // a device owns the log: read only
+    expect(at(logging, false, true, 5)).toEqual({ kind: "resume", label: "Resume" });
+    // Every required set logged and no clock: the done state, whatever stays optional.
+    expect(at(logging, false, true, 0)).toEqual({ kind: "toggle", label: "Completed" });
+    expect(at(logging, true, true, 0)).toEqual({ kind: "resume", label: "Resume" }); // the clock is still to stop
+    expect(at({ ...logging, execution: { provenance: "garmin_matched" } }, false, true, 5)).toBe(null); // a device owns the log
+    // A day gone by is logged afterwards, in its list; a day ahead not at all.
+    expect(at({ ...strength, status: "missed", today: "2026-10-09" }, false, false, 8)).toEqual({ kind: "log" });
+    expect(at({ ...strength, status: "planned", today: "2026-10-01" }, false, false, 8)).toBeNull();
   });
 
   it("sends a planned swim's report, as the old screen did, and keeps marking it done by hand", () => {
@@ -361,8 +371,8 @@ describe("status and outcomes in words (UX-014)", () => {
     expect(statusTag("completed")).toEqual({ label: "Done", tone: "done" });
     expect(statusTag("missed")).toEqual({ label: "Missed", tone: "missed" });
     expect(statusTag("today")).toEqual({ label: "To do", tone: "neutral" });
-    expect(statusTag("completed", { logged: 3, planned: 8 })).toEqual({ label: "Logging, 3 of 8 sets", tone: "partial" });
-    expect(statusTag("completed", { logged: 0, planned: 1 }).label).toBe("Logging, 0 of 1 set");
+    expect(statusTag("completed", { done: 3, planned: 8 })).toEqual({ label: "Under way, 3 of 8 sets", tone: "partial" });
+    expect(statusTag("completed", { done: 0, planned: 1 }).label).toBe("Under way, 0 of 1 set");
   });
 
   it("says the outcomes of a set, most common first", () => {

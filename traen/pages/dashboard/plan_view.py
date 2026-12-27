@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 from collections.abc import Callable, Sequence
+from itertools import groupby
 
 import structlog
 from sqlalchemy.exc import SQLAlchemyError
@@ -36,7 +37,8 @@ from traen.analytics.prediction.scoring import RevisionStamp, record_in_force, s
 from traen.analytics.response.models import BoutExpectation, ExpectedHr, ExpectedRpe
 from traen.analytics.strength_catalogue import kind_of
 from traen.analytics.strength_execution import build_planned_strength_rows, exercise_identity
-from traen.analytics.strength_progression import build_strength_progressions
+from traen.analytics.strength_progression import StrengthPast, strength_past
+from traen.analytics.strength_suggestion import last_time, set_starts
 from traen.analytics.week import get_week_execution_summary, status_on
 from traen.analytics.zones_view import (
     AsOf,
@@ -77,6 +79,7 @@ from traen.schemas.dashboard import (
     ExerciseView,
     ExpectedStepView,
     IntensityTargetView,
+    LastTimeView,
     PlanPayload,
     ProfileSegmentView,
     ProfileStepSummary,
@@ -87,7 +90,6 @@ from traen.schemas.dashboard import (
     SetCompareView,
     SportHours,
     StepView,
-    StrengthProgressionView,
     StructureView,
     TodayPlan,
     UnplannedActivityView,
@@ -106,6 +108,7 @@ from traen.schemas.execution import (
 from traen.schemas.interval_adherence import BoutOutcome
 from traen.schemas.plan_items import WeekFormat
 from traen.schemas.plan_vocabulary import is_key_session
+from traen.schemas.strength import StrengthSetActual, StrengthSetComparison
 from traen.timezone import athlete_day
 from traen.transformers.plan_flattener import flatten_plan, segment_orders, send_off_shares
 from traen.zone_defaults import ZONE_RANKS, get_defaults, zone_containing
@@ -718,39 +721,71 @@ def _normalize_item(
     *,
     block_index: int = 0,
     item_index: int = 0,
-    set_rows: dict[tuple[int, int], list] | None = None,
-    progressions: dict[str, StrengthProgressionView] | None = None,
+    set_rows: dict[tuple[int, int], list[StrengthSetComparison]] | None = None,
+    past: StrengthPast | None = None,
+    day: dt.date | None = None,
+    session_id: str | None = None,
 ) -> ExerciseView:
     dose = item.get("dose") or {}
     rest_secs = dose.get("rest_after_item_seconds")
+    load = item.get("load_prescription") or {}
+    load_label = fmt_load(load)
+    sets = (set_rows or {}).get((block_index, item_index), [])
+    planned = [row for row in sets if row.outcome != "extra"]
+    last = last_time(past.logs, planned, before=day, session_id=session_id) if past and day and planned else None
     return ExerciseView(
         kind=item.get("type") or "exercise",
         title=item.get("title") or "",
         subtitle=item.get("subtitle"),
         cue=item.get("cue"),
         dose_label=fmt_dose(dose),
-        load_label=fmt_load(item.get("load_prescription")),
+        load_label=load_label,
+        load_note=note if (note := load.get("note")) != load_label else None,
         effort_label=fmt_effort(item.get("effort_target")),
         tempo=dose.get("tempo"),
         rest_label=fmt_rest(rest_secs) if rest_secs else None,
+        rest_seconds=rest_secs,
         equipment=item.get("equipment") or [],
         priority=item.get("priority") or "must_do",
         regression=item.get("regression"),
         program_exercise_id=item.get("program_exercise_id"),
         prescription_id=item.get("prescription_id"),
         rep_max=kind_of(item.get("program_exercise_id"), item.get("title") or "").estimated,
-        sets=(set_rows or {}).get((block_index, item_index), []),
-        progression=(progressions or {}).get(
+        sets=sets,
+        starts=set_starts(planned, last, day=day) if day else [],
+        last=LastTimeView(date=last.day, label=_sets_label(last.sets)) if last else None,
+        progression=past.progressions.get(
             exercise_identity(item.get("program_exercise_id"), item.get("prescription_id")) or ""
-        ),
+        ) if past else None,
     )
+
+
+def _sets_label(sets: list[StrengthSetActual]) -> str:
+    """Sets as they were done, those in a row at one load together: "80 kg × 5, 5, 4", "40 kg × 5 · 60 kg × 3",
+    "9, 9, 8 reps"; "as planned" where one was ticked against a range, which says no figures."""
+    if any((v.actual_reps if v.mode == "reps" else v.actual_seconds) is None for v in sets):
+        return "as planned"
+    side = "/side" if sets[0].side == "each_side" else ""
+    parts = []
+    for load, group in groupby(sets, key=lambda value: value.actual_load):
+        rows = list(group)
+        amounts = ", ".join(f"{v.actual_reps}" if v.mode == "reps" else duration_text(v.actual_seconds) for v in rows)
+        if load is None:
+            parts.append(f"{amounts} reps" if rows[0].mode == "reps" else amounts)
+            continue
+        plus = "+" if rows[0].load_semantics == "added_to_bodyweight" else ""
+        unit = {"bodyweight": "kg", "assisted": "assist"}.get(rows[0].load_unit, rows[0].load_unit)
+        parts.append(f"{plus}{_num(load)} {unit} × {amounts}")
+    return " · ".join(parts) + side
 
 
 def normalize_blocks(
     blocks: list[dict],
     *,
-    set_rows: dict[tuple[int, int], list] | None = None,
-    progressions: dict[str, StrengthProgressionView] | None = None,
+    set_rows: dict[tuple[int, int], list[StrengthSetComparison]] | None = None,
+    past: StrengthPast | None = None,
+    day: dt.date | None = None,
+    session_id: str | None = None,
 ) -> list[BlockView]:
     return [
         BlockView(
@@ -769,7 +804,9 @@ def normalize_blocks(
                     block_index=block_index,
                     item_index=item_index,
                     set_rows=set_rows,
-                    progressions=progressions,
+                    past=past,
+                    day=day,
+                    session_id=session_id,
                 )
                 for item_index, it in enumerate(b.get("items") or [])
             ],
@@ -951,7 +988,7 @@ def _execution_view(report: SessionExecutionReport | None) -> ExecutionView | No
 def _structure_view(
     ps: PlannedSession,
     report: SessionExecutionReport | None = None,
-    progressions: dict[str, StrengthProgressionView] | None = None,
+    past: StrengthPast | None = None,
     prediction: PredictionRecord | None = None,
     *,
     day: dt.date,
@@ -973,7 +1010,9 @@ def _structure_view(
             blocks=normalize_blocks(
                 dump.get("blocks") or [],
                 set_rows=by_item,
-                progressions=progressions,
+                past=past,
+                day=day,
+                session_id=ps.id,
             ),
             # A blocks tree has no time axis (the authoring contract), so there is
             # no shape to draw — said once, for the session, never invented.
@@ -1234,12 +1273,12 @@ def build_session_detail(session: Session, *, as_of: dt.date, iso_week: str, ses
             activity_keys[report.matched_activity_id] = row[0]
             if row[1] == "manual" and row[2]:
                 swim_reports[report.matched_activity_id] = row[2]
-    progressions = build_strength_progressions(session, as_of=as_of) if ps.sport == "strength" else {}
+    past = strength_past(session, as_of=as_of) if ps.sport == "strength" else None
     to_come = ps.sport in ESTIMATED_SPORTS and monday + dt.timedelta(days=day_of_week(ps.day)) >= as_of
     book = load_speed_book(session, as_of=as_of, profile=metrics, zone_sets=zone_sets) if to_come else None
     view = build_session_view(
         monday, ps, report, as_of, activity_key_by_uuid=activity_keys,
-        swim_report_by_uuid=swim_reports, strength_progressions=progressions,
+        swim_report_by_uuid=swim_reports, past=past,
         prediction=_latest_record(revisions, ps.id), metrics=metrics, zone_sets=zone_sets, executed=executed,
         speed_book=book,
     )
@@ -1367,9 +1406,9 @@ def _week_views(
         .where(_AR.id.in_(activity_ids))
     ).all()
     swim_report_by_uuid = {str(uuid): payload for uuid, payload in _swim_rows if payload}
-    progressions = build_strength_progressions(session, as_of=as_of) if (
+    past = strength_past(session, as_of=as_of) if (
         not summary_only and any(ps.sport == "strength" for week in weeks for ps in week.sessions)
-    ) else {}
+    ) else None
     # Threshold/zone context once for all weeks: the execution assembler needs it
     # for planned-load estimates and zone resolution, and every step resolves its
     # absolute target and profile segment from it (m003 TASK-008) — one read per
@@ -1446,7 +1485,7 @@ def _week_views(
                 view = build_session_view(monday, ps, report_by_id.get(ps.id), as_of,
                                          activity_key_by_uuid=activity_key_by_uuid,
                                          swim_report_by_uuid=swim_report_by_uuid,
-                                         strength_progressions=progressions,
+                                         past=past,
                                          prediction=_latest_record(revisions, ps.id),
                                          metrics=metrics, zone_sets=zone_sets, executed=ps.id in executed,
                                          speed_book=speed_book)
@@ -1519,7 +1558,7 @@ def build_session_view(
     monday: dt.date, ps: PlannedSession,
     report: SessionExecutionReport | None, today: dt.date,
     activity_key_by_uuid: dict[str, str] | None = None,
-    strength_progressions: dict[str, StrengthProgressionView] | None = None,
+    past: StrengthPast | None = None,
     swim_report_by_uuid: dict[str, dict] | None = None,
     prediction: PredictionRecord | None = None,
     *,
@@ -1543,7 +1582,7 @@ def build_session_view(
     status = report.status.value if report is not None else status_on(sdate, executed, today)
     upcoming = prediction if status in ("today", "planned") else None
     structure = _structure_view(
-        ps, report, strength_progressions, upcoming, day=sdate, metrics=metrics, zone_sets=zone_sets,
+        ps, report, past, upcoming, day=sdate, metrics=metrics, zone_sets=zone_sets,
     )
     duration_min = gi.get("estimated_duration_minutes") or dump.get("duration_minutes")
     equipment = (

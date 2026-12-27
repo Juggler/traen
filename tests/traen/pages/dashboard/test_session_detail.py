@@ -137,7 +137,7 @@ def test_only_selected_session_gets_expensive_builders_and_own_day_anchors(seed_
     monkeypatch.setattr(pv, "session_revisions", revisions)
     monkeypatch.setattr(execution, "build_threshold_dict", metrics)
     monkeypatch.setattr(execution, "get_current_training_zones", zones)
-    monkeypatch.setattr(pv, "build_strength_progressions", forbidden)
+    monkeypatch.setattr(pv, "strength_past", forbidden)
     monkeypatch.setattr(pv, "build_week_execution_report", forbidden)
     monkeypatch.setattr(pv, "_week_rollup", forbidden)
     with time_machine.travel(NOW, tick=False):

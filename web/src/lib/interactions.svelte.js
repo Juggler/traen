@@ -9,6 +9,7 @@ import { auth } from "./auth.svelte.js";
 import { loadSession } from "./pages.js";
 import { checkInsFailed, receiveCheckIns } from "./inbox.svelte.js";
 import { rowKey } from "./strength.js";
+import { elapsedSeconds } from "./timer.js";
 
 export const interactions = $state({
   completions: {}, comments: {}, planVersion: 0,
@@ -60,6 +61,9 @@ const WRITE_FAILED = {
 
 // The server answered, and refused the request: a 4xx status (api.js's HttpError), judged by its status.
 const refused = (e) => Number(e?.status) >= 400 && Number(e.status) < 500;
+
+/** Whether the server refused a session's last save of its log: sending the same again is refused again. */
+export const strengthRefused = (id) => interactions.writeErrors[`strength:${id}`] === WRITE_FAILED.refused;
 
 // `step` null clears the control's error, at its next try.
 function setWriteError(key, step) {
@@ -264,11 +268,21 @@ const latest = {};     // session id → the athlete's latest write, the one who
 /** A page read's stamp, taken when the read is issued. */
 export const pageReadStamp = () => ++clock;
 
-/** The marks that still apply to the page a read issued at `stamp` returned. */
+/** A clock left running this long is one forgotten, not a session under way. */
+const LONGEST_SESSION_S = 4 * 3600;
+
+/** Whether a session is under way: its clock runs. */
+export function underWay(id) {
+  const timer = interactions.timers[id];
+  return !!timer?.running && elapsedSeconds(timer, Date.now()) < LONGEST_SESSION_S;
+}
+
+/** The marks that still apply to the page a read issued at `stamp` returned, and "live" for a session under way. */
 export function completionsFor(stamp = 0) {
   const out = {};
+  for (const id of Object.keys(interactions.timers)) if (underWay(id)) out[id] = "live";
   for (const [id, done] of Object.entries(interactions.completions)) {
-    if (!(id in acked) || acked[id] > stamp) out[id] = done;
+    if (!(id in out) && (!(id in acked) || acked[id] > stamp)) out[id] = done;
   }
   return out;
 }
@@ -348,11 +362,15 @@ export async function toggleCompletion(id, current) {
       if (next) rememberRestoredSets(id, answer?.activity);
       else takeRestoredSets(id);
     }
+    // Ticked, the session is over: a clock left running would go on saying it is under way.
+    if (next && interactions.timers[id]?.running) await stopSessionTimer(id);
     // The mark is a real activity row now — plan status AND the load/stats
     // views changed. Signal App to refetch the snapshot.
     interactions.planVersion += 1;
+    return true;
   } catch {
     if (rollBack(write)) setWriteError(`done:${id}`, next ? "mark" : "unmark");
+    return false;
   }
 }
 

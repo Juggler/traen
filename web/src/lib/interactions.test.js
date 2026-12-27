@@ -299,6 +299,25 @@ describe("a mark gives way to a page read issued after its write was acknowledge
   });
 });
 
+describe("a session whose clock runs", () => {
+  it("is live on every page, until the clock is one forgotten", () => {
+    const clock = (elapsed_seconds, running = true) => ({ running, elapsed_seconds, received_at: Date.now() });
+    interactions.timers = { s1: clock(600), s2: clock(5 * 3600), s3: clock(600, false) };
+    interactions.completions = { s1: true };
+    expect(completionsFor(pageReadStamp())).toEqual({ s1: "live" });
+    interactions.timers = {};
+  });
+
+  it("is over once it is ticked: a short session's box on Today stayed empty while its clock ran on", async () => {
+    interactions.timers = { s1: { running: true, elapsed_seconds: 600, received_at: Date.now() } };
+    fetchJson.mockResolvedValueOnce({ session_id: "s1", completed: true, activity: {} });
+    fetchJson.mockResolvedValueOnce({ running: false, elapsed_seconds: 605 });
+    await toggleCompletion("s1", false);
+    expect(completionsFor(0)).toEqual({ s1: true });
+    interactions.timers = {};
+  });
+});
+
 describe("a session report read never puts back a record older than a save that landed", () => {
   const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 

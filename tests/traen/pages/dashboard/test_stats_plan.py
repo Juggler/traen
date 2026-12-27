@@ -180,7 +180,7 @@ def test_archive_growth_adds_no_report_and_no_score_is_computed(seed_coach_db, m
     monkeypatch.setattr(sp, "build_week_execution_report", report)
     monkeypatch.setattr(execution, "_duration_score", score)
     monkeypatch.setattr(execution, "session_revisions", revisions)
-    for name in ("build_session_view", "build_session_summary", "build_strength_progressions", "_structure_view"):
+    for name in ("build_session_view", "build_session_summary", "strength_past", "_structure_view"):
         monkeypatch.setattr(pv, name, forbidden)
     event.listen(Session, "loaded_as_persistent", record)
     event.listen(Engine, "before_cursor_execute", query)
