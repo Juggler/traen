@@ -16,6 +16,8 @@ reads what it stored, and each screen is read again after a reload.
 
 from __future__ import annotations
 
+import re
+
 from playwright.sync_api import expect
 from sqlalchemy import select
 
@@ -161,7 +163,7 @@ def _type_duration(page, detail, minutes: int) -> None:
 
 def _take_it_back(page, detail) -> dict:
     with page.expect_response(_completion, timeout=TIMEOUT) as answer:
-        detail.get_by_role("button", name="Completed", exact=True).click()
+        detail.get_by_role("button", name=re.compile("^(Completed|Logged in part)$")).click()
     assert answer.value.ok, answer.value.text()
     return answer.value.json()["removed"]
 
