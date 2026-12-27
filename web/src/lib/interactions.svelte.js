@@ -271,12 +271,16 @@ export const pageReadStamp = () => ++clock;
 /** A clock left running this long is one forgotten, not a session under way. */
 const LONGEST_SESSION_S = 4 * 3600;
 
+/** Whether a session is under way: its clock runs. */
+export function underWay(id) {
+  const timer = interactions.timers[id];
+  return !!timer?.running && elapsedSeconds(timer, Date.now()) < LONGEST_SESSION_S;
+}
+
 /** The marks that still apply to the page a read issued at `stamp` returned, and "live" for a session under way. */
 export function completionsFor(stamp = 0) {
   const out = {};
-  for (const [id, timer] of Object.entries(interactions.timers)) {
-    if (timer?.running && elapsedSeconds(timer, Date.now()) < LONGEST_SESSION_S) out[id] = "live";
-  }
+  for (const id of Object.keys(interactions.timers)) if (underWay(id)) out[id] = "live";
   for (const [id, done] of Object.entries(interactions.completions)) {
     if (!(id in out) && (!(id in acked) || acked[id] > stamp)) out[id] = done;
   }

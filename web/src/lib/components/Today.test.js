@@ -56,6 +56,24 @@ describe("Today's sessions (m003 UX-007, FEAT-008)", () => {
     expect(body).toMatch(/class="tv[^"]*">45<[\s\S]*?class="teye[^"]*">Bike</);
   });
 
+  test("a strength session under way says so, and its card opens the set it is on", () => {
+    interactions.timers = { s_hero: { running: true, elapsed_seconds: 300, received_at: Date.now() } };
+    const target = document.body.appendChild(document.createElement("div"));
+    const p = plan();
+    p.weeks[0].sessions[0].sport = "strength";
+    const app = mount(Today, { target, props: { plan: p } });
+    flushSync();
+    const card = target.querySelector('[data-session="s_hero"]');
+    expect(card.querySelector(".badge").textContent.trim()).toBe("Under way");
+    card.click();
+    expect(sessionNav).toMatchObject({ openId: "s_hero", log: true });
+    target.querySelector('[data-session="s_also"]').click();
+    expect(sessionNav).toMatchObject({ openId: "s_also", log: false });
+    unmount(app);
+    target.remove();
+    interactions.timers = {};
+  });
+
   test("the day's head says how much is done and the planned time still to do", () => {
     const p = plan();
     p.weeks[0].sessions[0].status = "completed";

@@ -153,9 +153,13 @@ export function sessionState(session) {
   return { mark, label };
 }
 
-/** A session's status as a tag: its word and its tone; a strength log in progress says its count. */
+/** A session's status as a tag: its word and its tone; a strength session under way says its count, where one is
+ *  known (`logging`: its required sets `done` and `planned`). */
 export function statusTag(status, logging = null) {
-  if (logging) return { label: `Under way, ${logging.done} of ${count(logging.planned, "set")}`, tone: "partial" };
+  if (logging) {
+    const sets = logging.planned ? `, ${logging.done} of ${count(logging.planned, "set")}` : "";
+    return { label: `Under way${sets}`, tone: "partial" };
+  }
   const { label, tone } = STATUS[status] ?? STATUS.planned;
   return { label, tone };
 }

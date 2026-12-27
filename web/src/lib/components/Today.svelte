@@ -23,7 +23,7 @@
   import { settleShoeWrites, shoeLine, shoeWrites } from "../shoes.svelte.js";
   import TrainingWeekStrip from "./TrainingWeekStrip.svelte";
   import { openSession } from "../sessionNav.svelte.js";
-  import { interactions, toggleCompletion } from "../interactions.svelte.js";
+  import { interactions, toggleCompletion, underWay } from "../interactions.svelte.js";
   import { photoFor } from "../photos.js";
   import { distanceLine } from "../sessionView.js";
   import { hoursAimed, quietDay, weekFigures } from "../weekView.js";
@@ -202,10 +202,12 @@
         <!-- A finished session states what was done (its recorded time), as the session it opens does. -->
         {@const time = durationParts(finished(s) ? (s.actual_duration_min ?? s.duration_min) : s.duration_min)}
         {@const shoe = executed ? "" : shoeOf(s)}
+        {@const live = underWay(s.id)}
         <li>
           <!-- One session: a compact card, the same for every session of the day and as tall as the
-               tallest of them, opening it. -->
-          <button type="button" class="tile" class:done={finished(s)} data-session={s.id} onclick={() => openSession(s.id)}>
+               tallest of them, opening it; a strength session under way opens at the set it is on. -->
+          <button type="button" class="tile" class:done={finished(s)} data-session={s.id}
+                  onclick={() => openSession(s.id, { log: live && s.sport === "strength" })}>
             <span class="ttext">
               <span class="ttitle">{displayTitle(s.title)}</span>
               <span class="tfoot">
@@ -215,7 +217,8 @@
                      line of its own (the owner, 12-02: a Done chip on a green card says it twice), and not
                      before the time, which would push it out of line with the cards above and below. -->
                 {#if finished(s)}<span class="tick" role="img" aria-label="Done"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 8.4 7 10.8l4.5-5.6" /></svg></span>{/if}
-                {#if executed && !finished(s)}<StatusBadge status={s.status} />{/if}
+                {#if live}<StatusBadge logging={{}} />
+                {:else if executed && !finished(s)}<StatusBadge status={s.status} />{/if}
               </span>
               {#if shoe}<span class="tshoe">{shoe}</span>{/if}
             </span>
@@ -299,7 +302,7 @@
                     onclick={() => toggleCompletion(s.id, done)}>
               <span class="box" aria-hidden="true">{#if done}<svg viewBox="0 0 12 12"><path d="M2.5 6.5 5 9l4.5-6" /></svg>{/if}</span>
             </button>
-            <button class="mtitle" class:done onclick={() => openSession(s.id)}>{displayTitle(s.title)}</button>
+            <button class="mtitle" class:done onclick={() => openSession(s.id, { log: underWay(s.id) && s.sport === "strength" })}>{displayTitle(s.title)}</button>
             {#if s.duration_min}<span class="mdur tnum">{fmtDuration(s.duration_min)}</span>{/if}
             <!-- A tick that did not land (interactions.writeErrors): it is taken back, and says so. -->
             {#if tickError}<p class="merror" role="alert">{tickError}</p>{/if}
