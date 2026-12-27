@@ -3,15 +3,16 @@
 Thresholds read ONLY through the selection pipeline — the project's invariant. The pipeline's own
 candidate list says which days its evidence changed; the pipeline is replayed on those days and
 today, and nowhere else, so the step line is what it selected, never a hand-computed guess, and the
-replay costs a handful of reads rather than one per week. Staleness is the pipeline's own bands
-(``STALENESS_BANDS``). The list holds at most ten candidates per anchor, its own cap, so a line with
-more evidence than that opens at the tenth newest.
+replay costs a handful of reads rather than one per week. The replays span two years, for the AI
+zones' tested line (``ai_estimates``); this card draws the last of them. Staleness is the pipeline's
+own bands (``STALENESS_BANDS``).
 
 Best efforts are the duration curve for the chosen range (twelve weeks, 6 months, 12 months or two
 years) and all time, on a log axis — the same analytic the ``duration_curve`` read serves, with its
 artefact filter (GPS spikes, flagged sensor anomalies). The ranges' curves are one read per sport
 (``get_duration_curves``), so a range costs no statement of its own. Each also draws what the
-athlete could hold now, an estimate on trial (``analytics.ability_curve``, D310, D312).
+athlete could hold now, traen's estimate, on trial (``analytics.ability_curve``, D310, D312): said
+as traen's, since the AI agents' estimates have cards of their own (D318).
 
 Both cards have the range row (``_range``): thresholds 3m, 6m and 1y over the year of replays, opening
 on the year; best efforts opening on the twelve weeks.
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections import defaultdict
+from collections.abc import Mapping
 
 import structlog
 from sqlalchemy import select
@@ -29,8 +31,12 @@ from sqlalchemy.orm import Session
 from traen.analytics.ability_outings import ability_curve, curve_day
 from traen.analytics.duration_curve import get_duration_curve, get_duration_curves
 from traen.analytics.threshold_state.candidates import prime_threshold_reads
-from traen.analytics.threshold_state.config import DECLARABLE_TEST_PROTOCOLS, STALENESS_BANDS
-from traen.analytics.threshold_state.models import AnchorId
+from traen.analytics.threshold_state.config import (
+    DECLARABLE_TEST_PROTOCOLS,
+    PROTOCOL_LOOKBACK_DAYS,
+    STALENESS_BANDS,
+)
+from traen.analytics.threshold_state.models import AnchorId, AuthoritativeAnchor, CandidateSourceType
 from traen.analytics.threshold_state.service import get_threshold_state
 from traen.analytics.threshold_state.status import SELECTED_STATUSES
 from traen.analytics.zones_view import normalise_as_of
@@ -119,25 +125,62 @@ def _source_sentence(step: ThresholdStep, *, today: dt.date, fresh_days: int, ag
     return text + test + "."
 
 
-def _threshold_history(session: Session, ctx: StatsContext) -> ViewPayload:
-    today = ctx.today
-    start = today - dt.timedelta(weeks=HISTORY_WEEKS)
+#: What the pipeline selected on each day its evidence changed, oldest first; None when it could not be read.
+Replays = Mapping[dt.date, Mapping[AnchorId, AuthoritativeAnchor]] | None
+
+
+def threshold_replays(session: Session, today: dt.date, start: dt.date) -> Replays:
+    """The pipeline replayed on ``start``, on the days its evidence changed after it, and today.
+
+    Between them the selection holds or ages. (A switch that ageing alone causes, to another
+    candidate, shows at the next replay — at the latest today.) Which days those are is asked once
+    every ``PROTOCOL_LOOKBACK_DAYS``: a recorded test nobody stored is read no further back, and a
+    read lists only the newest ten candidates of an anchor. With no evidence at all there is nothing
+    it could select, today included, so nothing is replayed."""
+    anchors = [anchor for anchor, *_ in _ANCHORS]
     try:
-        evidence = _evidence(_state(session, today, candidates=True))
-        # Replay on the days the evidence changed inside the window, and today.
-        # Between them the selection holds or ages. (A switch that ageing alone causes, to another
-        # candidate, shows at the next replay — at the latest today.) With no evidence
-        # in the pipeline's whole lookback there is nothing it could select, today
-        # included, so nothing is replayed.
-        changed = {c.source_date for cands in evidence.values() for c in cands if start <= c.source_date < today}
-        days = changed | ({today} if any(evidence.values()) else set())
-        # Every replay day's sources in one batch, for the three anchors the line selects.
-        prime_threshold_reads(session, [normalise_as_of(day) for day in days], anchor_ids=[a for a, *_ in _ANCHORS])
-        replays = {day: _selected(_state(session, day)) for day in sorted(days)}
+        asked = [today - dt.timedelta(days=back) for back in range(0, (today - start).days, PROTOCOL_LOOKBACK_DAYS)]
+        # Every day's sources in one batch, for the three anchors the line selects.
+        prime_threshold_reads(session, map(normalise_as_of, asked), anchor_ids=anchors)
+        dated = {c.source_date for day in asked
+                 for found in _evidence(_state(session, day, candidates=True)).values() for c in found}
+        days = {start, today} | {day for day in dated if start < day < today} if dated else set()
+        prime_threshold_reads(session, map(normalise_as_of, days), anchor_ids=anchors)
+        return {day: _selected(_state(session, day)) for day in sorted(days)}
     except SQLAlchemyError:
         raise  # a database failure must surface, not render as "no thresholds"
     except Exception as exc:  # noqa: BLE001 — a threshold failure is never a 500 on the snapshot (m003 ARCH-005)
         log_swallowed(logger, "threshold history: thresholds unavailable", exc)
+        return None
+
+
+def threshold_steps(
+    replays: Replays, anchor_id: AnchorId, since: dt.date, sources: frozenset[CandidateSourceType] | None = None,
+) -> list[ThresholdStep]:
+    """One threshold's step line from ``since``; with ``sources``, only what the pipeline selected from them."""
+    steps: list[ThresholdStep] = []
+    for day, selected in (replays or {}).items():
+        if day < since:
+            continue
+        a = selected.get(anchor_id)
+        usable = (a is not None and a.selection_status in SELECTED_STATUSES and a.value is not None
+                  and (sources is None or a.source_type in sources))
+        step = ThresholdStep(
+            date=day,
+            value=a.value if usable else None,
+            status=a.selection_status.value if a is not None else "unsupported",
+            source_type=a.source_type.value if usable and a.source_type else None,
+            source_date=a.source_date if usable else None,
+        )
+        if not steps or (steps[-1].value, steps[-1].source_date) != (step.value, step.source_date):
+            steps.append(step)
+    return steps
+
+
+def _threshold_history(ctx: StatsContext, replays: Replays) -> ViewPayload:
+    today = ctx.today
+    start = today - dt.timedelta(weeks=HISTORY_WEEKS)
+    if replays is None:
         return nothing_yet(THRESHOLDS_UNREADABLE)
 
     next_tests: dict[AnchorId, list[dt.date]] = defaultdict(list)
@@ -149,19 +192,7 @@ def _threshold_history(session: Session, ctx: StatsContext) -> ViewPayload:
     options: list[CardOption] = []
     first_step: dt.date | None = None
     for anchor_id, _label, sport, unit in _ANCHORS:
-        steps: list[ThresholdStep] = []
-        for day, selected in replays.items():
-            a = selected.get(anchor_id)
-            usable = a is not None and a.selection_status in SELECTED_STATUSES and a.value is not None
-            step = ThresholdStep(
-                date=day,
-                value=a.value if usable else None,
-                status=a.selection_status.value if a is not None else "unsupported",
-                source_type=a.source_type.value if usable and a.source_type else None,
-                source_date=a.source_date if usable else None,
-            )
-            if not steps or (steps[-1].value, steps[-1].source_date) != (step.value, step.source_date):
-                steps.append(step)
+        steps = threshold_steps(replays, anchor_id, start)
         if not any(step.value is not None for step in steps):
             continue  # a chip with no data at all is left out
 
@@ -207,7 +238,7 @@ _RUN_METRES = {"400m": 400.0, "800m": 800.0, "1km": 1000.0, "1mile": 1609.0, "3k
 #: What each sport's estimate is drawn at: the half marathon too, which no stored best effort reaches.
 _ESTIMATED = {"bike": _BIKE_SECONDS, "run": _RUN_METRES | {"21.1km": 21097.5}}
 #: The effort a sport's number speaks for.
-_LEAD_ANCHOR = {"bike": "20min", "run": "5km"}
+LEAD_ANCHOR = {"bike": "20min", "run": "5km"}
 _CHIPS = (("bike", "Bike"), ("run", "Run"))
 #: The day after the power estimate was frozen: only an all-out effort from then on is a fair test of it.
 TRIAL_FROM = dt.date(2026, 12, 25)
@@ -258,13 +289,13 @@ def _estimate(session: Session, sport: str, today: dt.date) -> tuple[list[Estima
     now = {e.size: e for e in curve.on(curve_day(today), sizes.values())}
     if not now:
         return [], ""
-    lead = now[sizes[_LEAD_ANCHOR[sport]]]
+    lead = now[sizes[LEAD_ANCHOR[sport]]]
     if sport == "bike":
         said = f"{lead.value:.0f} W (80% range {lead.low:.0f} to {lead.high:.0f})"
     else:  # a runner thinks of an effort in its time, the fastest first
         about, fast, slow = (clock_text(lead.size / v) for v in (lead.value, lead.high, lead.low))
         said = f"{about} (80% range {fast} to {slow})"
-    text = f" Estimate on trial: {anchor_words(_LEAD_ANCHOR[sport])} all out about {said}."
+    text = f" traen's estimate, on trial: {anchor_words(LEAD_ANCHOR[sport])} all out about {said}."
     judged = [j for j in curve.judged if TRIAL_FROM <= j.day <= today]
     if judged:
         text += (f" In range on {sum(j.inside for j in judged)} of {len(judged)} all-out efforts since "
@@ -274,7 +305,7 @@ def _estimate(session: Session, sport: str, today: dt.date) -> tuple[list[Estima
         text += f" Last all-out effort: {effort_words(sport, size)}, {day_span(last, last, today=today)}."
     # The line is drawn unbroken, so it ends where the range first grows too wide on either side of the lead.
     order = [(name, now[size]) for name, size in sizes.items() if size in now]
-    middle = [name for name, _e in order].index(_LEAD_ANCHOR[sport])
+    middle = [name for name, _e in order].index(LEAD_ANCHOR[sport])
     known = [e.high <= WIDEST_RANGE * e.low for _name, e in order]
     first = next((i + 1 for i in range(middle, -1, -1) if not known[i]), 0)
     end = next((i for i in range(middle, len(order)) if not known[i]), len(order))
@@ -325,7 +356,7 @@ def _best_efforts(session: Session, ctx: StatsContext) -> ViewPayload:
         if not any(c.points for c in curves):
             continue  # a chip with no data at all is left out
 
-        anchor = _LEAD_ANCHOR[sport]
+        anchor = LEAD_ANCHOR[sport]
         best = next((p for p in curves[-1].points if p.anchor == anchor), None)
         all_time = ""
         if best is not None:
@@ -363,8 +394,8 @@ def _best_efforts(session: Session, ctx: StatsContext) -> ViewPayload:
     )
 
 
-def build_progress_views(session: Session, ctx: StatsContext) -> dict[str, ViewPayload]:
+def build_progress_views(session: Session, ctx: StatsContext, replays: Replays) -> dict[str, ViewPayload]:
     return {
-        "perf.threshold_history": _threshold_history(session, ctx),
+        "perf.threshold_history": _threshold_history(ctx, replays),
         "perf.best_efforts": _best_efforts(session, ctx),
     }

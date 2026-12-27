@@ -213,7 +213,7 @@ def test_the_bike_card_draws_what_they_could_hold_now_with_its_range(efforts):
     assert list(now) == ["3min", "5min", "12min", "20min", "60min"]  # shorter, the range says too little yet
     assert now["20min"].value == 290 and now["20min"].low < 290 < now["20min"].high
     assert card.takeaway == (
-        f"All-time 310 W, May 2026. Estimate on trial: 20 min all out about 290 W (80% range "
+        f"All-time 310 W, May 2026. traen's estimate, on trial: 20 min all out about 290 W (80% range "
         f"{now['20min'].low:.0f} to {now['20min'].high:.0f}). Last all-out effort: 20 min, Fri 25 Sep.")
     run = option(snap, "perf.best_efforts", "run")
     assert run.plot.estimate == [] and "trial" not in run.takeaway
@@ -229,8 +229,8 @@ def test_the_run_card_draws_a_pace_and_says_the_time(efforts):
     assert now["5km"].value == pytest.approx(3000 / 675 / 1.03, abs=0.001)
     fast, slow = (clock_text(5000 / v) for v in (now["5km"].high, now["5km"].low))
     assert card.takeaway == (
-        f"All-time 4:00 /km, Sep 2026. Estimate on trial: 5 km all out about 19:19 (80% range {fast} to {slow}). "
-        "Last all-out effort: 3 km, Fri 25 Sep.")
+        f"All-time 4:00 /km, Sep 2026. traen's estimate, on trial: 5 km all out about 19:19 "
+        f"(80% range {fast} to {slow}). Last all-out effort: 3 km, Fri 25 Sep.")
 
 
 def test_the_bike_card_says_how_the_trial_goes(monkeypatch):

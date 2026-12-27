@@ -8,6 +8,7 @@
 // card's rows open their first day's week the same way.
 import { addDays, isoWeekLabel, mondayOf } from "../dates.js";
 import { routeHash } from "../routes.js";
+import { curveFrom, zonesFrom } from "./estimates.js";
 
 const weekHref = (start) => routeHash({ kind: "calendar", week: start });
 const sessionHref = (s) => (!s ? null
@@ -145,6 +146,10 @@ export function plotAt(plot, range = null) {
       const ever = plot.curves.find((c) => c.period === "all") ?? null;
       return { ...plot, curves: [...(chosen ? [{ ...chosen, period: "recent" }] : []), ...(ever ? [ever] : [])] };
     }
+    case "ai_curve":
+      return curveFrom(plot, start ?? plot.start);
+    case "ai_zones":
+      return { ...zonesFrom(plot, start ?? plot.start), tested: stepsFrom(plot.tested, start ?? plot.start) };
     default:
       return plot;
   }

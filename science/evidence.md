@@ -3594,3 +3594,19 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** arithmetic; one study by its abstract, on multiple-choice questions, not of fitness
 - **Checked:** 2026-12-27, by sport-science-reviewer (D318, pre review)
 - **Used in:** `traen/analytics/ai_estimates.py` (`Spread`, `estimated_weeks`); **Status:** current
+
+### E-S307: An effort within a quarter of a duration or distance says how close an estimate of that one was
+- **Claim:** on traen's usual shapes (E-S290, E-S296) going a quarter longer or shorter moves the power by 1.7 to 2.2 % at
+  12 to 60 min and by 3.3 to 4.6 % at 3 and 5 min, and the pace by 0.9 to 1.5 % from 1 mile to the half marathon and up
+  to 2.7 % at 1 km. A repeated test alone moves 1.3 to 2.9 % at 20 min (E-S139), 2.0 % at 5 km and 3.3 % at 1,500 m
+  (E-S296), so the step in size is of the same order as the effort's own noise. Under 3 min the power curve falls three
+  times as steeply (6 % at 1 min for a quarter, 2.7 % for a tenth).
+  So Stats sets an all-out effort beside the estimates of the point nearest its size when it lies within a quarter of it
+  (a tenth under 3 min and 1 km), at its own value, never rescaled, with its real size in the readout; one between two
+  points is named and stands on none (a 30-minute ride between 20 and 60). Only what the athlete called all out counts: a
+  race may be paced for what comes after it.
+- **Source:** [GoldenCheetah OpenData](sources/goldencheetah-opendata-power-tests.md), [MacInnis
+  2019](sources/macinnis-2019-tt-reliability.md)
+- **Strength:** arithmetic on E-S290's and E-S296's shapes; the cut-offs are a judgement
+- **Checked:** 2026-12-27, by sport-science-reviewer (D318, pre review) and the build, which recomputed the figures
+- **Used in:** `traen/analytics/ai_estimates.py` (`nearest_point`); **Status:** current
