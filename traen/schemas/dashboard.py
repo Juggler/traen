@@ -496,10 +496,13 @@ class TrendPlot(BaseModel):
 class BestRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
     metric: str  # "20 min power" · "5 km" · "Longest ride"
-    value: str  # as the screen prints it: "310 W" · "20:00 · 4:00 /km"
+    value: str | None  # as the screen prints it: "310 W" · "20:00 · 4:00 /km"; None for an exercise without a rep max
     date: date
     activity_key: str | None = None  # the provider id the activity page opens by
-    exercise: str | None = None  # the key the Strength screen opens the exercise by, on the Strength card
+    # On the Strength card: the key the Strength screen opens the exercise by, and what was lifted on ``date``, its last
+    # day, at that day's heaviest weight ("80 kg × 5, 5, 4").
+    exercise: str | None = None
+    last: str | None = None
 
 
 class BestsPlot(BaseModel):
@@ -755,6 +758,7 @@ class ExecutionView(BaseModel):
     sets: list[SetCompareView] = Field(default_factory=list)
     zones: list[ZoneCompareView] = Field(default_factory=list)
     strength: StrengthExecutionSummary | None = None
+    judged_sets: tuple[int, int] | None = None  # as CompletionSummary's
 
 
 class StrengthProgressPoint(BaseModel):
@@ -1235,6 +1239,8 @@ class CompletionSummary(BaseModel):
     executed: bool = True
     provenance: str
     no_device_data: bool = False
+    #: A strength log's sets done and planned, those its status is read from (``StrengthExecutionSummary.judged``).
+    judged_sets: tuple[int, int] | None = None
 
 
 class SessionSummary(BaseModel):

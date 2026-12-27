@@ -982,6 +982,7 @@ def _execution_view(report: SessionExecutionReport | None) -> ExecutionView | No
             for z in report.zones
         ],
         strength=report.strength,
+        judged_sets=report.strength.judged if report.strength else None,
     )
 
 
@@ -1530,7 +1531,8 @@ def build_session_summary(
     execution = None
     if report is not None and report.provenance is not Provenance.NONE:
         execution = CompletionSummary(provenance=report.provenance.value,
-                                      no_device_data="no_device_data" in report.flags)
+                                      no_device_data="no_device_data" in report.flags,
+                                      judged_sets=report.strength.judged if report.strength else None)
     status = report.status.value if report else status_on(sdate, executed, today)
     return SessionSummary(
         id=ps.id, date=sdate,

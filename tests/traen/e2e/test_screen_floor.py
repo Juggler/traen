@@ -266,14 +266,14 @@ def test_marking_a_run_completed_lands_nothing_new_under_the_thumb(page_factory,
 def test_a_long_caption_keeps_the_session_s_figure_beside_the_photo(page_factory, dashboard_url, shared_seed):
     """The session card's key figure sits beside the photo's curve, its caption wrapping between its parts,
     even when the caption runs wider than the room there (the production read-back of 2026-12-02: a swim with
-    no CSS known, "Distance · time shows once your CSS is known", dropped below the photo and left a blank
+    no CSS known, "Distance · no current CSS test", dropped below the photo and left a blank
     band under the title). The gallery without thresholds gives its planned swim that caption."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, thresholds=False)
     page = page_factory(viewport={"width": 390, "height": 844}, has_touch=True)
     sign_in(page, dashboard_url, f"#/session/{seed.PLANNED_SWIM}")
     hero = page.locator("article.hero")
     figure = hero.locator(".fig").first
-    expect(figure).to_contain_text("once your CSS is known", timeout=TIMEOUT)
+    expect(figure).to_contain_text("no current CSS test", timeout=TIMEOUT)
     photo = hero.locator(".photo")
     expect(photo).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
@@ -603,7 +603,10 @@ def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_see
                top: el.getBoundingClientRect().top, h: innerHeight }; }""")
     assert landed["item"].startswith("entry-i_galhyp") and landed["open"] == "true", landed
     assert 0 <= landed["top"] < landed["h"], landed
-    page.go_back()
+    # Read within the Plan: its tab stays on, and Back leads here, not to Memory's overview under Profile (the phone
+    # review of 2026-12-27).
+    expect(page.locator('nav [aria-current="page"]:visible')).to_have_text("Plan")
+    page.get_by_role("button", name="Back to Plan").click()
     expect(page.get_by_role("heading", name="Rules")).to_be_visible(timeout=TIMEOUT)
 
     # This week's row, by keyboard: focus shows, and Enter opens the Calendar on it.

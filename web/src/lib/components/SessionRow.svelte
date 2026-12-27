@@ -14,17 +14,20 @@
   // words for it). The row is two
   // lines whatever it holds, so a week's height never depends on its titles or its progress (UX-009): a
   // long title ends in an ellipsis; the figures keep whole items and drop the last that do not fit,
-  // never cutting one; a screen reader hears both in full.
+  // never cutting one; a screen reader hears both in full. A strength session's exercises stand at the
+  // line's end, not in its title, where a phone cut every one of them off (the phone review of 12-27);
+  // words, so they alone may end in an ellipsis. Done in part, it says how many of its sets were done.
   import SportGlyph from "./SportGlyph.svelte";
   import StateMark from "./StateMark.svelte";
   import { fmtDuration } from "../durations.js";
-  import { displayTitle, SPORT_LABEL } from "../words.js";
-  import { doneMinutes, rowAmount, rowDistance, rowTarget, verdictWords } from "../weekView.js";
+  import { rowTitle, SPORT_LABEL } from "../words.js";
+  import { doneMinutes, rowAmount, rowDistance, rowTarget, setsDone, verdictWords } from "../weekView.js";
   import { sessionState } from "../status.js";
 
   let { session, onopen, dayId = null } = $props();
   const status = $derived(sessionState(session));
-  const verdict = $derived(verdictWords(session));
+  const title = $derived(rowTitle(session));
+  const verdict = $derived(setsDone(session) ?? verdictWords(session));
   // The time it took, when that is not what was planned (a minute either way is the plan's).
   const took = $derived.by(() => {
     const done = doneMinutes(session);
@@ -47,7 +50,7 @@
         onclick={() => onopen?.(session.id)}>
   <SportGlyph sport={session.sport} size={24} bare />
   <span class="main">
-    <span class="ttl"><span class="tt">{displayTitle(session.title)}</span><span class="sr">, {sport}{session.key ? ", key session" : ""}</span></span>
+    <span class="ttl"><span class="tt">{title.name}</span><span class="sr">, {sport}{session.key ? ", key session" : ""}</span></span>
     <span class="meta">
       <span class="figs">
         {#if amount}<span class="amt tnum">{amount}</span>{/if}
@@ -56,6 +59,7 @@
         {#if planned}<span class="fact tnum">{planned}</span>{/if}
         {#if target}<span class="fact tnum">{target}</span>{/if}
         {#if verdict}<span class="vd">{verdict}</span>{/if}
+        {#if title.holds}<span class="holds">{title.holds}</span>{/if}
       </span>
       {#if said}<span class="st {status.mark}"><StateMark mark={status.mark} />{status.label}</span>{/if}
     </span>
@@ -84,6 +88,7 @@
   .figs { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0;
           height: calc(var(--fs-meta) * 1.3); overflow: hidden; }
   .figs > * { flex: 0 0 auto; }
+  .figs > .holds { flex: 1 1 0; min-width: 72px; overflow: hidden; text-overflow: ellipsis; }
   .st { flex: 0 0 auto; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 600;
         color: var(--ink-1); }
   .st.done { color: var(--done-ink); }

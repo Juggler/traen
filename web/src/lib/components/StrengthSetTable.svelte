@@ -12,7 +12,8 @@
   // row, its dose, rest and cue in view, with no counter, no dot per set, no tick, no Skip and nothing
   // to open. Those read "0 / 8 sets" and greyed controls under a done session (the design audit of
   // 2026-12-03), and a sentence saying so explained the system (its critic). What a set already
-  // holds still shows (its dots, the top set).
+  // holds still shows (its dots, the top set). A session dated after today is read the same way (`reading`), without the
+  // heading and with last time's sets: its log is refused until its day (BH-49), and every tick said "Couldn't save".
   import Button from "./Button.svelte";
   import ReportFields from "./ReportFields.svelte";
   import Scale from "./Scale.svelte";
@@ -51,7 +52,8 @@
   const uid = $props.id();
   let { session, locked = false, bulk = false, log = $bindable(null) } = $props();
   // The log is of the session it opens on, for as long as the list stands (App keys the page by its session).
-  const own = new StrengthLog(() => session, () => locked);
+  const reading = $derived(locked || session.status === "planned");
+  const own = new StrengthLog(() => session, () => reading);
   $effect(() => { log = own; });
 
   // Top set and volume load are the only things the old server-side roll-up
@@ -138,7 +140,7 @@
         <span class="titleline">
           <strong>{item.title}</strong>
           <span class="right">
-            {#if rows.length && (!locked || rows.some((row) => row.status !== "pending"))}
+            {#if rows.length && (!reading || rows.some((row) => row.status !== "pending"))}
               <SetDots
                 outcomes={rows.map(liveOutcome)}
                 label={`${rows.filter((row) => row.status !== "pending").length} of ${rows.length} sets logged`}
@@ -146,29 +148,29 @@
             {/if}
             <!-- The dots are the state; the caret is the only thing saying the
                  card opens. Quiet, but it has to be there. -->
-            {#if !locked}<svg class="caret" class:open viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>{/if}
+            {#if !reading}<svg class="caret" class:open viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>{/if}
           </span>
         </span>
         <span class="targets tnum">
           {item.dose_label ?? ""}
           {#if item.load_label}<i>{item.load_label}</i>{/if}
           <!-- On a row to read, the rest of the dose joins its line, as a session row's meta line holds its figures. -->
-          {#if locked}{#each panelFacts(item) as fact (fact)}<i>{fact}</i>{/each}{/if}
+          {#if reading}{#each panelFacts(item) as fact (fact)}<i>{fact}</i>{/each}{/if}
         </span>
         {#if metrics.get(key)?.length}
           <span class="metrics tnum">{metrics.get(key).join(" · ")}</span>
         {/if}
       </span>
     {/snippet}
-    {#if locked}
+    {#if reading}
       <div class="exercisehead flat">{@render head()}</div>
     {:else}
       <button class="exercisehead" aria-expanded={open} onclick={() => own.toggleOpen(key)}>{@render head()}</button>
     {/if}
 
-    {#if open || locked}
+    {#if open || reading}
       <div class="panel">
-        {#if !locked && panelFacts(item).length}
+        {#if !reading && panelFacts(item).length}
           <p class="panelmeta tnum">
             {#if item.effort_label}<span>{item.effort_label}</span>{/if}
             {#if item.tempo}<span>Tempo {item.tempo}</span>{/if}
@@ -181,7 +183,7 @@
 
         {#if item.last && !locked}<p class="cue tnum">Last time, {shortDate(item.last.date)}: {item.last.label}</p>{/if}
 
-        {#if rows.length && !locked}
+        {#if rows.length && !reading}
           {@const asked = own.asked(blockIndex, itemIndex)}
           <div class="settable">
             <!-- What the figures under them are, once: a unit in each field left no room for "107.5" at 360 px. -->
@@ -244,7 +246,7 @@
 <div class="workout">
   {#if locked}
     <p class="watchline">Planned</p>
-  {:else}
+  {:else if !reading}
   <div class="statusbar">
     <div class="count">
       <span class="counts tnum">
@@ -296,7 +298,7 @@
         {#if block.summary}<p class="summary">{block.summary}</p>{/if}
 
         <div class="items" class:bracket={group}>
-          {#if group && round && !locked}
+          {#if group && round && !reading}
             <div class="roundbar">
               <span class="roundlabel">Round {round} of {group.rounds}</span>
               <button class="rounddone" onclick={() => own.roundDone(blockIndex, round)}>Round {round} done</button>
@@ -314,7 +316,7 @@
     {/each}
   </div>
 
-  {#if !locked && (left || own.bulk)}
+  {#if !reading && (left || own.bulk)}
     <!-- Every required set in one tap, for a session logged after it was done, saying what it logs. -->
     <div class="logall">
       {#if left}
@@ -327,7 +329,7 @@
     </div>
   {/if}
 
-  {#if !locked}
+  {#if !reading}
     <section class="tail">
       <div class="tailhead">
         <h3>After the session</h3>

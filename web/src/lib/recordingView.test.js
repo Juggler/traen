@@ -133,6 +133,21 @@ describe("the result", () => {
     expect(resultParts(null, [])).toEqual([]);
   });
 
+  // A run of the planned length read as Done, with ten of its minutes in the zone it was planned in and only the
+  // chart at the foot of the page to say so (the phone review of 2026-12-27).
+  it("says how long a steady session was in its zone", () => {
+    const zone = (name, planned_min, actual_min) => ({ sport: "run", metric: "heart_rate", zone: name, planned_min, actual_min });
+    const run = (...zones) => resultParts({ status: "completed", execution: { zones, sets: [] } }, []);
+    expect(run(zone("Z1", 60, 12.4), zone("Z2", null, 47))).toEqual(["In Z1 for 12 of the 60 min planned"]);
+    expect(run(zone("Z1", 60, 63), zone("Z2", null, 2))).toEqual(["In Z1 for the 60 min planned"]);
+    expect(run(zone("Z1", 30, 30), zone("Z3", 30, 20))).toEqual([]);  // no zone it was mostly planned in
+    expect(run(zone("Z2", 60, null))).toEqual([]);
+    // A power ride recorded without a meter has its minutes in heart rate alone: no claim of none in its zone.
+    expect(run({ ...zone("Z2", 60, null), metric: "power" }, zone("Z2", null, 38))).toEqual([]);
+    expect(resultParts({ status: "completed", execution: { zones: [zone("Z4", 40, 12), zone("Z1", 10, 30)], sets: [] } }, [effort("a")]))
+      .toEqual(["1 on target"]);  // its efforts say it
+  });
+
   it("the recording is the screen of a done session, never of a strength log or one to do", () => {
     const done = { status: "completed", recording: {}, structure: { kind: "endurance" } };
     expect(showsRecording(done)).toBe(true);

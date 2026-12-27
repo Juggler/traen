@@ -711,6 +711,20 @@ describe("a log the watch recorded", () => {
   });
 });
 
+// Its log is refused until its day (BH-49), and the list offered every tick, "Log all sets" and "Save session" on it
+// (read on a real session four days ahead, 2026-12-27).
+describe("a session dated after today", () => {
+  it("is the plan to read, with last time's sets and nothing to press", () => {
+    const session = { ...blank(), status: "planned" };
+    session.structure.blocks[0].items[0].last = { date: "2026-10-02", label: "80 kg × 5, 5" };
+    open({ session });
+    expect(target.querySelectorAll("button, input, textarea")).toHaveLength(0);
+    expect(target.querySelector(".watchline")).toBeNull();
+    expect(target.querySelector(".statusbar")).toBeNull();
+    expect(target.querySelector(".panel").textContent).toContain("80 kg × 5, 5");
+  });
+});
+
 describe("the log's blocks", () => {
   // The title, then a quiet line with the kind and how the block runs: the kind over the title, the format
   // beside it and the round counter under them ran together (the design audit of 2026-12-03).

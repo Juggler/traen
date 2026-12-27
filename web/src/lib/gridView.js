@@ -10,7 +10,7 @@ import { durationParts, fmtDuration, hoursRange } from "./durations.js";
 import { distanceLine } from "./sessionView.js";
 import { doneAsPlanned, isExecuted, sessionState } from "./status.js";
 import { signed } from "./units.js";
-import { doneMinutes, weekDays, weekTitle } from "./weekView.js";
+import { doneMinutes, setsDone, weekDays, weekTitle } from "./weekView.js";
 import { WEEK_ROLE, asLine, capitalised, count } from "./words.js";
 
 /** Where the grid takes the Calendar's route (D1): at 1280 px a tile would keep ~80 px for its words. */
@@ -118,7 +118,7 @@ export function tileFigures(session, load = null) {
     lines.push([fmtDuration(took)]);
     const differs = took != null && session.duration_min && Math.abs(took - session.duration_min) >= 1;
     if (session.status !== "completed" && differs) lines.push([`Plan ${fmtDuration(session.duration_min)}`]);
-    lines.push([tss(load?.done), session.key ? "Key" : null]);
+    lines.push([setsDone(session), tss(load?.done), session.key ? "Key" : null]);
   } else {
     lines.push([fmtDuration(session?.duration_min), distanceLine(session)]);
     lines.push([tss(load?.planned, true), session?.key ? "Key" : null]);

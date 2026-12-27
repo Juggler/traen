@@ -89,6 +89,19 @@ describe("Today's sessions (m003 UX-007, FEAT-008)", () => {
     expect(bare(markup(Today, { plan: p }))).toMatch(/class="daycount[^"]*">1 of 2 done</);
   });
 
+  // With the day done a phone still led with it: the next session was two screens away (the phone review of 2026-12-27).
+  test("a day that is done shows the next session under it, and a day that is not does not", () => {
+    const p = plan();
+    const [first, also, next] = p.weeks[0].sessions;
+    first.status = also.status = "completed";
+    p.upcoming = [next];
+    const body = bare(markup(Today, { plan: p }));
+    expect(body).toMatch(/id="coming-h">Tomorrow</);
+    expect(body.indexOf('data-session="s_next"')).toBeLessThan(body.indexOf('id="week-h"'));
+    first.status = "today";
+    expect(bare(markup(Today, { plan: p }))).not.toContain('data-session="s_next"');
+  });
+
   test("a done session's card says Done and no distance, and its shoe is not offered", () => {
     const p = plan();
     p.weeks[0].sessions[0] = { ...p.weeks[0].sessions[0], status: "completed",

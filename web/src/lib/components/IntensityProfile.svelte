@@ -9,7 +9,7 @@
   // A step without a target is hatched, and a step whose
   // target's threshold the athlete does not have yet is dotted (the main work's dots in ink), drawn
   // low and never at a guessed height, on every sport alike, so solid ink only ever means a
-  // resolved main effort; the key names each once ("No target", "No FTP yet"). A step without a duration takes
+  // resolved main effort; the key names each once ("No target", "No current FTP test"). A step without a duration takes
   // a fixed share, outlined, labelled by the distance the plan wrote ("400 m") or as "Open", and
   // the key says why once ("No duration"); when every effort is a distance the plan wrote, the
   // row is laid out by those distances and the key says so ("Bar widths show distance"). The threshold

@@ -111,7 +111,7 @@ describe("IntensityProfile without the threshold (FEAT-004, UX-006)", () => {
     const main = [...doc.querySelectorAll(".seg.main")];
     expect(main.length).toBeGreaterThan(0);
     expect(main.every((s) => s.classList.contains("missing"))).toBe(true);
-    expect(doc.querySelector(".key .swatch.dots").parentElement.textContent).toBe("No FTP yet");
+    expect(doc.querySelector(".key .swatch.dots").parentElement.textContent).toBe("No current FTP test");
     expect(doc.querySelector(".key .swatch.ink")).toBe(null);
     expect(rule("IntensityProfile", ".seg.main.missing")).toContain("var(--ink-2)");
     // With the FTP, the main work is solid ink and nothing is dotted.

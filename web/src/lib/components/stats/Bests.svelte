@@ -1,8 +1,10 @@
 <script>
-  // Personal bests, and the Strength card's rep maxes: a short list, a row a record, each a link to the activity
-  // that set it, or to its exercise, where the payload names one. The Strength card ends in the way to them all. The newest record, the one the card's number speaks for, is the list's one
-  // highlight: the selected state's bar in the accent, and its day in ink.
-  import { fullDate } from "../../dates.js";
+  // Personal bests, and the Strength card's exercises: a short list, a row a record, each a link to the activity
+  // that set it, or to its exercise, where the payload names one. An exercise's row says what was lifted on its last
+  // day, in full, and beside it the one rep max worked out from it, as an estimate ("≈"); the list ends in the way to
+  // them all. The newest record, the one the card's number speaks for, is the list's one highlight: the selected
+  // state's bar in the accent, and its day in ink.
+  import { fullDate, shortDate } from "../../dates.js";
   import { routeHash } from "../../routes.js";
   import { count } from "../../words.js";
 
@@ -10,13 +12,13 @@
   const rows = $derived(data.rows ?? []);
   const opens = (row) => (row.exercise ? { kind: "strength", key: row.exercise }
     : row.activity_key ? { kind: "activity", key: row.activity_key } : null);
-  // The server's own tie-break: the first of the newest.
-  const newest = $derived(rows.reduce((best, row) => (best == null || row.date > best.date ? row : best), null));
+  // The server's own tie-break: the first of the newest; of the exercises, the first with a rep max.
+  const newest = $derived(data.exercises ? rows.find((row) => row.value) : rows.reduce((best, row) => (best == null || row.date > best.date ? row : best), null));
 </script>
 
 {#snippet line(row)}
-  <span class="what"><span class="metric">{row.metric}</span><span class="date tnum">{fullDate(row.date)}</span></span>
-  <span class="value tnum">{row.value}</span>
+  <span class="what"><span class="metric">{row.metric}</span><span class="date tnum">{row.last ? `${shortDate(row.date)} · ${row.last}` : fullDate(row.date)}</span></span>
+  {#if row.value}<span class="value tnum">{#if row.last}<span class="sr">Estimated 1 rep max: </span>{/if}{row.value}</span>{/if}
 {/snippet}
 
 {#snippet chevron()}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>{/snippet}
@@ -57,7 +59,7 @@
   a.row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-bar); }
   .what { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
   .metric { font: 600 var(--fs-small)/1.2 var(--font-ui); color: var(--ink-0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .date { font: 500 var(--fs-caption)/1.25 var(--font-ui); color: var(--ink-2); }
+  .date { font: 500 var(--fs-caption)/1.25 var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .value { flex: none; font: 700 var(--fs-small)/1.2 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-0); text-align: right; }
   .chev { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--ink-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 </style>

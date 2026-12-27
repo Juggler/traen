@@ -16,13 +16,18 @@ export function capitalised(text) {
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
 }
 
+// A source the coach cites for itself: an item's id or a rule's number, with or without its kind before it.
+const SOURCE = "(?:(?:facts?|episodes?|rules?|hypothes[ei]s|phases?|goals?|weeks?|notes?|reviews?|tests?)\\s+)?(?:i_[a-z0-9]+|R\\d{1,3})";
+const SOURCES = new RegExp(`\\s*\\(${SOURCE}(?:\\s*(?:,|;|&|and)\\s*${SOURCE})*\\)`, "giu");
+
 /**
- * Text the athlete's Claude wrote, without the store's ids it cites for its own tools: "R37
- * (i_3660alfntw4v) runs" reads "R37 runs", "(facts i_g2, i_fo)" goes. The athlete reads the words; the
- * ids are Claude's handles (the redesign of 2026-12-02: three reviewers flagged them as noise).
+ * Text the athlete's Claude wrote, without the sources it cites for its own tools: "R37
+ * (i_3660alfntw4v) runs" reads "R37 runs", "(facts i_g2, i_fo)" and "(R19)" go, and "fact i_g2 says" reads
+ * "fact says". The athlete reads the words; the ids are Claude's handles (the redesign of 2026-12-02: three
+ * reviewers flagged them as noise; the phone review of 12-27 read them in the Calendar's week).
  */
 export function withoutIds(text) {
-  return String(text ?? "").replace(/\s*\((?:facts?\s+)?i_[a-z0-9]+(?:\s*(?:,|and)\s*i_[a-z0-9]+)*\)/giu, "");
+  return String(text ?? "").replace(SOURCES, "").replace(/\s+\bi_[a-z0-9]+\b/giu, "");
 }
 
 /** A phrase as a sentence: "build aerobic endurance" reads "Build aerobic endurance." */
@@ -61,6 +66,17 @@ export function displayTitle(title) {
   let t = title.replace(/^[A-Z]{0,3}\d{1,3}\s*(?:AM|PM)?\s*[—–-]\s*/u, "");
   t = t.replace(/\s*\(~?\d+(?:\.\d+)?\s*min\)\s*$/iu, "");
   return t.trim() || title;
+}
+
+/**
+ * A session's title for a one-line row: its name, and for a strength session what it holds apart, so a narrow row
+ * cuts neither: "Strength A - squat, bench and pull-ups" is `{ name: "Strength A", holds: "Squat, bench and
+ * pull-ups" }`. `holds` is null for a title that names no exercises after a dash or a colon, and for every other sport.
+ */
+export function rowTitle(session) {
+  const title = displayTitle(session?.title);
+  const parts = session?.sport === "strength" ? /^(.+?)(?:\s+[-–—]\s+|:\s+)(.+)$/u.exec(title) : null;
+  return parts ? { name: parts[1], holds: capitalised(parts[2]) } : { name: title, holds: null };
 }
 
 // Athlete-facing plan notes: strip internal file references the authoring side

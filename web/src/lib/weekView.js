@@ -6,7 +6,7 @@
 import { DOW_LONG, DOW_STRIP, MON, addDays, dayNumber, fmtDate, isoWeekLabel, isoWeekNumber, mondayForWeek, mondayOf } from "./dates.js";
 import { durationParts, fmtDuration, hoursRange } from "./durations.js";
 import { doneAsPlanned, isExecuted } from "./status.js";
-import { SPORT_LABEL } from "./words.js";
+import { SPORT_LABEL, count } from "./words.js";
 import { estimatedDistance, mainSet, planDistance } from "./sessionView.js";
 
 /** A week the plan does not store: nothing planned, nothing recorded against it. */
@@ -171,6 +171,13 @@ const VERDICTS = { as_prescribed: "As planned", mostly: "Mostly as planned", par
 export function verdictWords(session) {
   if (!isExecuted(session?.status)) return null;
   return VERDICTS[session.execution?.adherence_verdict] ?? null;
+}
+
+/** How many of its sets a strength session done in part was, "5 of 8 sets": the ones its status is read from, the
+ *  required ones, or every set where all are optional (E-S308). Null for any other session. */
+export function setsDone(session) {
+  const [done, planned] = (session?.status === "partial" && session.execution?.judged_sets) || [];
+  return planned ? `${done} of ${count(planned, "set")}` : null;
 }
 
 /** What a row's right-hand figure says: the planned time, or the distance when it has no time. */

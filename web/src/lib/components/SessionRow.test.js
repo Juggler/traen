@@ -105,4 +105,17 @@ describe("SessionRow state", () => {
     expect(body.match(/aria-describedby="([^"]+)"/)[1]).toBe("d-mon");
     expect(markup(SessionRow, { session: base })).not.toContain("aria-describedby");
   });
+
+  // The exercises stood in the title, where a phone cut every one of them off, and a session done in part said
+  // only "Partial" (the phone review of 2026-12-27).
+  test("a strength session's title is its name, and its line ends in what it holds", () => {
+    const session = { ...base, sport: "strength", title: "Strength A - squat, bench and pull-ups (28 min)", duration_min: 28 };
+    const planned = bare(markup(SessionRow, { session }));
+    expect(planned).toMatch(/<span class="tt[^"]*">Strength A<\/span>/);
+    expect(planned).toMatch(/28 min<\/span>.*<span class="holds[^"]*">Squat, bench and pull-ups<\/span>/s);
+    const partial = bare(markup(SessionRow, { session: { ...session, status: "partial",
+      execution: { judged_sets: [5, 8] } } }));
+    expect(partial).toMatch(/<span class="vd[^"]*">5 of 8 sets<\/span>/);
+    expect(partial).toContain("Partial");
+  });
 });

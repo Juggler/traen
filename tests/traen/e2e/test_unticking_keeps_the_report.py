@@ -151,7 +151,7 @@ def test_the_strength_log_saves_set_after_set_and_the_words_stay(page_factory, d
     assert answer.value.ok
     assert answer.value.request.post_data_json["strength"]["rpe"] == 7
 
-    assert _press_toggle(page, detail, "Completed")["removed"]["detached_session_report"]["session_rpe"] == 7
+    assert _press_toggle(page, detail, "Logged in part")["removed"]["detached_session_report"]["session_rpe"] == 7
 
     # Opened again, the form is empty: nothing behind it, and it never saw the report.
     page.reload()

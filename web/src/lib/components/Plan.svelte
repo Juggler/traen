@@ -14,7 +14,7 @@
   import SeasonLine from "./SeasonLine.svelte";
   import { weekTitle } from "../weekView.js";
   import { dayRange, fmtDate, weekDates } from "../dates.js";
-  import { count, roleLabel } from "../words.js";
+  import { asLine, count, roleLabel } from "../words.js";
 
   let { plan, waiting = 0, ontoday = () => {}, onweek = () => {} } = $props();
 
@@ -98,7 +98,7 @@
                     </a>
                     {#if p.current}
                       <p class="d tnum">{dayRange(p.starts_on, p.ends_on)} · {count(p.weeks, "week")}</p>
-                      {#if p.purpose}<p class="body">{p.purpose}</p>{/if}
+                      {#if p.purpose}<p class="body">{asLine(p.purpose)}</p>{/if}
                     {/if}
                   </li>
                 {/each}
@@ -140,7 +140,8 @@
                     <span class="wmain">
                       <!-- Named as the Calendar names it (This week, Next week, Week 51), its days beside the name. -->
                       <span class="line"><span class="wname"><span class="ititle">{title}</span><span class="d tnum">{weekDates(w)}</span></span><span class="state">{roleLabel(w.role)}</span></span>
-                      {#if w.intent}<span class="body">{w.intent}</span>{/if}
+                      <!-- This week's intent whole, the other weeks' first lines: each week's is on the Calendar, a tap away. -->
+                      {#if w.intent}<span class="body" class:clamp={w.start_date > plan.today || w.end_date < plan.today}>{asLine(w.intent)}</span>{/if}
                       <!-- Each fact whole: a narrow line breaks after the dot, never inside "10 sessions drafted". -->
                       <span class="nums tnum">{#each weekFacts(w) as fact, i (i)}{i ? "\u00a0· " : ""}<span class="fact">{fact}</span>{/each}</span>
                     </span>
@@ -161,7 +162,7 @@
               {#each plan.rules as r (r.id)}
                 <li>
                   <a class="to rule" href={memory(r.id)}>
-                    <span class="wmain"><span class="ititle">{r.title}</span>{#if r.limit}<span class="body clamp">{r.limit}</span>{/if}</span>
+                    <span class="wmain"><span class="ititle">{r.title}</span>{#if r.limit}<span class="body clamp">{asLine(r.limit)}</span>{/if}</span>
                     {@render chevron()}
                   </a>
                 </li>

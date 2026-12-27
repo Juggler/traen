@@ -473,6 +473,9 @@
   // An opened screen's way back, named for the screen beneath it (TopBar): an activity or a session opened
   // from the list goes back to it, an activity opened over a session to the session, everything else to the
   // page under it. An exercise and its sessions open each other, and Back says which.
+  // A phase, a goal or a rule opened from the Plan is read within it: its tab stays the Plan's, and Back returns to
+  // the line it was opened from (the phone review of 12-27: it led to Memory's overview, under Profile).
+  const inPlan = $derived(mode === "profile" && !!memoryAt && behind?.kind === "mode" && behind.mode === "plan");
   const beneath = $derived(behind?.kind === "strength" && behind.key ? "Exercise" : titles[mode] ?? "Today");
   const back = $derived(
     activityNav.openKey ? { label: activityMode === "index" ? "Activities" : sessionNav.openId ? "Session" : beneath,
@@ -483,6 +486,7 @@
     : strengthAt ? { label: "Strength", onback: backToStrength }
     : strengthAt === "" ? { label: beneath, onback: backOr(() => (strengthAt = null)) }
     : mode === "profile" && profileSub === "suggest" ? { label: "Settings", onback: () => (profileSub = "settings") }
+    : inPlan ? { label: "Plan", onback: () => history.back() }
     : mode === "profile" && memoryAt ? { label: "Memory", onback: backToMemory }
     : null
   );
@@ -491,6 +495,7 @@
     : sessionNav.openId ? "Session"
     : activityMode === "index" ? "Activities"
     : strengthAt != null ? (strengthAt ? "Exercise" : "Strength")
+    : inPlan ? "Plan"
     : mode === "profile" && profileSub === "suggest" ? "Suggestion"
     : mode === "profile" && profileSub !== "overview" ? `Profile · ${profileSub[0].toUpperCase()}${profileSub.slice(1)}`
     : (titles[mode] ?? "Traen")
@@ -504,8 +509,8 @@
 {:else if !auth.email}
   <Login forbidden={auth.forbidden} />
 {:else}
-<AppShell active={mode} onselect={(m) => { mode = m; closeSession(); closeActivity(); activityMode = null; strengthAt = null; profileSub = "overview"; memoryAt = null; showWeek(null); }}
-          {title} {meta} {back} withPlan={planTab.shown || mode === "plan"} screen={screen === "session" && sessionRecorded ? "recording" : screen}>
+<AppShell active={inPlan ? "plan" : mode} onselect={(m) => { mode = m; closeSession(); closeActivity(); activityMode = null; strengthAt = null; profileSub = "overview"; memoryAt = null; showWeek(null); }}
+          {title} {meta} {back} withPlan={planTab.shown || inPlan || mode === "plan"} screen={screen === "session" && sessionRecorded ? "recording" : screen}>
   {#snippet body()}
     {#if activityNav.openKey}
       {#snippet activity(m)}

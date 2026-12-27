@@ -83,6 +83,9 @@ describe("a tile's figures", () => {
     // A partial session that took its planned time has no plan line.
     const same = { ...byIso["2026-W49"].sessions[2], actual_duration_min: 60 };
     expect(tileFigures(same, { done: 61 }).lines).toEqual([["1:00 h"], ["61 TSS", "Key"]]);
+    const lifted = { sport: "strength", status: "partial", duration_min: 30,
+                     execution: { judged_sets: [5, 8] } };
+    expect(tileFigures(lifted, { done: 18 }).lines).toEqual([["30 min"], ["5 of 8 sets", "18 TSS"]]);
   });
 
   test("missed: the plan's figures and its planned TSS where the payload has one, the word and mark", () => {

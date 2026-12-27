@@ -30,8 +30,8 @@
   import { asLine, displayTitle, SPORT_LABEL, WEEK_ROLE } from "../words.js";
   import { fmtDate, localToday } from "../dates.js";
   import { durationParts, fmtDuration } from "../durations.js";
-  import { completionLocked, doneAsPlanned, isExecuted, weekCompletion } from "../status.js";
-  import { comingUp, todayLayout } from "../todayView.js";
+  import { completionLocked, isExecuted, weekCompletion } from "../status.js";
+  import { afterToday, comingUp, dayCount, todayLayout } from "../todayView.js";
   import { isCard } from "../stats/card.js";
   import { TODAY_QUERIES, todayColumns } from "../desk.js";
 
@@ -61,13 +61,9 @@
   // (rehab, mobility) is a checklist under them, not a card.
   const micro = $derived(todaySessions.filter((s) => (s.duration_min ?? 0) <= 15 && !s.key));
   const daySessions = $derived(todaySessions.filter((s) => !micro.includes(s)));
-  // Done as the week meter beside it counts done (status.js), so the day and the week agree; what is
-  // left is the planned time of the day's sessions not done yet (a missed one is not left to do).
-  const doneCount = $derived(todaySessions.filter(doneAsPlanned).length);
-  const leftMinutes = $derived(todaySessions.filter((s) => !isExecuted(s.status) && s.status !== "missed")
-    .reduce((t, s) => t + (s.duration_min ?? 0), 0));
-  const dayCount = $derived([`${doneCount} of ${todaySessions.length} done`,
-    leftMinutes ? `${fmtDuration(leftMinutes)} left` : null].filter(Boolean).join(" · "));
+  const dayLeft = $derived(dayCount(daySessions, micro));
+  // A phone's day that is done points at the session after it.
+  const after = $derived(desk ? null : afterToday(plan, todaySessions));
   // A rest day points at the next session, so the screen still answers "what is next".
   const next = $derived(
     plan?.next_session ?? weeks.flatMap((w) => w.sessions ?? []).filter((s) => today && s.date > today)
@@ -121,6 +117,7 @@
       case "day": case "checkins": case "recent": case "empty": return true;
       case "week": return !!week;
       case "daily": return micro.length > 0;
+      case "next": return !!after && daySessions.length > 0;
       case "overnight": return !!readiness;
       case "ahead": return upcoming.length > 0;
       case "season": return hasPlan && !moreFailed && seasonShown !== false;
@@ -194,7 +191,7 @@
     <!-- The day, said once, and how much of it is done; then its sessions, one card each. -->
     <div class="dayhead">
       <h2 class="daytitle" id="day-h">{fmtDate(today)}</h2>
-      {#if todaySessions.length > 1}<span class="daycount tnum">{dayCount}</span>{/if}
+      {#if dayLeft}<span class="daycount tnum">{dayLeft}</span>{/if}
     </div>
     <ul class="days" aria-labelledby="day-h">
       {#each daySessions as s (s.id)}
@@ -333,6 +330,7 @@
   {:else if key === "checkins"}{@render checkIns()}
   {:else if key === "week"}{@render theWeek()}
   {:else if key === "daily"}{@render dailyWork()}
+  {:else if key === "next"}<ComingUp {...after} />
   {:else if key === "recent"}<RecentActivities limit={5} />
   {:else if key === "overnight"}{@render overnight()}
   {:else if key === "ahead"}{@render ahead()}
@@ -345,8 +343,8 @@
 {/snippet}
 
 <!-- The page: the columns `todayLayout` gives the window (todayView.js), each a stack of its cards in the
-     phone's order: on a phone and up to 1280 px one column, the day, its check-ins, the week, the daily work,
-     recent activities and Overnight; a desktop's stacks (DESIGN.md, "Desktop") from two columns to five. -->
+     phone's order: on a phone and up to 1280 px one column, the day, its check-ins, the next session once the day
+     is done, the week, the daily work, recent activities and Overnight; a desktop's stacks (DESIGN.md, "Desktop") from two columns to five. -->
 <div class="page" class:desk={desk && columns.length > 1} style:--cols={columns.length}>
   {#each columns as col, i (i)}
     <div class="col">

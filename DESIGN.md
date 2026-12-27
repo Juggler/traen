@@ -66,7 +66,7 @@ pool. Calm, dense where density helps, never decorated.
    An activity no session planned is the same screen without the plan; a recording of a planned session
    opens the session. A long list (laps, changes, shoes) shows its first items and folds the rest.
 7. **Words, not handles.** The screen speaks to the athlete: text Claude wrote reads as words (the
-   store's ids it cites are not shown, a plan code only where it is the reference the screen
+   store's ids and rule numbers it cites are not shown, a plan code only where it is the reference the screen
    lists), and a sentence written for the athlete's Claude (a sensor caveat, a rule's reasoning)
    is not set on the screen, except in Memory, which is there to show it. No sentence explains the system ("so it has no intensity profile");
    what is absent is simply not drawn.
@@ -93,7 +93,9 @@ pool. Calm, dense where density helps, never decorated.
 - **Rows.** A list row is 56 px or more (the week's are 44, so nine sessions fit a phone): glyph,
   title on one line, a meta line under it (date · time · distance · load) with a state, when it says
   one, at its end, the chevron. Numbers ride the meta line in that order, so a title keeps its width,
-  the time stands at one place down a list, and the same row reads the same on every screen.
+  the time stands at one place down a list, and the same row reads the same on every screen. A strength
+  row's title is its name alone ("Strength A"); its exercises end the meta line, the one part an ellipsis may
+  cut, and one done in part says "5 of 8 sets".
 - **Spec rows.** A metric is a label and a value on one baseline, two columns on a phone, divided
   by hairlines; groups under a section label.
 - **Figures of a recording.** The value over its name, three to a row on a phone and as many as fit on a
@@ -192,7 +194,9 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
 - **Today** shows more the wider the window: a column more at each step, never narrower than about 410
   px, each step adding the cards its column holds, in this order of worth (`todayLayout`, todayView.js).
   The day's column always leads: its sessions or its rest card, the check-ins, the daily work and
-  Overnight (the phone's order). From 1280 px two columns, the second the week, Coming up and recent
+  Overnight (the phone's order). The day's count is of the cards under it; the daily work, a list of its own, is
+  said apart ("3 of 3 done · daily work left"). A phone's day that is done has the next session under it, where a
+  desktop has Coming up. From 1280 px two columns, the second the week, Coming up and recent
   activities. From 1600 three: the week and recent; then Coming up and the season. From 2080 four: the
   load's curve (Stats' CTL, ATL and TSB card) and the weekly volume. From 2560 five: the intensity and the
   long sessions. From 3040 six: the plan's completion and the thresholds. Coming up is the desktop's own
@@ -210,7 +214,8 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
 - **The Plan**: what to act on, and what lies ahead: due and open, the season, the weeks, each rule as one
   line. A line opens its entry in Memory, which holds the rest (D314). Two columns from an 880 px page: what
   is due and the season; the weeks and the rules. From 1500 px three (the rules stand alone), from 2100 four,
-  so no column is narrower than about 480 px. A plan with only one of the two halves keeps the phone's
+  so no column is narrower than about 480 px. An entry opened from here keeps the Plan's tab, and Back returns to
+  its line. A plan with only one of the two halves keeps the phone's
   centred column.
 - **Memory** (Profile; D314): everything the coach keeps about the athlete, as stored and read-only. One card
   a kind, the kinds in the order an athlete asks about them (goals, rules, injuries, their own words) and the
@@ -219,7 +224,8 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
   whom it was said by, what it names and what names it. The search reads every text and shows where the word
   stands. Two columns from a 900 px window, each cut where the two are nearest one height, the order down them
   the phone's.
-- **Strength** (Stats' Strength card; D317): every exercise done, a card a body part. A row is its name, its last
+- **Strength** (Stats' Strength card, a row an exercise: its last sets, and "≈" before a rep max, since that one is
+  worked out; D317): every exercise done, a card a body part. A row is its name, its last
   sets and, where the lift has one, its one and three rep max; what was not done in three months is folded under
   its card. An exercise leads with those figures and their likely range, then the curve with that range behind it
   and the heaviest set of each day as dots, so an estimate never reads as something lifted. The test and a max typed

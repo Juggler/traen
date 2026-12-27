@@ -18,20 +18,24 @@ export const UNRESOLVED_SHARE = 0.1;
 export const REST_SLIVER = 0.012;
 export const REST_SHARE = 0.06;
 
-/** The threshold a target is set against, as the athlete reads its name ("No FTP yet"). */
+/** The threshold a target is set against, as the athlete reads its name. */
 export const THRESHOLD_NAME = { ftp: "FTP", lthr_bike: "LTHR", lthr_run: "LTHR", threshold_pace: "threshold pace", css: "CSS" };
 /** The threshold that times a distance, by sport: a swim's CSS, a run's threshold pace. */
 export const PACE_ANCHOR = { swim: "CSS", run: "threshold pace" };
 
-/** What the key says for a target whose threshold the athlete does not have yet: "No FTP yet". */
+/** What is missing where a threshold sets nothing: "No current CSS test". True of one never given, of one the athlete
+ *  typed in (Profile holds it for reference: "No current CSS test" stood beside it, the phone review of 12-27) and of an old one. */
+export const noTest = (name) => `No current ${name} test`;
+
+/** What the key says for a target whose threshold sets nothing: "No current FTP test". */
 export function missingWord(target) {
   const name = THRESHOLD_NAME[target?.of];
-  return name ? `No ${name} yet` : "No threshold yet";
+  return name ? noTest(name) : noTest("threshold");
 }
 
 /** Why a step has no duration, in the words the profile's key says once for all such steps. */
 function unresolvedWord(reason, sport) {
-  if (reason === "distance_without_speed_anchor") return PACE_ANCHOR[sport] ? `No ${PACE_ANCHOR[sport]} yet` : "No pace yet";
+  if (reason === "distance_without_speed_anchor") return noTest(PACE_ANCHOR[sport] ?? "threshold pace");
   return "No duration";
 }
 
@@ -130,7 +134,7 @@ export function mainSegment(steps) {
 /**
  * Lay the segments out: x and width as fractions of the row, height in [0, 1], and a tone:
  * "main" (the session's main work), "work", "rest", "no-target" (no target: hatched), "relative"
- * (a target whose threshold the athlete does not have yet, with `word` naming it, "No FTP yet") or
+ * (a target whose threshold the athlete does not have yet, with `word` naming it, "No current FTP test") or
  * "unresolved" (no duration: outlined, with the word the key says for it). `missing` marks every
  * step whose threshold is missing, the main work's included: all of them are drawn dotted, the
  * main work's dots in ink, so solid ink only ever means a resolved main effort. No height is ever
@@ -140,7 +144,7 @@ export function mainSegment(steps) {
  * distance the plan wrote (a swim without CSS, a run without threshold pace), it is laid out by
  * those distances instead (`basis` "distance"), the rests between efforts as fixed slivers: timing
  * only the rests would draw a swim as mostly rest. Otherwise an untimed step takes a fixed share,
- * outlined. `sport` names the threshold a distance needs ("No CSS yet").
+ * outlined. `sport` names the threshold a distance needs ("No current CSS test").
  */
 export function layout(segments, { sport = null } = {}) {
   const untimed = segments.filter((s) => s.seconds == null);
@@ -191,7 +195,7 @@ export function layout(segments, { sport = null } = {}) {
 
 /**
  * The profile's key, once per meaning: the hatching of steps without a target ("No target"), the
- * dots of steps whose threshold is missing, by its name ("No FTP yet"), on every sport and whether
+ * dots of steps whose threshold is missing, by its name ("No current FTP test"), on every sport and whether
  * or not the main work is one of them, the outlined steps without a duration ("No duration"), and,
  * laid out by distance, a plain note that the bars' widths are distances ("Bar widths show
  * distance"). Why there is no time is the session card's to say, once, beside its distance

@@ -98,4 +98,7 @@
   .secondary[aria-pressed="true"]:not([aria-disabled="true"]), .secondary[aria-pressed="true"]:not([aria-disabled="true"]):hover:not(.inert) {
     background: var(--done-surface); border-color: transparent; color: var(--done-ink); }
   .primary[aria-pressed="true"] { font: 600 var(--fs-body) var(--font-ui); }
+  /* What it marks was done in part: the partial tint its badge wears, never the done one. */
+  .btn[data-state="partial"][aria-pressed="true"], .btn[data-state="partial"][aria-pressed="true"]:hover:not(.inert):not([aria-disabled="true"]) {
+    background: var(--warn-soft); color: var(--warn); }
 </style>
