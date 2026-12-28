@@ -3,8 +3,9 @@
 **One query at a time per process.** A snapshot build and a query each hold memory and a core for
 up to seconds, so a module lock serializes calls. A call that finds another running waits its turn
 rather than cost Claude a second call: up to ``LOCK_WAIT_SECONDS``, and at most ``WAITING_MAX``
-calls at once; past either it is refused as ``BUSY``. It waits before its session first reads, so a
-waiting call holds a worker thread and no database connection.
+calls at once; past either, or once its caller has given up (the coach chat's Stop), it is refused as
+``BUSY``. It waits before its session first reads, so a waiting call holds a worker thread and no
+database connection.
 
 **The answer** is ``{"note", "columns", "rows"}``, rows as lists in the column order. The note
 opens with the athlete's today and zone, when the snapshot read the data and the last sync, and
@@ -33,6 +34,7 @@ import json
 import re
 import threading
 import time
+from collections.abc import Callable
 
 import structlog
 from sqlalchemy.orm import Session
@@ -49,8 +51,10 @@ MAX_ANSWER_CHARS = 40_000
 #: one running holds the lock for a snapshot build and a query's process (at most
 #: ``sqlite_run.PROCESS_SECONDS``). Measured on the benchmark athlete (``scripts/perf/bench_athlete.py``)
 #: on one core: 3.7 s with the snapshot to build, 0.9 s with it cached, and 12 calls sent at once were
-#: all answered in 13.4 s.
+#: all answered in 13.1 s.
 LOCK_WAIT_SECONDS = 30.0
+#: How often a waiting call looks whether its caller has given up.
+LOOK_EVERY_SECONDS = 0.5
 #: How many calls may wait at once. Each holds one of the app's 40 worker threads, which the dashboard's
 #: routes share: past this many a call is refused at once, so queries never hold more than a third of them.
 WAITING_MAX = 12
@@ -81,21 +85,26 @@ def _served_chars(value: dict) -> int:
     return len(json.dumps(value, ensure_ascii=False))
 
 
-def _take_turn() -> bool:
+def _take_turn(given_up: Callable[[], bool]) -> bool:
     """Take the lock, in one of the waiting places while another query holds it; False when none is
-    free or the wait ran out."""
+    free, the wait ran out or the caller gave up."""
     if not _PLACES.acquire(blocking=False):
         return False
     try:
-        return _LOCK.acquire(timeout=LOCK_WAIT_SECONDS)
+        until = time.monotonic() + LOCK_WAIT_SECONDS
+        while (left := until - time.monotonic()) > 0 and not given_up():
+            if _LOCK.acquire(timeout=min(left, LOOK_EVERY_SECONDS)):
+                return True
+        return False
     finally:
         _PLACES.release()
 
 
-def query_training_data(session: Session, sql: str, max_rows: int) -> dict:
-    """Answer one query over the athlete in scope's snapshot (the module docstring)."""
+def query_training_data(session: Session, sql: str, max_rows: int, *, given_up: Callable[[], bool]) -> dict:
+    """Answer one query over the athlete in scope's snapshot (the module docstring). ``given_up`` says whether
+    the caller still wants the answer, and is asked only while the call waits its turn."""
     started = time.perf_counter()
-    taken = _take_turn()
+    taken = _take_turn(given_up)
     waited = time.perf_counter() - started
     if not taken:
         _log(started, waited, code="BUSY", sql=None)

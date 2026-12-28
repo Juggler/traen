@@ -1,7 +1,7 @@
 """The edges of a turn: a stop asked in another process, a turn another process settled, a stop while the turn waits
-at the ceiling, a plain request refused as well, a request that fails mid-stream, an empty reply, a retried turn
-the sweep must not take for a lost one, a failed turn the nightly compaction must leave retryable, and the live
-stream's queue.
+at the ceiling or a data query waits its turn, a plain request refused as well, a request that fails mid-stream, an
+empty reply, a retried turn the sweep must not take for a lost one, a failed turn the nightly compaction must leave
+retryable, and the live stream's queue.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from starlette.requests import Request
 from structlog.testing import capture_logs
 
 from tests.traen.chat.fakes import Breaks, Hold, Reply, compaction, settle, status_error, text, tool_call
+from traen.analytics.training_query import service
 from traen.app import coach_api
 from traen.chat import runtime as chat_runtime
 from traen.chat import store
@@ -261,6 +262,26 @@ async def test_a_reply_that_is_only_a_tool_call_or_was_cut_off_after_some_text_i
         await settle(runtime)
     assert (_turn(athlete).status, _turn(athlete).error) == ("done", None) and len(fake.requests) == 2
     assert _kinds(athlete) == ["athlete", "clock", "reply", "results", "reply"] and _empty_lines(logs) == []
+
+
+async def test_a_stop_ends_a_data_query_that_waits_its_turn(athlete, fake, make_runtime):
+    """It may wait 30 s, and otherwise a stop is only looked at between two calls. It ends as the refusal it is,
+    recorded and stored like any call's, and nothing goes on without the turn."""
+    fake.add(tool_call("query_training_data", {"sql": "SELECT 1"}))
+    runtime = make_runtime()
+    with service._LOCK:  # another query runs
+        sent = await runtime.send(athlete, "How was my week?")
+        async with asyncio.timeout(10):
+            while service._PLACES._value == service.WAITING_MAX:
+                await asyncio.sleep(0.01)
+        await runtime.stop(athlete, uuid.UUID(sent["turn"]["id"]))
+        await asyncio.wait_for(settle(runtime), 10)
+    assert _turn(athlete).status == "stopped" and service._PLACES._value == service.WAITING_MAX
+    with use_athlete(athlete), open_session() as s:
+        (result,) = s.execute(select(CoachMessage.content).where(CoachMessage.kind == "results")).scalar_one()
+        recorded = s.execute(select(ToolCall.tool, ToolCall.outcome, ToolCall.refusal_code)).all()
+    assert result["is_error"] and "BUSY" in result["content"]
+    assert recorded == [("query_training_data", "refused", "BUSY")]
 
 
 async def test_a_retried_turn_is_not_taken_for_a_lost_one(athlete, fake, make_runtime):

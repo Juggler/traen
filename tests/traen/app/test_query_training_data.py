@@ -14,6 +14,7 @@ import sqlite3
 import statistics
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -31,6 +32,7 @@ from traen.analytics.sanity import SanityVerdict, check_pace
 from traen.analytics.training_query import dictionary, schema, service, snapshot, sqlite_run
 from traen.app import tools
 from traen.app.mcp.toolspec import served_json
+from traen.app.surface import use_given_up
 from traen.db.context import current_athlete_id, use_athlete
 from traen.db.models import (
     METRIC_ATTRIBUTES,
@@ -420,6 +422,22 @@ def test_a_wait_that_runs_out_is_refused_and_gives_its_place_back(monkeypatch):
     assert refused.value.code == "BUSY" and _waiting() == 0
     line = _logged(logs)
     assert line["error"] == "BUSY" and line["waited_ms"] >= 50
+
+
+def test_a_waiting_call_whose_caller_gives_up_is_refused_then_and_gives_its_place_back():
+    provision_user(ALICE)
+    gave_up = threading.Event()
+
+    def ask():
+        with use_given_up(gave_up.is_set):
+            _ask(ALICE, "SELECT 1")
+
+    with ThreadPoolExecutor(1) as pool, service._LOCK:  # another query runs
+        call = pool.submit(ask)
+        _until(lambda: _waiting() == 1, "the call waits")
+        gave_up.set()
+        refused = call.exception(timeout=10)  # long before the 30 s are over
+    assert isinstance(refused, CodedRefused) and refused.code == "BUSY" and _waiting() == 0
 
 
 def test_a_call_past_the_ones_that_may_wait_is_refused_at_once():

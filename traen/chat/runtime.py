@@ -41,6 +41,7 @@ import anyio
 import structlog
 from sqlalchemy import select, update
 
+from traen.app.surface import use_given_up
 from traen.chat import cap, compaction, display, review, store
 from traen.chat.clock import clock_line
 from traen.chat.hub import Hub, LiveReply
@@ -521,7 +522,8 @@ class ChatRuntime:
         for call in calls:
             at = index.get(call.get("id"))
             if run and not stop.is_set():
-                outcome = await tools.call(call.get("name") or "", call.get("input"))
+                with use_given_up(stop.is_set):  # ends a call that waits its turn; one that has begun runs to its end
+                    outcome = await tools.call(call.get("name") or "", call.get("input"))
                 text, is_error = outcome.text, outcome.is_error
             else:
                 text, is_error = store.TOOL_NOT_RUN, True
