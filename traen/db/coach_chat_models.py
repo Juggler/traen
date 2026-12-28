@@ -14,9 +14,10 @@
   (``traen.db.readonly_grants.APPEND_ONLY_TABLES``), because a thinking block is bound to the exact history
   before it. ``search_text`` is the words ``search_conversation`` finds (the athlete's and the coach's, never
   a tool result), and ``search_vector`` its index.
-- ``coach_turns``: one per athlete message, the coach's answer to it: ``queued``, ``running``, then
-  ``done``, ``failed`` (a retry runs it again) or ``stopped``. ``error`` is a code, never text. At most one
-  turn of a thread is active (``uq_coach_turn_active``).
+- ``coach_turns``: one per message that starts a turn (:data:`TURN_START_KINDS`), the coach's answer to it:
+  ``queued``, ``running``, then ``done``, ``failed`` (a retry runs it again) or ``stopped``. ``error`` is a code,
+  never text. At most one turn of a thread is active (``uq_coach_turn_active``). The turn that answers a weekly
+  review also holds the record of its check (``check_*``, ``traen.chat.check``): codes and counts, never text.
 
 The read-only role reads these by column only (``COLUMN_FENCED_TABLES``): structure, counts and token usage,
 never ``content``, ``search_text`` or ``summary``. No page reads them (``traen.pages.cache.UNREAD_TABLES``).
@@ -49,15 +50,19 @@ from sqlalchemy.orm import Mapped, mapped_column
 from traen.db.base import Base, NullableJSONB, UTCDateTime, UUIDPrimaryKeyMixin
 from traen.db.identity import AthleteScopedMixin
 
-#: A message's API role, and what traen made it from. ``review`` is the weekly review traen sends on the athlete's
-#: behalf (``traen.chat.review``), a ``user`` message the athlete did not type.
+#: A message's API role, and what traen made it from.
 MESSAGE_ROLES = ("user", "assistant", "system")
-MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note", "review")
-#: The kinds a turn starts from: the athlete's message, or the scheduled weekly review.
-TURN_START_KINDS = ("athlete", "review")
+MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note", "review", "check")
+#: The ``user`` messages traen sends in the night, which the athlete did not type: the weekly review
+#: (``traen.chat.review``), and what the check of it found (``traen.chat.check``).
+SCHEDULED_KINDS = ("review", "check")
+#: The kinds a turn starts from: the athlete's message, or one traen sends.
+TURN_START_KINDS = ("athlete", *SCHEDULED_KINDS)
 #: A turn's life: queued, running, then one of the three ends.
 TURN_STATUSES = ("queued", "running", "done", "failed", "stopped")
 ACTIVE_TURN_STATUSES = ("queued", "running")
+#: The check of a weekly review: running, then nothing to correct, something found, or not finished.
+CHECK_STATUSES = ("running", "clean", "found", "failed")
 #: Why an epoch began: the thread's start, the nightly compaction, the size compaction.
 EPOCH_KINDS = ("start", "nightly", "size")
 
@@ -136,12 +141,12 @@ class CoachMessage(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
 
 
 class CoachTurn(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
-    """The coach's answer to one athlete message."""
+    """The coach's answer to one message that starts a turn."""
 
     __tablename__ = "coach_turns"
 
     thread_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("coach_threads.id", ondelete="CASCADE"), nullable=False)
-    #: The seq of the athlete message this turn answers.
+    #: The seq of the message this turn answers.
     athlete_seq: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(10), nullable=False, server_default="queued")
     error: Mapped[str | None] = mapped_column(String(40))
@@ -153,9 +158,19 @@ class CoachTurn(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
     #: is adopted (``traen.chat.runtime``).
     heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    #: The check of the review this turn answered (``traen.chat.check``), all NULL on any other turn and on a review
+    #: not checked. ``check_error``: the code of a check that failed, or of findings that could not be sent.
+    check_status: Mapped[str | None] = mapped_column(String(10))
+    check_error: Mapped[str | None] = mapped_column(String(40))
+    #: How many figures and promises the reader says it checked, and how many did not match.
+    check_points: Mapped[int | None] = mapped_column(Integer)
+    check_findings: Mapped[int | None] = mapped_column(Integer)
+    check_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
     __table_args__ = (
         CheckConstraint(_in("status", TURN_STATUSES), name="ck_coach_turn_status"),
+        CheckConstraint(f"check_status IS NULL OR {_in('check_status', CHECK_STATUSES)}",
+                        name="ck_coach_turn_check_status"),
         Index("ix_coach_turn_thread", "thread_id", "created_at"),
         Index(
             "uq_coach_turn_active", "thread_id", unique=True,

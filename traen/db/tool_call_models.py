@@ -20,9 +20,9 @@ TOOL_NAME_PATTERN = "^[a-z][a-z0-9_]{0,79}$"
 #: How a call ended (``ck_tool_call_outcome``). ``refused_no_brief`` and ``refused_stale_brief`` are the
 #: read-before-write gate's (``traen.app.tools.plan_gate``; ``traen.app.mcp.calls.outcome_of``).
 TOOL_CALL_OUTCOMES = ("ok", "refused", "refused_no_brief", "refused_stale_brief", "error")
-#: Who called (``ck_tool_call_caller``): the plugin at ``/mcp``, ``traen tool`` on the command line, or the
-#: in-app coach (``traen.chat``).
-TOOL_CALL_CALLERS = ("mcp", "cli", "coach")
+#: Who called (``ck_tool_call_caller``): the plugin at ``/mcp``, ``traen tool`` on the command line, the in-app
+#: coach (``traen.chat``), or the reader that checks its weekly review (``traen.chat.check``).
+TOOL_CALL_CALLERS = ("mcp", "cli", "coach", "check")
 #: The client, from a closed list derived from its User-Agent (``ck_tool_call_client_family``;
 #: the mapping is ``traen.app.mcp.calls._FAMILY_MARKERS``).
 TOOL_CALL_CLIENT_FAMILIES = ("claude-ai", "claude-code", "chatgpt", "other")
@@ -49,7 +49,7 @@ class ToolCall(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
     outcome, on a row stored before it (migration ``a7d3f9c2e614``) and for a code that does not fit
     the pattern. The database holds it to both (``ck_tool_call_refusal_code``). The call recorder
     (``traen.app.mcp.calls.record_call``) writes the row from where every call passes
-    (``traen.app.mcp.toolspec._make_handler``), for ``/mcp`` and ``traen tool``, failing open;
+    (``traen.app.mcp.toolspec._make_handler``), for every caller, failing open;
     ``calls.outcome_of`` says when a call is ``refused`` and when it is an ``error``, and
     ``calls.refusal_code_of`` which code a refusal carries. The brief reads its caller's last
     answered ``plan_brief`` call (``traen.coach.items.brief``).

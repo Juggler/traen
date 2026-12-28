@@ -13,9 +13,10 @@ drives the loop (runs each tool, sends the results back) and so writes every byt
 no agent harness rides along. Its ledger writer is injectable (``ledger_writer``), so an eval run on
 production's read-only role, which cannot insert a ledger row, collects its events instead.
 
-``tracked_chat`` is **one streamed request of the in-app coach chat** (``traen.chat``, D298): the
-request the chat wrote whole, streamed to the caller as it comes, priced and recorded as one row
-whether it finished, was stopped mid-stream (what it had read and written by then) or failed.
+``tracked_chat`` is **one streamed request of the in-app coach chat** (``traen.chat``, D298), a turn's,
+a compaction's or one of the check of its weekly review (``traen.chat.check``): the request the chat
+wrote whole, streamed to the caller as it comes, priced and recorded as one row whether it finished,
+was stopped mid-stream (what it had read and written by then) or failed.
 
 **No vendor SDK is imported here.** The drivers under ``traen/llm/drivers/`` own that,
 and the harness (``check_llm_accounting_chokepoint``) fails any other module that
@@ -352,8 +353,8 @@ async def tracked_chat(
     ledger_writer=None,
 ):
     """The accounted chat request: ONE streamed Messages API request the coach chat wrote whole
-    (``traen.chat.request``). Returns the driver's ``ChatResult``; raises ``ChatCallFailed`` when the
-    request did not finish.
+    (``traen.chat.request``, ``traen.chat.check.check_request``). Returns the driver's ``ChatResult``;
+    raises ``ChatCallFailed`` when the request did not finish.
 
     ``model_ref`` and ``effort`` are checked against the registry before anything is spent; the output
     ceiling is not, since the request streams (``ANTHROPIC_NONSTREAMING_MAX_TOKENS`` binds a bounded call

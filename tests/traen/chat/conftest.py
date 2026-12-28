@@ -6,13 +6,18 @@ reads name their athlete with ``use_athlete``. PubMed is never reached: its defi
 
 from __future__ import annotations
 
+import datetime as dt
+
 import pytest
 
 from tests.traen.chat.fakes import FakeAnthropic
 from traen.chat import pubmed
+from traen.chat import runtime as runtime_module
 from traen.chat.runtime import ChatRuntime
+from traen.chat.tools import CoachTools, ToolOutcome
 from traen.config import get_settings
 from traen.db.tenancy import provision_user
+from traen.notifications import dispatch
 
 SUBJECT = "coach-chat@example.com"
 
@@ -43,3 +48,34 @@ def make_runtime(fake):
 
     return build
 
+
+@pytest.fixture
+def clock(monkeypatch):
+    """The runtime's clock, set by the test."""
+    state = {"now": dt.datetime.now(dt.timezone.utc)}
+    monkeypatch.setattr(runtime_module, "_now", lambda: state["now"])
+    return state
+
+
+@pytest.fixture
+def pushes(monkeypatch):
+    sent: list[str] = []
+    monkeypatch.setattr(runtime_module, "notify_later", lambda _athlete, _producer, turn_id: sent.append(turn_id))
+    return sent
+
+
+@pytest.fixture
+def handed(monkeypatch):
+    """The pushes that reach the push worker, by producer; every call of a tool is a plan write that pushes, as the
+    published tools make it."""
+    sent: list[str] = []
+    monkeypatch.setattr(dispatch.webpush, "is_configured", lambda _settings: True)
+    monkeypatch.setattr(dispatch, "_push_worker", lambda: type("W", (), {
+        "submit": staticmethod(lambda _run, _deliver, _athlete, producer, *_: sent.append(producer.__name__))})())
+
+    async def writes(self, name, arguments):
+        dispatch.notify_later(self.athlete_id, dispatch.notify_plan_items_change, "w1")
+        return ToolOutcome(text="{}")
+
+    monkeypatch.setattr(CoachTools, "call", writes)
+    return sent

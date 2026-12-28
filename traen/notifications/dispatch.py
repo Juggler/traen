@@ -279,8 +279,8 @@ def _deliver(athlete_id: uuid.UUID, producer: Callable[..., NotifyOutcome], args
                        error=failure_text(exc))
 
 
-#: Set while every push would only wake the athlete: the weekly review, which runs in the night and whose writes
-#: the athlete reads in its answer in the morning (``traen.chat.review``).
+#: Set while every push would only wake the athlete: the weekly review and the answer to its check, which run in
+#: the night and whose writes the athlete reads there in the morning (``traen.chat.review``).
 _held: contextvars.ContextVar[bool] = contextvars.ContextVar("pushes_held", default=False)
 
 

@@ -43,8 +43,9 @@ sign-up either: only an athlete the operator has added can sign in.
    │  /api/*  the dashboard's views          /mcp  the published tools            │
    │  /api/coach  the coach chat: one endless thread, the published tools in-app  │
    │  TRAEN CORE: plan verbs and gates, load, zone and threshold math, analytics  │
-   │  three model calls: the swim-report parse, the shoe pick, the coach chat     │
-   │    └──► all three ──► Anthropic                                              │
+   │  four model calls: the swim-report parse, the shoe pick, the coach chat and  │
+   │  the check of its weekly review                                              │
+   │    └──► all four ──► Anthropic                                               │
    └───────────────────────────────────────────┬──────────────────────────────────┘
                                                ▼
                       one Postgres database (row-level security, Alembic)

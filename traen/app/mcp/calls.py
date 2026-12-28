@@ -1,10 +1,10 @@
 """The call recorder: one ``tool_calls`` row per call of a traen tool (package 1, PR E).
 
 A row says which tool, when, how long, how it ended (and for a refusal, which one, by its code)
-and who called: the calling surface (``mcp`` or ``cli``), and on ``/mcp`` the connector
+and who called: the calling surface (``TOOL_CALL_CALLERS``), and on ``/mcp`` the connector
 registration's reference and the client's kind. It never holds an argument, a result, a text or
 the raw client string (the owner's approval of 2026-11-19; ``wiki/security.md``). The handler every call passes through
-(``traen.app.mcp.toolspec._make_handler``) writes it, for ``/mcp`` and ``traen tool`` alike,
+(``traen.app.mcp.toolspec._make_handler``) writes it, for every caller alike,
 so a failing or slow tool shows somewhere other than logs nobody can read.
 
 **Fail open, as ``traen.db.tenancy.record_seen`` does.** The record runs after the tool has

@@ -6,8 +6,8 @@ plugin: ``/mcp`` (``traen.app.mcp``), behind the app's own OAuth sign-in, publis
 tool and nothing else, and runs each call through ``traen.app.mcp.toolspec.build_specs`` as the
 ``mcp`` surface. The in-app coach chat (``traen.chat``, back on the owner's word of 2026-12-19, D298) runs
 in this process: its routes are ``traen.app.coach_api`` and its runtime lives for the app's lifetime. The app
-makes three server-side model calls: the swim parse and the shoe pick (``traen.shoes.pick_job``) as detached
-work, and the coach chat's turns.
+makes four server-side model calls: the swim parse and the shoe pick (``traen.shoes.pick_job``) as detached
+work, the coach chat's turns, and the check of its weekly review (``traen.chat.check``).
 """
 
 from __future__ import annotations

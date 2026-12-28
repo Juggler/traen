@@ -1,20 +1,24 @@
 """`traen chat status`, `cap`, `review` and `reprice`: one athlete's chat as counts, its monthly cap, its weekly
 review switch and its ledger rows priced again. None prints a message's words; `cap` and `review` make the thread
-when there is none, `cap` refuses no option or both, and a new thread's review is off."""
+when there is none, `cap` refuses no option or both, and a new thread's review is off. `status` lists the latest
+checks of a weekly review, what each found and what the coach then wrote."""
 
 from __future__ import annotations
 
+import datetime as dt
 import secrets
 
 import pytest
 from sqlalchemy import select
 from typer.testing import CliRunner
 
+from tests.traen.chat.night import checked_review
 from traen.chat import store
 from traen.cli import app
 from traen.db.context import DEFAULT_ATHLETE_ID, use_athlete
 from traen.db.cost_models import LLMCostEvent
 from traen.db.session import open_session
+from traen.db.tool_call_models import ToolCall
 from traen.llm import accounting
 
 runner = CliRunner()
@@ -30,6 +34,53 @@ def test_status_counts_a_thread_without_its_words():
     result = runner.invoke(app, ["chat", "status"])
     assert result.exit_code == 0, result.output
     assert "cap 60.00 USD a month" in result.output and "messages: athlete 1" in result.output
+    assert "knee" not in result.output
+
+
+def _call(at: dt.datetime, tool: str, *, caller: str = "coach", outcome: str = "ok") -> None:
+    with use_athlete(DEFAULT_ATHLETE_ID), open_session() as s:
+        s.add(ToolCall(tool=tool, caller=caller, outcome=outcome, duration_ms=5, called_at=at))
+
+
+def test_status_lists_the_latest_eight_review_checks_and_the_writes_that_answered_one():
+    """A line each, oldest first. The writes are the coach's own, answered, within the turn that answered the check."""
+    mondays = [dt.datetime(2026, 10, 19, 3, 30) + dt.timedelta(weeks=n) for n in range(10)]
+    records = [  # the first is the ninth latest, and the fifth was never checked: neither is listed
+        ("clean", {"points": 11, "findings": 0}),
+        ("clean", {"points": 18, "findings": 0}),
+        ("failed", {"error": "overloaded"}),
+        ("found", {"points": 24, "findings": 1, "error": "cap"}),
+        (None, {}),
+        ("found", {"points": 24, "findings": 2, "answer": "done"}),
+        ("found", {"points": 9, "findings": 1, "answer": "done"}),
+        ("failed", {"error": "interrupted"}),
+        ("found", {"points": 30, "findings": 3, "answer": "running"}),
+        ("running", {}),
+    ]
+    for at, (status, record) in zip(mondays, records, strict=True):
+        checked_review(DEFAULT_ATHLETE_ID, at, status, **record)
+    told = mondays[5] + dt.timedelta(minutes=10)
+    for seconds, tool, more in (
+        (20, "put_sessions", {}), (40, "sync_now", {}), (60, "put_sessions", {}),
+        (50, "put_sessions", {"outcome": "refused"}), (30, "plan_week", {}), (35, "put_sessions", {"caller": "mcp"}),
+        (-20, "put_sessions", {}), (301, "put_plan_items", {}),  # before the turn, and after it ended
+    ):
+        _call(told + dt.timedelta(seconds=seconds), tool, **more)
+    _call(mondays[8] + dt.timedelta(minutes=11), "plan_revert")
+
+    result = runner.invoke(app, ["chat", "status"])
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines()[-9:] == [
+        "review checks, the latest 8:",
+        "  2026-10-26: clean, 18 checked, 0 findings",
+        "  2026-11-02: failed (overloaded)",
+        "  2026-11-09: found, 24 checked, 1 finding (not sent: cap)",
+        "  2026-11-23: found, 24 checked, 2 findings; answer done, 3 writes (put_sessions 2, sync_now 1)",
+        "  2026-11-30: found, 9 checked, 1 finding; answer done, 0 writes",
+        "  2026-12-07: failed (interrupted)",
+        "  2026-12-14: found, 30 checked, 3 findings; answer running, 1 write (plan_revert 1)",
+        "  2026-12-21: running",
+    ]
     assert "knee" not in result.output
 
 

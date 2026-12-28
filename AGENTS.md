@@ -20,7 +20,7 @@ product. One core, the `traen/` Python package (also a CLI), serves the web app 
 `web/` and its REST API), the hourly Garmin pipeline, the traen plugin (`plugins/traen/`, served at
 `/mcp`: the athlete's own Claude reads the data and writes the plan) and the coach chat
 (`traen/chat/`, the same tools in the app). Coaching happens in those last two and nowhere else. The
-app makes three model calls: the swim-report parse, the shoe pick and the coach chat's turns. All
+app makes four model calls (swim-report parse, shoe pick, coach chat, its weekly review's check). All
 state is in **one Postgres database**, athlete-scoped by **row-level security**. It runs on Scaleway.
 
 Out of scope on the owner's word: a workout push to the watch (D39); coach buttons outside the Coach
@@ -120,7 +120,7 @@ row in `WORKLOG.md`, "Decisions": what, why, how to reverse it.
   addresses, or real recorded values in tests (invent values that keep the relations; D189).
 - The call record never stores a call's arguments, results or text; a log carries an exception's type
   and a refusal's code, never its message (D126, D195). No athlete text goes to a model provider whose
-  terms let it use the text: all three model calls run on Anthropic.
+  terms let it use the text: all four model calls run on Anthropic.
 - An agent of another vendor reads this repository and structure-only material, nothing else, except
   the owner's own training numbers that `traen db export-snapshot` writes (his word, 2026-12-02).
 

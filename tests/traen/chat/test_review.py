@@ -2,7 +2,7 @@
 ``review`` message with its clock line, and compacts again once it is answered, once; only where the thread's
 switch is on, once a week, never while the athlete is talking, a turn runs or the latest failed, never past the
 cap, and with every push held while it runs. The screen gets it as a ``review`` message with no words, and the
-conversation tools name traen as its writer.
+conversation tools name traen as its writer. The check of it is off here: ``test_check.py`` is its.
 """
 
 from __future__ import annotations
@@ -15,88 +15,39 @@ from sqlalchemy import select, update
 
 from tests.traen.chat.fakes import Reply, settle, status_error, text, tool_call
 from tests.traen.chat.fakes import compaction as compaction_reply
+from tests.traen.chat.night import epochs, next_monday_night, rows, stamp, switch_on
 from traen.chat import compaction, review, store
-from traen.chat import runtime as runtime_module
-from traen.chat.tools import CoachTools, ReadConversation, ToolOutcome, read_conversation
+from traen.chat.tools import ReadConversation, read_conversation
 from traen.db.coach_chat_models import CoachEpoch, CoachMessage, CoachThread, CoachTurn
 from traen.db.context import use_athlete
 from traen.db.session import open_session
-from traen.notifications import dispatch
 from traen.timezone import athlete_zone
 
 pytestmark = [pytest.mark.fail_closed, pytest.mark.anyio]
 
 
-def _next_monday_night(after: dt.datetime, hour: int = 3, minute: int = 30) -> dt.datetime:
-    """The first Monday at ``hour``:``minute`` on the athlete's clock that is at least three hours after ``after``."""
-    zone = athlete_zone()
-    local = (after + dt.timedelta(hours=3)).astimezone(zone)
-    day = local.date() + dt.timedelta(days=(7 - local.weekday()) % 7)
-    night = dt.datetime.combine(day, dt.time(hour, minute), tzinfo=zone)
-    if night < local:
-        night += dt.timedelta(days=7)
-    return night.astimezone(dt.timezone.utc)
-
-
-@pytest.fixture
-def clock(monkeypatch):
-    """The runtime's clock, set by the test."""
-    state = {"now": dt.datetime.now(dt.timezone.utc)}
-    monkeypatch.setattr(runtime_module, "_now", lambda: state["now"])
-    return state
-
-
-@pytest.fixture
-def pushes(monkeypatch):
-    sent: list[str] = []
-    monkeypatch.setattr(runtime_module, "notify_later", lambda _athlete, _producer, turn_id: sent.append(turn_id))
-    return sent
-
-
-def _switch_on(athlete) -> None:
-    with use_athlete(athlete), open_session() as s:
-        s.execute(update(CoachThread).values(weekly_review=True))
-
-
-def _rows(athlete) -> list[tuple[str, str]]:
-    with use_athlete(athlete), open_session() as s:
-        return [(m.role, m.kind) for m in s.execute(select(CoachMessage).order_by(CoachMessage.seq)).scalars()]
-
-
-def _stamp(athlete, at: dt.datetime) -> None:
-    """Date what the night wrote at the runtime's clock (the database stamps its own, today's)."""
-    with use_athlete(athlete), open_session() as s:
-        s.execute(update(CoachMessage).where(CoachMessage.kind.in_(("review", "clock", "reply")),
-                                             CoachMessage.seq > 3).values(created_at=at.replace(tzinfo=None)))
-
-
-def _epochs(athlete) -> list[str]:
-    with use_athlete(athlete), open_session() as s:
-        return [e.kind for e in s.execute(select(CoachEpoch).order_by(CoachEpoch.number)).scalars()]
-
-
 async def test_the_night_after_sunday_compacts_sends_the_review_and_compacts_after_its_answer(
         athlete, fake, make_runtime, clock, pushes):
-    runtime = make_runtime()
+    runtime = make_runtime(coach_review_check=False)
     fake.add(text("Answer 1."))
     await runtime.send(athlete, "How was my week?")
     await settle(runtime)
     assert len(pushes) == 1  # an answer to the athlete, off the screen, is pushed
-    _switch_on(athlete)
+    switch_on(athlete)
 
-    clock["now"] = _next_monday_night(clock["now"])
+    clock["now"] = next_monday_night(clock["now"])
     fake.add(compaction_reply(), text("Verdict: the week stands."))
     await runtime.sweep_once()
     await settle(runtime)
-    assert _epochs(athlete) == ["start", "nightly"]
-    assert _rows(athlete)[-3:] == [("user", "review"), ("system", "clock"), ("assistant", "reply")]
+    assert epochs(athlete) == ["start", "nightly"]
+    assert rows(athlete)[-3:] == [("user", "review"), ("system", "clock"), ("assistant", "reply")]
     sent = fake.requests[-1]["messages"]
     assert [m["role"] for m in sent] == ["assistant", "user", "system"]
     assert sent[0]["content"][0]["type"] == "compaction"
     assert sent[1]["content"] == [{"type": "text", "text": review.PROMPT}]
     assert sent[2]["content"].startswith("Now: Monday ")
     assert len(pushes) == 1  # the review's answer waits on the screen: no push in the night
-    _stamp(athlete, clock["now"])
+    stamp(athlete, clock["now"])
 
     page = await runtime.read(athlete)
     assert [(m["role"], m["parts"] and m["parts"][0].get("text")) for m in page["messages"]] == [
@@ -107,14 +58,14 @@ async def test_the_night_after_sunday_compacts_sends_the_review_and_compacts_aft
     fake.add(compaction_reply("The week was reviewed; it stands."))
     await runtime.sweep_once()
     await settle(runtime)
-    assert _epochs(athlete) == ["start", "nightly", "nightly"]
+    assert epochs(athlete) == ["start", "nightly", "nightly"]
 
     asked = len(fake.requests)
     clock["now"] += dt.timedelta(minutes=5)
     await runtime.sweep_once()
     await settle(runtime)
     assert len(fake.requests) == asked  # once a week: nothing more tonight
-    assert [kind for _, kind in _rows(athlete)].count("review") == 1
+    assert [kind for _, kind in rows(athlete)].count("review") == 1
 
 
 async def test_an_empty_review_is_asked_for_again_the_same_night(athlete, fake, make_runtime, clock, pushes):
@@ -123,13 +74,13 @@ async def test_an_empty_review_is_asked_for_again_the_same_night(athlete, fake, 
     fake.add(text("Answer 1."))
     await runtime.send(athlete, "How was my week?")
     await settle(runtime)
-    _switch_on(athlete)
-    clock["now"] = _next_monday_night(clock["now"])
+    switch_on(athlete)
+    clock["now"] = next_monday_night(clock["now"])
     fake.add(compaction_reply(), Reply([{"type": "thinking", "thinking": "", "signature": "sig-1"}]),
              text("Verdict: the week stands."))
     await runtime.sweep_once()
     await settle(runtime)
-    assert _rows(athlete)[-3:] == [("user", "review"), ("system", "clock"), ("assistant", "reply")]
+    assert rows(athlete)[-3:] == [("user", "review"), ("system", "clock"), ("assistant", "reply")]
     page = await runtime.read(athlete)
     assert page["turn"]["status"] == "done"
     assert page["messages"][-1]["parts"] == [{"type": "text", "text": "Verdict: the week stands."}]
@@ -141,8 +92,8 @@ async def test_the_review_is_named_as_traens_in_the_conversation_and_never_searc
     fake.add(text("Answer 1."))
     await runtime.send(athlete, "Hello")
     await settle(runtime)
-    _switch_on(athlete)
-    clock["now"] = _next_monday_night(clock["now"])
+    switch_on(athlete)
+    clock["now"] = next_monday_night(clock["now"])
     fake.add(compaction_reply(), text("Verdict."))
     await runtime.sweep_once()
     await settle(runtime)
@@ -164,41 +115,31 @@ async def test_no_review(athlete, fake, make_runtime, clock, pushes, why):
     await runtime.send(athlete, "Hello")
     await settle(runtime)
     if why != "switched off":
-        _switch_on(athlete)
+        switch_on(athlete)
     if why == "past the cap":
         with use_athlete(athlete), open_session() as s:
             s.execute(update(CoachThread).values(monthly_cap_usd=0))
-    clock["now"] = _next_monday_night(clock["now"])
+    clock["now"] = next_monday_night(clock["now"])
     fake.add(compaction_reply())
     await runtime.sweep_once()
     await settle(runtime)
-    assert "review" not in [kind for _, kind in _rows(athlete)]
+    assert "review" not in [kind for _, kind in rows(athlete)]
 
 
 async def test_a_review_holds_the_pushes_its_writes_would_send_and_its_after_compaction_is_tried_once(
-        athlete, fake, make_runtime, clock, monkeypatch):
-    handed: list[str] = []
-    monkeypatch.setattr(dispatch.webpush, "is_configured", lambda _settings: True)
-    monkeypatch.setattr(dispatch, "_push_worker", lambda: type("W", (), {
-        "submit": staticmethod(lambda _run, _deliver, _athlete, producer, *_: handed.append(producer.__name__))})())
-
-    async def writes(self, name, arguments):  # a plan write as the published tools make it: it pushes
-        dispatch.notify_later(self.athlete_id, dispatch.notify_plan_items_change, "w1")
-        return ToolOutcome(text="{}")
-
-    monkeypatch.setattr(CoachTools, "call", writes)
-    runtime = make_runtime()
+        athlete, fake, make_runtime, clock, handed):
+    runtime = make_runtime(coach_review_check=False)
     fake.add(tool_call("put_plan_items", {}), text("Done."))
     await runtime.send(athlete, "Note it")
     await settle(runtime)
     assert handed == ["notify_plan_items_change", "notify_coach_reply"]  # the athlete's turn pushes
-    _switch_on(athlete)
-    clock["now"] = _next_monday_night(clock["now"])
+    switch_on(athlete)
+    clock["now"] = next_monday_night(clock["now"])
     fake.add(compaction_reply(), tool_call("put_plan_items", {}), text("Verdict."))
     await runtime.sweep_once()
     await settle(runtime)
     assert handed == ["notify_plan_items_change", "notify_coach_reply"]  # the review's write and answer: held
-    _stamp(athlete, clock["now"])
+    stamp(athlete, clock["now"])
 
     asked = len(fake.requests)
     fake.add(status_error(529))  # the compaction after the review fails
@@ -207,7 +148,7 @@ async def test_a_review_holds_the_pushes_its_writes_would_send_and_its_after_com
         await runtime.sweep_once()
         await settle(runtime)
     assert len(fake.requests) == asked + 1  # tried once, not every sweep
-    assert _epochs(athlete) == ["start", "nightly"]
+    assert epochs(athlete) == ["start", "nightly"]
 
 
 def _thread_with_a_quiet_answer(s, *, at: dt.datetime, epoch_from: dt.datetime) -> CoachThread:

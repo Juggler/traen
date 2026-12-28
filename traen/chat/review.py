@@ -10,8 +10,11 @@ athlete's clock, on Monday between :data:`NIGHT_FROM` and :data:`REVIEW_UNTIL`:
    no review sent since Monday began. traen appends :data:`PROMPT` as a ``user`` message of kind ``review`` with
    its clock line, and the turn runs like any other, every push held (``pushes_held``): the athlete reads what
    it wrote in its answer;
-3. once that turn is done, and while the athlete has not written since, the conversation is compacted again
-   (:func:`due_after_review`), within :data:`AFTER_REVIEW_WITHIN` of the review and once in a process.
+3. once that turn is done, and while the athlete has not written since (:func:`due_after_review`), a fresh reader
+   checks the review against what traen stores (``traen.chat.check``); what it finds goes to the coach as one more
+   message, kind ``check``, answered the same way;
+4. then the conversation is compacted again, within :data:`AFTER_REVIEW_WITHIN` of the review and once in a process.
+   An answer to the check that failed holds it up as any failed reply does, until Retry or the athlete's next message.
 
 :data:`PROMPT` is product text (tier 2), the owner's own wording fitted to a Monday-night run: it says that traen
 sent it and that the athlete reads the answer later. A review message is no words of the athlete's: it is not
@@ -33,7 +36,7 @@ from traen.timezone import athlete_zone
 
 #: The review starts no later than this hour of Monday morning; a night too busy for it skips the week.
 REVIEW_UNTIL = 8
-#: How long after the review the compaction after it may still run (a late answer, a restart).
+#: How long after the review its check and the compaction after it may still start (a late answer, a restart).
 AFTER_REVIEW_WITHIN = dt.timedelta(hours=6)
 
 PROMPT = """\
@@ -105,15 +108,22 @@ def due_review(s, thread: CoachThread, *, now: dt.datetime) -> bool:
     return latest is None or _utc(latest.created_at) < monday
 
 
+def athlete_wrote_since(s, thread: CoachThread) -> bool:
+    """Whether the athlete has written since the latest review: the conversation is theirs again, and what the night
+    still had to do about the review is not done."""
+    review, written = _latest_review(s, thread), store.previous_athlete_message(s, thread)
+    return review is not None and written is not None and written.seq > review.seq
+
+
 def due_after_review(s, thread: CoachThread, *, now: dt.datetime) -> uuid.UUID | None:
-    """The review's turn when the compaction after it is due: the latest turn is a review's, done, sent less than
-    :data:`AFTER_REVIEW_WITHIN` ago, and the review is still in the current epoch's context (in the athlete's
-    scope)."""
+    """The turn the night goes on from, when what follows the review is due: the latest turn, done, that answered
+    the review or its check. The review was sent less than :data:`AFTER_REVIEW_WITHIN` ago, the athlete has not
+    written since, and it is still in the current epoch's context (in the athlete's scope)."""
     turn = store.latest_turn(s, thread)
     if turn is None or turn.status != "done":
         return None
     review = _latest_review(s, thread)
-    if review is None or review.turn_id != turn.id or now - _utc(review.created_at) > AFTER_REVIEW_WITHIN:
+    if review is None or now - _utc(review.created_at) > AFTER_REVIEW_WITHIN or athlete_wrote_since(s, thread):
         return None
     epoch = store.current_epoch(s, thread)
     return turn.id if epoch is not None and epoch.first_seq <= review.seq else None

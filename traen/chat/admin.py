@@ -3,7 +3,8 @@ its ledger rows priced again.
 
 Counts and structure only, from the columns the read-only role may read (``traen.db.readonly_grants``): the
 thread's cap and this month's spend, the epochs (number, kind, model, the release's digest), the messages by
-kind, the turns by status and the latest reply's context size. Never a message's words.
+kind, the turns by status, the latest reply's context size and the latest checks of a weekly review. Never a
+message's words.
 """
 
 from __future__ import annotations
@@ -14,11 +15,17 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from traen.app import tools as app_tools
 from traen.chat import cap, store
 from traen.chat.request import context_tokens
-from traen.db.coach_chat_models import CoachEpoch, CoachMessage, CoachTurn
+from traen.chat.tools import COACH_CALLER
+from traen.db.coach_chat_models import CoachEpoch, CoachMessage, CoachThread, CoachTurn
 from traen.db.cost_models import LLMCostEvent
-from traen.timezone import athlete_local
+from traen.db.tool_call_models import ToolCall
+from traen.timezone import athlete_day, athlete_local
+
+#: How many checked reviews ``status`` lists.
+CHECKS_SHOWN = 8
 
 
 def _cap_text(value: Decimal | None) -> str:
@@ -57,7 +64,44 @@ def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
         read, total = int(usage.get("cache_read_tokens") or 0), context_tokens(usage)
         share = f", {read / total:.0%} read from the cache" if total else ""
         lines.append(f"latest reply: context {total:,} tokens{share}")
-    return lines
+    return lines + _check_lines(s, thread, now=now)
+
+
+def _counted(n: int, one: str) -> str:
+    return f"{n} {one if n == 1 else one + 's'}"
+
+
+def _check_lines(s: Session, thread: CoachThread, *, now: dt.datetime) -> list[str]:
+    """The latest checked weekly reviews (``traen.chat.check``), oldest first, a line each: the review's day, how its
+    check ended, what it checked and found and, where the coach was told, how the turn that answered it ended and
+    the writes it made, by tool. What the owner judges the check by."""
+    lines = []
+    for turn in s.scalars(select(CoachTurn).where(
+            CoachTurn.thread_id == thread.id, CoachTurn.check_status.is_not(None))
+            .order_by(CoachTurn.athlete_seq.desc()).limit(CHECKS_SHOWN)).all():
+        line = f"  {athlete_day(turn.created_at)}: {turn.check_status}"
+        if turn.check_points is not None:
+            line += f", {turn.check_points} checked, {_counted(turn.check_findings, 'finding')}"
+        if turn.check_error:
+            line += f" ({'not sent: ' if turn.check_status == 'found' else ''}{turn.check_error})"
+        elif turn.check_status == "found":
+            line += "; " + _answer_text(s, thread, turn, now=now)
+        lines.append(line)
+    return [f"review checks, the latest {CHECKS_SHOWN}:", *reversed(lines)] if lines else []
+
+
+def _answer_text(s: Session, thread: CoachThread, review_turn: CoachTurn, *, now: dt.datetime) -> str:
+    """The turn that answered this review's check: its status, and its answered calls of tools that write."""
+    answer = s.scalars(select(CoachTurn).join(CoachMessage, CoachMessage.turn_id == CoachTurn.id).where(
+        CoachMessage.thread_id == thread.id, CoachMessage.kind == "check", CoachMessage.seq > review_turn.athlete_seq)
+        .order_by(CoachMessage.seq).limit(1)).one()
+    writes = s.execute(select(ToolCall.tool, func.count()).where(
+        ToolCall.caller == COACH_CALLER, ToolCall.outcome == "ok",
+        ToolCall.tool.in_([name for name, fn in app_tools.iter_tools() if not app_tools.is_read_only(fn)]),
+        ToolCall.called_at >= answer.created_at, ToolCall.called_at <= (answer.finished_at or now))
+        .group_by(ToolCall.tool).order_by(ToolCall.tool)).all()
+    by_tool = f" ({', '.join(f'{tool} {n}' for tool, n in writes)})" if writes else ""
+    return f"answer {answer.status}, {_counted(sum(n for _, n in writes), 'write')}{by_tool}"
 
 
 def set_weekly_review(s: Session, on: bool) -> str:

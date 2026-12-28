@@ -1,15 +1,15 @@
 """The thread as the Coach screen shows it: the athlete's messages and, after each, the coach's answer.
 
 The screen's message (``web/src/lib/coach.js`` states the contract) is
-``{id, seq, role: "athlete" | "review" | "coach", created_at, turn_id, state, parts}``. An athlete message is one
-stored message (its id and seq); a review message is the weekly review traen sent (``traen.chat.review``), with no
-parts: the screen names it, and its words are traen's, not the athlete's. A coach message is one turn's answer,
-gathered from every reply of the turn in order: its text blocks as ``text`` parts and its tool calls as ``tool``
-parts (``name``, ``label`` and ``status``:
+``{id, seq, role: "athlete" | "review" | "check" | "coach", created_at, turn_id, state, parts}``. An athlete message
+is one stored message (its id and seq); a review message is the weekly review traen sent (``traen.chat.review``) and a
+check message what the check of it found (``traen.chat.check``), both with no parts: the screen names them, and their
+words are traen's, not the athlete's. A coach message is one turn's answer, gathered from every reply of the turn in
+order: its text blocks as ``text`` parts and its tool calls as ``tool`` parts (``name``, ``label`` and ``status``:
 ``running``, ``done`` or ``error``, from the call's result). Its id is ``reply-<turn id>``, its seq the seq of
 the turn's last stored reply, and its state the turn's: ``streaming`` while the turn runs (no seq then, so it
 sorts last), else ``complete``, ``failed`` or ``stopped``. Thinking, tool results, clock lines and traen's own
-notes are not shown. A page is a run of opening messages (the athlete's and the reviews), each with its answer
+notes are not shown. A page is a run of opening messages (the athlete's and those traen sent), each with its answer
 (:func:`page`).
 """
 
@@ -39,11 +39,11 @@ def reply_id(turn_id: uuid.UUID | str) -> str:
 
 
 def opening_message(row: CoachMessage, turn_id: uuid.UUID | None) -> dict[str, Any]:
-    """A message a turn starts from: the athlete's, with their words, or a review, with none."""
-    review = row.kind == "review"
-    return {"id": str(row.id), "seq": row.seq, "role": "review" if review else "athlete",
+    """A message a turn starts from, its kind its role: the athlete's, with their words, or one traen sent, with
+    none."""
+    return {"id": str(row.id), "seq": row.seq, "role": row.kind,
             "created_at": iso(row.created_at), "turn_id": str(turn_id) if turn_id else None, "state": "complete",
-            "parts": [] if review else [{"type": "text", "text": row.search_text or ""}]}
+            "parts": [{"type": "text", "text": row.search_text or ""}] if row.kind == "athlete" else []}
 
 
 def reply_parts(rows: list[CoachMessage], *, active: bool) -> list[dict[str, Any]]:

@@ -3,8 +3,9 @@
 Thin, like every command module: parse, call ``traen.chat.admin`` or ``traen.chat.probe``, print. ``status``
 reads one athlete's chat as counts on the read-only role; ``cap`` sets their monthly cap and ``review`` switches
 their weekly review on or off (each ``--write`` on production); ``reprice`` prices their coach ledger rows again
-from the usage each stored and with ``--write`` corrects those that differ; ``probe`` sends one synthetic turn
-and one compaction to the real API, no athlete and no database. No command writes or reads a message's words.
+from the usage each stored and with ``--write`` corrects those that differ; ``probe`` sends one synthetic turn,
+one compaction and one check of a weekly review to the real API, no athlete and no database. No command writes or
+reads a message's words.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ chat_app = typer.Typer(no_args_is_help=True)
 @chat_app.command("status")
 def status() -> None:
     """Print the athlete's chat as counts: the cap and this month's spend, the epochs, the messages by kind, the
-    turns by status and the latest reply's context size. Read-only."""
+    turns by status, the latest reply's context size and the latest checks of a weekly review. Read-only."""
     import datetime as dt
 
     from traen.chat import admin
@@ -86,8 +87,9 @@ def reprice(
 
 @chat_app.command("probe")
 def probe() -> None:
-    """Send one synthetic turn and one compaction to the real API with this release's prompt and tools, and
-    print what it took: each request's form, stop reason, tokens and the cost (not written to the ledger)."""
+    """Send one synthetic turn, one compaction and one check of a weekly review to the real API with this release's
+    prompts and tools, and print what it took: each request's form, stop reason, tokens and the cost (not written
+    to the ledger)."""
     import asyncio
 
     from traen.chat import probe as chat_probe

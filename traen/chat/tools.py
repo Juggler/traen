@@ -29,7 +29,7 @@ from sqlalchemy import func, select
 from traen.app.mcp.calls import CallClient, record_call
 from traen.app.mcp.toolspec import ToolSpec, build_specs, served_json
 from traen.chat import prompt, pubmed
-from traen.db.coach_chat_models import CoachMessage
+from traen.db.coach_chat_models import TURN_START_KINDS, CoachMessage
 from traen.db.context import use_athlete
 from traen.db.session import open_session
 from traen.timezone import athlete_zone
@@ -184,7 +184,8 @@ def _when(value: dt.datetime) -> str:
 
 
 def _who(row: CoachMessage) -> str:
-    return {"athlete": "athlete", "review": "traen (the scheduled weekly review)"}.get(row.kind, "coach")
+    return {"athlete": "athlete", "review": "traen (the scheduled weekly review)",
+            "check": "traen (the check of the weekly review)"}.get(row.kind, "coach")
 
 
 def _snippet(text: str, terms: list[str], width: int = 600) -> str:
@@ -246,11 +247,11 @@ def _shown(row: CoachMessage) -> dict[str, Any]:
 
 
 def read_conversation(thread_id: uuid.UUID, args: ReadConversation) -> dict[str, Any]:
-    """The athlete's messages, the weekly reviews traen sent and the coach's replies (tool results and clock
-    lines are not shown)."""
+    """The athlete's messages, those traen sent (the weekly reviews and what a check of one found) and the coach's
+    replies (tool results and clock lines are not shown)."""
     with open_session() as s:
         shown = select(CoachMessage).where(CoachMessage.thread_id == thread_id,
-                                           CoachMessage.kind.in_(("athlete", "review", "reply")))
+                                           CoachMessage.kind.in_((*TURN_START_KINDS, "reply")))
         if args.message is not None:
             before = list(s.execute(shown.where(CoachMessage.seq < args.message).order_by(
                 CoachMessage.seq.desc()).limit(args.before)).scalars())
