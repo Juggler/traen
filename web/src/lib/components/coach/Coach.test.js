@@ -329,6 +329,22 @@ describe("the Coach screen", () => {
     expect(target.querySelector(".review")).not.toBeNull();
   });
 
+  it("names the check of a review in the same quiet row, with the coach's answer to it under it", async () => {
+    const sent = (role, id, seq, turn) => ({ id, seq, role, created_at: at, turn_id: turn, state: "complete", parts: [] });
+    thread = { messages: [ago(sent("review", "r1", 1, "t1"), 240), ago(coachMsg("c1", 2, [text("The week stands.")]), 235),
+                          ago(sent("check", "k1", 3, "t2"), 230),
+                          ago(coachMsg("c2", 4, [text("One figure corrected.")], { turn_id: "t2" }), 225)],
+               has_more: false, turn: { id: "t2", status: "done", error: null } };
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelectorAll(".review").length).toBe(2));
+    expect([...target.querySelectorAll(".review span:first-of-type")].map((name) => name.textContent)).toEqual(
+      ["Weekly review", "Review check"]);
+    expect([...target.querySelectorAll(".md")].map((answer) => answer.textContent.trim())).toEqual(
+      ["The week stands.", "One figure corrected."]);
+    expect(target.querySelector(".bubble")).toBeNull();
+    expect(target.querySelector(".earlier button")).toBeNull(); // one conversation, still open
+  });
+
   it("keeps an earlier conversation the athlete opened when they leave the screen and come back", async () => {
     thread = { messages: [ago(athlete("a1", 1, "Hello"), 120), ago(coachMsg("c1", 2, [text("Hi.")]), 119)],
                has_more: false, turn: null };

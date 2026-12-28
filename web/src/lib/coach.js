@@ -4,9 +4,10 @@
 // mutate the thread they are given, which a rune's proxy turns into the screen's updates.
 //
 // The server's contract (GET /api/coach, the stream at /api/coach/stream): a message is
-// {id, seq, role: "athlete" | "review" | "coach", created_at, turn_id, state, parts}; a coach message's parts are
-// text ({type: "text", text}) and tool calls ({type: "tool", name, label, status}), in order. A review is the
-// weekly review traen sends in the night after Sunday (traen/chat/review.py): no parts, the screen names it. A message
+// {id, seq, role: "athlete" | "review" | "check" | "coach", created_at, turn_id, state, parts}; a coach message's
+// parts are text ({type: "text", text}) and tool calls ({type: "tool", name, label, status}), in order. A review is
+// the weekly review traen sends in the night after Sunday (traen/chat/review.py), a check what traen sends when a
+// check of that review found something (traen/chat/check.py): no parts, the screen names them. A message
 // being written is `state: "streaming"` and may have no seq until it is stored. A turn is
 // {id, status: "queued" | "running" | "done" | "failed" | "stopped", error}.
 //
@@ -243,7 +244,7 @@ export function timeLabel(iso) {
 export const NEW_CONVERSATION_MS = 60 * 60 * 1000;
 
 // Only the athlete, or the weekly review, starts a conversation: an answer that comes late (a retry) stays with
-// its question.
+// its question, and a check with its review.
 const opens = (message) => message.role === "athlete" || message.role === "review";
 const startsAfterGap = (messages, i) => i > 0 && opens(messages[i])
   && Date.parse(messages[i].created_at) - Date.parse(messages[i - 1].created_at) > NEW_CONVERSATION_MS;
@@ -274,8 +275,8 @@ const awaitsAthlete = (messages, start, end) => messages[start]?.role === "revie
 
 /**
  * The thread as the screen lays it out, in order: a day's separator before its first message (and the
- * time before a message that starts a new conversation the same day), each message (a weekly review as
- * its own row, which carries its time), and, while the
+ * time before a message that starts a new conversation the same day), each message (a weekly review, and a
+ * check of one, as its own row, which carries its time), and, while the
  * coach is answering and has written nothing yet, its waiting row (the thinking line); a failed or
  * stopped turn the coach wrote nothing for ends on a row that says so. `sending` is a send on its way
  * (the turn is not known yet); `from` leaves out the messages before it (folded). Each row has a
@@ -293,8 +294,9 @@ export function threadRows(thread, { now = new Date(), sending = false, from = 0
     } else if (startsAfterGap(thread.messages, i) && message.role !== "review") {
       rows.push({ kind: "day", key: `gap:${message.id}`, label: timeLabel(message.created_at) });
     }
-    if (message.role === "review") rows.push({ kind: "review", key: message.id, label: timeLabel(message.created_at) });
-    else rows.push({ kind: "message", key: message.id, message });
+    if (message.role === "review" || message.role === "check") {
+      rows.push({ kind: message.role, key: message.id, label: timeLabel(message.created_at) });
+    } else rows.push({ kind: "message", key: message.id, message });
   });
   if (from > 0 && from >= thread.messages.length && !sending) return rows; // the last turn is folded with its messages
   const turn = thread.turn;
