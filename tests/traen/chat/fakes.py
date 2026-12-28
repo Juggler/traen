@@ -2,8 +2,8 @@
 
 ``FakeAnthropic(script)`` answers ``client.beta.messages.stream(**request)`` with the next item of ``script``:
 a :class:`Reply` (its blocks streamed as the SDK's events, then the final message), an exception to raise
-when the stream opens, or a :class:`Hold` that streams some text and then waits until it is cancelled (a
-stop), or a :class:`Breaks` that streams some text and then fails as an overloaded API does mid-stream, or an
+when the stream opens, a :class:`Hold` that streams some text and then waits until it is cancelled (a stop),
+a :class:`Breaks` that streams some text and then fails as an overloaded API does mid-stream, or an
 :class:`After` that answers once the test lets it.
 Each request's keyword arguments are kept in ``requests``, deep-copied as sent.
 """

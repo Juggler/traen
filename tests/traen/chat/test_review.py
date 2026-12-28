@@ -17,11 +17,10 @@ from tests.traen.chat.fakes import Reply, settle, status_error, text, tool_call
 from tests.traen.chat.fakes import compaction as compaction_reply
 from tests.traen.chat.night import epochs, next_monday_night, rows, stamp, switch_on
 from traen.chat import compaction, review, store
-from traen.chat.tools import CoachTools, ReadConversation, ToolOutcome, read_conversation
+from traen.chat.tools import ReadConversation, read_conversation
 from traen.db.coach_chat_models import CoachEpoch, CoachMessage, CoachThread, CoachTurn
 from traen.db.context import use_athlete
 from traen.db.session import open_session
-from traen.notifications import dispatch
 from traen.timezone import athlete_zone
 
 pytestmark = [pytest.mark.fail_closed, pytest.mark.anyio]
@@ -128,17 +127,7 @@ async def test_no_review(athlete, fake, make_runtime, clock, pushes, why):
 
 
 async def test_a_review_holds_the_pushes_its_writes_would_send_and_its_after_compaction_is_tried_once(
-        athlete, fake, make_runtime, clock, monkeypatch):
-    handed: list[str] = []
-    monkeypatch.setattr(dispatch.webpush, "is_configured", lambda _settings: True)
-    monkeypatch.setattr(dispatch, "_push_worker", lambda: type("W", (), {
-        "submit": staticmethod(lambda _run, _deliver, _athlete, producer, *_: handed.append(producer.__name__))})())
-
-    async def writes(self, name, arguments):  # a plan write as the published tools make it: it pushes
-        dispatch.notify_later(self.athlete_id, dispatch.notify_plan_items_change, "w1")
-        return ToolOutcome(text="{}")
-
-    monkeypatch.setattr(CoachTools, "call", writes)
+        athlete, fake, make_runtime, clock, handed):
     runtime = make_runtime(coach_review_check=False)
     fake.add(tool_call("put_plan_items", {}), text("Done."))
     await runtime.send(athlete, "Note it")

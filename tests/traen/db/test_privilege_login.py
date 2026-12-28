@@ -13,10 +13,12 @@ would pass with the fence broken. The item store's real tables and counts views 
 real lists, two athletes holding unequal items (``_assert_store_fenced``). The failure paths of the
 fenced-table and dependent-view checks are proved on scratch objects this test creates and names
 through the monkeypatched lists, which then replace the real ones; each is dropped afterwards.
+What a command reads as the reader is proved here too, where a column it may not read would stop it.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from collections.abc import Iterator
 
@@ -24,11 +26,14 @@ import psycopg
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 from typer.testing import CliRunner
 
 from scripts.infra import bootstrap_db
+from tests.traen.chat.night import checked_review
 from tests.traen.conftest import TEST_DATABASE_URL
+from traen.chat.admin import status_lines
 from traen.cli import app
 from traen.db import readonly_grants
 
@@ -282,6 +287,21 @@ def test_the_refresh_fences_the_reader_and_makes_the_app_append_only(roles):
         for table in sorted(set(tables) - closed):
             assert _sqlstate(reader, f"SELECT * FROM {table} LIMIT 0") is None, table
     _assert_app_append_only(roles)
+
+
+def test_the_reader_reads_the_chats_status_its_review_checks_included(roles):
+    """``traen chat status`` runs on this role in production."""
+    sent = dt.datetime(2026, 12, 21, 2, 30)
+    checked_review(ATHLETE_A, sent, "found", points=24, findings=2, answer="done")
+    assert _upgrade().exit_code == 0
+    engine = create_engine(URL.set(username=roles.readonly, password=roles.password), poolclass=NullPool)
+    try:
+        with Session(engine) as s:
+            s.execute(text("SELECT set_config('app.athlete_id', :a, true)"), {"a": str(ATHLETE_A)})
+            lines = status_lines(s, now=sent.replace(tzinfo=dt.timezone.utc))
+    finally:
+        engine.dispose()
+    assert lines[-1] == "  2026-12-21: found, 24 checked, 2 findings; answer done, 0 writes"
 
 
 def test_the_restore_runbooks_app_grants_land_append_only(roles):

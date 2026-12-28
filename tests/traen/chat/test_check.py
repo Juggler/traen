@@ -172,6 +172,16 @@ async def test_findings_go_to_the_coach_once_unpushed_and_the_answer_is_compacte
         assert s.execute(select(func.count()).where(CoachTurn.check_status.is_not(None))).scalar_one() == 1
 
 
+async def test_what_the_coach_writes_to_answer_the_findings_pushes_nothing(athlete, fake, make_runtime, clock, handed):
+    runtime = make_runtime()
+    await _reviewed(athlete, fake, runtime, clock)
+    assert handed == ["notify_coach_reply"]  # the athlete's own answer, before the night
+    fake.add(report(9, NOT_MOVED), tool_call("put_sessions", {}), text("It is on Saturday now."))
+    await _sweep(athlete, runtime, clock)
+    assert _record(athlete) == ("found", None, 9, 1) and rows(athlete)[-1] == ("assistant", "reply")
+    assert handed == ["notify_coach_reply"]
+
+
 USE = {"type": "tool_use", "id": "toolu_1", "name": "sync_status", "input": {}}
 #: Each way a check fails: its code, and what the reader's requests met. A reply with no report is asked for twice.
 FAILURES = {

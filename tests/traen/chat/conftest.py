@@ -14,8 +14,10 @@ from tests.traen.chat.fakes import FakeAnthropic
 from traen.chat import pubmed
 from traen.chat import runtime as runtime_module
 from traen.chat.runtime import ChatRuntime
+from traen.chat.tools import CoachTools, ToolOutcome
 from traen.config import get_settings
 from traen.db.tenancy import provision_user
+from traen.notifications import dispatch
 
 SUBJECT = "coach-chat@example.com"
 
@@ -59,4 +61,21 @@ def clock(monkeypatch):
 def pushes(monkeypatch):
     sent: list[str] = []
     monkeypatch.setattr(runtime_module, "notify_later", lambda _athlete, _producer, turn_id: sent.append(turn_id))
+    return sent
+
+
+@pytest.fixture
+def handed(monkeypatch):
+    """The pushes that reach the push worker, by producer; every call of a tool is a plan write that pushes, as the
+    published tools make it."""
+    sent: list[str] = []
+    monkeypatch.setattr(dispatch.webpush, "is_configured", lambda _settings: True)
+    monkeypatch.setattr(dispatch, "_push_worker", lambda: type("W", (), {
+        "submit": staticmethod(lambda _run, _deliver, _athlete, producer, *_: sent.append(producer.__name__))})())
+
+    async def writes(self, name, arguments):
+        dispatch.notify_later(self.athlete_id, dispatch.notify_plan_items_change, "w1")
+        return ToolOutcome(text="{}")
+
+    monkeypatch.setattr(CoachTools, "call", writes)
     return sent
