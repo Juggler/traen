@@ -13,7 +13,7 @@ from datetime import date, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, func, select
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.transformers.fit_factory import make_run_fit_data
@@ -359,6 +359,23 @@ class _RichGarmin(FakeGarmin):
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+
+def test_a_new_activity_is_stamped_as_it_is_stored_not_as_its_sync_began(engine):
+    """The files are downloaded inside the sync's transaction. Stamped with that transaction's start, an activity
+    reads as older than a message the athlete sent during the download, and the coach is never told of it."""
+    during = []
+
+    class SlowGarmin(_RichGarmin):
+        def get_activity(self, activity_id):
+            with session_scope(engine) as other:
+                during.append(other.execute(select(func.clock_timestamp())).scalar_one())
+            return super().get_activity(activity_id)
+
+    with session_scope(engine) as session:
+        SyncService(session).sync(SlowGarmin([_activity("slow")]), days=2)
+    with session_scope(engine) as session:
+        assert session.execute(select(RawActivity.ingested_at > during[0])).scalar_one()
 
 
 def _raw_extras(engine, provider_id: str | None = None) -> tuple:

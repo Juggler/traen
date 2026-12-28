@@ -16,6 +16,11 @@ session reports. What this coach did itself is not news to it and is left out, b
 **What the line may claim.** With nothing counted it names what was counted (``no new activity, plan change by
 others, ...``) and never says that nothing changed: sleep, wellness and settings are not counted. A count that
 could not be read is named (``Not read: ...``), so a missing one never reads as none.
+
+**Where the counting starts**: :data:`~traen.interactions.input_log.INPUT_SLACK` before the previous message, as
+``plan_brief`` does. A row holds the moment it was written and is seen once its transaction commits, so one written
+just before a message can land just after that message's line was read, and counted from the message itself it would
+be in neither line. What landed in those seconds may be counted twice; missing it is the worse error.
 """
 
 from __future__ import annotations
@@ -33,7 +38,7 @@ from traen.chat.tools import COACH_CALLER
 from traen.db.interactions_models import Answer, AthleteInput, SessionComment
 from traen.db.models import RawActivity
 from traen.db.session_report_models import SessionReport
-from traen.interactions.input_log import APP, inputs_since
+from traen.interactions.input_log import APP, INPUT_SLACK, inputs_since
 from traen.plan.changes import changes_by_others
 from traen.plan.dates import weekday_name
 from traen.timezone import utc_stamp
@@ -183,4 +188,4 @@ def clock_line(s: Session, *, now: dt.datetime, zone: dt.tzinfo, zone_name: str,
     before = _aware(previous).astimezone(zone)
     line += (f" Previous message: {_day_word(before.date(), local.date())} {before:%H:%M}, "
              f"{gap_text((_aware(now) - _aware(previous)).total_seconds())} ago.")
-    return line + _since_then(s, previous)
+    return line + _since_then(s, previous - INPUT_SLACK)

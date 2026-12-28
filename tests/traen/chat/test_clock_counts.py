@@ -31,7 +31,7 @@ from traen.db.models import RawActivity
 from traen.db.session import open_session
 from traen.interactions import store
 from traen.interactions.completion import complete_session
-from traen.interactions.input_log import APP
+from traen.interactions.input_log import APP, INPUT_SLACK
 from traen.interactions.session_report_write import put_session_report
 from traen.schemas.session_report import SessionReportPatch
 from traen.schemas.strength import StrengthCompletionLog
@@ -126,6 +126,14 @@ def test_a_session_comment_after_the_previous_message_is_counted(athlete):
             store.add_comment(s, RUN, "made-up comment")
         assert _said(athlete) == f"Since then in traen: {said}."
     assert _said(athlete, previous=dt.timedelta(minutes=5)) == NOTHING  # both came before that message
+
+
+def test_what_was_written_just_before_the_previous_message_is_counted_again_rather_than_missed(athlete):
+    """It may have been stored only after that message's line was read: the counting starts a little before it."""
+    with use_athlete(athlete), open_session() as s:
+        store.add_comment(s, RUN, "made-up comment")
+    assert _said(athlete, previous=INPUT_SLACK / 2) == "Since then in traen: 1 session comment."
+    assert _said(athlete, previous=INPUT_SLACK * 3) == NOTHING
 
 
 @pytest.mark.parametrize("caller, said", [
