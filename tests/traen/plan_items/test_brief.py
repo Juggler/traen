@@ -180,10 +180,10 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
     return ids
 
 
-def _brief(engine, today: dt.date, max_chars: int = DEFAULT_CHARS):
+def _brief(engine, today: dt.date, max_chars: int = DEFAULT_CHARS, **reader):
     with session_scope(engine) as s:
         return build_brief(s, max_chars=max_chars, today=today, measure_reader=pm.print_measure,
-                           dose_reader=brief_dose, block_reader=brief_block)
+                           dose_reader=brief_dose, block_reader=brief_block, **reader)
 
 
 #: A section's start: a blank line, then its heading.
@@ -739,6 +739,22 @@ def test_part_one_names_the_previous_brief_and_the_writes_since(engine):
     _create(engine, {**MINIMAL["note"], "title": "Fourth"}, clock=CLOCK + dt.timedelta(hours=3))
     assert re.search(r"previous plan_brief call: \d{4}-\d\d-\d\dT\d\d:\d\dZ · plan writes since: 2\n",
                      _brief(engine, TODAY).text)
+
+
+@pytest.mark.parametrize("caller, whose, hours_ago", [
+    ("mcp", " through the plugin", 3), ("coach", " in the app's coach chat", 2),
+    ("cli", "", 1), (None, "", 1),  # no surface: the latest call of any caller
+])
+def test_part_one_counts_from_the_callers_own_previous_call_and_says_whose(engine, caller, whose, hours_ago):
+    assert f"\nprevious plan_brief call{whose}: none recorded\n" in _brief(engine, TODAY, caller=caller).text
+    with session_scope(engine) as s:
+        now = s.execute(select(func.clock_timestamp())).scalar_one()
+        for called_by, hours in (("mcp", 3), ("coach", 2), ("cli", 1)):
+            s.add(ToolCall(tool="plan_brief", called_at=now - dt.timedelta(hours=hours), duration_ms=5, outcome="ok",
+                           caller=called_by))
+    called = f"{now - dt.timedelta(hours=hours_ago):%Y-%m-%dT%H:%MZ}"
+    assert (f"\nprevious plan_brief call{whose}: {called} · plan writes since: 0\n"
+            in _brief(engine, TODAY, caller=caller).text)
 
 
 def test_part_one_counts_input_that_landed_while_the_previous_brief_was_read(engine):
