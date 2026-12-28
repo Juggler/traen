@@ -38,8 +38,8 @@ def rows(athlete) -> list[tuple[str, str]]:
 def stamp(athlete, at: dt.datetime) -> None:
     """Date what the night wrote at the runtime's clock (the database stamps its own, today's)."""
     with use_athlete(athlete), open_session() as s:
-        s.execute(update(CoachMessage).where(CoachMessage.kind.in_(("review", "check", "clock", "reply")),
-                                             CoachMessage.seq > 3).values(created_at=at.replace(tzinfo=None)))
+        s.execute(update(CoachMessage).where(CoachMessage.kind != "athlete", CoachMessage.seq > 3)
+                  .values(created_at=at.replace(tzinfo=None)))
 
 
 def epochs(athlete) -> list[str]:

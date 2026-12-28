@@ -14,6 +14,7 @@ athlete's clock, on Monday between :data:`NIGHT_FROM` and :data:`REVIEW_UNTIL`:
    checks the review against what traen stores (``traen.chat.check``); what it finds goes to the coach as one more
    message, kind ``check``, answered the same way;
 4. then the conversation is compacted again, within :data:`AFTER_REVIEW_WITHIN` of the review and once in a process.
+   An answer to the check that failed holds it up as any failed reply does, until Retry or the athlete's next message.
 
 :data:`PROMPT` is product text (tier 2), the owner's own wording fitted to a Monday-night run: it says that traen
 sent it and that the athlete reads the answer later. A review message is no words of the athlete's: it is not
@@ -30,7 +31,7 @@ from sqlalchemy import select
 
 from traen.chat import compaction, store
 from traen.chat.compaction import NIGHT_FROM, QUIET
-from traen.db.coach_chat_models import TURN_START_KINDS, CoachMessage, CoachThread
+from traen.db.coach_chat_models import CoachMessage, CoachThread
 from traen.timezone import athlete_zone
 
 #: The review starts no later than this hour of Monday morning; a night too busy for it skips the week.
@@ -88,20 +89,15 @@ def _utc(value: dt.datetime) -> dt.datetime:
     return value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)
 
 
-def retry_waits(s, thread: CoachThread) -> bool:
-    """Whether the thread's latest turn is the athlete's own and failed. They may run it again only while it is the
-    latest, so traen sends nothing after it."""
-    turn = store.latest_turn(s, thread)
-    return turn is not None and turn.status == "failed" and s.execute(select(CoachMessage.kind).where(
-        CoachMessage.thread_id == thread.id, CoachMessage.seq == turn.athlete_seq)).scalar() == "athlete"
-
-
 def due_review(s, thread: CoachThread, *, now: dt.datetime) -> bool:
     """Whether this week's review is due now (in the athlete's scope)."""
     monday = _review_night(now)
     if monday is None or not thread.weekly_review or store.active_turn(s, thread) is not None:
         return False
-    if retry_waits(s, thread):
+    latest_turn = store.latest_turn(s, thread)
+    if latest_turn is not None and latest_turn.status == "failed" and s.execute(
+            select(CoachMessage.kind).where(CoachMessage.thread_id == thread.id,
+                                            CoachMessage.seq == latest_turn.athlete_seq)).scalar() == "athlete":
         return False
     last = store.last_message(s, thread)
     if last is None or now - _utc(last.created_at) < QUIET:
@@ -112,6 +108,13 @@ def due_review(s, thread: CoachThread, *, now: dt.datetime) -> bool:
     return latest is None or _utc(latest.created_at) < monday
 
 
+def athlete_wrote_since(s, thread: CoachThread) -> bool:
+    """Whether the athlete has written since the latest review: the conversation is theirs again, and what the night
+    still had to do about the review is not done."""
+    review, written = _latest_review(s, thread), store.previous_athlete_message(s, thread)
+    return review is not None and written is not None and written.seq > review.seq
+
+
 def due_after_review(s, thread: CoachThread, *, now: dt.datetime) -> uuid.UUID | None:
     """The turn the night goes on from, when what follows the review is due: the latest turn, done, that answered
     the review or its check. The review was sent less than :data:`AFTER_REVIEW_WITHIN` ago, the athlete has not
@@ -120,12 +123,7 @@ def due_after_review(s, thread: CoachThread, *, now: dt.datetime) -> uuid.UUID |
     if turn is None or turn.status != "done":
         return None
     review = _latest_review(s, thread)
-    if review is None or now - _utc(review.created_at) > AFTER_REVIEW_WITHIN:
-        return None
-    since = s.execute(select(CoachMessage.kind, CoachMessage.turn_id).where(
-        CoachMessage.thread_id == thread.id, CoachMessage.kind.in_(TURN_START_KINDS), CoachMessage.seq >= review.seq)
-        .order_by(CoachMessage.seq)).all()
-    if since[-1].turn_id != turn.id or any(opening.kind == "athlete" for opening in since):
+    if review is None or now - _utc(review.created_at) > AFTER_REVIEW_WITHIN or athlete_wrote_since(s, thread):
         return None
     epoch = store.current_epoch(s, thread)
     return turn.id if epoch is not None and epoch.first_seq <= review.seq else None

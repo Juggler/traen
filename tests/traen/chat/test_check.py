@@ -461,53 +461,55 @@ async def test_switched_off_the_night_sends_what_it_sent_before(athlete, make_ru
     assert len(checks) == 1 and [r for r in sent[True] if r not in checks] == sent[False]
 
 
-# ── the athlete is up ─────────────────────────────────────────────────────────────────────────────────────────
-async def test_findings_wait_for_the_athletes_own_turn(athlete, fake, make_runtime, clock, pushes, monkeypatch):
-    monkeypatch.setattr(check, "RETRY_EVERY", 0.01)
+# ── what the coach answers, and the athlete who is up ─────────────────────────────────────────────────────────
+async def test_an_answer_to_the_check_that_failed_waits_for_retry_and_the_compaction_for_it(
+        athlete, fake, make_runtime, clock, pushes):
+    """As any failed reply: nothing is summarized over it, and Retry answers what was found with the review at hand."""
+    runtime = make_runtime()
+    await _reviewed(athlete, fake, runtime, clock)
+    fake.add(report(5, WRONG_KM), status_error(529))
+    await _sweep(athlete, runtime, clock)
+    asked = len(fake.requests)
+    await _sweep(athlete, runtime, clock)
+    turn = (await runtime.read(athlete))["turn"]
+    assert (turn["status"], turn["error"]) == ("failed", "overloaded") and _record(athlete) == ("found", None, 5, 1)
+    assert len(fake.requests) == asked and epochs(athlete) == ["start", "nightly"]
+
+    fake.add(text("Corrected."), compaction_reply())
+    await runtime.retry(athlete, uuid.UUID(turn["id"]))
+    await settle(runtime)
+    await _later(athlete, clock)
+    await _sweep(athlete, runtime, clock)
+    assert rows(athlete)[-3:] == [("user", "check"), ("system", "clock"), ("assistant", "reply")]
+    assert epochs(athlete) == ["start", "nightly", "nightly"]
+
+
+@pytest.mark.parametrize("their_turn", ["running", "done"])
+async def test_findings_are_not_sent_once_the_athlete_has_written(
+        athlete, fake, make_runtime, clock, pushes, their_turn):
+    """Their conversation goes on: a message of traen's would stop it, and the plan a finding quotes may have changed
+    on their word since."""
     runtime = make_runtime()
     await _reviewed(athlete, fake, runtime, clock)
     read, answered, asked = asyncio.Event(), asyncio.Event(), len(fake.requests)
-    fake.add(After(read, report(5, WRONG_KM)), After(answered, text("Morning.")), text("Corrected."))
+    fake.add(After(read, report(5, WRONG_KM)), After(answered, text("Morning.")))
     await runtime.sweep_once()
     await _until(lambda: len(fake.requests) == asked + 1)
     await runtime.send(athlete, "Up early")
-    await _until(lambda: len(fake.requests) == asked + 2)
+    if their_turn == "done":
+        answered.set()
+        await _until(lambda: not runtime._turns)
     read.set()
-    await asyncio.sleep(0.1)
-    assert _record(athlete)[0] == "running" and ("user", "check") not in rows(athlete)
+    await _until(lambda: not runtime._checks)
+    assert _record(athlete) == ("found", "athlete_wrote", 5, 1)
     answered.set()
     await settle(runtime)
-    assert rows(athlete)[-6:] == [("user", "athlete"), ("system", "clock"), ("assistant", "reply"),
-                                  ("user", "check"), ("system", "clock"), ("assistant", "reply")]
-    assert _record(athlete) == ("found", None, 5, 1)
-    assert len(pushes) == 2  # the athlete's two answers, not the check's
+    assert rows(athlete)[-3:] == [("user", "athlete"), ("system", "clock"), ("assistant", "reply")]
 
     asked = len(fake.requests)
     await _later(athlete, clock)
     await _sweep(athlete, runtime, clock)
     assert len(fake.requests) == asked  # they are talking: no compaction after this review, as before
-
-
-async def test_findings_never_take_the_athletes_retry_and_say_why_they_were_not_sent(
-        athlete, fake, make_runtime, clock, pushes, monkeypatch):
-    monkeypatch.setattr(check, "RETRY_EVERY", 0.01)
-    monkeypatch.setattr(check, "TIME_LIMIT", dt.timedelta(seconds=1))
-    runtime = make_runtime()
-    await _reviewed(athlete, fake, runtime, clock)
-    read, asked = asyncio.Event(), len(fake.requests)
-    fake.add(After(read, report(5, WRONG_KM)), status_error(529))
-    await runtime.sweep_once()
-    await _until(lambda: len(fake.requests) == asked + 1)
-    turn = (await runtime.send(athlete, "Up early"))["turn"]
-    await _until(lambda: not runtime._turns)
-    read.set()
-    await settle(runtime)
-    assert _record(athlete) == ("found", "time_limit", 5, 1)
-    assert ("user", "check") not in rows(athlete)
-    fake.add(text("Morning."))
-    await runtime.retry(athlete, uuid.UUID(turn["id"]))
-    await settle(runtime)
-    assert rows(athlete)[-1] == ("assistant", "reply")
 
 
 async def test_findings_past_the_cap_keep_their_counts(athlete, fake, make_runtime, clock):

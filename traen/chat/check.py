@@ -13,9 +13,9 @@ it does not go back over its own words. So once a review is answered, and before
 3. **Settle** (:func:`settle`): ``clean``; ``failed`` with a code (the monthly cap, which starts no reading, among
    them), the review left as it is; or ``found``: the findings go to the coach as one ``check`` message that starts
    an ordinary turn (:func:`message`), stored in the transaction that settles the row, so the compaction cannot slip
-   in between. While the athlete's own turn runs, or theirs failed and can be run again, it waits; findings that
-   could not be sent within :data:`TIME_LIMIT` keep their counts, with the reason's code. The coach's answer to them
-   is not checked.
+   in between. Once the athlete has written after the review nothing is sent: it would stop their conversation, and
+   the plan a finding quotes may have changed on their word since. Findings not sent keep their counts, with the
+   reason's code. The coach's answer to them is not checked.
 
 There is no second attempt: a check whose process went away is given up by a later sweep (:func:`settle_lost`,
 ``failed`` / ``interrupted``). The record (``coach_turns.check_*``) and the logs hold codes and counts, never a word
@@ -26,7 +26,6 @@ of the review or of a finding; ``traen chat status`` prints them, and whether th
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import datetime as dt
 import json
 import uuid
@@ -59,15 +58,13 @@ Send = Callable[[str, Callable[..., bool]], Awaitable[str | None]]
 
 CONSUMER = "coach:check"
 CHECK_CALLER = "check"
-#: How long a check may take in all, its wait for a running turn of the athlete's included.
+#: How long a check may take in all.
 TIME_LIMIT = dt.timedelta(minutes=15)
 #: A ``running`` check older than this lost its process: the limit, and a margin for the tool call it may end on.
 LOST_AFTER = TIME_LIMIT + dt.timedelta(minutes=5)
 MAX_REQUESTS = 30
 #: How many findings the coach is sent, and the characters of each quote and value; the rest are counted.
 MAX_LISTED, MAX_CHARS = 10, 400
-#: Seconds until findings that met a running turn are offered again.
-RETRY_EVERY = 20.0
 
 #: The reader's system prompt: product text (tier 2).
 SYSTEM = """\
@@ -353,20 +350,16 @@ def message(findings: list[Finding]) -> str:
     ])
 
 
-async def _deliver(turn_id: uuid.UUID, found: Outcome, text: str, *, send: Send, stop: asyncio.Event) -> str | None:
+async def _deliver(turn_id: uuid.UUID, found: Outcome, text: str, *, send: Send) -> str | None:
     """Send the findings to the coach: None once they are stored, or the code of why they were not."""
 
     def first(s, thread: CoachThread) -> bool:
-        return not review.retry_waits(s, thread) and settle(s, turn_id, found)
+        return not review.athlete_wrote_since(s, thread) and settle(s, turn_id, found)
 
-    while (refused := await send(text, first)) is not None:
-        if refused == "COACH_CAP_REACHED":
-            return "cap"
-        if stop.is_set():
-            return "time_limit"
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), RETRY_EVERY)
-    return None
+    refused = await send(text, first)
+    if refused is None:
+        return None
+    return "cap" if refused == "COACH_CAP_REACHED" else "athlete_wrote"  # a turn that runs now is theirs
 
 
 # ── one check ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -400,7 +393,7 @@ async def _outcome(athlete_id: uuid.UUID, turn_id: uuid.UUID, *, db: Db, send: S
             return Outcome("failed", report)
         outcome = Outcome("found" if report.findings else "clean", None, report.checked, len(report.findings))
         if report.findings:
-            refused = await _deliver(turn_id, outcome, message(report.findings), send=send, stop=stop)
+            refused = await _deliver(turn_id, outcome, message(report.findings), send=send)
             outcome = outcome._replace(error=refused)
         return outcome
     except ChatCallFailed as exc:

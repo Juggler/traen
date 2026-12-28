@@ -181,8 +181,8 @@ class TraenSettings(BaseSettings):
     # in the app's background. Off only in the test suite (tests/traen/conftest.py), as the shoe sweep.
     coach_sweep: bool = True
     # The check of the weekly review (traen.chat.check): in the night, once the review is answered, one fresh
-    # reader holds it to what traen stores (about half a dollar an athlete a week). Off, the night runs exactly
-    # as it did without it.
+    # reader holds it to what traen stores (an estimated 0.5 to 0.9 USD an athlete a week; Stats shows the real
+    # cost). Off, the night runs exactly as it did without it.
     coach_review_check: bool = True
     # The PubMed MCP server the coach's literature tools call (the one the claude.ai connector uses).
     coach_pubmed_url: str = "https://pubmed.mcp.claude.com/mcp"

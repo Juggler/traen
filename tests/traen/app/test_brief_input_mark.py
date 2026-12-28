@@ -300,7 +300,8 @@ def _about(caller: str) -> list[str]:
 
 
 def test_a_brief_one_coach_read_hides_nothing_new_from_the_other(app):
-    """The plugin's Claude and the app's coach both read briefs: each counts from its own previous one."""
+    """The plugin's Claude and the app's coach both read briefs: each counts from its own previous one. What the
+    reader that checks the weekly review reads (``traen.chat.check``) counts for neither."""
     whose = {"coach": "in the app's coach chat", "mcp": "through the plugin"}
     for caller in ("mcp", "coach"):  # the coach's first, though the plugin's Claude has just read one
         assert _about(caller)[-1] == f"previous plan_brief call {whose[caller]}: none recorded"
@@ -314,6 +315,7 @@ def test_a_brief_one_coach_read_hides_nothing_new_from_the_other(app):
         s.execute(update(AthleteInput).where(AthleteInput.kind == "comment").values(at=now - dt.timedelta(hours=1)))
     written = mcp_result(SUBJECT, "put_plan_items", {"items": [item(NOTE)], "reason": "made-up reason"})
     assert not written.is_error, written.output
+    assert _about("check")[-1] == "previous plan_brief call: none recorded"
     for caller, said in whose.items():  # the coach reads it first; it is still new to the plugin's Claude
         called, news = _about(caller)[-2:]
         assert called.startswith(f"previous plan_brief call {said}: 20") and called.endswith(" · plan writes since: 1")
