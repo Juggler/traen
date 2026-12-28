@@ -26,7 +26,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from traen.app.surface import write_author
+from traen.app.surface import current_tool_caller, write_author
 from traen.app.tools.entry import athlete_scope, request_memo, scoped_session, tool_entry
 from traen.app.tools.plan_gate import BriefToken, PlanId, input_moved, refused, refused_when_busy, signed_marks
 from traen.coach.items.checks import ItemWarning
@@ -127,7 +127,9 @@ def _item_yaml(item_id: str, kind: str, status: str, content: dict) -> str:
 # "block": the authoring contract's word for a set), and the goals and phase before the rules (D225):
 # what Claude reads first and most of draws its attention (agent-patterns E-A44, E-A106). The token
 # also signs the athlete's input mark, so a write after the athlete answered, commented, reported or
-# ticked is refused until a brief read it. max_chars bounds the cuttable part only: the dose, the
+# ticked is refused until a brief read it. What is new since the previous brief is counted from this
+# caller's own: the plugin's Claude and the app's coach both read briefs, and one's must not hide what
+# is new from the other. max_chars bounds the cuttable part only: the dose, the
 # weeks back and ahead, rules in force (another phase's keeps an id line, D154), open episodes,
 # injuries closed in the year (cut to their ids at the most, D242) and what is due print (WORKLOG
 # D138), but the check-ins, cut to one line only when nothing fits with them whole
@@ -155,7 +157,7 @@ def plan_brief(
     # printed measure the threshold pipeline; under the memo each day's reads are made once.
     with athlete_scope() as athlete_id, scoped_session(memo="bounded") as session:
         brief = build_brief(session, max_chars=max_chars, today=athlete_today(), measure_reader=print_measure,
-                            dose_reader=brief_dose, block_reader=brief_block)
+                            dose_reader=brief_dose, block_reader=brief_block, caller=current_tool_caller())
     return PlanBriefResult(brief=brief.text, brief_token=sign(athlete_id, brief.stamp, brief.inputs),
                            chars=brief.chars, over_budget=brief.over_budget).model_dump()
 

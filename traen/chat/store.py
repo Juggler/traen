@@ -151,5 +151,10 @@ def text_of(content: list | str) -> str:
                        and b.get("text"))
 
 
+def says_nothing(content: list) -> bool:
+    """Whether a reply holds neither a tool call nor a word: only thinking, blank text, or no block at all."""
+    return not text_of(content).strip() and not any(b.get("type") == "tool_use" for b in content)
+
+
 def month_start(now: datetime) -> datetime:
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)

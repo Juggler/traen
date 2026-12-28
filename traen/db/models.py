@@ -56,6 +56,9 @@ class RawActivity(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
     provider: Mapped[str] = mapped_column(String(50), nullable=False)
     provider_activity_id: Mapped[str] = mapped_column(String(255), nullable=False)
     raw_data: Mapped[dict] = mapped_column(JSON, nullable=False)
+    # The insert's own moment: both writers pass `clock_timestamp()`. The default is the transaction's start, and a
+    # sync downloads an activity's files inside that transaction, so by it a new activity reads as older than what
+    # happened meanwhile (the coach chat counts what came in since a message: traen.chat.clock).
     ingested_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
     processed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     generated_by: Mapped[str] = mapped_column(String(50), nullable=False)

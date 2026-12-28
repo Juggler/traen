@@ -251,12 +251,12 @@ def athlete_day(started_at: dt.datetime, tz: dt.tzinfo | None = None) -> dt.date
     return _aware_utc(started_at).astimezone(tz or athlete_zone()).date()
 
 
-def utc_stamp() -> str:
-    """Now as the ISO-8601 TEXT stamp the text-stamp columns hold (``created_at``,
+def utc_stamp(at: dt.datetime | None = None) -> str:
+    """Now, or ``at``, as the ISO-8601 TEXT stamp the text-stamp columns hold (``created_at``,
     ``updated_at``, ``answered_at``, ``ts`` and the rest): UTC, with its offset. The one
-    writer of that shape, which :func:`athlete_day_of_stamp` dates and the plan's
-    revision reads compare as text (``traen.coach.items.brief``)."""
-    return dt.datetime.now(dt.timezone.utc).isoformat()
+    writer of that shape, which :func:`athlete_day_of_stamp` dates and the reads of what is
+    new since an instant compare as text (``traen.coach.items.brief``, ``traen.plan.changes``)."""
+    return (dt.datetime.now(dt.timezone.utc) if at is None else _aware_utc(at)).astimezone(dt.timezone.utc).isoformat()
 
 
 def athlete_day_of_stamp(stamp: str | None, tz: dt.tzinfo | None = None) -> dt.date | None:

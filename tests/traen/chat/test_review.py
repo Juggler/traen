@@ -13,8 +13,8 @@ import uuid
 import pytest
 from sqlalchemy import select, update
 
+from tests.traen.chat.fakes import Reply, settle, status_error, text, tool_call
 from tests.traen.chat.fakes import compaction as compaction_reply
-from tests.traen.chat.fakes import settle, status_error, text, tool_call
 from traen.chat import compaction, review, store
 from traen.chat import runtime as runtime_module
 from traen.chat.tools import CoachTools, ReadConversation, ToolOutcome, read_conversation
@@ -115,6 +115,24 @@ async def test_the_night_after_sunday_compacts_sends_the_review_and_compacts_aft
     await settle(runtime)
     assert len(fake.requests) == asked  # once a week: nothing more tonight
     assert [kind for _, kind in _rows(athlete)].count("review") == 1
+
+
+async def test_an_empty_review_is_asked_for_again_the_same_night(athlete, fake, make_runtime, clock, pushes):
+    """Nobody is awake to press Retry, and an empty answer would leave the week unreviewed."""
+    runtime = make_runtime()
+    fake.add(text("Answer 1."))
+    await runtime.send(athlete, "How was my week?")
+    await settle(runtime)
+    _switch_on(athlete)
+    clock["now"] = _next_monday_night(clock["now"])
+    fake.add(compaction_reply(), Reply([{"type": "thinking", "thinking": "", "signature": "sig-1"}]),
+             text("Verdict: the week stands."))
+    await runtime.sweep_once()
+    await settle(runtime)
+    assert _rows(athlete)[-3:] == [("user", "review"), ("system", "clock"), ("assistant", "reply")]
+    page = await runtime.read(athlete)
+    assert page["turn"]["status"] == "done"
+    assert page["messages"][-1]["parts"] == [{"type": "text", "text": "Verdict: the week stands."}]
 
 
 async def test_the_review_is_named_as_traens_in_the_conversation_and_never_searched(

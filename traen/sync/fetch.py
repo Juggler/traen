@@ -390,6 +390,7 @@ def _upsert_raw_activity(
         detail_data=detail_data,
         weather_data=weather_data,
         generated_by="sync",
+        ingested_at=func.clock_timestamp(),
         fit_attempts=(MAX_FIT_ATTEMPTS if fit_settled else 1) if (fit_attempted and fit_bytes is None) else 0,
     )
     db.add(raw)

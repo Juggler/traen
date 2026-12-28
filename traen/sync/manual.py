@@ -285,6 +285,7 @@ def log_manual_activity(
         provider_activity_id=key,
         raw_data=log.model_dump(mode="json"),
         generated_by=log.source,
+        ingested_at=func.clock_timestamp(),
         processed=False,
         completion_claim=completion_claim,
     )

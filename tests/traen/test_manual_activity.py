@@ -14,7 +14,7 @@ import zoneinfo
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import DBAPIError
 
 import traen.timezone as tz
@@ -131,6 +131,15 @@ def test_reported_fields_land_on_the_result(engine):
         assert act.rpe == 6 and act.workout_rpe is None
         assert act.athlete_notes == "Felt strong"
         assert act.avg_pace == "6:00"  # 60 min / 10 km
+
+
+def test_a_log_is_stamped_as_it_is_stored_not_as_its_transaction_began(engine):
+    """A message the athlete sent between the two would hide the log from the coach (``traen.chat.clock``)."""
+    with session_scope(engine) as session:
+        assert session.execute(select(RawActivity.id)).all() == []  # the transaction is open from here
+        before = session.execute(select(func.clock_timestamp())).scalar_one()
+        log_manual_activity(session, _log())
+        assert session.execute(select(RawActivity.ingested_at > before)).scalar_one()
 
 
 def test_duplicate_guard_same_day(engine):

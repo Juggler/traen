@@ -51,7 +51,7 @@ class ToolCall(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
     (``traen.app.mcp.calls.record_call``) writes the row from where every call passes
     (``traen.app.mcp.toolspec._make_handler``), for ``/mcp`` and ``traen tool``, failing open;
     ``calls.outcome_of`` says when a call is ``refused`` and when it is an ``error``, and
-    ``calls.refusal_code_of`` which code a refusal carries. The brief reads the athlete's last
+    ``calls.refusal_code_of`` which code a refusal carries. The brief reads its caller's last
     answered ``plan_brief`` call (``traen.coach.items.brief``).
     """
 

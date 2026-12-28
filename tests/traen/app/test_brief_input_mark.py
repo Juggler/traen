@@ -5,13 +5,15 @@ that the athlete makes in the app between ``plan_brief`` and a plan write makes 
 ``STALE_BRIEF``, in one sentence naming ``list_interactions`` and ``recent_activities``, and writes
 nothing; a new brief writes again. What the athlete's Claude records itself through a tool does not move the
 mark, and neither does a session write. Part 1 of the next brief counts the athlete's input since the
-previous one, by kind, and leaves Claude's out. Driven as the athlete's Claude calls the tools
-(``/mcp``'s handler) and as the dashboard calls its routes. Invented text only.
+previous one, by kind, and leaves Claude's out; the plugin's Claude and the app's coach each count from
+their own previous brief. Driven as the athlete's Claude calls the tools (``/mcp``'s handler) and as the
+dashboard calls its routes. Invented text only.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import re
 
@@ -31,12 +33,15 @@ from tests.traen.app.plan_tool_calls import (
     session_item,
     state,
 )
+from tests.traen.mcp_calls import mcp_result
 from tests.traen.plan_seed import seed_week
 from traen.app.tools.plan_gate import RETRY_WITH_TOKEN
+from traen.db.coach_models import PlanRevision
 from traen.db.context import use_athlete
 from traen.db.interactions_models import AthleteInput
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user
+from traen.db.tool_call_models import ToolCall
 from traen.interactions.input_log import ATHLETE_WROTE, NEWS_LINE_MAX, NEWS_SHOWN, input_mark
 from traen.timezone import athlete_today
 
@@ -266,7 +271,7 @@ def test_a_session_write_moves_no_mark_and_the_item_writes_token_keeps_the_one_i
 
 def test_part_one_counts_the_athletes_input_since_the_previous_brief_and_not_claudes(app):
     client = app["client"]
-    assert "previous plan_brief call: none recorded" in ok("plan_brief", {})["brief"]
+    assert "previous plan_brief call through the plugin: none recorded" in ok("plan_brief", {})["brief"]
     # The fixture's ticks came well before the first brief, past the window's slack: nothing since it.
     with use_athlete(app["aid"]), open_session() as s:
         s.execute(update(AthleteInput).values(at=dt.datetime.now(dt.UTC) - dt.timedelta(hours=1)))
@@ -285,3 +290,34 @@ def test_part_one_counts_the_athletes_input_since_the_previous_brief_and_not_cla
     assert ("athlete's input in the app since: check-in answers 1 · session comments 2 · session reports 1 · "
             "activities ticked, logged or taken back 1 (list_interactions and recent_activities read it)") in about
     assert "made-up" not in about
+
+
+def _about(caller: str) -> list[str]:
+    """Part 1 of the brief ``caller`` reads, by line."""
+    result = mcp_result(SUBJECT, "plan_brief", {}, caller=caller, fill_brief=False)
+    assert not result.is_error, result.output
+    return json.loads(result.output)["brief"].split("\n\n")[0].splitlines()
+
+
+def test_a_brief_one_coach_read_hides_nothing_new_from_the_other(app):
+    """The plugin's Claude and the app's coach both read briefs: each counts from its own previous one."""
+    whose = {"coach": "in the app's coach chat", "mcp": "through the plugin"}
+    for caller in ("mcp", "coach"):  # the coach's first, though the plugin's Claude has just read one
+        assert _about(caller)[-1] == f"previous plan_brief call {whose[caller]}: none recorded"
+    now = dt.datetime.now(dt.UTC)
+    with use_athlete(app["aid"]), open_session() as s:  # both read two hours ago, after the fixture's plan and ticks
+        s.execute(update(ToolCall).values(called_at=now - dt.timedelta(hours=2)))
+        s.execute(update(AthleteInput).values(at=now - dt.timedelta(hours=3)))
+        s.execute(update(PlanRevision).values(ts=(now - dt.timedelta(hours=3)).isoformat()))
+    app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": "made-up comment"})
+    with use_athlete(app["aid"]), open_session() as s:
+        s.execute(update(AthleteInput).where(AthleteInput.kind == "comment").values(at=now - dt.timedelta(hours=1)))
+    written = mcp_result(SUBJECT, "put_plan_items", {"items": [item(NOTE)], "reason": "made-up reason"})
+    assert not written.is_error, written.output
+    for caller, said in whose.items():  # the coach reads it first; it is still new to the plugin's Claude
+        called, news = _about(caller)[-2:]
+        assert called.startswith(f"previous plan_brief call {said}: 20") and called.endswith(" · plan writes since: 1")
+        assert news.startswith("athlete's input in the app since: session comments 1 (")
+    for caller in whose:  # and new to neither once it has read it
+        called, news = _about(caller)[-2:]
+        assert called.endswith(" · plan writes since: 0") and news == "athlete's input in the app since: none"

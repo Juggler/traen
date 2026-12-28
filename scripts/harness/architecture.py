@@ -1772,7 +1772,9 @@ def check_chat_reads_through_tools(fences: tuple[Fence, ...] | None = None, pack
     Why: the chat sends what its tools return to a model, as the athlete's own Claude does (D298), so the tools'
     gates and the call record must stand between the model and the store; a direct read in the chat's own code
     (its prompt, clock line, search or compaction) would be an unrecorded, ungated route. Fix: read it through a
-    published tool the coach calls, or leave it out. `fences` and `package` are for the check's own tests.
+    published tool the coach calls, or leave it out. One number passes beside the tools, on purpose: how many plan
+    changes others made (`traen.plan.changes`, for the clock line), which says nothing a row holds. `fences` and
+    `package` are for the check's own tests.
     """
     name = "chat-reads-through-tools"
     modules = sorted((_paths.ROOT / (package or CHAT_PACKAGE)).glob("*.py"))

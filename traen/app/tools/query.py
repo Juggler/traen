@@ -12,6 +12,7 @@ from typing import Annotated
 from pydantic import Field
 
 from traen.analytics.training_query.sqlite_run import MAX_ROWS
+from traen.app.surface import given_up
 from traen.app.tools.entry import tool_entry
 from traen.refusal import Refused
 
@@ -48,4 +49,4 @@ def query_training_data(
     if not 1 <= max_rows <= MAX_ROWS:
         raise Refused(f"max_rows must be 1 to {MAX_ROWS:,}")
     with tool_entry() as session:
-        return answer(session, sql, max_rows)
+        return answer(session, sql, max_rows, given_up=given_up)

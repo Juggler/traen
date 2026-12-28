@@ -4,11 +4,12 @@ A tool call names its calling surface — the athlete's own Claude on /mcp (``mc
 in-app coach chat (``coach``, ``traen.chat``) — and every tool write takes its author from
 it (``write_author``, ``write-authors``). The handler (``traen.app.mcp.toolspec``) captures
 the surface in its closure, like the subject (``traen.db.tenancy``), and sets it with
-``use_tool_caller``.
+``use_tool_caller``. A surface whose athlete can stop a reply says so with ``use_given_up``.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -44,6 +45,28 @@ def current_tool_caller() -> str | None:
     return _current_tool_caller.get()
 
 
+# Whether the caller still wants the answer: the coach chat sets it to its Stop (traen.chat.runtime). A tool call
+# runs to its end whatever it says, so that what is recorded and what the history holds agree; only a wait that
+# has not begun its work asks (traen.analytics.training_query.service).
+_given_up: ContextVar[Callable[[], bool] | None] = ContextVar("given_up", default=None)
+
+
+def given_up() -> bool:
+    """Whether this tool call's caller has stopped waiting for its answer."""
+    asked = _given_up.get()
+    return asked is not None and asked()
+
+
+@contextmanager
+def use_given_up(asked: Callable[[], bool]):
+    """Scope a block to a caller that ``asked`` says has given up or not (read from the tool's worker thread)."""
+    token = _given_up.set(asked)
+    try:
+        yield
+    finally:
+        _given_up.reset(token)
+
+
 def write_author() -> str:
     """Who made this write, as every tool records it: the calling surface, ``mcp`` (the
     athlete's own Claude on /mcp, ``traen.app.mcp``) or ``coach`` (the in-app coach chat,
@@ -64,13 +87,17 @@ def write_author() -> str:
 _CHANNELS = {"coach": "chat"}
 
 
+def channel_of(author: str) -> str:
+    """The ``source`` on the records of the athlete's words that ``author`` enters (:data:`_CHANNELS`)."""
+    return _CHANNELS.get(author, author)
+
+
 def write_channel() -> str:
     """The coarse ``source`` a record of the athlete's words carries: ``mcp`` for the athlete's
     own Claude, ``chat`` for the in-app coach chat. The dashboard's own routes pass
     ``dashboard`` themselves; a tool never does. A call with no surface is refused
     (:class:`NoSurfaceError`)."""
-    author = write_author()
-    return _CHANNELS.get(author, author)
+    return channel_of(write_author())
 
 
 @contextmanager

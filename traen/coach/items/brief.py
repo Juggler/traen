@@ -2,10 +2,12 @@
 
 :func:`build_brief` assembles, in this order:
 
-1. **about itself**: when it was built, the previous ``plan_brief`` call (the latest answered
-   ``tool_calls`` row), the plan writes since (distinct write ids in both revision tables) and the
-   athlete's own input in the app since, counted by kind (``traen.interactions.input_log``: what
-   the athlete made, never what their Claude recorded through a tool; counts only, never text).
+1. **about itself**: when it was built, its reader's own previous ``plan_brief`` call (the latest
+   answered ``tool_calls`` row of the same ``caller``, named by :data:`CALLED_FROM`), the plan writes
+   since (distinct write ids in both revision tables) and the athlete's own input in the app since,
+   counted by kind (``traen.interactions.input_log``: what the athlete made, never what their Claude
+   recorded through a tool; counts only, never text). The reader's own, because two coaches read
+   briefs, the plugin's Claude and the app's coach: what one has read is still new to the other.
    That window opens where the previous call began, not where it was recorded (:func:`_input_window`);
 2. **the training dose** (``dose_reader``): the state and this ISO week's and the next's dose, as
    ``put_sessions`` answers them (review item 2, WORKLOG D200): what the plan is for and what it does
@@ -1226,7 +1228,12 @@ def _section(title: str, lines: list[str]) -> str:
     return f"== {title} ==\n" + ("\n".join(lines) if lines else "none")
 
 
-def _about(ctx: _Context, built: dt.datetime) -> list[str]:
+#: Whose previous call part 1 counts from, in its words, by the call's ``caller`` (``traen.app.surface``);
+#: any other caller, or none, is not named.
+CALLED_FROM = {"mcp": " through the plugin", "coach": " in the app's coach chat"}
+
+
+def _about(ctx: _Context, built: dt.datetime, caller: str | None) -> list[str]:
     lines = [f"plan brief · built {built.strftime('%Y-%m-%dT%H:%MZ')} · athlete's day {ctx.today.isoformat()}"]
     if ctx.unreadable:
         named = ", ".join(ctx.unreadable[:UNREADABLE_NAMED])
@@ -1237,13 +1244,16 @@ def _about(ctx: _Context, built: dt.datetime) -> list[str]:
         lines.append(f"{ctx.unreadable_closed} closed or withdrawn items unreadable")
     # The last one answered: a refused or failed call was never read. Of two recorded at one instant,
     # the longer, which began first, so the input window is the wider; the id makes the pick stable.
+    answered = select(ToolCall.called_at, ToolCall.duration_ms).where(
+        ToolCall.tool == "plan_brief", ToolCall.outcome == "ok")
+    if caller is not None:
+        answered = answered.where(ToolCall.caller == caller)
     previous = ctx.session.execute(
-        select(ToolCall.called_at, ToolCall.duration_ms)
-        .where(ToolCall.tool == "plan_brief", ToolCall.outcome == "ok")
-        .order_by(ToolCall.called_at.desc(), ToolCall.duration_ms.desc(), ToolCall.id).limit(1)
+        answered.order_by(ToolCall.called_at.desc(), ToolCall.duration_ms.desc(), ToolCall.id).limit(1)
     ).first()
+    said = f"previous plan_brief call{CALLED_FROM.get(caller, '')}"
     if previous is None:
-        lines.append("previous plan_brief call: none recorded")
+        lines.append(f"{said}: none recorded")
         return lines
     last = previous.called_at
     writes = set(ctx.session.execute(select(PlanItemRevision.write_id).where(PlanItemRevision.ts > last)).scalars())
@@ -1254,7 +1264,7 @@ def _about(ctx: _Context, built: dt.datetime) -> list[str]:
             PlanRevision.write_id.is_not(None), PlanRevision.ts >= last.date().isoformat())).all():
         if _instant(ts) > last:
             writes.add(write_id)
-    lines.append(f"previous plan_brief call: {last.strftime('%Y-%m-%dT%H:%MZ')} · plan writes since: {len(writes)}")
+    lines.append(f"{said}: {last.strftime('%Y-%m-%dT%H:%MZ')} · plan writes since: {len(writes)}")
     lines.append(_input_line(inputs_since(ctx.session, _input_window(last, previous.duration_ms))))
     return lines
 
@@ -1318,10 +1328,12 @@ def drift_list(drift: list[tuple[str, str]], *, cut: bool = False) -> list[str]:
 
 def build_brief(
     session: Session, *, max_chars: int = DEFAULT_CHARS, today: dt.date, measure_reader: MeasureReader,
-    dose_reader: PartReader, block_reader: PartReader,
+    dose_reader: PartReader, block_reader: PartReader, caller: str | None = None,
 ) -> Brief:
     """The brief for the athlete the session is scoped to, on ``today``, cut to ``max_chars``
-    (the module docstring). ``max_chars`` lies in ``MIN_CHARS`` … ``MAX_CHARS``."""
+    (the module docstring). ``max_chars`` lies in ``MIN_CHARS`` … ``MAX_CHARS``. ``caller`` is the
+    surface that reads it, as the call record names it; None, off a tool call, counts part 1 from
+    the latest call of any."""
     if not MIN_CHARS <= max_chars <= MAX_CHARS:
         raise Refused(f"max_chars is {max_chars}; it lies in {MIN_CHARS} to {MAX_CHARS}")
     built = dt.datetime.now(dt.UTC)
@@ -1342,7 +1354,7 @@ def build_brief(
     held = rules_in_force(ctx) + open_episodes(ctx)
     standing = {short: _section(STANDING_HEADING, held + closed_injuries(ctx, short=short)) for short in (False, True)}
     parts_2_and_3 = _section("training dose", dose) + "\n\n" + _section(WEEKS_HEADING, block) + "\n\n"
-    about = _about(ctx, built)
+    about = _about(ctx, built, caller)
     shown_never_cut = set(ctx.shown)
     coming_rows = _coming_due(ctx)
     shown_fixed = set(ctx.shown)

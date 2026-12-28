@@ -14,6 +14,12 @@ on one before the next athlete message (``store.close_open_reply``), so the hist
 request. While it runs it beats (``heartbeat_at``); a running turn whose beat is stale lost its process and the
 sweep runs it again, at most :data:`MAX_ATTEMPTS` times in all.
 
+**An empty reply is never an answer**: one that ends with no tool call and no words (only thinking, say) would
+end the turn ``done`` with nothing on the screen. It stays out of the stored history (its cost is in the ledger
+like any request's). When it stopped normally the same request, byte for byte, is sent once more in the turn:
+the weekly review runs at night, when nobody can press Retry. One that was cut off or refused, or a second
+empty one, fails the turn with a code (``empty``, or why it stopped), and Retry goes on from where it stood.
+
 **The sweep** (every :data:`SWEEP_EVERY`) adopts such turns, runs the nightly compaction where it is due
 (``traen.chat.compaction``), then the weekly review and the compaction after it (``traen.chat.review``). A size
 compaction starts after a reply passes ``coach_compact_at_tokens``.
@@ -35,6 +41,7 @@ import anyio
 import structlog
 from sqlalchemy import select, update
 
+from traen.app.surface import use_given_up
 from traen.chat import cap, compaction, display, review, store
 from traen.chat.clock import clock_line
 from traen.chat.hub import Hub, LiveReply
@@ -393,10 +400,12 @@ class ChatRuntime:
 
     async def _rounds(self, athlete_id: uuid.UUID, turn_id: uuid.UUID, subject: str | None, stop: asyncio.Event,
                       live: LiveReply) -> tuple[str, str | None, str]:
-        """Rounds until the turn ends: its status, error code, and the unsaved text a stop leaves."""
+        """Rounds until the turn ends: its status, error code, and the unsaved text a stop leaves. An empty reply
+        is not stored, and its request is sent once more in the turn (the module docstring)."""
         thread_id = await self._db(athlete_id, lambda s: store.thread_of(s).id)
         tools = CoachTools(athlete_id=athlete_id, subject=subject, thread_id=thread_id,
                            pubmed_url=self.settings.coach_pubmed_url)
+        sent_again = False
         for _ in range(MAX_ROUNDS):
             if stop.is_set():
                 return "stopped", None, ""
@@ -420,16 +429,25 @@ class ChatRuntime:
                 continue
             if last is not None and last.role == "assistant":
                 return "done", None, ""
-            live.reset(parts)
-            try:
-                result = await self._request(athlete_id, subject, epoch, rows, live, stop)
-            except ChatCallFailed as exc:
-                logger.warning("coach_request_failed", code=exc.code, status=exc.status)
-                return "failed", exc.code, ""
-            if result.stopped:
-                return "stopped", None, self._seen_text(result)
-            if not result.content:
-                return "failed", (result.stop_reason or "empty")[:40], ""
+            while True:
+                live.reset(parts)
+                try:
+                    result = await self._request(athlete_id, subject, epoch, rows, live, stop)
+                except ChatCallFailed as exc:
+                    logger.warning("coach_request_failed", code=exc.code, status=exc.status)
+                    return "failed", exc.code, ""
+                if result.stopped:
+                    return "stopped", None, self._seen_text(result)
+                if not store.says_nothing(result.content):
+                    break
+                if stop.is_set():
+                    return "stopped", None, ""
+                normal = result.stop_reason in (None, "end_turn")
+                send_again = normal and not sent_again
+                logger.warning("coach_reply_empty", stop_reason=result.stop_reason, sent_again=send_again)
+                if not send_again:
+                    return "failed", "empty" if normal else result.stop_reason[:40], ""
+                sent_again = True  # from the epoch and rows above, not read again: the same request
             usage = _usage_dict(result.usage)
 
             def save(s):
@@ -504,7 +522,8 @@ class ChatRuntime:
         for call in calls:
             at = index.get(call.get("id"))
             if run and not stop.is_set():
-                outcome = await tools.call(call.get("name") or "", call.get("input"))
+                with use_given_up(stop.is_set):  # ends a call that waits its turn; one that has begun runs to its end
+                    outcome = await tools.call(call.get("name") or "", call.get("input"))
                 text, is_error = outcome.text, outcome.is_error
             else:
                 text, is_error = store.TOOL_NOT_RUN, True
