@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from sqlalchemy import event
@@ -23,6 +24,7 @@ from structlog.testing import capture_logs
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.candidate_fixtures import add_candidate
+from tests.traen.mcp_calls import mcp_call
 from tests.traen.plan_seed import seed_week
 from traen.analytics import duration_curve
 from traen.analytics.sanity import SanityVerdict, check_pace
@@ -371,16 +373,66 @@ def test_a_statement_holding_a_lone_surrogate_is_refused_and_logged_by_its_diges
     assert line["error"] == "SQL_REFUSED" and line["sql_chars"] == 10 and len(line["sql_sha"]) == 12
 
 
-def test_a_busy_process_refuses_rather_than_queue(monkeypatch):
+def _waiting() -> int:
+    """How many calls wait for their turn now."""
+    return service.WAITING_MAX - service._PLACES._value
+
+
+def _until(predicate, what: str) -> None:
+    deadline = time.monotonic() + 20
+    while not predicate():
+        assert time.monotonic() < deadline, f"never: {what}"
+        time.sleep(0.01)
+
+
+def _logged(logs: list[dict]) -> dict:
+    (line,) = [entry for entry in logs if entry["event"] == "training_query"]
+    return line
+
+
+def test_a_call_waits_its_turn_and_the_log_says_how_long():
     _seed_alice()
+    with capture_logs() as logs, ThreadPoolExecutor(1) as pool:
+        with service._LOCK:  # another query runs
+            call = pool.submit(_rows, ALICE, "SELECT 1")
+            _until(lambda: _waiting() == 1, "the call waits")
+            time.sleep(0.1)
+        assert call.result(timeout=60) == [[1]]
+    line = _logged(logs)
+    assert line["error"] is None and 100 <= line["waited_ms"] <= line["ms"]
+
+
+def test_a_waiting_call_holds_no_database_connection():
+    _seed_alice()
+    with ThreadPoolExecutor(1) as pool:
+        with service._LOCK:
+            call = pool.submit(mcp_call, ALICE, "query_training_data", {"sql": "SELECT 1"})
+            _until(lambda: _waiting() == 1, "the call waits")
+            _until(lambda: get_engine().pool.checkedout() == 0, "no connection is out while it waits")
+        assert call.result(timeout=60)["rows"] == [[1]]
+
+
+def test_a_wait_that_runs_out_is_refused_and_gives_its_place_back(monkeypatch):
+    provision_user(ALICE)
     monkeypatch.setattr(service, "LOCK_WAIT_SECONDS", 0.05)
-    service._LOCK.acquire()
+    with service._LOCK, capture_logs() as logs, pytest.raises(CodedRefused) as refused:
+        _ask(ALICE, "SELECT 1")
+    assert refused.value.code == "BUSY" and _waiting() == 0
+    line = _logged(logs)
+    assert line["error"] == "BUSY" and line["waited_ms"] >= 50
+
+
+def test_a_call_past_the_ones_that_may_wait_is_refused_at_once():
+    provision_user(ALICE)
+    for _ in range(service.WAITING_MAX):
+        assert service._PLACES.acquire(blocking=False)
     try:
-        with pytest.raises(CodedRefused) as refused:
+        with service._LOCK, capture_logs() as logs, pytest.raises(CodedRefused) as refused:
             _ask(ALICE, "SELECT 1")
     finally:
-        service._LOCK.release()
+        service._PLACES.release(service.WAITING_MAX)
     assert refused.value.code == "BUSY"
+    assert _logged(logs)["waited_ms"] < service.LOCK_WAIT_SECONDS * 1000 / 2
 
 
 def test_direct_calls_are_held_to_the_schema():
