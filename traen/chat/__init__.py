@@ -3,7 +3,7 @@
 The athlete talks to their coach on the Coach screen; the coach reads their training and writes their plan
 through traen's published tools, as the athlete's own Claude does through the plugin, and the two coaches
 share the plan (each write is labelled with who made it: ``coach`` here, ``mcp`` there). The chat is traen's
-third model call. Its rules, each said once, here:
+third model call, the check of its weekly review the fourth. Its rules, each said once, here:
 
 - **One thread per athlete, stored whole** (``traen/db/coach_chat_models.py``). Every Messages API message is
   kept verbatim and append-only, because a thinking block is valid only after the exact history that
@@ -20,16 +20,17 @@ third model call. Its rules, each said once, here:
   background once a request passes ``coach_compact_at_tokens``; the summary block starts the next epoch.
   A release's new prompt and tools land at the nightly compaction.
 - **The weekly review** (``review``): in the night after Sunday, after that night's compaction, traen sends
-  the review the owner wrote as a turn of its own (a ``review`` message, not the athlete's words), and
-  compacts again once it is answered.
+  the review the owner wrote as a turn of its own (a ``review`` message, not the athlete's words). Once it is
+  answered, a fresh reader without the conversation checks the answer against what traen stores (``check``), what
+  it finds goes to the coach as one more turn (a ``check`` message), and traen compacts again.
 - **Search** (``tools``): ``search_conversation`` and ``read_conversation`` find and read any message of the
   thread, with its date, so nothing the athlete said is lost to a summary.
 - **Tools**: the 33 published traen tools, called in process as the athlete (``caller="coach"``, same gates
   and row-level security), the two chat tools, ``read_training_evidence`` (the plugin's evidence skill), and
   PubMed, which traen proxies (``pubmed``).
-- **Cost**: every request is one ``llm_cost_events`` row (consumer ``coach:turn`` or ``coach:compact``); a
-  thread's ``monthly_cap_usd`` bounds a calendar month's spend (``cap``).
+- **Cost**: every request is one ``llm_cost_events`` row (consumer ``coach:turn``, ``coach:compact`` or
+  ``coach:check``); a thread's ``monthly_cap_usd`` bounds a calendar month's spend (``cap``).
 
 What the athlete sees comes from ``display``; the web routes are ``traen.app.coach_api``; the process-level
-runner (adoption at boot, the sweep: nightly compaction and the weekly review) is ``runtime``.
+runner (adoption at boot, the sweep: nightly compaction, the weekly review and its check) is ``runtime``.
 """

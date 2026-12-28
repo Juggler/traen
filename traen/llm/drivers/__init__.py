@@ -22,7 +22,8 @@ Two verbs:
 - **chat** — ONE streamed Messages API request of the in-app coach chat (``traen.chat``, D298): the
   request is the chat's own, written whole by ``traen.chat.request`` (its cache breakpoints, a
   ``compaction`` block or parameter, thinking settings, beta names), because a chat thread is
-  Anthropic's wire format by design and is stored verbatim. The driver streams it, hands each block's
+  Anthropic's wire format by design and is stored verbatim. The check of the chat's weekly review sends
+  its tool rounds the same way (``traen.chat.check``). The driver streams it, hands each block's
   start, text and progress note to the caller as it comes, stops when asked, and returns the content
   blocks exactly as the API sent them. Anthropic only (:func:`get_chat_driver`).
 

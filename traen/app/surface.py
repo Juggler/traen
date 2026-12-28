@@ -1,10 +1,12 @@
 """Which surface made a tool call, and so who authored its write.
 
-A tool call names its calling surface — the athlete's own Claude on /mcp (``mcp``) or the
-in-app coach chat (``coach``, ``traen.chat``) — and every tool write takes its author from
-it (``write_author``, ``write-authors``). The handler (``traen.app.mcp.toolspec``) captures
-the surface in its closure, like the subject (``traen.db.tenancy``), and sets it with
-``use_tool_caller``. A surface whose athlete can stop a reply says so with ``use_given_up``.
+A tool call names its calling surface — the athlete's own Claude on /mcp (``mcp``), the
+in-app coach chat (``coach``, ``traen.chat``) or the reader that checks its weekly review
+(``check``, ``traen.chat.check``, which is given no tool that writes) — and every tool write
+takes its author from it (``write_author``, ``write-authors``). The handler
+(``traen.app.mcp.toolspec``) captures the surface in its closure, like the subject
+(``traen.db.tenancy``), and sets it with ``use_tool_caller``. A surface whose athlete can stop
+a reply says so with ``use_given_up``.
 """
 
 from __future__ import annotations
@@ -33,8 +35,9 @@ class NoSurfaceError(Refused):
 
 
 # Which SURFACE is calling a tool (step 7): "mcp" for the athlete's own Claude through the
-# traen plugin, "coach" for the in-app coach chat (traen.chat.tools). None off a tool call
-# (the dashboard's own routes, the CLI), where no tool
+# traen plugin, "coach" for the in-app coach chat (traen.chat.tools), "check" for the reader
+# that checks its weekly review (traen.chat.check). None off a tool call (the dashboard's own
+# routes, the CLI), where no tool
 # write is made. Captured in the tool handler's closure (like the subject), because
 # contextvars set around a call do not reliably reach a callback the server schedules.
 _current_tool_caller: ContextVar[str | None] = ContextVar("current_tool_caller", default=None)

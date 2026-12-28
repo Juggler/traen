@@ -49,7 +49,7 @@ class ToolCall(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
     outcome, on a row stored before it (migration ``a7d3f9c2e614``) and for a code that does not fit
     the pattern. The database holds it to both (``ck_tool_call_refusal_code``). The call recorder
     (``traen.app.mcp.calls.record_call``) writes the row from where every call passes
-    (``traen.app.mcp.toolspec._make_handler``), for ``/mcp`` and ``traen tool``, failing open;
+    (``traen.app.mcp.toolspec._make_handler``), for every caller, failing open;
     ``calls.outcome_of`` says when a call is ``refused`` and when it is an ``error``, and
     ``calls.refusal_code_of`` which code a refusal carries. The brief reads its caller's last
     answered ``plan_brief`` call (``traen.coach.items.brief``).

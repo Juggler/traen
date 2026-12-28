@@ -21,8 +21,8 @@ MODEL_REF_SETTINGS: tuple[tuple[str, str, str], ...] = (
     ("swim_parse_escalation_model", "swim_parse_effort", "swim_parse_max_tokens"),
     ("shoe_pick_model", "shoe_pick_effort", "shoe_pick_max_tokens"),
 )
-#: The streamed surface's model setting (the coach chat): resolved with its effort, but held to no
-#: non-streaming ceiling. The boot preflight reads it beside the rows above.
+#: The streamed surface's model setting (the coach chat and the check of its weekly review): resolved with
+#: its effort, but held to no non-streaming ceiling. The boot preflight reads it beside the rows above.
 STREAMED_MODEL_SETTINGS: tuple[str, ...] = ("coach_model",)
 
 
