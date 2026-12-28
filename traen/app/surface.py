@@ -64,13 +64,17 @@ def write_author() -> str:
 _CHANNELS = {"coach": "chat"}
 
 
+def channel_of(author: str) -> str:
+    """The ``source`` on the records of the athlete's words that ``author`` enters (:data:`_CHANNELS`)."""
+    return _CHANNELS.get(author, author)
+
+
 def write_channel() -> str:
     """The coarse ``source`` a record of the athlete's words carries: ``mcp`` for the athlete's
     own Claude, ``chat`` for the in-app coach chat. The dashboard's own routes pass
     ``dashboard`` themselves; a tool never does. A call with no surface is refused
     (:class:`NoSurfaceError`)."""
-    author = write_author()
-    return _CHANNELS.get(author, author)
+    return channel_of(write_author())
 
 
 @contextmanager
