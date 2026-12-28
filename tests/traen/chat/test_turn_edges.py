@@ -1,19 +1,22 @@
 """The edges of a turn: a stop asked in another process, a turn another process settled, a stop while the turn waits
-at the ceiling, a plain request refused as well, a request that fails mid-stream, a retried turn the sweep must
-not take for a lost one, a failed turn the nightly compaction must leave retryable, and the live stream's queue.
+at the ceiling, a plain request refused as well, a request that fails mid-stream, an empty reply, a retried turn
+the sweep must not take for a lost one, a failed turn the nightly compaction must leave retryable, and the live
+stream's queue.
 """
 
 from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import json
 import uuid
 
 import pytest
 from sqlalchemy import select, update
 from starlette.requests import Request
+from structlog.testing import capture_logs
 
-from tests.traen.chat.fakes import Breaks, Hold, settle, status_error, text
+from tests.traen.chat.fakes import Breaks, Hold, Reply, compaction, settle, status_error, text, tool_call
 from traen.app import coach_api
 from traen.chat import runtime as chat_runtime
 from traen.chat import store
@@ -22,6 +25,7 @@ from traen.chat.runtime import ChatRuntime
 from traen.db.coach_chat_models import CoachMessage, CoachThread, CoachTurn
 from traen.db.context import use_athlete
 from traen.db.session import open_session
+from traen.db.tool_call_models import ToolCall
 from traen.llm import accounting
 
 pytestmark = [pytest.mark.fail_closed, pytest.mark.anyio]
@@ -129,6 +133,134 @@ async def test_a_request_that_fails_mid_stream_is_billed_for_what_it_read(athlet
     assert (_turn(athlete).status, _turn(athlete).error) == ("failed", "overloaded")
     assert [(e.consumer, e.input_tokens) for e in written] == [("coach:turn", 1_000)]
     assert written[0].cost_usd and written[0].cost_usd > 0
+
+
+THINKING = {"type": "thinking", "thinking": "", "signature": "sig-1"}
+
+
+def _empty(stop_reason: str | None = "end_turn") -> Reply:
+    """A reply with nothing to read: only thinking, which the screen never shows as an answer."""
+    return Reply([THINKING], stop_reason=stop_reason)
+
+
+def _empty_lines(logs: list[dict]) -> list[tuple]:
+    return [(line["stop_reason"], line["sent_again"]) for line in logs if line["event"] == "coach_reply_empty"]
+
+
+@pytest.mark.parametrize("blocks, stop_reason", [
+    ([THINKING], "end_turn"), ([THINKING, {"type": "text", "text": " \n"}], "end_turn"), ([], None),
+], ids=["only thinking", "blank text", "nothing"])
+async def test_an_empty_reply_is_kept_out_of_the_history_and_the_same_request_is_sent_once_more(
+        athlete, fake, make_runtime, blocks, stop_reason):
+    fake.add(Reply(blocks, stop_reason=stop_reason), text("A solid week."))
+    runtime = make_runtime()
+    with capture_logs() as logs:
+        await runtime.send(athlete, "How was my week?")
+        await settle(runtime)
+    first, second = fake.requests
+    assert json.dumps(second) == json.dumps(first)
+    assert (_turn(athlete).status, _turn(athlete).error) == ("done", None)
+    assert _kinds(athlete) == ["athlete", "clock", "reply"]
+    assert (await runtime.read(athlete))["messages"][-1]["parts"] == [{"type": "text", "text": "A solid week."}]
+    assert _empty_lines(logs) == [(stop_reason, True)]
+
+
+async def test_a_reply_empty_twice_fails_the_turn_and_retry_answers_it(athlete, fake, make_runtime, monkeypatch):
+    billed = []
+    monkeypatch.setattr(accounting, "record_cost_events", lambda *, subject, events: billed.extend(events))
+    fake.add(_empty(), _empty())
+    runtime = make_runtime()
+    with capture_logs() as logs:
+        sent = await runtime.send(athlete, "How was my week?")
+        await settle(runtime)
+    assert (_turn(athlete).status, _turn(athlete).error) == ("failed", "empty")
+    assert _kinds(athlete) == ["athlete", "clock"] and len(fake.requests) == len(billed) == 2
+    assert _empty_lines(logs) == [("end_turn", True), ("end_turn", False)]
+    fake.add(text("A solid week."))
+    await runtime.retry(athlete, uuid.UUID(sent["turn"]["id"]))
+    await settle(runtime)
+    assert _turn(athlete).status == "done" and _kinds(athlete) == ["athlete", "clock", "reply"]
+
+
+async def test_the_request_sent_again_is_the_same_one_though_a_compaction_landed_between(
+        athlete, fake, make_runtime, monkeypatch):
+    runtime = make_runtime()
+    for i, message in enumerate(("One", "Two")):
+        fake.add(text(f"Answer {i + 1}."))
+        await runtime.send(athlete, message)
+        await settle(runtime)
+    asked = runtime._request
+
+    async def compacted_meanwhile(*args):
+        result = await asked(*args)
+        if len(fake.requests) == 3:  # a size compaction started by an earlier reply starts a new epoch just now
+            fake.script.insert(0, compaction())
+            assert await runtime._compact_later(athlete, "size")
+        return result
+
+    monkeypatch.setattr(runtime, "_request", compacted_meanwhile)
+    fake.add(_empty(), text("Answer 3."))
+    await runtime.send(athlete, "Three")
+    await settle(runtime)
+    _, _, first, _, second = fake.requests
+    assert json.dumps(second) == json.dumps(first) and _turn(athlete).status == "done"
+
+
+@pytest.mark.parametrize("stop_reason", ["max_tokens", "refusal", "a_reason_longer_than_the_forty_a_code_may_have"])
+async def test_an_empty_reply_that_was_cut_off_or_refused_fails_the_turn_at_once(
+        athlete, fake, make_runtime, stop_reason):
+    fake.add(_empty(stop_reason))
+    runtime = make_runtime()
+    with capture_logs() as logs:
+        await runtime.send(athlete, "How was my week?")
+        await settle(runtime)
+    assert (_turn(athlete).status, _turn(athlete).error) == ("failed", stop_reason[:40])
+    assert _kinds(athlete) == ["athlete", "clock"] and len(fake.requests) == 1
+    assert _empty_lines(logs) == [(stop_reason, False)]
+
+
+async def test_an_empty_reply_is_sent_again_once_in_a_turn_and_no_tool_runs_twice(athlete, fake, make_runtime):
+    fake.add(_empty(), tool_call("search_conversation", {"query": "knee"}), _empty())
+    runtime = make_runtime()
+    sent = await runtime.send(athlete, "Did I mention my knee?")
+    await settle(runtime)
+    assert (_turn(athlete).status, _turn(athlete).error) == ("failed", "empty") and len(fake.requests) == 3
+    fake.add(text("Nothing earlier."))
+    await runtime.retry(athlete, uuid.UUID(sent["turn"]["id"]))  # goes on from the tool's answer
+    await settle(runtime)
+    assert _turn(athlete).status == "done"
+    assert _kinds(athlete) == ["athlete", "clock", "reply", "results", "reply"]
+    with use_athlete(athlete), open_session() as s:
+        assert s.execute(select(ToolCall.tool)).scalars().all() == ["search_conversation"]
+
+
+async def test_an_empty_reply_the_athlete_stopped_is_not_sent_again(athlete, fake, make_runtime, monkeypatch):
+    fake.add(_empty())
+    runtime = make_runtime()
+    asked = runtime._request
+
+    async def stopped_as_it_ended(*args):
+        result = await asked(*args)
+        args[-1].set()  # the stop landed as the reply's last event did
+        return result
+
+    monkeypatch.setattr(runtime, "_request", stopped_as_it_ended)
+    await runtime.send(athlete, "How was my week?")
+    await settle(runtime)
+    assert _turn(athlete).status == "stopped" and len(fake.requests) == 1
+    assert _kinds(athlete) == ["athlete", "clock", "note"]
+
+
+async def test_a_reply_that_is_only_a_tool_call_or_was_cut_off_after_some_text_is_no_empty_one(
+        athlete, fake, make_runtime):
+    fake.add(Reply([{"type": "tool_use", "id": "toolu_1", "name": "sync_status", "input": {}}], stop_reason="tool_use"),
+             text("Your watch is conn", stop_reason="max_tokens"))
+    runtime = make_runtime()
+    with capture_logs() as logs:
+        await runtime.send(athlete, "Is my watch syncing?")
+        await settle(runtime)
+    assert (_turn(athlete).status, _turn(athlete).error) == ("done", None) and len(fake.requests) == 2
+    assert _kinds(athlete) == ["athlete", "clock", "reply", "results", "reply"] and _empty_lines(logs) == []
 
 
 async def test_a_retried_turn_is_not_taken_for_a_lost_one(athlete, fake, make_runtime):
