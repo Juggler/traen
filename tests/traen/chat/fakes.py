@@ -3,7 +3,8 @@
 ``FakeAnthropic(script)`` answers ``client.beta.messages.stream(**request)`` with the next item of ``script``:
 a :class:`Reply` (its blocks streamed as the SDK's events, then the final message), an exception to raise
 when the stream opens, or a :class:`Hold` that streams some text and then waits until it is cancelled (a
-stop), or a :class:`Breaks` that streams some text and then fails as an overloaded API does mid-stream.
+stop), or a :class:`Breaks` that streams some text and then fails as an overloaded API does mid-stream, or an
+:class:`After` that answers once the test lets it.
 Each request's keyword arguments are kept in ``requests``, deep-copied as sent.
 """
 
@@ -46,6 +47,14 @@ class Breaks:
     input_tokens: int = 1_000
 
 
+@dataclass
+class After:
+    """``reply``, once ``ready`` is set."""
+
+    ready: asyncio.Event
+    reply: Reply
+
+
 def text(value: str, **kw) -> Reply:
     return Reply([{"type": "text", "text": value}], **kw)
 
@@ -81,6 +90,9 @@ class _Stream:
     async def __aenter__(self) -> _Stream:
         if isinstance(self.item, BaseException):
             raise self.item
+        if isinstance(self.item, After):
+            await self.item.ready.wait()
+            self.item = self.item.reply
         return self
 
     async def __aexit__(self, *exc) -> None:
@@ -141,9 +153,10 @@ class FakeAnthropic:
 
 
 async def settle(runtime) -> None:
-    """Wait until no turn and no compaction of the runtime is running."""
+    """Wait until no turn, no compaction and no review check of the runtime is running."""
     for _ in range(200):
-        tasks = [*runtime._turns.values(), *(t for t in runtime._compactions.values() if not t.done())]
+        tasks = [*runtime._turns.values(), *(t for t in runtime._compactions.values() if not t.done()),
+                 *runtime._checks]
         if not tasks:
             return
         await asyncio.gather(*tasks, return_exceptions=True)

@@ -14,7 +14,7 @@ DEV_SESSION_SECRET = "dev-insecure-session-secret-change-me"
 
 #: Each setting naming a server-side surface's model ref, with the effort and output-ceiling settings it
 #: is resolved under: the swim parse's two refs (one effort and one ceiling between them) and the shoe
-#: pick's, the only model calls the app makes. ``TraenSettings`` resolves every row at construction, and
+#: pick's, the app's bounded model calls. ``TraenSettings`` resolves every row at construction, and
 #: the boot preflight (``traen.app.server.model_ref_fields``) reads the refs from here.
 MODEL_REF_SETTINGS: tuple[tuple[str, str, str], ...] = (
     ("swim_parse_model", "swim_parse_effort", "swim_parse_max_tokens"),
@@ -100,8 +100,9 @@ class TraenSettings(BaseSettings):
     # provider: one field selects the vendor and the model together, so there is nothing
     # for a second setting to disagree with. Every ref (and its paired effort) is resolved
     # in `_validate_model_refs` below, which runs at settings construction — a typo is a
-    # startup failure, not a spend-time one. The app makes three server-side model calls, the
-    # swim parse, the shoe pick and the coach chat, all on Anthropic (ANTHROPIC_API_KEY).
+    # startup failure, not a spend-time one. The app makes four server-side model calls, the
+    # swim parse, the shoe pick, the coach chat and the check of its weekly review, all on
+    # Anthropic (ANTHROPIC_API_KEY).
     # --- Swim-report parsing ---------------------------------------------------
     # Turning an athlete's written set description into structure is a bounded
     # extraction with a schema and a deterministic gate behind it. It needs coaching
@@ -179,6 +180,10 @@ class TraenSettings(BaseSettings):
     # The nightly compaction, the size compaction and the adoption of a turn a restart interrupted run
     # in the app's background. Off only in the test suite (tests/traen/conftest.py), as the shoe sweep.
     coach_sweep: bool = True
+    # The check of the weekly review (traen.chat.check): in the night, once the review is answered, one fresh
+    # reader holds it to what traen stores (about half a dollar an athlete a week). Off, the night runs exactly
+    # as it did without it.
+    coach_review_check: bool = True
     # The PubMed MCP server the coach's literature tools call (the one the claude.ai connector uses).
     coach_pubmed_url: str = "https://pubmed.mcp.claude.com/mcp"
     # --- Mobile push notifications (Web Push + VAPID) --------------------------

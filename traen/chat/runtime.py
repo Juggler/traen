@@ -21,8 +21,8 @@ the weekly review runs at night, when nobody can press Retry. One that was cut o
 empty one, fails the turn with a code (``empty``, or why it stopped), and Retry goes on from where it stood.
 
 **The sweep** (every :data:`SWEEP_EVERY`) adopts such turns, runs the nightly compaction where it is due
-(``traen.chat.compaction``), then the weekly review and the compaction after it (``traen.chat.review``). A size
-compaction starts after a reply passes ``coach_compact_at_tokens``.
+(``traen.chat.compaction``), then the weekly review (``traen.chat.review``), the check of it (``traen.chat.check``)
+and the compaction after them. A size compaction starts after a reply passes ``coach_compact_at_tokens``.
 
 **The request form**: a request the API refuses outright (a 400) is sent again in the plain form
 (``traen.chat.request.PLAIN``); when that one answers, the process stays plain, logged by code. A 400 the plain
@@ -34,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import datetime as dt
+import functools
 import uuid
 from typing import Any
 
@@ -42,13 +43,13 @@ import structlog
 from sqlalchemy import select, update
 
 from traen.app.surface import use_given_up
-from traen.chat import cap, compaction, display, review, store
+from traen.chat import cap, check, compaction, display, review, store
 from traen.chat.clock import clock_line
 from traen.chat.hub import Hub, LiveReply
 from traen.chat.request import FULL, PLAIN, compaction_request, context_tokens, turn_request
 from traen.chat.tools import CoachTools, label
 from traen.config import TraenSettings, get_settings
-from traen.db.coach_chat_models import TURN_START_KINDS, CoachMessage, CoachThread, CoachTurn
+from traen.db.coach_chat_models import SCHEDULED_KINDS, TURN_START_KINDS, CoachMessage, CoachThread, CoachTurn
 from traen.db.context import use_athlete
 from traen.db.errors import loggable_traceback
 from traen.db.session import open_session
@@ -106,6 +107,7 @@ class ChatRuntime:
         self._compactions: dict[uuid.UUID, asyncio.Task] = {}
         #: The review turns whose compaction after them was tried: once each in a process.
         self._after_review: set[uuid.UUID] = set()
+        self._checks: set[asyncio.Task] = set()
         self._sweeper: asyncio.Task | None = None
         self._closing = False
 
@@ -187,9 +189,11 @@ class ChatRuntime:
         message, turn = await self._queue(athlete_id, kind="athlete", text=text)
         return {"message": message, "turn": turn}
 
-    async def _queue(self, athlete_id: uuid.UUID, *, kind: str, text: str) -> tuple[dict[str, Any], dict[str, Any]]:
-        """Store a message that starts a turn (the athlete's, or the weekly review traen sends) and its clock line,
-        queue the turn and start it. Only the athlete's words are searched."""
+    async def _queue(self, athlete_id: uuid.UUID, *, kind: str, text: str,
+                     first=None) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Store a message that starts a turn (the athlete's, or one traen sends: ``SCHEDULED_KINDS``) and its clock
+        line, queue the turn and start it. Only the athlete's words are searched. ``first`` runs in the same
+        transaction before anything is stored, and refuses the message by returning False."""
 
         def prepare(s):
             thread = store.thread_of(s)
@@ -209,6 +213,8 @@ class ChatRuntime:
             if cap.reached(s, thread, now=now):
                 raise ChatRefused("COACH_CAP_REACHED", 429,
                                   "This month’s coach budget is used up. It opens again on the 1st.")
+            if first is not None and not first(s, thread):
+                raise ChatRefused("NOT_NOW", 409, "This message cannot be stored now.")
             store.close_open_reply(s, thread, note=store.UNANSWERED_NOTE, turn_id=None)
             epoch = store.current_epoch(s, thread)
             if epoch is None:
@@ -333,7 +339,7 @@ class ChatRuntime:
             if attempts > MAX_ATTEMPTS:
                 status, error = "failed", "too_many_attempts"
             else:
-                with pushes_held() if opened_by == "review" else contextlib.nullcontext():
+                with pushes_held() if opened_by in SCHEDULED_KINDS else contextlib.nullcontext():
                     status, error, partial = await self._rounds(athlete_id, turn_id, subject, stop, live)
         except asyncio.CancelledError:
             # The process is going down: the turn stays running, and the next process adopts it.
@@ -347,8 +353,8 @@ class ChatRuntime:
             beat.cancel()
         self.hub.live.pop(athlete_id, None)
         await self._finish(athlete_id, turn_id, status, error, partial=partial)
-        # The weekly review is answered in the night: it waits on the screen, with no push to wake the athlete.
-        if status == "done" and opened_by != "review" and not self.hub.listening(athlete_id):
+        # What traen sends is answered in the night: it waits on the screen, with no push to wake the athlete.
+        if status == "done" and opened_by not in SCHEDULED_KINDS and not self.hub.listening(athlete_id):
             notify_later(athlete_id, notify_coach_reply, str(turn_id))
 
     async def _beat(self, athlete_id: uuid.UUID, turn_id: uuid.UUID, stop: asyncio.Event) -> None:
@@ -630,7 +636,7 @@ class ChatRuntime:
     # ── the sweep ─────────────────────────────────────────────────────────────────────────────────────────
     async def sweep_once(self) -> None:
         """Adopt the turns a gone process left, run each nightly compaction that is due, then the weekly review or
-        the compaction after it."""
+        what follows it."""
         now = _now()
         for athlete_id in await anyio.to_thread.run_sync(athlete_ids):
             def inspect(s):
@@ -658,27 +664,34 @@ class ChatRuntime:
                 await self._weekly_review(athlete_id)
 
     async def _weekly_review(self, athlete_id: uuid.UUID) -> None:
-        """Send this week's review, or compact after its answer, where either is due (``traen.chat.review``)."""
+        """Send this week's review, check it once it is answered, or compact after both, whichever is due
+        (``traen.chat.review``, ``traen.chat.check``)."""
         now = _now()
 
         def inspect(s):
             thread = store.thread_of(s)
             if thread is None:
                 return None, None
+            if self.settings.coach_review_check:
+                check.settle_lost(s, now=now)
             answered = review.due_after_review(s, thread, now=now)
             if answered is not None:
-                return "compact", answered
+                return (check.step(s, answered) if self.settings.coach_review_check else None) or "compact", answered
             return ("review" if review.due_review(s, thread, now=now) else None), None
 
         try:
             step, answered = await self._db(athlete_id, inspect)
         except Exception as exc:
-            logger.warning("coach_review_check_failed", error_type=type(exc).__name__)
+            logger.warning("coach_review_due_failed", error_type=type(exc).__name__)
             return
         running = self._compactions.get(athlete_id)
         if step == "compact" and answered not in self._after_review and (running is None or running.done()):
             self._after_review.add(answered)
             await self._compact_later(athlete_id, "nightly")
+        elif step == "check":
+            task = asyncio.ensure_future(self._check(athlete_id, answered))
+            self._checks.add(task)
+            task.add_done_callback(self._checks.discard)
         elif step == "review":
             try:
                 await self._queue(athlete_id, kind="review", text=review.PROMPT)
@@ -689,6 +702,18 @@ class ChatRuntime:
                 logger.warning("coach_review_failed", error_type=type(exc).__name__)
                 return
             logger.info("coach_review_sent")
+
+    async def _check(self, athlete_id: uuid.UUID, turn_id: uuid.UUID) -> None:
+        """One check of the review this turn answered (``traen.chat.check``), beside the sweep."""
+        async def send(text: str, first) -> str | None:
+            try:
+                await self._queue(athlete_id, kind="check", text=text, first=first)
+            except ChatRefused as exc:
+                return exc.code
+            return None
+
+        await check.run(athlete_id, turn_id, db=functools.partial(self._db, athlete_id), send=send, now=_now(),
+                        settings=self.settings, client=self.client)
 
     @staticmethod
     def _lost(turn: CoachTurn, now: dt.datetime) -> bool:
@@ -710,7 +735,8 @@ class ChatRuntime:
     async def close(self) -> None:
         """Stop the sweep and the tasks; a running turn stays ``running`` for the next process to adopt."""
         self._closing = True
-        tasks = [t for t in (self._sweeper, *self._turns.values(), *self._compactions.values()) if t is not None]
+        tasks = [t for t in (self._sweeper, *self._turns.values(), *self._compactions.values(), *self._checks)
+                 if t is not None]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

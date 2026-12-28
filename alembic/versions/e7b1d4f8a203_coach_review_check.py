@@ -20,9 +20,9 @@ Create Date: 2026-12-28
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 
 import traen.db.base
+from alembic import op
 
 revision = "e7b1d4f8a203"
 down_revision = "c4f7a2d9e618"
