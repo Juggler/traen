@@ -18,6 +18,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from traen.schemas.fuelling import FuellingComparison
+from traen.schemas.key_part import KeyPartFacts
 from traen.schemas.plan_vocabulary import KEY_SESSION_RULE
 from traen.schemas.strength import StrengthExecutionSummary
 
@@ -266,6 +267,9 @@ class SessionExecutionReport(BaseModel):
     sets: list[SetView] = Field(default_factory=list)
     bouts: list[BoutView] = Field(default_factory=list)
     strength: StrengthExecutionSummary | None = None
+    #: What was measured of the session's key part (``analytics.key_part``): what a coach judges its
+    #: stimulus on. None on a session not done, and on a report built without it (``key_part=False``).
+    key_part: KeyPartFacts | None = None
     #: Prescribed fuelling dose beside the recorded intake (gap 12) — adjacency,
     #: never a verdict: fuelling contributes to no score, no adherence verdict
     #: and no status. Present when either side exists.

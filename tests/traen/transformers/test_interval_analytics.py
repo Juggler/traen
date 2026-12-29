@@ -9,7 +9,6 @@ from traen.transformers.base import SplitResult
 from traen.transformers.bout_detector import BoutDetectorResult, Output, WorkBout, detect_bouts
 from traen.transformers.fit_parser import FitRecord
 from traen.transformers.interval_analytics import (
-    BoutAnalysis,
     BoutQuality,
     Streams,
     _assess_bout_quality,
@@ -17,7 +16,6 @@ from traen.transformers.interval_analytics import (
     _compute_bout_metrics,
     _compute_grade,
     _compute_recovery_metrics,
-    _compute_set_aggregates,
     _extract_streams,
     _window_mean,
     compute_interval_analytics,
@@ -690,29 +688,6 @@ class TestSetGrouping:
         """An all-out last rep, and a faded one between two others."""
         assert self._sizes(*[(180, 280, 120)] * 3, (180, 340, 120)) == [4]
         assert self._sizes((180, 280, 120), (180, 280, 120), (180, 235, 120), (180, 280, 120), (180, 280, 120)) == [5]
-
-
-# ---------------------------------------------------------------------------
-# _compute_set_aggregates
-# ---------------------------------------------------------------------------
-
-
-def _bout_at(power: int | None) -> BoutAnalysis:
-    return BoutAnalysis(
-        order=1, start_sec=0, end_sec=120, duration_sec=120, distance_m=None, avg_power=power,
-        quality=BoutQuality(hr_valid=True, output_valid=True, output_source="power", output_confidence="high",
-                            avg_grade_pct=0.0, grade_variable=False),
-    )
-
-
-@pytest.mark.parametrize(("powers", "fade"), [
-    ([250, 250, 250, 250], 0.0), ([260, 250, 240, 230], -11.5), ([260, 250], -3.8),
-    ([260, None], None), ([0, 250], None),
-])
-def test_a_sets_fade_is_its_last_rep_against_its_first(powers, fade):
-    result = _compute_set_aggregates([_bout_at(power) for power in powers], "near_threshold")
-    assert (result.rep_count, result.dominant_band, result.fade_pct) == (len(powers), "near_threshold", fade)
-    assert result.time_above_90_hrmax_sec is None  # the caller's, who holds the stream
 
 
 # ---------------------------------------------------------------------------

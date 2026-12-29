@@ -53,10 +53,10 @@ from traen.analytics.efficiency import (
     session_efficiency,
 )
 from traen.analytics.load_basis import run_load_gap
-from traen.analytics.streams import read_stream
+from traen.analytics.streams import activity_stream
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.validity import grade_context, hr_provenance, hr_source_mix
-from traen.db.models import ATHLETE_FLAGGED, ActivityResult, ActivitySplit, ActivityStream, RawActivity
+from traen.db.models import ATHLETE_FLAGGED, ActivityResult, ActivitySplit, RawActivity
 from traen.enums import HrSource, LoadBasis, SportType
 from traen.schemas.activity_detail import is_activity_key
 from traen.schemas.strap_hr import strap_hr_of
@@ -520,10 +520,12 @@ def load_basis_note(a: ActivityResult) -> str | None:
 def _matched_report(session: Session, a: ActivityResult) -> SessionExecutionReport | None:
     """The summary report of the planned session its week's matching gives the activity
     (``execution.build_activity_execution_report``: the completion rule, D263, as ``week_review``
-    reads it), on that day's anchors and no clock; None when no session matched it."""
+    reads it) with its key-part facts, on that day's anchors and no clock; None when no session matched it."""
     from traen.analytics.execution import build_activity_execution_report
 
-    return build_activity_execution_report(session, a, as_of=athlete_day(a.started_at), summary_only=True)
+    return build_activity_execution_report(
+        session, a, as_of=athlete_day(a.started_at), summary_only=True, key_part=True
+    )
 
 
 def _matched_comparison(a: ActivityResult, report: SessionExecutionReport | None) -> dict | None:
@@ -541,12 +543,24 @@ def _matched_comparison(a: ActivityResult, report: SessionExecutionReport | None
     return comparison
 
 
+def _served_analysis(analysis: dict | None) -> dict | None:
+    """The detected structure without the first-to-last ``fade_pct`` rows stored until 2026-12: how a set held is
+    read half against half (``key_part``, E-S310), and two readings of one fade can disagree in sign."""
+    if analysis is None:
+        return None
+    return analysis | {"sets": [
+        one | {"aggregates": {k: v for k, v in (one.get("aggregates") or {}).items() if k != "fade_pct"}}
+        for one in analysis.get("sets") or []
+    ]}
+
+
 def _planned_session(report: SessionExecutionReport | None) -> dict | None:
     """The planned session the activity completed, from its summary report (:func:`_matched_report`,
     WORKLOG D276): the session's id, day, title and purpose, its ``status`` (the status ladder's own
-    word: completed, partial or modified), and the planned-vs-done ``deltas`` and ``flags`` the report
-    computed. The comparator's score and verdict are the detail's ``interval_adherence``, said once
-    there. Facts the report holds, no word of its own; None when no session matched."""
+    word: completed, partial or modified), the planned-vs-done ``deltas`` and ``flags`` the report
+    computed, and the ``key_part`` facts a coach judges its stimulus on. The comparator's score and
+    verdict are the detail's ``interval_adherence``, said once there. Facts the report holds, no word
+    of its own; None when no session matched."""
     if report is None:
         return None
     view = {
@@ -557,6 +571,7 @@ def _planned_session(report: SessionExecutionReport | None) -> dict | None:
         "status": report.status.value,
         "deltas": [d.model_dump(mode="json", exclude_none=True) for d in report.deltas],
         "flags": report.flags,
+        "key_part": report.key_part.view() if report.key_part is not None else None,
     }
     return {key: value for key, value in view.items() if value not in (None, [])}
 
@@ -640,7 +655,7 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
         "intensity_ratio": a.intensity_ratio,
         "zone_distribution": a.zone_distribution,
         "power_zone_distribution": a.power_zone_distribution,
-        "interval_analysis": a.interval_analysis,
+        "interval_analysis": _served_analysis(a.interval_analysis),
         "interval_adherence": interval_adherence_view(_matched_comparison(a, matched)),
         "anomalies": a.anomalies,
         # Bidirectional efficiency signals: stored decoupling, sport-specific
@@ -732,15 +747,8 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
         }
         for split in length_splits(splits)
     ]
-    stream = (
-        session.execute(
-            select(ActivityStream).where(ActivityStream.activity_result_id == a.id)
-        )
-        .scalars()
-        .one_or_none()
-    )
-    if stream is not None:
-        read = read_stream(stream, hr_source=a.hr_source)
+    read = activity_stream(session, a)
+    if read is not None:
         # The coverage block IS the stream metadata: which channels this row
         # carries, which were derived at read, which it does not carry (#319).
         # "power: not_carried" is a statement; a missing key would be silence.

@@ -1,0 +1,379 @@
+"""What was measured of a session's key part (``analytics.key_part``), on invented sessions.
+
+Each case is one a wrong figure would mislead a coach on; the numbers behind the first two are the published
+group means the rule was chosen on (E-S310, Schoenmakers 2019), and the rest are made up.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from types import SimpleNamespace
+
+import pytest
+
+from traen.analytics.adherence import adherence_to_dict, classify, declares_test
+from traen.analytics.efficiency import ResolvedEffort
+from traen.analytics.key_part import KeyPartInputs, ZoneMinutes, hold_changes, key_part_facts
+from traen.db.models import ActivityResult
+from traen.db.session_report_models import SessionReport
+from traen.enums import HrSource, SportType
+from traen.schemas.streams import StreamPayload
+from traen.transformers.plan_flattener import flatten_plan
+
+PROFILE = {"ftp": 250.0, "threshold_speed": 4.0, "lthr_run": 170.0, "css": 1.25}
+ZONES = {
+    ("bike", "power"): [{"name": "Z1", "lower": None, "upper": 0.55}, {"name": "Z2", "lower": 0.55, "upper": 0.75},
+                        {"name": "Z3", "lower": 0.75, "upper": 0.9}, {"name": "Z4", "lower": 0.9, "upper": 1.05},
+                        {"name": "Z5", "lower": 1.05, "upper": None}],
+}
+
+
+def _step(minutes=None, *, metres=None, intent="work", percent=None, zone=None, of=None, rpe=None, name="Step"):
+    prescription = {"mode": "time", "time_minutes": minutes} if minutes else {"mode": "distance",
+                                                                             "distance_meters": metres}
+    targets: dict = {}
+    if percent or zone:
+        targets["intensity"] = {k: v for k, v in (("percent", percent), ("zone", zone), ("of", of)) if v}
+    if rpe:
+        targets["rpe"] = {"min": rpe, "max": rpe}
+    return {"type": "segment", "name": name, "intent": intent, "activity": "run", "prescription": prescription,
+            "targets": targets}
+
+
+def _repeat(count, *children):
+    return {"type": "repeat", "name": "Set", "repeat": {"count": count}, "children": list(children)}
+
+
+def _bouts(spans, outputs, *, kind="speed", confidence="high", artifacts=(), end_hr=None, source=None, hr=None):
+    rows = []
+    for n, ((start, end), value) in enumerate(zip(spans, outputs, strict=True)):
+        rows.append({
+            "order": n + 1, "start_sec": start, "end_sec": end, "duration_sec": end - start,
+            "distance_m": value * (end - start) if kind == "speed" else None,
+            "avg_speed": value if kind == "speed" else None, "avg_power": value if kind == "power" else None,
+            "avg_hr": hr, "end_hr": end_hr[n] if end_hr else None,
+            "quality": {"hr_valid": True, "output_valid": True, "output_source": source or kind,
+                        "output_confidence": confidence, "avg_grade_pct": 0.0, "grade_variable": False,
+                        "artifacts": list(artifacts)},
+        })
+    return rows
+
+
+def _spans(count, work, rest, start=600):
+    return [(start + n * (work + rest), start + n * (work + rest) + work) for n in range(count)]
+
+
+def _facts(structure, *, sport="run", bouts=None, watch_steps=None, info=None, zone=None, stream=None,
+           report=None, commented=False, rpe=None, profile=PROFILE, anchor_status=None, **row):
+    row = {"data_tier": "full", "duration_minutes": 60, "hr_source": HrSource.PAIRED_SENSOR} | row
+    analysis = None if bouts is None else {"sets": [{"set_order": 1, "bouts": bouts, "recoveries": []}]}
+    if watch_steps is not None:
+        analysis = (analysis or {"sets": []}) | {"watch_steps": watch_steps}
+    activity = ActivityResult(
+        sport_type=SportType(sport), started_at=dt.datetime(2026, 7, 9), interval_analysis=analysis, **row
+    )
+    plan = flatten_plan(SportType(sport), structure)
+    adherence = adherence_to_dict(classify(
+        sport=SportType(sport), session_structure=structure, interval_analysis=analysis, athlete_metrics=profile,
+        general_info=info, zone_sets=ZONES,
+    ))
+    return key_part_facts(KeyPartInputs(
+        sport=sport, plan=plan, declared_test=declares_test(info), planned_minutes=60.0, activity=activity,
+        adherence=adherence, reps_as_one_effort=0, strength=None, effort=ResolvedEffort(rpe=rpe, rpe_source="athlete"),
+        report=report, commented=commented, profile=profile, anchor_status=anchor_status or {}, zone_sets=ZONES,
+        size=lambda b: ((b.duration_seconds or 0) / 60, (b.intensity_percent or 0) / 100),
+        zone_minutes=lambda steps: zone, stream=lambda: stream,
+    ))
+
+
+def _set_of(count, minutes=4, rest=2, **target):
+    return _repeat(count, _step(minutes, **target), _step(rest, intent="recovery"))
+
+
+FOUR_MIN = {"percent": 100, "of": "threshold_pace"}
+
+
+# ── how a set held ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("km_h", "half"), [
+    ([11.9, 12.2, 12.1, 12.0, 11.8, 12.0], -1.1),  # first to last this set reads as a rise of 0.8 %
+    ([12.0, 11.9, 11.5, 11.2, 11.1, 11.3], -5.1),
+    ([10.0, 10.1, 10.2, 10.3, 10.4, 10.5], 3.0),
+])
+def test_a_set_is_read_half_against_half_and_a_late_spurt_does_not_hide_a_fade(km_h, half):
+    assert round(hold_changes([v / 3.6 for v in km_h])[0], 1) == half
+
+
+def test_a_faded_set_says_so_in_words_beside_each_rep():
+    speeds = [4.0, 4.0, 3.9, 3.7, 3.7, 3.6]
+    facts = _facts([_set_of(6, **FOUR_MIN)], bouts=_bouts(_spans(6, 240, 120), speeds))
+    assert facts.held[0] == "Pace of 6 like reps of 4 min, in order: 4:10, 4:10, 4:16, 4:30, 4:30, 4:38 /km."
+    assert facts.held[1].startswith("From the first half of them to the second speed fell 7.6 %;")
+
+
+def test_three_reps_give_their_list_and_no_percentage():
+    facts = _facts([_set_of(3, **FOUR_MIN)], bouts=_bouts(_spans(3, 240, 120), [4.0, 3.9, 3.6]))
+    assert len(facts.held) == 1 and "%" not in facts.held[0]
+
+
+def test_the_set_read_is_the_one_with_the_most_work():
+    short, long = _set_of(8, 1 / 3, 1, percent=130, of="ftp"), _set_of(3, 10, 5, percent=95, of="ftp")
+    spans = _spans(8, 20, 60) + _spans(3, 600, 300, start=2000)
+    facts = _facts([short, long], sport="bike",
+                   bouts=_bouts(spans, [320] * 8 + [240, 238, 236], kind="power"))
+    assert facts.held[0] == "Power of 3 like reps of 10 min, in order: 240, 238, 236 W."
+
+
+def test_heart_rate_is_compared_only_between_reps_long_enough_for_it_to_settle():
+    held = {seconds: _facts([_set_of(3, seconds / 60, **FOUR_MIN)],
+                            bouts=_bouts(_spans(3, seconds, 120), [4.0, 4.0, 3.9], end_hr=[165, 169, 174])).held
+            for seconds in (180, 170)}
+    assert held[180][-1] == ("Heart rate at the end of the first and the last of them: 165 and 174 bpm, "
+                             "at 4:10 and 4:16 /km.")
+    assert not any("Heart rate" in line for line in held[170])
+
+
+def test_a_hilly_or_noisy_rep_is_left_out_of_the_change():
+    bouts = _bouts(_spans(4, 240, 120), [4.0, 4.0, 3.9, 3.9])
+    bouts[1]["quality"]["output_confidence"] = "low"
+    facts = _facts([_set_of(4, **FOUR_MIN)], bouts=bouts)
+    assert "Pace of 3 like reps" in facts.held[0]
+    assert any("hills" in gap for gap in facts.not_observed) and facts.evidence == "partly_measured"
+
+
+def test_indoor_power_keeps_its_figure_and_carries_the_trainer_caveat():
+    bouts = _bouts(_spans(4, 240, 120), [250] * 4, kind="power")
+    indoors = _facts([_set_of(4, percent=100, of="ftp")], sport="bike", bouts=bouts, conditions={"indoor": True})
+    outdoors = _facts([_set_of(4, percent=100, of="ftp")], sport="bike", bouts=bouts)
+    assert "power did not change" in indoors.held[1]
+    assert any("trainer" in gap for gap in indoors.not_observed)
+    assert not any("trainer" in gap for gap in outdoors.not_observed)
+
+
+# ── the work ────────────────────────────────────────────────────────────────
+
+
+def test_every_rep_on_its_own_metric_is_measured_and_the_deviation_stands_beside_the_count():
+    facts = _facts([_step(10, intent="warmup"), _set_of(4, **FOUR_MIN)],
+                   bouts=_bouts(_spans(4, 240, 120), [4.0, 3.9, 3.9, 3.7]))
+    assert facts.evidence == "measured"
+    assert facts.work == [
+        "4 of 4 planned reps found.",
+        "Against the target pace: 3 within 5 %, 1 under, 0 over; the mean deviation is -3.1 % in speed, "
+        "plus for faster.",
+        "The reps found hold 16 min of the 16 min planned, 12 min of it on target.",
+    ]
+
+
+def test_a_zone_rep_of_the_right_length_far_below_its_zone_is_not_on_target():
+    facts = _facts([_set_of(2, zone="Z4", of="ftp")], sport="bike",
+                   bouts=_bouts(_spans(2, 240, 120), [180, 240], kind="power"))
+    assert "Against power zone Z4 (225 to 262 W): 1 in it, 1 below, 0 above." in facts.work
+
+
+def test_a_rep_on_effort_alone_is_counted_as_found_and_on_no_target():
+    facts = _facts([_set_of(4, rpe=8)], bouts=_bouts(_spans(4, 240, 120), [4.0] * 4))
+    assert facts.work == ["4 of 4 planned reps found.", "The reps found hold 16 min of the 16 min planned."]
+    assert facts.evidence == "partly_measured"
+    assert "The target is an effort, which no recording measures." in facts.not_observed
+
+
+def test_lost_power_is_a_gap_and_no_target_missed():
+    facts = _facts([_set_of(4, percent=100, of="ftp")], sport="bike", avg_hr=150,
+                   bouts=_bouts(_spans(4, 240, 120), [None] * 4, kind="power", source="none"))
+    assert "The recording has no power to compare with the target." in facts.not_observed
+    assert facts.evidence == "partly_measured" and not facts.held
+
+
+def test_an_unfound_rep_is_unknown_unless_the_watch_stepped_through_the_workout():
+    found = _bouts(_spans(3, 240, 120), [4.0] * 3)
+    plain = _facts([_set_of(4, **FOUR_MIN)], bouts=found)
+    assert plain.work[0] == "3 of 4 planned reps found." and plain.evidence == "partly_measured"
+    assert any("does not show they were skipped" in gap for gap in plain.not_observed)
+    steps = [{"order": n + 1, "kind": "active", "start_sec": b["start_sec"], "end_sec": b["end_sec"],
+              "duration_sec": 240, "avg_speed": 4.0, "distance_m": 960.0} for n, b in enumerate(found)]
+    stepped = _facts([_set_of(4, **FOUR_MIN)], bouts=found, watch_steps=steps)
+    assert stepped.evidence == "measured"
+    assert any("not among its steps" in gap for gap in stepped.not_observed)
+
+
+def test_an_easy_run_with_strides_serves_the_run_beside_the_strides():
+    strides = _repeat(6, _step(1 / 3, rpe=8), _step(1, intent="recovery"))
+    easy = _step(45, percent=70, of="threshold_pace")
+    facts = _facts([easy, strides], bouts=_bouts(_spans(6, 20, 60, start=2700), [5.5] * 6),
+                   zone=ZoneMinutes("pace", "Z2", 45.0, 41.0, 6.0, 5.0))
+    assert "6 of 6 planned reps found." in facts.work
+    assert ("The steady part was planned for 45 min in pace Z2; the whole recording has 41 min there, 6 above it "
+            "and 5 below it.") in facts.work
+    assert "How well the short reps or drills were done was not measured." in facts.not_observed
+
+
+def test_a_steady_sessions_minutes_are_never_a_share_of_the_whole_recording():
+    facts = _facts([_step(10, intent="warmup"), _step(30, zone="Z3", of="threshold_pace")],
+                   zone=ZoneMinutes("pace", "Z3", 30.0, 28.0, 2.0, 30.0))
+    assert facts.evidence == "measured"
+    assert "%" not in " ".join(facts.work)
+    assert facts.work[0] == "The whole recording is 60 min against 60 planned, warm-up and cool-down included."
+
+
+@pytest.mark.parametrize(("source", "evidence", "gap"), [
+    (HrSource.PAIRED_SENSOR, "measured", None),
+    (HrSource.WRIST_OPTICAL, "partly_measured", "Heart rate came from the wrist"),
+    (None, "measured", "Which sensor gave the heart rate"),
+])
+def test_a_heart_rate_target_read_at_the_wrist_is_only_partly_measured(source, evidence, gap):
+    facts = _facts([_step(45, zone="Z2", of="lthr_run")], hr_source=source,
+                   zone=ZoneMinutes("heart_rate", "Z2", 45.0, 40.0, 3.0, 2.0))
+    assert facts.evidence == evidence
+    assert any(gap in text for text in facts.not_observed) if gap else not facts.not_observed[:-1]
+
+
+def test_a_stale_threshold_and_a_flagged_recording_are_said():
+    bouts = _bouts(_spans(2, 240, 120), [4.0] * 2)
+    stale = _facts([_set_of(2, **FOUR_MIN)], bouts=bouts, anchor_status={"threshold_speed": "stale_admitted"})
+    assert "The target rests on a stale threshold." in stale.not_observed and stale.evidence == "measured"
+    flagged = _facts([_set_of(2, **FOUR_MIN)], bouts=bouts, anomalies=["athlete_flagged"])
+    assert flagged.evidence == "partly_measured"
+
+
+# ── recoveries ──────────────────────────────────────────────────────────────
+
+
+def test_the_recoveries_median_stands_through_a_set_break_and_an_unfound_rep():
+    two_sets = [_set_of(4, **FOUR_MIN), _step(5, intent="recovery"), _set_of(4, **FOUR_MIN)]
+    first, second = _spans(4, 240, 125), _spans(4, 240, 125, start=600 + 4 * 365 + 900)
+    whole = _facts(two_sets, bouts=_bouts(first + second, [4.0] * 8))
+    assert whole.recoveries == "Recoveries: 2:05 min taken against 2 min prescribed (medians of 7)."
+    lacking = _facts(two_sets, bouts=_bouts(first[:2] + second, [4.0] * 6))
+    assert lacking.recoveries.startswith("Recoveries: 2:05 min taken against 2 min prescribed")
+
+
+def test_recoveries_are_not_read_off_reps_found_on_heart_rate():
+    facts = _facts([_set_of(4, **FOUR_MIN)], bouts=_bouts(_spans(4, 240, 120), [4.0] * 4, source="none"))
+    assert facts.recoveries is None
+
+
+# ── the steady halves ───────────────────────────────────────────────────────
+
+
+def _stream(minutes, speed, hr, *, grade=None):
+    bins = minutes * 12
+    channels = {"speed": [speed(n / 12) for n in range(bins)], "hr": [hr(n / 12) for n in range(bins)]}
+    if grade is not None:
+        channels["grade"] = [grade(n / 12) for n in range(bins)]
+    return StreamPayload(step_s=5, channels=channels, pause_masked=True)
+
+
+def test_a_runner_who_eased_off_shows_although_decoupling_is_refused():
+    late = _stream(60, lambda m: 3.0 if m < 35 else 2.82, lambda m: 150 if m < 35 else 146)
+    facts = _facts([_step(60, percent=75, of="threshold_pace")], stream=late, hr_pace_decoupling=None)
+    assert facts.held == ["The steady part's first half to its second, warm-up and cool-down left out: "
+                          "5:33 to 5:55 /km: speed fell 6.0 %; heart rate 150 to 146 bpm."]
+
+
+def test_a_run_whose_halves_climb_differently_keeps_its_pace_uncompared():
+    hilly = _stream(60, lambda m: 3.0 if m < 35 else 2.7, lambda m: 150, grade=lambda m: 0.0 if m < 35 else 2.0)
+    facts = _facts([_step(60, percent=75, of="threshold_pace")], stream=hilly)
+    assert "their pace is not compared" in facts.held[0] and "fell" not in facts.held[0]
+
+
+def test_a_run_under_fifty_minutes_has_no_halves():
+    short = _stream(45, lambda m: 3.0, lambda m: 150)
+    assert not _facts([_step(45, percent=75, of="threshold_pace")], stream=short, duration_minutes=45).held
+
+
+def test_an_unridden_cool_down_takes_nothing_off_the_work():
+    """The plan's 10 min of cool-down were never ridden: the last 10 min are work, and its fade stays."""
+    plan = [_step(10, intent="warmup"), _step(50, percent=80, of="threshold_pace"), _step(10, intent="cooldown")]
+    faded = _stream(60, lambda m: 3.3 if m < 50 else 3.0, lambda m: 160)
+    ridden = _stream(70, lambda m: 3.3 if m < 60 else 3.0, lambda m: 160)
+    assert "speed fell" in _facts(plan, stream=faded).held[0]
+    assert "speed did not change" in _facts(plan, stream=ridden, duration_minutes=70).held[0]
+
+
+# ── swims, ticks and words ──────────────────────────────────────────────────
+
+
+HUNDREDS = [_repeat(4, _step(metres=100, percent=100, of="css"), _step(1 / 3, intent="recovery"))]
+
+
+def _swim(times, *, stated=True):
+    spans, at = [], 0
+    for seconds in times:
+        spans.append((at, at + seconds))
+        at += seconds + 20
+    return _bouts(spans, [100 / t for t in times], confidence="high" if stated else "low",
+                  artifacts=() if stated else ("inferred_pace",))
+
+
+def test_a_swim_written_with_its_times_is_logged_and_read():
+    facts = _facts(HUNDREDS, sport="swim", bouts=_swim([80, 81, 84, 86]), data_tier="manual")
+    assert facts.evidence == "logged"
+    assert facts.held[0] == "Pace of 4 like reps of 100 m, in order: 1:20, 1:21, 1:24, 1:26 /100 m."
+    assert facts.recoveries is None
+
+
+def test_a_watch_counting_a_length_too_few_is_no_fade():
+    bouts = _swim([80, 81, 84, 86], stated=False)
+    whole = _facts(HUNDREDS, sport="swim", bouts=bouts)
+    assert whole.held[1].startswith("From the first half of them to the second speed fell")
+    bouts[3] |= {"distance_m": 75.0, "avg_speed": 75 / 86}
+    assert "Pace of 3 like reps" in _facts(HUNDREDS, sport="swim", bouts=bouts).held[0]
+
+
+@pytest.mark.parametrize(("bouts", "evidence", "gap"), [
+    (_swim([80, 80, 80, 80]), "logged", "One time was given for all the reps"),
+    (_swim([80, 81, 84, 86], stated=False), "reported", "estimated from the description"),
+])
+def test_a_swim_with_one_time_or_an_estimated_one_says_nothing_of_a_fade(bouts, evidence, gap):
+    facts = _facts(HUNDREDS, sport="swim", bouts=bouts, data_tier="manual")
+    assert not facts.held and facts.evidence == evidence
+    assert any(gap in text for text in facts.not_observed)
+
+
+@pytest.mark.parametrize(("said", "evidence"), [
+    ({}, "none"),
+    ({"rpe": 7}, "none"),
+    ({"report": SessionReport(feel=4)}, "none"),
+    ({"report": SessionReport(notes="Stopped after two.")}, "reported"),
+    ({"report": SessionReport(effort_label="all_out")}, "reported"),
+    ({"commented": True}, "reported"),
+])
+def test_a_tick_or_a_rating_alone_is_no_evidence_and_words_are(said, evidence):
+    facts = _facts([_set_of(4, **FOUR_MIN)], data_tier="manual", **said)
+    assert facts.evidence == evidence
+    assert facts.not_observed[0] == "No recording: a ticked session carries the plan's own minutes."
+    assert "Stopped" not in facts.model_dump_json()  # the athlete's words stay in their record
+
+
+def test_the_hardest_part_and_the_whole_session_are_named_apart():
+    report = SessionReport(effort_label="all_out", fresh=False, minutes_in_reserve=0)
+    facts = _facts([_step(45, zone="Z2", of="lthr_run")], report=report, rpe=8)
+    assert facts.effort == [
+        "The whole session was rated 8 of 10 by the athlete.",
+        "The hardest part, by the athlete: effort all out, not rested when it began, could have held it 0 min more.",
+    ]
+
+
+def test_a_strength_session_counts_its_ticked_sets_apart_and_reads_reps_left_against_the_range():
+    from tests.traen.analytics.test_execution_lines import _set, _summary
+    from traen.schemas.strength import StrengthSetEffort
+
+    entered = _set("Squat", 1, 80, 85, load=82.5)
+    entered.actual = entered.actual.model_copy(update={"actual_effort": StrengthSetEffort(mode="rir", value=0)})
+    entered.target_reps_left_range = (2.0, 3.0)
+    ticked = _set("Squat", 2, 80, 85, status="as_prescribed")
+    inputs = KeyPartInputs(
+        sport="strength", plan=[], declared_test=False, planned_minutes=45.0,
+        activity=ActivityResult(sport_type=SportType.STRENGTH, data_tier="manual", duration_minutes=45),
+        adherence=None, reps_as_one_effort=0, strength=_summary(("Squat", [entered, ticked])),
+        effort=ResolvedEffort(), report=None, commented=False, profile={}, anchor_status={}, zone_sets={},
+        size=SimpleNamespace, zone_minutes=SimpleNamespace, stream=SimpleNamespace,
+    )
+    facts = key_part_facts(inputs)
+    assert facts.evidence == "logged"
+    assert facts.strength[1:] == ["Sets ticked as planned: 1; entered with their own numbers: 1.",
+                                  "Squat: 0 reps left stated against 2-3 planned."]
+    unlogged = key_part_facts(inputs.model_copy(update={"strength": None}))
+    assert unlogged.evidence == "none" and unlogged.not_observed[0] == "No sets were logged."

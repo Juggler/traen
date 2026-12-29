@@ -1583,7 +1583,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** method definition (practitioner)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
 - **Used in:** `traen/transformers/garmin.py::_aerobic_decoupling`, `traen/analytics/efficiency.py::decoupling_pct`
-  (a run's older cost-ratio figure converted); `traen/transformers/garmin.py::_decoupling_tail` (a tail whose output
+  (a run's older cost-ratio figure converted); `traen/transformers/garmin.py::decoupling_tail` (a tail whose output
   falls while HR holds stays: that is the decoupling, D239); **Status:** current
 
 ### E-S161: Coggan's IF is NP over FTP; an expected RPE reads only a ratio stored as NP or speed
@@ -2557,7 +2557,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none; [Coggan nd](sources/coggan-nd-power-training-levels.md) for the alternative weighed
 - **Strength:** none (heuristic; measured on one athlete's history)
 - **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre); 2026-12-11, the dry runs above (orchestrator)
-- **Used in:** `traen/transformers/garmin.py` (`_decoupling_tail`, `DECOUPLING_TAIL_FRACTION`,
+- **Used in:** `traen/transformers/garmin.py` (`decoupling_tail`, `DECOUPLING_TAIL_FRACTION`,
   `DECOUPLING_TAIL_WINDOW_S`, `DECOUPLING_MAX_TAIL_S`, `DECOUPLING_TAIL_HR_LOOKBACK_S`,
   `DECOUPLING_TAIL_HR_DROP_BPM`); **Status:** current
 

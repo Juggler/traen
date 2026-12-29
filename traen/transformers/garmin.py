@@ -764,7 +764,7 @@ def _whole_session_intensity_ratio(
 DECOUPLING_MIN_WARMUP_S = 600
 
 # The cool-down a decoupling figure leaves out when the detector did not strip it (WORKLOG D239):
-# the rule, why, and the sources of its heuristics are `_decoupling_tail`'s docstring. Module
+# the rule, why, and the sources of its heuristics are `decoupling_tail`'s docstring. Module
 # constants, so a measurement can vary them. The production dry run of 2026-12-11 set 0.85: runs read
 # the same at 0.80, 0.85 and 0.90; on rides 0.80 left cool-down in and 0.90 cut into a main set (E-S227).
 #: The share of the work's median output under which a trailing 60 s mean is cool-down.
@@ -827,7 +827,7 @@ def _aerobic_decoupling(
     dropped. The warm-up left out is the detected one's timer seconds or
     :data:`DECOUPLING_MIN_WARMUP_S`, whichever is longer. The detector's cool-down is left out
     when heart rate eased in it (:func:`_hr_eased`): a pace that fades at a held heart rate is the
-    drift. A trailing cool-down the detector left in goes too (:func:`_decoupling_tail`, a
+    drift. A trailing cool-down the detector left in goes too (:func:`decoupling_tail`, a
     heuristic, E-S227). The
     halves are temporal halves of what remains.
     """
@@ -847,7 +847,7 @@ def _aerobic_decoupling(
     if not _hr_eased(moving, len(moving) - cooldown_s):
         cooldown_s = 0
     work = moving[max(warmup_s, DECOUPLING_MIN_WARMUP_S): len(moving) - cooldown_s]
-    work = work[: len(work) - _decoupling_tail(work, output)]
+    work = work[: len(work) - decoupling_tail(work, output)]
     mid = len(work) // 2
     halves: list[tuple[float, float]] = []
     for half in (work[:mid], work[mid:]):
@@ -870,7 +870,7 @@ def _aerobic_decoupling(
     return round((ef_1 - ef_2) / ef_1 * 100, 2) + 0.0
 
 
-def _decoupling_tail(work: "list[FitRecord]", output) -> int:
+def decoupling_tail(work: "list[FitRecord]", output) -> int:
     """How many of ``work``'s last moving seconds are a cool-down the decoupling figure leaves out
     (WORKLOG D239), 0 for none. ``work`` is the work window after the warm-up skip.
 

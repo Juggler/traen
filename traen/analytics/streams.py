@@ -15,11 +15,13 @@ payload as stored, so it decides itself what a 0 W bin means
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from traen.db.models import ActivityResult, ActivityStream
 from traen.enums import HrSource
+from traen.memo import memoized, tenant_key
 from traen.schemas.streams import (
     UNMARKED_ZERO_GAP_CHANNELS,
     StreamCoverage,
@@ -28,9 +30,6 @@ from traen.schemas.streams import (
     stream_coverage,
 )
 from traen.transformers.stream_builder import complete_derived_channels
-
-if TYPE_CHECKING:
-    from traen.db.models import ActivityStream
 
 
 class StreamRead(BaseModel):
@@ -65,7 +64,7 @@ def _pause_zeros_as_gaps(payload: StreamPayload) -> StreamPayload:
     return StreamPayload(**{**dict(payload), "channels": channels}) if repaired else payload
 
 
-def read_stream(stream_row: "ActivityStream", *, hr_source: HrSource | None) -> StreamRead:
+def read_stream(stream_row: ActivityStream, *, hr_source: HrSource | None) -> StreamRead:
     """Decode a stored stream, complete its derived channels, and describe it.
 
     ``hr_source`` is the owning ``ActivityResult.hr_source`` — the payload does
@@ -77,3 +76,16 @@ def read_stream(stream_row: "ActivityStream", *, hr_source: HrSource | None) -> 
     stored = _pause_zeros_as_gaps(decode_stream(stream_row.payload))
     payload, derived = complete_derived_channels(stored)
     return StreamRead(payload=payload, coverage=stream_coverage(payload, hr_source=hr_source, derived=derived))
+
+
+def activity_stream(db: Session, activity: ActivityResult) -> StreamRead | None:
+    """The activity's stored stream (:func:`read_stream`), None without one. Read once a request: an activity's
+    detail, its session's expected heart rate and its key part all read the same row."""
+
+    def load() -> StreamRead | None:
+        row = db.execute(
+            select(ActivityStream).where(ActivityStream.activity_result_id == activity.id)
+        ).scalar_one_or_none()
+        return read_stream(row, hr_source=activity.hr_source) if row is not None else None
+
+    return memoized(("activity_stream", tenant_key(), activity.id), load)

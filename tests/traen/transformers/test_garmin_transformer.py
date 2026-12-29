@@ -23,8 +23,8 @@ from traen.transformers.garmin import (
     _build_splits_from_laps,
     _compute_hr_load_score,
     _compute_weighted_power,
-    _decoupling_tail,
     _record_power,
+    decoupling_tail,
 )
 
 
@@ -650,23 +650,23 @@ class TestDecouplingTail:
         records = self._recovery_ride(300, 121)
         figure = _figure(records)
         assert figure in {_figure(records[: 3600 + k]) for k in range(-60, 61)}
-        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 300 - 27
+        assert decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 300 - 27
         assert (figure, _figure_without_the_tail_rule(records)) == (2.57, 6.89)
 
     def test_a_tail_at_88_pct_of_the_median_is_kept(self):
         records = self._recovery_ride(300, 0.88 * 179)
-        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 0
+        assert decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 0
         assert _figure(records) == _figure_without_the_tail_rule(records)
 
     def test_a_25_min_tail_at_60_pct_loses_exactly_20_min(self):
         records = self._recovery_ride(1500, 0.60 * 179)
-        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == DECOUPLING_MAX_TAIL_S
+        assert decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == DECOUPLING_MAX_TAIL_S
         assert _figure(records) == _figure_without_the_tail_rule(records[:-DECOUPLING_MAX_TAIL_S])
 
     def test_a_fade_at_held_hr_is_the_decoupling_itself_and_stays(self):
         """Output falling while HR holds is decoupling by definition (E-S160): no tail goes."""
         records = self._recovery_ride(300, 121, hr_falls=False)
-        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 0
+        assert decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 0
         assert _figure(records) == _figure_without_the_tail_rule(records)
 
     def test_the_window_is_trailing(self):
@@ -674,15 +674,15 @@ class TestDecouplingTail:
         under 170 W (0.85 of the 200 W median) from the cool-down's 19th second, so 282 of its 300
         seconds go. A centred window would cross the line 29 s earlier and take 311."""
         records = _records(3300, lambda t: 140 if t < 3000 else 130, lambda t: 200 if t < 3000 else 100)
-        assert _decoupling_tail(records, _record_power) == 282
+        assert decoupling_tail(records, _record_power) == 282
 
     def test_a_late_fade_with_hr_down_1_bpm_keeps_its_tail(self):
         """50 min at 200 W and HR 140, then 5 min at 100 W with HR at 139: the output's tail is the
         same 282 s as above, but its HR is about 1 bpm under the 10 min before it, under the 3 bpm
         margin, so it stays; at 130 bpm it goes."""
         power = lambda t: 200 if t < 3000 else 100  # noqa: E731
-        assert _decoupling_tail(_records(3300, lambda t: 140 if t < 3000 else 139, power), _record_power) == 0
-        assert _decoupling_tail(_records(3300, lambda t: 140 if t < 3000 else 130, power), _record_power) == 282
+        assert decoupling_tail(_records(3300, lambda t: 140 if t < 3000 else 139, power), _record_power) == 0
+        assert decoupling_tail(_records(3300, lambda t: 140 if t < 3000 else 130, power), _record_power) == 282
 
     @pytest.mark.parametrize(("tail_hr", "dropped"), [(137.1, 0), (137.0, 282)])
     def test_the_hr_margin_is_3_bpm(self, tail_hr, dropped):
@@ -690,31 +690,31 @@ class TestDecouplingTail:
         3.0 drops it. HR steps at the tail's first second (the cool-down's 19th, the trailing window's
         lag), so the lookback holds 140 bpm alone."""
         records = _records(3300, lambda t: 140 if t < 3018 else tail_hr, lambda t: 200 if t < 3000 else 100)
-        assert _decoupling_tail(records, _record_power) == dropped
+        assert decoupling_tail(records, _record_power) == dropped
 
     def test_a_40_min_spin_home_stays_whole(self):
         """60 min at 179 W, then 40 min at 107 W, HR easing 131 -> 110 over 5 min and holding: the
         lookback before the last 20 min is the same spin, its HR no higher, so nothing goes (the
-        recorded limit in ``_decoupling_tail``'s docstring)."""
+        recorded limit in ``decoupling_tail``'s docstring)."""
         def hr(t: int) -> float:
             if t < 3600:
                 return round(125 + 6 * t / 3600)
             return max(110, round(131 - 21 * (t - 3600) / 300))
 
         records = _records(3600 + 2400, hr, lambda t: 179 if t < 3600 else 107)
-        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 0
+        assert decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 0
         assert _figure(records) == _figure_without_the_tail_rule(records)
 
     def test_a_tail_needs_hr_on_both_sides(self):
         records = _records(3300, None, lambda t: 200 if t < 3000 else 100)
-        assert _decoupling_tail(records, _record_power) == 0
+        assert decoupling_tail(records, _record_power) == 0
 
     def test_a_detected_cool_down_leaves_nothing_more(self):
         """When the detector stripped the cool-down, the work ends at the work's output: a no-op."""
         records = self._recovery_ride(300, 121)
         bouts = BoutDetectorResult(work_bouts=[], structure="continuous", cooldown_seconds=300)
         stripped = _aerobic_decoupling(records, sport_type=SportType.BIKE, bout_result=bouts)
-        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:3600], _record_power) == 0
+        assert decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:3600], _record_power) == 0
         assert stripped == _figure_without_the_tail_rule(records[:3600])
 
 

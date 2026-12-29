@@ -354,6 +354,7 @@ def _execution_report(session, iso_week: str, *, today: dt.date, detail: bool):
         as_of=today,
         metrics=build_threshold_dict(session, as_of=today),
         zone_sets=to_resolver_dict(get_current_training_zones(session, as_of=today)),
+        key_part=True,
     )
 
 

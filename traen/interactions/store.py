@@ -19,6 +19,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import secrets
+from collections.abc import Collection
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -55,6 +56,20 @@ def add_comment(s: Session, session_id: str, body: str) -> dict:
     s.flush()
     note_input(s, "comment", row.id)
     return {"id": row.id, "session_id": session_id, "body": body, "created_at": created_at}
+
+
+def latest_comments(s: Session, session_ids: Collection[str]) -> dict[str, str]:
+    """``{session id -> when the athlete last commented on it}`` (the stored UTC stamp), for those they
+    commented on: whether a session has their words (``analytics.key_part``), and whether an assessment of it is
+    older than they are (``coach.assessments``). Never the words."""
+    if not session_ids:
+        return {}
+    rows = s.execute(
+        select(SessionComment.session_id, func.max(SessionComment.created_at))
+        .where(SessionComment.session_id.in_(sorted(session_ids)))
+        .group_by(SessionComment.session_id)
+    )
+    return {session_id: created_at for session_id, created_at in rows}
 
 
 # ── session stopwatch ────────────────────────────────────────────────────────
