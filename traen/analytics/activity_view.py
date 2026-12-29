@@ -66,6 +66,7 @@ from traen.transformers.base import RICH_FIELDS, lap_splits, length_splits
 from traen.transformers.garmin import is_trail_run
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
+    from traen.analytics.execution import CommentRead
     from traen.db.session_report_models import SessionReport
     from traen.schemas.execution import SessionExecutionReport
 
@@ -517,14 +518,17 @@ def load_basis_note(a: ActivityResult) -> str | None:
     return None
 
 
-def _matched_report(session: Session, a: ActivityResult) -> SessionExecutionReport | None:
+def _matched_report(
+    session: Session, a: ActivityResult, comments: CommentRead | None,
+) -> SessionExecutionReport | None:
     """The summary report of the planned session its week's matching gives the activity
     (``execution.build_activity_execution_report``: the completion rule, D263, as ``week_review``
-    reads it) with its key-part facts, on that day's anchors and no clock; None when no session matched it."""
+    reads it), on that day's anchors and no clock, with its key-part facts when ``comments`` is handed in; None
+    when no session matched it."""
     from traen.analytics.execution import build_activity_execution_report
 
     return build_activity_execution_report(
-        session, a, as_of=athlete_day(a.started_at), summary_only=True, key_part=True
+        session, a, as_of=athlete_day(a.started_at), summary_only=True, comments=comments,
     )
 
 
@@ -576,8 +580,9 @@ def _planned_session(report: SessionExecutionReport | None) -> dict | None:
     return {key: value for key, value in view.items() if value not in (None, [])}
 
 
-def activity_detail_view(a: ActivityResult, session: Session) -> dict:
-    """The full computed-metrics `--json` / MCP envelope for one activity."""
+def activity_detail_view(a: ActivityResult, session: Session, *, comments: CommentRead | None = None) -> dict:
+    """The full computed-metrics `--json` / MCP envelope for one activity; ``comments`` adds the key-part facts of
+    the planned session it completed."""
     from traen.analytics.efficiency import internal_load
     from traen.interactions.session_report import build_view, reports_by_raw_id
 
@@ -603,7 +608,7 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
     # all). The FK is non-nullable, so this is a hit unless the row was deleted
     # under the read.
     raw = _raw_of(session, a)
-    matched = _matched_report(session, a)
+    matched = _matched_report(session, a, comments)
     # The durable handle leads, ahead of the shared list keys, and is
     # unconditional. `record_session_report` and `delete_logged_activity` both
     # take exactly this value; `id` below is the analytics row, which no write

@@ -33,9 +33,9 @@ def _refused(kind: str, **changes) -> str:
 # ── the kinds, their spellings and their statuses ────────────────────────────
 
 
-def test_the_ten_kinds_are_the_counts_views_spellings():
+def test_the_kinds_are_the_counts_views_spellings():
     assert list(pi.ITEM_FORMATS) == [
-        "week", "goal", "phase", "rule", "fact", "hypothesis", "episode", "review", "note", "ask"
+        "week", "goal", "phase", "rule", "fact", "hypothesis", "episode", "review", "assessment", "note", "ask"
     ]
     assert list(typing.get_args(pi.ItemKind)) == list(pi.ITEM_FORMATS)
     # The counts view names seven spellings, the retired `gate` among them, and folds the rest into
@@ -73,6 +73,7 @@ def test_the_statuses_are_the_specifications_and_every_kind_can_be_withdrawn():
         "hypothesis": ("open", "supported", "refuted", "inconclusive", "withdrawn"),
         "episode": ("active", "monitoring", "resolved", "withdrawn"),
         "review": ("written", "withdrawn"),
+        "assessment": ("written", "withdrawn"),
         "note": ("open", "closed", "withdrawn"),
         "ask": ("open", "answered", "withdrawn"),
     }
@@ -564,7 +565,7 @@ def _all_models() -> list[type[BaseModel]]:
 def test_the_walk_reaches_the_nested_models():
     names = {m.__name__ for m in _all_models()}
     assert {"HoursRange", "FactWindow", "Deviation", "Lesson", "WPerKgMeasure", "BestEffortMeasure"} <= names
-    assert len(names) == 10 + 4 + 15 + 6  # the six declared values (D167)
+    assert len(names) == 11 + 4 + 15 + 6  # the six declared values (D167)
 
 
 def test_no_field_has_a_banned_name():

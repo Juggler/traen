@@ -142,11 +142,13 @@ def plan_brief(
     """The plan as it stands. Read it first, before you plan or review. It holds the training dose (this
     week, next week, the last 28 days), the weeks behind and ahead, what is due, the goals and current phase
     measured then and now, the rules in force and open episodes in full (a rule of another phase only by its
-    id), drift (gaps, loose ends, items overtaken by a change) and an index of the rest. Returns {brief,
-    brief_token, chars, over_budget}. put_sessions and put_plan_items need the brief_token. It is good for
-    24 h, and ends sooner when a plan item is written or the athlete enters something in the app."""
+    id), the key sessions done and how each was assessed, drift (gaps, loose ends, items overtaken by a
+    change) and an index of the rest. Returns {brief, brief_token, chars, over_budget}. put_sessions and
+    put_plan_items need the brief_token. It is good for 24 h, and ends sooner when a plan item is written or
+    the athlete enters something in the app."""
     from traen.analytics.plan_measures import print_measure
     from traen.app.mcp.brief_token import sign
+    from traen.coach.assessments import brief_key_sessions
     from traen.coach.block import brief_block
     from traen.coach.dose import brief_dose
     from traen.coach.items.brief import build_brief
@@ -157,7 +159,8 @@ def plan_brief(
     # printed measure the threshold pipeline; under the memo each day's reads are made once.
     with athlete_scope() as athlete_id, scoped_session(memo="bounded") as session:
         brief = build_brief(session, max_chars=max_chars, today=athlete_today(), measure_reader=print_measure,
-                            dose_reader=brief_dose, block_reader=brief_block, caller=current_tool_caller())
+                            dose_reader=brief_dose, block_reader=brief_block, key_reader=brief_key_sessions,
+                            caller=current_tool_caller())
     return PlanBriefResult(brief=brief.text, brief_token=sign(athlete_id, brief.stamp, brief.inputs),
                            chars=brief.chars, over_budget=brief.over_budget).model_dump()
 

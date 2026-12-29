@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 from traen.chat import compaction
 from traen.chat import store as chat_store
 from traen.clock_text import clock_text
+from traen.coach.assessments import NEXT_WORDS, OUTCOME_WORDS
 from traen.db.interactions_models import Answer, Question
 from traen.interactions import schedule
 from traen.interactions.store import check_in_status
@@ -43,6 +44,7 @@ from traen.pages.dashboard.cited import ID_TOKEN, cited_ids, cited_names, in_wor
 from traen.pages.dashboard.item_measures import Thresholds, a_day, hours_range, measure_views
 from traen.plan.dates import monday_of, week_monday
 from traen.plan.items_read import RevisionRow, StoredItem, every_item, latest_stamps, recent_revisions
+from traen.schemas.key_part import KeyPartFacts
 from traen.schemas.memory import (
     MemoryAnswer,
     MemoryChange,
@@ -81,11 +83,18 @@ SHAPES: dict[str, Shape] = {
     "fact": Shape("quote", "context", "said_on", newest_first=True),
     "note": Shape("title", "text", "on", newest_first=True),
     "review": Shape(None, "what_happened", "on", newest_first=True),
+    "assessment": Shape(None, "why", newest_first=True),
     "phase": Shape("title", "purpose", "starts_on", "ends_on"),
     "week": Shape(None, "intent"),
     # Retired (D260): its rows are history.
     "gate": Shape("title", "check"),
 }
+
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
 
 #: A field's name on screen; any other is its name in words.
 FIELD_LABELS = {
@@ -98,6 +107,7 @@ FIELD_LABELS = {
     "episode": "Injury or illness", "current_state": "State", "what_happened": "What happened",
     "waits_on": "Waits on", "official_time_s": "Official time", "after_the_fact": "Written afterwards",
     "hypotheses": "Tests", "facts": "What you said", "lessons": "Learned", "deviations": "Went otherwise",
+    "next": "Next time", "next_note": "How",
 }
 #: Fields never listed by name: the envelope, and what the entry carries in a place of its own.
 QUIET_FIELDS = frozenset({"id", "kind", "measures", "activity_key"})
@@ -107,6 +117,8 @@ VALUE_WORDS: dict[str, Mapping[str, str]] = {
     "set_by": WHO, "said_by": WHO, "waits_on": WHO,
     "rule_class": {"restriction": "Restriction", "plan": "Plan rule"},
     "sports": {"all": "All sports"},
+    "outcome": {key: _capital(said) for key, said in OUTCOME_WORDS.items()},
+    "next": {key: _capital(said) for key, said in NEXT_WORDS.items()},
 }
 #: The profile values a fact declares, as the Profile names them.
 DECLARED = {"descriptor": ("Who you are", ""), "born_on": ("Born", ""), "height_cm": ("Height", " cm"),
@@ -118,10 +130,6 @@ ANSWERED_WITH = {"scale_0_10": "0 to 10", "bool": "Yes or no", "text": "Your wor
 _ITEM_ID = re.compile(r"i_[a-z0-9]{12}")
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _ISO_WEEK = re.compile(r"\d{4}-W\d{2}")
-
-
-def _capital(text: str) -> str:
-    return text[:1].upper() + text[1:]
 
 
 def _clip(text: str) -> str:
@@ -240,8 +248,8 @@ def _monday(content: dict) -> dt.date | None:
 
 
 def _in_use(item: StoredItem, today: dt.date) -> bool:
-    # A review is never open: it is written once and stays what it says.
-    counts = item.is_open or (item.kind == "review" and item.status == "written")
+    # A review or an assessment is never open: it stays what it says once written.
+    counts = item.is_open or (item.kind in ("review", "assessment") and item.status == "written")
     return counts and item.kind not in RETIRED_KINDS and not _past(item.kind, item.content, today)
 
 
@@ -285,7 +293,13 @@ def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thre
         until = on + dt.timedelta(days=6) if on else None
     if item.kind == "review" and not _ITEM_ID.fullmatch(str(content.get("about"))):
         used.add("about")
+    judged = (stamp or {}).get("assessment") if item.kind == "assessment" else None
+    if item.kind == "assessment":
+        used.add("session")
+        on = a_day((judged or {}).get("day"))
     fields = words.fields(content, used)
+    if judged:
+        fields |= _judged_on(judged)
     named = {i for field in fields.values() for i in field.items} | {item.id}
     mentions = [i for i in _ids(content) if i in words.handles and i not in named]
     if mentions:
@@ -301,6 +315,15 @@ def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thre
         changed=MemoryTouch(on=athlete_day(item.ts), author=author_label(item.author),
                             reason=words.prose(item.reason or ""), version=item.revision) if item.ts else None,
     )
+
+
+def _judged_on(judged: dict) -> dict[str, MemoryField]:
+    """What an assessment was judged on, as its stamp kept it: the session's purpose and the facts of its key part."""
+    facts = judged.get("key_part") or {}
+    lines = [line for name in KeyPartFacts.model_fields if name != "evidence" and (said := facts.get(name))
+             for line in ([said] if isinstance(said, str) else said)]
+    said = {"purpose": ("Meant for", str(judged.get("purpose") or "")), "judged_on": ("Judged on", "\n".join(lines))}
+    return {name: MemoryField(label=label, text=text) for name, (label, text) in said.items() if text}
 
 
 def _texts(value: Any) -> Iterator[str]:
@@ -427,9 +450,11 @@ def build_memory(s: Session, *, as_of: dt.date, generated_at: dt.datetime) -> Me
     texts = _texts([*([i.content, i.reason] for i in items), *([c.before, c.reason] for c in changes),
                     *(q.why for q in questions), *(conversation or ())[:1]])
     sessions = cited_names(s, {i for i in cited_ids(texts) if i.startswith("s_")}, shown=())
+    handles |= {i.id: f"Assessment of {sessions.get(str(i.content.get('session')), 'a removed session')}"
+                for i in items if i.kind == "assessment"}
     words = _Words(as_of, handles, sessions)
 
-    stamps = latest_stamps(s, [i.id for i in items if i.content.get("measures")])
+    stamps = latest_stamps(s, [i.id for i in items if i.content.get("measures") or i.kind == "assessment"])
     thresholds = Thresholds(s, as_of)
     answers = _answers(s, questions)
     entries = [_entry(i, words, stamps.get(i.id), thresholds) for i in items]

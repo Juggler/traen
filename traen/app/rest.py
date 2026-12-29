@@ -4,9 +4,10 @@ Same app, same core, same Google identity as the Google login. Today, Week, Grid
 Activity, Plan, Strength and Stats/Profile are built by ``traen.pages`` and kept there until a write makes
 them stale (``traen.pages.cache``); this layer validates the request, adds what belongs to the requester
 (the identity on Today) and what no page reads (the coach's cost card on Stats, ``traen.app.coach_cost``; the
-whole of Memory, ``traen.app.memory``), and records ``cache=hit|miss|wait`` on the request's log line. Returns the
-exact ``dashboard.json`` / activity shapes the Svelte app consumes. Each route is scoped to the
-caller's athlete via ``require_athlete`` + ``use_athlete`` (RLS enforced).
+whole of Memory, ``traen.app.memory``; a done session's assessment, ``traen.app.session_assessment``), and
+records ``cache=hit|miss|wait`` on the request's log line. Returns the exact ``dashboard.json`` / activity
+shapes the Svelte app consumes. Each route is scoped to the caller's athlete via ``require_athlete`` +
+``use_athlete`` (RLS enforced).
 """
 
 from __future__ import annotations
@@ -24,12 +25,14 @@ from traen.app.coach_cost import VIEW_ID as COST_VIEW
 from traen.app.coach_cost import build_cost_view
 from traen.app.memory import build_memory
 from traen.app.refusals import RefusalAnswer
+from traen.app.session_assessment import build_session_assessment
 from traen.app.telemetry import record_page_cache, request_phase
 from traen.app.web_auth import Identity, require_athlete, require_identity
 from traen.db.context import use_athlete
 from traen.db.errors import database_error
 from traen.db.session import open_session
 from traen.garmin.service import MAX_REPULL_DAYS
+from traen.memo import analytics_memo, bounded_reads
 from traen.pages.cache import PageName, PageRequest, ServedPage, serve_page
 from traen.plan.dates import week_monday
 from traen.refusal import Refused
@@ -182,6 +185,26 @@ def plan_session(session_id: str, athlete_id: uuid.UUID = Depends(require_athlet
     if served.document is None:
         raise HTTPException(status_code=404, detail="session not found")
     return JSONResponse(served.document)
+
+
+@router.get("/plan/sessions/{session_id}/assessment")
+def session_assessment(session_id: str, athlete_id: uuid.UUID = Depends(require_athlete)):
+    """A done session's assessment and the facts of its key part, read as they are served
+    (``traen.app.session_assessment`` says why they are not in the session's stored page). A failed build logs as
+    Today's does."""
+    from traen.app.interactions_api import require_session_id
+
+    require_session_id(session_id)
+    try:
+        with (use_athlete(athlete_id), request_phase("assessment_build"), open_session() as s,
+              analytics_memo(), bounded_reads()):
+            payload = build_session_assessment(s, session_id, today=athlete_today())
+    except Exception as exc:
+        _log_build_failed("assessment_build_failed", exc)
+        return JSONResponse(status_code=500, content={"error": "The assessment could not be loaded."})
+    if payload is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    return JSONResponse(payload.model_dump(mode="json"))
 
 
 @router.post("/sync")

@@ -21,6 +21,7 @@ from tests.traen.plan_items.seed import seed_gate, seed_item
 from traen.analytics import plan_measures as pm
 from traen.app.mcp.toolspec import description_for
 from traen.app.tools import plan_brief
+from traen.coach.assessments import brief_key_sessions
 from traen.coach.block import brief_block
 from traen.coach.dose import brief_dose
 from traen.coach.items import brief as brief_module
@@ -99,11 +100,11 @@ def _brief_on(engine, day: dt.date, max_chars: int = DEFAULT_CHARS, *, stub: boo
     def one_line(session, *, today):
         return ["made-up part"]
 
-    readers = (one_line, one_line) if stub else (brief_dose, brief_block)
+    readers = (one_line, one_line, one_line) if stub else (brief_dose, brief_block, brief_key_sessions)
     with time_machine.travel(dt.datetime.combine(day, dt.time(12), tzinfo=dt.UTC), tick=False), \
             session_scope(engine) as s:
         return build_brief(s, max_chars=max_chars, today=day, measure_reader=pm.print_measure,
-                           dose_reader=readers[0], block_reader=readers[1])
+                           dose_reader=readers[0], block_reader=readers[1], key_reader=readers[2])
 
 
 def _index(brief) -> list[str]:
@@ -351,7 +352,7 @@ def test_the_cut_index_keeps_the_newest_lines_that_fit_and_counts_the_rest(engin
     whole = _brief_on(engine, TODAY, stub=True)
     assert not whole.cut and all(item_id in whole.text for item_id in opened)
     given_back = set()
-    for size in range(whole.chars - 1, 600, -23):
+    for size in range(whole.chars - 1, 800, -23):
         brief = _brief_on(engine, TODAY, size, stub=True)
         if brief.over_budget:
             assert brief.cut == [FALLBACK] and brief.fixed_chars > size

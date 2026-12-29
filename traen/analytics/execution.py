@@ -70,7 +70,7 @@ from __future__ import annotations
 
 import datetime
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from typing import Any, NamedTuple
 
 from pydantic import ValidationError
@@ -133,7 +133,6 @@ from traen.db.models import ActivityResult, ActivitySplit
 from traen.enums import HrSource, LoadBasis, SportType
 from traen.intensity_domains import DOMAIN_TABLE, base_zone_name
 from traen.intensity_resolver import anchor_value, anchor_zone_key
-from traen.interactions.store import latest_comments
 from traen.memo import memoized, tenant_key
 from traen.plan.commitment_read import list_commitments
 from traen.plan.loader import load_week_file
@@ -1162,6 +1161,12 @@ def _steady_intensity_score(planned_work: dict[ZoneKey, float], actual: dict[Zon
 # ---------------------------------------------------------------------------
 
 
+#: When the athlete last commented on each of these planned sessions (``interactions.store.latest_comments``).
+#: A caller hands it in to ask for the key-part facts, and only a caller no stored page imports: a comment is on
+#: ``pages.cache.UNREAD_TABLES``, so a page that read one would stay stale.
+CommentRead = Callable[[Session, Collection[str]], Mapping[str, str]]
+
+
 class KeyPartReads(NamedTuple):
     """What a session's key part needs beyond its report: handed in where the facts are asked for."""
 
@@ -1171,7 +1176,6 @@ class KeyPartReads(NamedTuple):
     commented: bool
     #: The anchors the reps are compared on that were admitted stale or provisional, by resolver field.
     anchor_status: dict[str, str]
-
 
 
 def _session_report(
@@ -1607,15 +1611,16 @@ def _session_execution_reports(
     session_by_id: dict[str, PlannedSession], act_by_id: dict[str, ActivityResult], *,
     as_of: datetime.date, metrics: dict[str, float | None], zone_sets: dict,
     analyst_reads: bool, own_day_anchors: bool,
-    revisions: dict[str, list[RevisionStamp]] | None, summary_only: bool = False, key_part: bool = False,
+    revisions: dict[str, list[RevisionStamp]] | None, summary_only: bool = False,
+    comments: CommentRead | None = None,
 ) -> list[SessionExecutionReport]:
     """Enrich selected entries AFTER the canonical whole-week matching has run.
 
     Both the full week and a single detail use this assembler. Selection changes only
     which reports are enriched: siblings still participate in matching and claims.
-    ``key_part`` adds each done session's key-part facts (``analytics.key_part``): one read of the
+    ``comments`` adds each done session's key-part facts (``analytics.key_part``): one read of the
     athlete's comments, and a stored stream for each long steady session. Only a read of one session or
-    one week asks for them; the dashboard's plan window never does (P4-01).
+    one week asks for them; the dashboard's stored pages never do (:data:`CommentRead`).
     """
     # Post-session records for every matched activity, joined on raw_activity_id.
     from traen.interactions.session_report import reports_by_raw_id
@@ -1688,7 +1693,7 @@ def _session_execution_reports(
             zone_sets_by_day[day] = to_resolver_dict(get_current_training_zones(db, as_of=scoring_horizon(day)))
         return zone_sets_by_day[day]
 
-    commented = latest_comments(db, [entry.id for entry in entries]) if key_part and matched else {}
+    commented = comments(db, [entry.id for entry in entries]) if comments is not None and matched else {}
 
     def _anchor_status_on(day: datetime.date) -> dict[str, str]:
         anchors = transform_anchors(db, as_of=scoring_horizon(day))
@@ -1708,7 +1713,7 @@ def _session_execution_reports(
         day = _own_day(activity, as_of, zone) if activity is not None else None
         own_day = own_day_anchors and day is not None
         comparator_reads, ends_read = _anchor_reads(entry, planned_session) if own_day else (False, False)
-        if own_day and (not summary_only or comparator_reads or ends_read or key_part):
+        if own_day and (not summary_only or comparator_reads or ends_read or comments is not None):
             session_metrics, session_zone_sets = _metrics_on(day), _zone_sets_on(day)
             session_profile: dict[str, Any] = {k: v for k, v in session_metrics.items() if v is not None}
             adherence_metrics = _adherence_metrics_on(day) if comparator_reads else session_metrics
@@ -1736,7 +1741,7 @@ def _session_execution_reports(
                 key_part=KeyPartReads(
                     stream=lambda a=activity: _stream_payload(db, a), commented=entry.id in commented,
                     anchor_status=_anchor_status_on(day) if comparator_reads else {},
-                ) if key_part and activity is not None and day is not None else None,
+                ) if comments is not None and activity is not None and day is not None else None,
             )
         )
 
@@ -1776,9 +1781,10 @@ def _sessions_by_id(db: Session, iso_week: str) -> dict[str, PlannedSession]:
 def build_matched_session_report(
     db: Session, iso_week: str, session_id: str, *, as_of: datetime.date,
     metrics: dict[str, float | None], zone_sets: dict, own_day_anchors: bool,
-    revisions: dict[str, list[RevisionStamp]],
+    revisions: dict[str, list[RevisionStamp]] | None, comments: CommentRead | None = None,
 ) -> SessionExecutionReport | None:
-    """One full report with its key-part facts, activity ownership decided by the entire containing week."""
+    """One full report, activity ownership decided by the entire containing week; ``comments`` adds its
+    key-part facts."""
     summary = get_week_execution_summary(db, iso_week=iso_week)
     entries = [entry for entry in summary.planned.sessions if entry.id == session_id] if summary.planned else []
     if not entries:
@@ -1788,14 +1794,27 @@ def build_matched_session_report(
     reports = _session_execution_reports(
         db, entries, planned, {str(a.id): a for a in activities},
         as_of=as_of, metrics=metrics, zone_sets=zone_sets, analyst_reads=False,
-        own_day_anchors=own_day_anchors, revisions=revisions, key_part=True,
+        own_day_anchors=own_day_anchors, revisions=revisions, comments=comments,
     )
     return reports[0]
 
 
+def build_session_report(
+    db: Session, iso_week: str, session_id: str, *, as_of: datetime.date, comments: CommentRead,
+) -> SessionExecutionReport | None:
+    """One planned session's report with its key-part facts, on the anchors of the day it was done: what an
+    assessment is stamped with and the session page prints (``analytics.plan_measures.assessed_session``). A
+    session not done has no day of its own and nothing to judge, so no threshold is read for it. None when
+    ``iso_week`` holds no such session."""
+    return build_matched_session_report(
+        db, iso_week, session_id, as_of=as_of, metrics={}, zone_sets={}, own_day_anchors=True, revisions=None,
+        comments=comments,
+    )
+
+
 def build_activity_execution_report(
     db: Session, activity: ActivityResult, *, as_of: datetime.date, summary_only: bool = False,
-    key_part: bool = False,
+    comments: CommentRead | None = None,
 ) -> SessionExecutionReport | None:
     """Enrich the first canonical week match for one activity, on its own-day anchors.
 
@@ -1803,7 +1822,7 @@ def build_activity_execution_report(
     week. An unplanned activity needs no session enrichment, revisions or thresholds.
     Unlike a dashboard plan window, historical activity detail always uses its own day.
     ``summary_only`` builds the summary report (the status, its comparison), as
-    :func:`build_week_execution_report` does; ``key_part`` adds the key-part facts to either.
+    :func:`build_week_execution_report` does; ``comments`` adds the key-part facts to either.
     """
     from traen.analytics.threshold_state.candidates import prime_threshold_reads
     from traen.plan.dates import iso_week_of
@@ -1821,7 +1840,7 @@ def build_activity_execution_report(
         db, [entry], planned, {str(activity.id): activity}, as_of=as_of,
         metrics={}, zone_sets={}, analyst_reads=False, own_day_anchors=True,
         # None loads only the selected session's revisions; {} would discard its prediction.
-        revisions=None, summary_only=summary_only, key_part=key_part,
+        revisions=None, summary_only=summary_only, comments=comments,
     )[0]
 
 
@@ -1875,7 +1894,7 @@ def build_week_execution_report(
     own_day_anchors: bool = True,
     revisions: dict[str, list[RevisionStamp]] | None = None,
     summary_only: bool = False,
-    key_part: bool = False,
+    comments: CommentRead | None = None,
 ) -> WeekExecutionReport:
     """Assemble the completed-vs-planned report for one ISO week.
 
@@ -1906,7 +1925,7 @@ def build_week_execution_report(
     phase-4 review, P4-01).
     ``revisions`` accepts the sessions' revisions read once (``session_revisions``) by a
     multi-week caller; it must cover every session of the week, and None reads the week's.
-    ``key_part`` (default off) adds each done session's key-part facts: ``week_review(detail)``.
+    ``comments`` (default none) adds each done session's key-part facts: ``week_review(detail)``.
     Manually-logged sessions are ordinary
     ``ActivityResult`` rows and flow through the same matching.
     """
@@ -1934,7 +1953,7 @@ def build_week_execution_report(
     reports = _session_execution_reports(
         db, planned.sessions if planned else [], session_by_id, act_by_id,
         as_of=as_of, metrics=metrics, zone_sets=zone_sets, analyst_reads=analyst_reads,
-        own_day_anchors=own_day_anchors, revisions=revisions, summary_only=summary_only, key_part=key_part,
+        own_day_anchors=own_day_anchors, revisions=revisions, summary_only=summary_only, comments=comments,
     )
 
     # Standing commitments (gap 22). Attribution is COMPUTED here, never stored:
@@ -2160,10 +2179,12 @@ def athlete_words(db: Session, report: WeekExecutionReport) -> dict[str, dict]:
 
 def with_execution_detail(
     review: dict, report: WeekExecutionReport, keys: dict[str, str], *, words: dict[str, dict] | None = None,
+    assessments: dict[str, dict] | None = None,
 ) -> dict:
     """``week_review(detail=true)``: the review payload (``WeekSummary.review_view``) with
     this week's execution report laid over it. ``keys`` maps analytics ids to activity
-    keys (``traen.analytics.week.activity_keys``); ``words`` is :func:`athlete_words`.
+    keys (``traen.analytics.week.activity_keys``); ``words`` is :func:`athlete_words`; ``assessments`` the
+    coach's assessment of each session that has one, by session id, as ``traen.coach.assessments`` serves it.
 
     - Each planned session gains its report: the deltas, scores, zones, sets and bouts,
       the strength and fuelling comparisons, the prediction and ``hr_vs_expected``, and
@@ -2196,6 +2217,8 @@ def with_execution_detail(
             }
             if r.key_part is not None:
                 detail["key_part"] = r.key_part.view()
+            if assessments and r.session_id in assessments:
+                detail["assessment"] = assessments[r.session_id]
             if r.strength is not None:
                 detail["strength"] = r.strength.model_dump(mode="json", exclude_none=True, include=_STRENGTH_WORDS)
             if r.sport == SportType.SWIM.value:

@@ -7,8 +7,8 @@ and ten) and a check-in's (``q_`` and hex): on production, 49 of the Plan screen
 - **A citation in brackets goes**, made only of ids, each perhaps after a word ("(s_…, s_…)", "(weeks
   i_… and i_…; phase i_…)"): the sentence reads without it.
 - **An id in a sentence reads as what it names**: a shown item's handle and a session's title, in
-  quotes; an item of a kind the page never reads (a fact, a note, a review, a question, an injury or
-  illness note) as that kind's word, so none of its text reaches the page, and a kind word written
+  quotes; an item of a kind the page never reads (a fact, a note, a review, an assessment, a question, an
+  injury or illness note) as that kind's word, so none of its text reaches the page, and a kind word written
   before it ("note i_…") is taken into it ("a note"); a session the plan no longer holds as "a removed
   session", an item the page cannot name as "an item", and a check-in, which no stored page reads, as
   "a check-in".
@@ -38,7 +38,7 @@ _IN_SENTENCE = re.compile(rf"(?:\b(?P<word>[A-Za-z]+(?:-in)?)\s+)?(?P<id>(?<!\w)
 
 #: The word a kind the page never reads stands as; its text is not read at all.
 HIDDEN_KIND_WORDS = {"fact": "a fact", "note": "a note", "review": "a review", "ask": "a question",
-                     "episode": "an injury or illness note"}
+                     "assessment": "an assessment", "episode": "an injury or illness note"}
 #: A word Claude writes before an id, and the stand-in it folds into ("note i_…" reads "a note").
 _FOLDS = {**HIDDEN_KIND_WORDS, "question": "a question", "session": "a removed session", "item": "an item",
           "check-in": "a check-in"}

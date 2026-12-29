@@ -360,7 +360,7 @@ def _illnesses(session: Session, subject: SessionSubject, illness: IllnessWindow
 
 
 def _wellness_section(session: Session, subject: SessionSubject, as_of: dt.date) -> ContextWellness:
-    from traen.plan.items_read import ILLNESS_NOT_READ, illness_window
+    from traen.plan.items_read import STORE_NOT_READ, illness_window
 
     day = subject.day
     after = day + dt.timedelta(days=1)
@@ -379,7 +379,7 @@ def _wellness_section(session: Session, subject: SessionSubject, as_of: dt.date)
         "when that day's observation exists"
     )
     if illness is None:
-        note += f"; illnesses {ILLNESS_NOT_READ}"
+        note += f"; illnesses {STORE_NOT_READ}"
     elif view is not None and ILL_NOTE in view.notes:
         note += f"; {ILL_NOTE}"
     ill = frozenset(illness.days) if illness is not None else frozenset()
@@ -389,7 +389,7 @@ def _wellness_section(session: Session, subject: SessionSubject, as_of: dt.date)
         morning_of=mornings[0],
         morning_after=mornings[1],
         illnesses=_illnesses(session, subject, illness, as_of) if illness is not None else [],
-        illnesses_note=ILLNESS_NOT_READ if illness is None else None,
+        illnesses_note=STORE_NOT_READ if illness is None else None,
         provenance=[_prov("wellness", f"wellness_observations {day.isoformat()}..{after.isoformat()}", as_of, note),
                     _prov("activities", f"activity_results {day - dt.timedelta(days=1)} noon..{after} noon", as_of,
                           "each morning's evening before, from its noon to the night's sleep start: its last "

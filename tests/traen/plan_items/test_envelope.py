@@ -17,7 +17,8 @@ DAY = date(2026, 12, 1)
 #: Per kind: the field that sets ``due_on`` (None: the kind is never due) and a value that is a date.
 DUE_SOURCE: dict[str, str | None] = {
     "week": None, "goal": "on", "phase": None, "rule": "review_on", "fact": None,
-    "hypothesis": "check_on", "episode": "next_check_on", "review": None, "note": None, "ask": "due_on",
+    "hypothesis": "check_on", "episode": "next_check_on", "review": None, "assessment": None, "note": None,
+    "ask": "due_on",
 }
 
 #: What a closed status needs beside itself to parse.
@@ -58,7 +59,7 @@ def test_the_open_statuses_named_in_the_specification():
     assert open_by_kind == {
         "week": {"set"}, "goal": {"planned"}, "phase": {"set"}, "rule": {"in_force"},
         "fact": {"standing"}, "hypothesis": {"open"}, "episode": {"active", "monitoring"}, "review": set(),
-        "note": {"open"}, "ask": {"open"},
+        "assessment": set(), "note": {"open"}, "ask": {"open"},
     }
 
 

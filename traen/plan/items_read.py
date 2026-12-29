@@ -26,6 +26,7 @@ from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.plan.revision import NEW, item_token
 from traen.schemas.plan_items import (
     NOT_STATED,
+    AssessmentFormat,
     DueVerdict,
     EpisodeFormat,
     FactFormat,
@@ -176,6 +177,47 @@ def reviews_between(session: Session, start: dt.date, end: dt.date) -> list[Revi
     )).scalars()
     return sorted((r for r in _parsed(rows) if isinstance(r, ReviewFormat) and start <= r.on <= end),
                   key=lambda r: (r.on, r.id or ""))
+
+
+def assessment_holders(session: Session, session_ids: Iterable[str]) -> dict[str, str]:
+    """``{planned session's id: the id of its written assessment}`` for those of ``session_ids`` that have one:
+    the item write keeps it to one per session (``traen.coach.items.write.after_call_fault``)."""
+    ids = sorted(set(session_ids))
+    if not ids:
+        return {}
+    judged = PlanItem.content["session"].astext
+    return {session_id: item_id for session_id, item_id in session.execute(select(judged, PlanItem.id).where(
+        PlanItem.kind == "assessment", PlanItem.status == "written", judged.in_(ids)))}
+
+
+class StoredAssessment(BaseModel):
+    """A session's written assessment as stored: its content, when it was last written or confirmed (naive UTC),
+    and what its stamp kept of the session then (``traen.analytics.plan_measures.AssessedSession``)."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    item: AssessmentFormat
+    written_at: dt.datetime
+    judged: dict
+
+
+def assessments_of(session: Session, session_ids: Iterable[str]) -> dict[str, StoredAssessment]:
+    """The written assessment of each of ``session_ids`` that has one, by the session it judges (``session``),
+    each with its latest revision's time and stamp. A row that no longer parses is passed over."""
+    holders = assessment_holders(session, session_ids)
+    if not holders:
+        return {}
+    rows = session.execute(
+        select(PlanItem, PlanItemRevision.ts, PlanItemRevision.measures)
+        .join(PlanItemRevision, and_(PlanItemRevision.item_id == PlanItem.id,
+                                     PlanItemRevision.revision == PlanItem.revision))
+        .where(PlanItem.id.in_(sorted(holders.values())))).all()
+    out: dict[str, StoredAssessment] = {}
+    for row, ts, measures in rows:
+        for item in _parsed([row]):
+            out[item.session] = StoredAssessment(item=item, written_at=ts,
+                                                 judged=(_object(measures) or {}).get("assessment") or {})
+    return out
 
 
 class StoredItems:
@@ -517,9 +559,9 @@ def items_readable(session: Session) -> bool:
     return bool(session.execute(select(func.has_table_privilege(PlanItem.__tablename__, "SELECT"))).scalar())
 
 
-#: What a read returns in place of the illnesses when this connection's role cannot read the item
-#: store (:func:`items_readable`): it says illness was left out, never that there was none.
-ILLNESS_NOT_READ = "not read: this connection's role cannot read the plan store"
+#: What a read returns in place of the illnesses, or of the sessions' assessments, when this connection's role
+#: cannot read the item store (:func:`items_readable`): it says they were left out, never that there were none.
+STORE_NOT_READ = "not read: this connection's role cannot read the plan store"
 
 #: The statuses of an illness that is still open: with no dated ``closed_on``, it runs through today.
 _OPEN_ILLNESS = frozenset({"active", "monitoring"})

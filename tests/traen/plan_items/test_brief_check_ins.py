@@ -49,7 +49,8 @@ def _part(lines: list[str]):
 def _brief(engine, today: dt.date = TODAY, *, max_chars: int = 24_000):
     with session_scope(engine) as s:
         return build_brief(s, max_chars=max_chars, today=today, measure_reader=pm.print_measure,
-                           dose_reader=_part(["made-up dose"]), block_reader=_part(["made-up weeks"]))
+                           dose_reader=_part(["made-up dose"]), block_reader=_part(["made-up weeks"]),
+                           key_reader=_part(["made-up sessions"]))
 
 
 def _due(text: str) -> str:

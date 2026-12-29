@@ -268,7 +268,7 @@ class SessionExecutionReport(BaseModel):
     bouts: list[BoutView] = Field(default_factory=list)
     strength: StrengthExecutionSummary | None = None
     #: What was measured of the session's key part (``analytics.key_part``): what a coach judges its
-    #: stimulus on. None on a session not done, and on a report built without it (``key_part=False``).
+    #: stimulus on. None on a session not done, and on a report built without it (no ``comments`` read handed in).
     key_part: KeyPartFacts | None = None
     #: Prescribed fuelling dose beside the recorded intake (gap 12) — adjacency,
     #: never a verdict: fuelling contributes to no score, no adherence verdict

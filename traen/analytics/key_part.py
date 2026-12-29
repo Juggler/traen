@@ -81,7 +81,7 @@ _OUTPUT_FAULTS = frozenset({"power_spike", "speed_spike", "gps_noise"})
 #: Why a figure is missing or weak, one sentence each. ``{n}`` is the count the caller fills.
 _GAPS: dict[str, str] = {
     "no_recording": "No recording: a ticked session carries the plan's own minutes.",
-    "recording_flagged": "The athlete flagged this recording as wrong.",
+    "recording_flagged": "This recording was flagged as wrong.",
     "no_interval_analysis": "The recording holds no detail to find the planned reps in.",
     "no_reps_found": "The planned reps could not be found in the recording. That does not show they were skipped.",
     "reps_not_found": "{n} of the planned reps could not be found in the recording. That does not show they were "
@@ -104,9 +104,9 @@ _GAPS: dict[str, str] = {
     "wrist_heart_rate": "Heart rate came from the wrist, which reads poorly in hard efforts.",
     "hr_source_unknown": "Which sensor gave the heart rate is not known.",
     "no_set_log": "No sets were logged.",
-    "no_rating": "The athlete gave no effort rating.",
-    "no_words": "The athlete wrote nothing about it.",
-    "no_word_at_all": "The athlete gave no effort rating and wrote nothing about it.",
+    "no_rating": "No effort rating was given.",
+    "no_words": "Nothing was written about it.",
+    "no_word_at_all": "No effort rating was given and nothing was written about it.",
 }
 
 

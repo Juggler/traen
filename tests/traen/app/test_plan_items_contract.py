@@ -1,4 +1,4 @@
-"""The contract's "Plan items" part (package 4, B): the ten formats as the athlete's Claude reads them.
+"""The contract's "Plan items" part (package 4, B): the eleven formats as the athlete's Claude reads them.
 
 Each kind has one example that the write takes as served (written here for real, through the
 published tools, and checked without a database by ``authoring-contract-examples``). The lists the
@@ -18,11 +18,17 @@ import time_machine
 import yaml
 
 from scripts.harness import served_text
+from tests.traen.activity_fixtures import add_activity
+from tests.traen.audit_yaml import endurance_session, week_yaml
 from tests.traen.mcp_calls import mcp_call
+from tests.traen.plan_seed import seed_week
 from traen.app.mcp.toolspec import description_for
 from traen.app.tools import plan_store, read_authoring_contract
 from traen.coach.items import checks
-from traen.db.tenancy import provision_user
+from traen.db.context import use_athlete
+from traen.db.session import open_session
+from traen.db.tenancy import provision_user, use_subject
+from traen.plan.dates import iso_week_of
 from traen.schemas import plan_items as pi
 from traen.schemas.anchor_names import AnchorName
 
@@ -51,7 +57,7 @@ def test_the_tool_says_it_holds_both_formats():
 
 def test_there_is_one_example_per_kind():
     assert sorted(example["kind"] for example in _examples()) == sorted(KINDS)
-    assert len(KINDS) == 10
+    assert len(KINDS) == 11
 
 
 def test_a_retired_kind_is_named_nowhere_and_its_refusal_says_where_its_text_goes():
@@ -141,11 +147,19 @@ def test_the_restriction_and_the_fact_are_the_ones_the_science_review_allows():
 
 
 def test_the_examples_are_written_as_served_through_the_tools():
-    """The order the contract teaches: parents first, a fact in the call before its episode."""
-    provision_user(SUBJECT)
+    """The order the contract teaches: parents first, a fact in the call before its episode. The session the
+    assessment judges is planned the week before and recorded."""
+    athlete = provision_user(SUBJECT)
     noon = dt.datetime.combine(dt.date.fromisoformat(served_text.CONTRACT_ITEMS_DAY), dt.time(12), tzinfo=dt.UTC)
 
     by_kind = {example["kind"]: example for example in _examples()}
+    judged, day = by_kind["assessment"]["session"], noon - dt.timedelta(days=4)
+    with time_machine.travel(noon - dt.timedelta(days=9), tick=False), use_subject(SUBJECT):
+        seed_week(week_yaml(iso_week_of(day.date()), [endurance_session(
+            sport="run", day="thu", minutes=50, workout_type="threshold", sid=judged)]))
+    with use_athlete(athlete), open_session() as s:
+        add_activity(s, day, minutes=50, planned_session_id=judged)
+        s.commit()
     ids: dict[str, str] = {}
     parents = ("fact", "goal", "phase")
     with time_machine.travel(noon, tick=False):
@@ -209,4 +223,4 @@ def test_the_bounds_are_the_codes():
 
 def test_the_part_stays_bounded():
     """Served whole on every read of the contract: bounded apart from the session contract's 18,000."""
-    assert len(_part()) <= 12_000
+    assert len(_part()) <= 12_500

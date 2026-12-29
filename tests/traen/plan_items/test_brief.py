@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import sys
+from unittest import mock
 
 import pytest
 import time_machine
@@ -29,6 +30,8 @@ from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
 from tests.traen.plan_items.seed import seed_gate, seed_item
 from tests.traen.plan_seed import seed_week
 from traen.analytics import plan_measures as pm
+from traen.coach import assessments
+from traen.coach.assessments import brief_key_sessions
 from traen.coach.block import brief_block, unread_line
 from traen.coach.dose import brief_dose
 from traen.coach.items.brief import (
@@ -40,6 +43,7 @@ from traen.coach.items.brief import (
     DOSE_MARK_CHARS,
     FIXED_MARK_CHARS,
     INDEX_CUT,
+    KEY_HEADING,
     LEFT_OUT_KEPT_AIMS,
     LINE_MAX,
     STANDING_HEADING,
@@ -180,10 +184,19 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
     return ids
 
 
-def _brief(engine, today: dt.date, max_chars: int = DEFAULT_CHARS, **reader):
+def _brief(engine, today: dt.date, max_chars: int = DEFAULT_CHARS, key_reader=brief_key_sessions, **reader):
     with session_scope(engine) as s:
         return build_brief(s, max_chars=max_chars, today=today, measure_reader=pm.print_measure,
-                           dose_reader=brief_dose, block_reader=brief_block, **reader)
+                           dose_reader=brief_dose, block_reader=brief_block, key_reader=key_reader, **reader)
+
+
+def _key_sessions_at_their_largest(session, *, today: dt.date) -> list[str]:
+    """The key sessions' part when nine were done in its two weeks and none is assessed: its first line, never
+    cut, names as many as it may and counts the rest."""
+    done = [assessments._KeySession(id=f"s_keybusy{n:03d}", day=today - dt.timedelta(days=n), sport="bike",
+                                    title=_text(120), activity_key=None) for n in range(9)]
+    with mock.patch.multiple(assessments, ASSESSED_FROM=dt.date(2026, 1, 1), _key_sessions_done=lambda *_: done):
+        return brief_key_sessions(session, today=today)
 
 
 #: A section's start: a blank line, then its heading.
@@ -203,9 +216,11 @@ def _section(text: str, title: str) -> str:
 
 
 def _fixed(brief) -> str:
-    """The never-cut part as printed: part 1, then parts 2 to 4 and 7 whole; ``fixed_chars`` long."""
+    """The never-cut part as printed: part 1, then parts 2 to 4 and 7 whole and the key sessions' first line;
+    ``fixed_chars`` long."""
     about, sections = _sections(brief.text)
-    text = "\n\n".join([about, *(sections[title] for title in NEVER_CUT)])
+    key = "\n".join(sections[KEY_HEADING].splitlines()[:2])
+    text = "\n\n".join([about, *(sections[title] for title in NEVER_CUT), key])
     assert len(text) == brief.fixed_chars
     return text
 
@@ -550,7 +565,7 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
         seed_peak_fixture(s, labelled=labelled, phase_ends=MAX_PHASE_ENDS, phase_title=_text(120),
                           illness_onset="2026-11-26")
     _plan_at_its_largest(engine)
-    peak = _brief(engine, PEAK)
+    peak = _brief(engine, PEAK, key_reader=_key_sessions_at_their_largest)
     (dose, dose_at), (weeks, weeks_at) = _part(peak.text, "training dose"), _part(peak.text, WEEKS_HEADING)
     intensity = next(line for line in _section(peak.text, "training dose").splitlines()
                      if line.startswith("time_in_zone_28d: "))
@@ -628,6 +643,9 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # day 23,998 as measured just before it, 2 to spare and so no room for the history, which stays counted among the weeks.
 # With D280's review part 1 names no index cut once the index printed whole: the peak day gives back all eleven lines,
 # 23,977; the label-heavy day 23,998 as before (2026-12-12).
+# With the key sessions' first line at its largest (nine done, none assessed: +188), paid for by a rule's standing
+# review said once, in the part's heading (13 rules on the peak day, 19 on the label-heavy one): the peak day 23,967,
+# the label-heavy day 23,902 with its history counted apart, 98 to spare (2026-12-30).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:
@@ -635,7 +653,7 @@ def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine,
                           illness_onset="2026-11-26")
     _plan_at_its_largest(engine)
     ids = _check_ins_at_their_largest(engine)
-    peak = _brief(engine, PEAK)
+    peak = _brief(engine, PEAK, key_reader=_key_sessions_at_their_largest)
     due = _section(peak.text, "due and waiting")
     lines = [line for line in due.splitlines() if "check-in" in line]
     size, at = sum(len(line) + 1 for line in lines), peak.text.index(lines[0])
@@ -648,9 +666,8 @@ def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine,
     if labelled:
         assert peak.cut[-1] == CHECK_INS_CUT
         assert lines == [f"3 check-ins cut to fit; no answer today: {ids['long run']}"]
-        # No room left for the history (D280): the four past weeks are counted among the weeks, as the cuts settle.
         assert _section(peak.text, "index") == (
-            "19 more open items: fact 2, goal 3, phase 1, week 13 (plan_items, open or kind)")
+            "15 more open items: fact 2, goal 3, phase 1, week 9; history: 4 past weeks (plan_items, open or kind)")
         return
     # The athlete's answers whole, and what the plan is for in its cut form beside them; the index gives back every
     # line in the room left (D280), so it is whole and part 1 says no index cut (D280's review).
@@ -697,13 +714,14 @@ def test_the_parts_come_in_order_and_a_rule_of_a_phase_not_current_goes_to_the_i
     # What the plan is for (the dose, the weeks around, the goals, the phase) before what limits it (D225).
     assert headings == [
         "== training dose ==", "== weeks back and ahead ==", "== due and waiting ==", "== goals ==",
-        "== current phase ==", "== rules in force and episodes ==", "== this week and next ==",
+        "== current phase ==", f"== {STANDING_HEADING} ==", f"== {KEY_HEADING} ==", "== this week and next ==",
         "== open hypotheses ==", "== due in the next 14 days ==", "== drift ==", "== last changes ==", "== index ==",
     ]
     sections = dict(zip(headings, text.split("\n== ")[1:], strict=True))
     assert ask in sections["== due and waiting =="]
-    assert kept in sections["== rules in force and episodes =="]
-    assert tied not in sections["== rules in force and episodes =="] and tied in sections["== index =="]
+    assert kept in sections["== rules in force (review standing unless said) and episodes =="]
+    assert tied not in sections["== rules in force (review standing unless said) and episodes =="]
+    assert tied in sections["== index =="]
     assert "later limit" not in text  # the index line holds the title, not the rule
     assert goal in sections["== goals =="] and phase in sections["== current phase =="]
     assert f"2026-W48 this week: {week}\n" in sections["== this week and next =="]
@@ -1116,7 +1134,7 @@ def test_resolved_injuries_at_their_largest_print_in_part_7_and_cut_to_their_ids
     if largest:
         _plan_at_its_largest(engine)
     _closed_injuries_at_their_largest(engine)
-    peak = _brief(engine, PEAK)
+    peak = _brief(engine, PEAK, key_reader=_key_sessions_at_their_largest)
     part_7 = _section(peak.text, STANDING_HEADING)
     closed = [line for line in part_7.splitlines() if " · closed 2" in line or "closed in the year" in line
               or "closed earlier" in line]
