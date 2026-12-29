@@ -25,7 +25,7 @@ EPOCH = CoachEpoch(model="anthropic:claude-opus-5-5", effort="high", system_prom
 def _rows() -> list[CoachMessage]:
     content = [
         ("user", "athlete", [{"type": "text", "text": "How was my week?"}]),
-        ("system", "clock", "Now: Saturday 2026-12-19, 09:00 (UTC). This is the athlete's first message here."),
+        ("system", "clock", "Now: Saturday 2026-12-19, 09:00 (UTC). This is the first message here."),
         ("assistant", "reply", [{"type": "thinking", "thinking": "", "signature": "s"},
                                 {"type": "tool_use", "id": "t1", "name": "plan_brief", "input": {}}]),
         ("user", "results", [{"type": "tool_result", "tool_use_id": "t1", "content": "{}"}]),

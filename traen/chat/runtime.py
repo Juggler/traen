@@ -222,7 +222,7 @@ class ChatRuntime:
                                              summary=None, first_seq=store.last_seq(s, thread) + 1)
             elif release is not None:
                 compaction.swap_if_empty(s, thread, epoch, release)
-            previous = store.previous_athlete_message(s, thread)
+            previous = store.previous_athlete_message(s, thread) or review.latest_review(s, thread)
             turn = CoachTurn(thread_id=thread.id, athlete_seq=store.last_seq(s, thread) + 1, status="queued")
             s.add(turn)
             s.flush()
