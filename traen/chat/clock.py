@@ -1,10 +1,10 @@
 """The clock line: the ``role: "system"`` message traen writes after every message that starts a turn.
 
 It is code-written and kept forever, like every message, and states facts only: the athlete's local date and
-time and zone, when their previous message was and how long ago (the latest message here, such as a weekly review's
-answer, for an athlete who has not written yet), and what others changed in traen since then, as counts. It rides
-after the newest message, so it never breaks the cached prefix, and the athlete cannot forge it (a system message is
-the operator's channel). Example::
+time and zone, when their previous message was and how long ago (for an athlete who has not written yet, the latest
+weekly review), and what others changed in traen since then, as counts. It rides after the newest message, so it
+never breaks the cached prefix, and the athlete cannot forge it (a system message is the operator's channel).
+Example::
 
     Now: Saturday 2026-12-19, 21:36 (Europe/Copenhagen). Previous message: today 14:24, 7 h 12 min ago.
     Since then in traen: 1 activity received, 2 plan changes by others, 1 session comment.

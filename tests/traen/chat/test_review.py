@@ -69,21 +69,22 @@ async def test_the_night_after_sunday_compacts_sends_the_review_and_compacts_aft
     assert [kind for _, kind in rows(athlete)].count("review") == 1
 
 
+@pytest.mark.parametrize("answered", [True, False])
 async def test_an_athlete_who_never_wrote_here_gets_the_review_once_it_is_switched_on(
-        athlete, fake, make_runtime, clock, pushes):
+        athlete, fake, make_runtime, clock, pushes, answered):
     """The switch makes the thread, with no message in it: until D323 its review never came, and nothing said so.
-    What changed in traen after a review is still counted for the first words the athlete writes."""
+    What changed in traen after a review, answered or failed, is still counted for the first words they write."""
     with use_athlete(athlete), open_session() as s:
         admin.set_weekly_review(s, True)
     runtime = make_runtime(coach_review_check=False)
     clock["now"] = next_monday_night(clock["now"])
-    fake.add(text("Verdict: the week stands."))
+    fake.add(*([text("Verdict: the week stands.")] if answered else [status_error(400), status_error(400)]))
     await runtime.sweep_once()
     await settle(runtime)
-    assert rows(athlete) == [("user", "review"), ("system", "clock"), ("assistant", "reply")]
+    assert rows(athlete) == [("user", "review"), ("system", "clock"), ("assistant", "reply")][:3 if answered else 2]
     line = fake.requests[-1]["messages"][-1]["content"]
     assert line.startswith("Now: Monday ") and line.endswith(" This is the first message here.")
-    assert [m["role"] for m in (await runtime.read(athlete))["messages"]] == ["review", "coach"]
+    assert (await runtime.read(athlete))["messages"][0]["role"] == "review"
 
     with use_athlete(athlete), open_session() as s:
         s.execute(update(CoachMessage).values(created_at=clock["now"].replace(tzinfo=None)))

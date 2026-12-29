@@ -88,7 +88,8 @@ def _review_night(now: dt.datetime) -> dt.datetime | None:
     return dt.datetime.combine(local.date(), dt.time.min, tzinfo=zone)
 
 
-def _latest_review(s, thread: CoachThread) -> CoachMessage | None:
+def latest_review(s, thread: CoachThread) -> CoachMessage | None:
+    """The latest review traen sent in this thread, answered or not."""
     return s.execute(select(CoachMessage).where(CoachMessage.thread_id == thread.id, CoachMessage.kind == "review")
                      .order_by(CoachMessage.seq.desc()).limit(1)).scalar_one_or_none()
 
@@ -112,14 +113,14 @@ def due_review(s, thread: CoachThread, *, now: dt.datetime) -> bool:
         return False
     if compaction.due_nightly(s, thread, now=now):
         return False
-    latest = _latest_review(s, thread)
+    latest = latest_review(s, thread)
     return latest is None or _utc(latest.created_at) < monday
 
 
 def athlete_wrote_since(s, thread: CoachThread) -> bool:
     """Whether the athlete has written since the latest review: the conversation is theirs again, and what the night
     still had to do about the review is not done."""
-    review, written = _latest_review(s, thread), store.previous_athlete_message(s, thread)
+    review, written = latest_review(s, thread), store.previous_athlete_message(s, thread)
     return review is not None and written is not None and written.seq > review.seq
 
 
@@ -130,7 +131,7 @@ def due_after_review(s, thread: CoachThread, *, now: dt.datetime) -> uuid.UUID |
     turn = store.latest_turn(s, thread)
     if turn is None or turn.status != "done":
         return None
-    review = _latest_review(s, thread)
+    review = latest_review(s, thread)
     if review is None or now - _utc(review.created_at) > AFTER_REVIEW_WITHIN or athlete_wrote_since(s, thread):
         return None
     epoch = store.current_epoch(s, thread)
