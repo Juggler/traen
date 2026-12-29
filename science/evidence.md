@@ -3650,3 +3650,69 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** meta-analysis (defaults, another field, abstract); position stand (abstract); judgement: the rules
 - **Checked:** 2026-12-27, by sport-science-reviewer (D319, pre and post review)
 - **Used in:** `traen/analytics/strength_suggestion.py`, `web/src/lib/strength.js`; **Status:** current
+
+### E-S310: How a set of reps held is read half against half, never first rep to last
+- **Claim:** the change from the first rep to the last is the least reliable score of a fade, and a last rep that rises
+  hides it. Over 12 × 30 m sprints its CV was 107 and 146 % (ICC 0.17 and 0.30), against 32 and 37 % (0.51 and 0.44) for a
+  score that uses every sprint. Over 6 × 4 min in trained runners, first to last reads −1.7, −5.8, +0.8 and −0.8 % and the
+  first half against the second −2.0, −5.1, −1.1 and −1.7 % (arithmetic on the group means). traen's own numbers, not
+  sourced: at least 4 like reps, each 60 s or longer, and halves as the split. A pace change is read with the watch in mind:
+  its distance varies about 1 to 3 % (1 SD) over 0.4 to 4 km.
+- **Source:** [Glaister 2008](sources/glaister-2008-fatigue-measures-multiple-sprints.md), [Schoenmakers
+  2019](sources/schoenmakers-2019-recovery-duration-thesis.md), [Gilgen-Ammann
+  2020](sources/gilgen-ammann-2020-watch-distance.md)
+- **Strength:** two small laboratory studies (n = 10 sprinting, n = 12 at 4 min) for the direction; the thresholds are heuristics
+- **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre review)
+- **Used in:** `traen/analytics/key_part.py` (`HOLD_MIN_REPS` and the reading of a hold); **Status:** current
+
+### E-S311: A hard set paced well still slows by a few percent
+- **Claim:** over 6 × 4 min at the best even effort, cyclists' power fell 4 to 7 % with a similar heart rate, and the final
+  RPE of runners doing the same was about 19; over 3 × 10 min self-paced with long recoveries it fell about 3 % as RPE rose.
+  No source sets the fade at which a set has failed (E-S261), so a few percent is no failure in itself and traen names no
+  limit.
+- **Source:** [Schoenmakers 2019](sources/schoenmakers-2019-recovery-duration-thesis.md), [Villerius
+  2008](sources/villerius-2008-self-paced-intervals.md)
+- **Strength:** small laboratory studies (n = 11, 12 and 12; one an abstract), group means
+- **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre review)
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (judging a key session); **Status:** current
+
+### E-S312: Heart rate is compared between reps over their last 30 s, in reps of 3 min or more
+- **Claim:** heart rate lags the work with a time constant of about 58 s (E-S63), so a rep's mean heart rate depends on where
+  it began. Two equal reps begun 20 bpm apart differ by 6.1 bpm in their 3-min means and by 1.2 bpm over the last 30 s; in
+  2-min reps by 8.4 and 3.3, in 5-min reps by 3.8 and 0.1. With a slower response (81 s) the 3-min figures are 8.0 and 2.6.
+- **Source:** [Hunt 2015](sources/hunt-2015-hr-dynamics-treadmill.md)
+- **Strength:** arithmetic on E-S63's model; the 3 min and the 30 s are chosen on it
+- **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre review), figures recomputed
+- **Used in:** `traen/analytics/key_part.py` (the heart rate beside a hold); **Status:** current
+
+### E-S313: Rest of 1 to 4 min changes 4-min reps little
+- **Claim:** from 1 to 2 min of rest the speed of 6 × 4 min rose about 2 %, and no further with 3 or 4 min. Not so in sprints:
+  12 × 30 m lost 4.4 % on a short rest and 2.0 % on a longer one. So recoveries are given as taken beside prescribed, and a
+  difference is no verdict on the set.
+- **Source:** [Seiler and Hetlelid 2005](sources/seiler-2005-rest-duration.md), [Schoenmakers
+  2019](sources/schoenmakers-2019-recovery-duration-thesis.md), [Glaister
+  2008](sources/glaister-2008-fatigue-measures-multiple-sprints.md)
+- **Strength:** small laboratory studies (n = 9, 12 and 10; one an abstract)
+- **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre review)
+- **Used in:** `traen/analytics/key_part.py` (the recoveries line); **Status:** current
+
+### E-S314: No rule says when a session reached its stimulus, so traen gives facts and the coach judges
+- **Claim:** equal mean output is not an equal stimulus: intervals matched for time and mean power gave 410 ± 207 s against
+  286 ± 162 s above 90 % of VO2max, and the load read from heart rate or RPE showed no difference. No source found defines
+  the point at which a completed session has done its work. So traen computes no "achieved": the facts say what was measured
+  and what was not, and the outcome is the coach's stored judgement. The five levels of evidence, and the rule that a session
+  with neither a recording nor a word from the athlete takes "can't tell" alone, are traen's own conventions.
+- **Source:** [Bossi 2020](sources/bossi-2020-power-variation-intervals.md)
+- **Strength:** one laboratory study (n = 14, abstract) that equal output can differ; none for the levels (convention)
+- **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre review)
+- **Used in:** `traen/analytics/key_part.py`, `traen/schemas/key_part.py`, `traen/schemas/plan_items.py`
+  (`AssessmentFormat`), `traen/coach/items/checks.py` (`VERDICT_NO_EVIDENCE`), `traen/coach/assessments.py`;
+  **Status:** current
+
+### E-S315: Steady power on an indoor trainer may be the trainer's, not the rider's pacing
+- **Claim:** in ERG mode a smart trainer changes its resistance to hold the target power, so a set that held there says nothing
+  of how the rider paced it. traen stores no sign of the mode, so every indoor ride's hold carries the caveat.
+- **Source:** [TrainerRoad, no date](sources/trainerroad-nd-smart-trainer-modes.md)
+- **Strength:** practitioner (a vendor's description)
+- **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre review)
+- **Used in:** `traen/analytics/key_part.py` (`trainer_may_hold_power`); **Status:** current
