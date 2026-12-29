@@ -17,9 +17,9 @@ RULE = ".claude/rules/database.md"
 
 
 def test_the_guides_fail_at_the_cap_and_pass_one_line_under_it(scratch_tree):
-    guides = [scratch_tree / name for name in ("CLAUDE.md", "AGENTS.md")]
-    held = sum(len(guide.read_text(encoding="utf-8").splitlines()) for guide in guides)
-    page = guides[0]
+    pages = [scratch_tree / name for name in ("CLAUDE.md", "AGENTS.md")]
+    held = sum(len(guide.read_text(encoding="utf-8").splitlines()) for guide in pages)
+    page = pages[0]
     page.write_text(page.read_text(encoding="utf-8") + "x\n" * (guides.GUIDE_LINES - 1 - held), encoding="utf-8")
     assert guides.check_guide_size().ok
     page.write_text(page.read_text(encoding="utf-8") + "x\n", encoding="utf-8")
