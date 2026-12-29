@@ -6,6 +6,7 @@ const routes = [
   [/^\/api\/today(?:\?|$)/, "/api/today"],
   [/^\/api\/snapshot(?:\?|$)/, "/api/snapshot"],
   [/^\/api\/plan(?:\?|$)/, "/api/plan"],
+  [/^\/api\/plan\/sessions\/[^/]+\/assessment/, "/api/plan/sessions/{session_id}/assessment"],
   [/^\/api\/plan\/sessions\//, "/api/plan/sessions/{session_id}"],
   [/^\/api\/plan\/weeks(?:\?|$)/, "/api/plan/weeks"],
   [/^\/api\/memory(?:\?|$)/, "/api/memory"],
