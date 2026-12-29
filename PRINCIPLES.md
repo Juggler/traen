@@ -3,7 +3,7 @@
 How traen's code is built, and the questions a feature answers before it is built or reviewed. Each
 principle names where its rule is held: a harness check, a module's docstring or `AGENTS.md`. That
 place is canonical and wins over this page. Written 2026-12-18 from an outside architecture review
-(three reviewers on `f19b0e3`) after its gaps were fixed (D292 to D296 in `WORKLOG.md`).
+(three reviewers on `f19b0e3`) after its gaps were fixed (decisions D292 to D296).
 
 ## The shape
 

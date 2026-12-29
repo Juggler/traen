@@ -118,7 +118,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -uo pipefail
-          PROSE='^(README\.md|CLAUDE\.md|AGENTS\.md|WORKLOG\.md|science/.+)$'
+          PROSE='^(README\.md|CLAUDE\.md|AGENTS\.md|science/.+)$'
           tree=$(git rev-parse 'HEAD^{tree}')
           case "$EVENT" in
             pull_request) base='HEAD^1' ;;

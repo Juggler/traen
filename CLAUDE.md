@@ -27,7 +27,7 @@ subagents in worktrees, on Opus 5.6 and no other model, their briefs carrying th
 - **`sport-science-reviewer`**, when a change touches a rule in its scope: on the decision before
   the build, and on the diff before the PR is ready. Its claims go into `science/` in that PR.
 - **`research-scout`**, when a question about how agents are built or used here is open and no
-  decision row in `WORKLOG.md` answers it. Its sources go into the decision row, in the same PR.
+  earlier decision answers it. Its sources go into the message of the commit that rests on them.
 - **An independent read of the diff** for every tier 2 change (the `code-review` skill; the
   `security-review` skill where row-level security, grants, sign-in, credentials or secrets,
   athlete text or a new inbound channel is touched).

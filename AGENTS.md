@@ -11,7 +11,7 @@ carries both, so they stay under 200 lines together: a rule for one part of the 
 | the dashboard (`web/`) or a screen's design | `.claude/rules/dashboard.md` |
 | the gate on the owner's Windows PC | `.claude/skills/windows-gate/` |
 | a failed rebase, a closed PR, a branch to prune | `.claude/skills/git-repair/` |
-| a citation of `wiki/`, `research/`, `D2` to `D240`, `E-A<n>` or an old sha | `.claude/skills/old-records/` |
+| a citation of `WORKLOG`, `wiki/`, `research/`, a decision `D<n>`, `E-A<n>` or an old sha | `.claude/skills/old-records/` |
 
 ## What traen is
 
@@ -51,8 +51,7 @@ athlete's own data (Garmin's terms, D219).
 
 ## Start here
 
-- **`WORKLOG.md`**: the current state (now, next, what waits for the owner, parked) and the
-  decisions, one row each. It is updated in the PR that does the work.
+- **The current state** is `git log origin/main` and the open pull requests; no file tracks it.
 - **`science/`**: the sports science traen's rules rest on: checked claims (`evidence.md`, cited as
   `E-S01`) and a library of source notes.
 - **`scripts/harness/`**: the single quality gate. A check's docstring says what it enforces and why,
@@ -78,7 +77,7 @@ athlete's own data (Garmin's terms, D219).
   will need is said in that code's docstring.
 - **A design change needs an argument.** A change to the plugin's tools, the authoring contract, an
   analytics, threshold or load rule, or a screen's design rests on agent architecture (current
-  primary sources, cited in its decision row) or sports science (`science/`): nothing changes only
+  primary sources, cited in its commit message) or sports science (`science/`): nothing changes only
   because it can, and an earlier eval's verdict is evidence to weigh.
 
 ## Who decides what
@@ -93,7 +92,8 @@ never by its size; in doubt, go up a tier.
   retransform or recalculation that follows a change he approved, run through the real write path
   after a dry run; a manual backup; a schema drop; a change under `infra/scaleway/` (its plan read
   before it applies). These limits stay: never touch the `traen-probe` container and never run
-  `docker ... prune`; read his notes document for structure and counts only.
+  `docker ... prune`; delete no container, backup or local folder of his that you did not make; read
+  his notes document for structure and counts only.
 - **The connected traen plugin:** a read tool when relevant; a write tool only with a really good
   reason (a test, migration work, the weekly AI estimates he ordered, D318), and then tell him what
   was written. Never to coach. Any other read of more than a few calls goes through `traen tool` or
@@ -107,8 +107,8 @@ never by its size; in doubt, go up a tier.
 - **Tier 1, proceed and report:** everything else.
 
 An approved design covers its packages: they run as tier 1, except that a tier 3 action still asks and
-a tier 2 package brings its decisions only. The orchestrator decides architecture and records it as one
-row in `WORKLOG.md`, "Decisions": what, why, how to reverse it.
+a tier 2 package brings its decisions only. The orchestrator decides architecture and records it in the
+commit message, which the squash merge keeps: what, why, how to reverse it (`git log --grep` finds it).
 
 ## Production and athlete data
 
