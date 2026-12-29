@@ -113,6 +113,5 @@ bash infra/scaleway/tf.sh plan
   4. Put a new version of each database-URL secret, then apply Terraform: the container takes
      secret values through Terraform, the Jobs read theirs at run time.
 - **The rehearsal and the cutover** from Fly.io and Neon (done 2026-10-04/06):
-  `git show b5ff3d60:infra/scaleway/README.md`. Fly.io and Neon are retired and their code is
-  gone; what is left of them is the owner's to remove
-  ([`WORKLOG.md`](../../WORKLOG.md)).
+  `git show b5ff3d60:infra/scaleway/README.md`. Fly.io and Neon are deleted and their code is
+  gone.

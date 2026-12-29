@@ -2,8 +2,7 @@
 
 The sports science traen's rules rest on: the claims checked against sources, and a growing
 library of the sources themselves. Models lag current research by months, so a rule in code
-cites a claim here (`E-S07`), not a model's memory. Reference material, not a progress record:
-the work itself is in `WORKLOG.md`.
+cites a claim here (`E-S07`), not a model's memory. Reference material, not a progress record.
 
 ## Layout
 
@@ -43,6 +42,8 @@ the work itself is in `WORKLOG.md`.
 - **Store a PDF only when its licence allows** (open access under CC BY or similar, or the
   author's own preprint). For a paywalled source keep the note, the DOI and the link, never the
   file, and never copy its text beyond a short quote.
+- **A new claim takes the number after the highest in `evidence.md`.** A number missing below it was
+  held for work that never merged: leave it unused.
 - **Never delete.** A newer source marks a claim `superseded by E-…`, so code that cites it can be
   found and updated. A note stays even when no claim uses it any more.
 - **Who writes.** The `sport-science-reviewer` agent returns claims and source notes; the

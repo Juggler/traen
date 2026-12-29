@@ -29,10 +29,10 @@ from scripts.harness import (
     data_kept,
     domain_rules,
     gate,
+    guides,
     served_text,
     suite_checks,
     web_ui,
-    worklog,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -259,7 +259,7 @@ PLANTS = [
     ("data_kept", "traen/_wp28_kept_offender.py",
      "def f(s, text):\n    s.execute(text(\"DELETE FROM withdrawn_activities\"))\n",
      data_kept.check_withdrawn_activity_kept),
-    ("worklog", "WORKLOG.md", "x" * (worklog.WORKLOG_CAP_BYTES + 1), worklog.check_worklog_size),
+    ("guides", "CLAUDE.md", "x\n" * guides.GUIDE_LINES, guides.check_guide_size),
 ]
 
 
@@ -270,7 +270,7 @@ def test_a_plant_in_the_scratch_tree_fails_a_guard_of_each_module(scratch_tree, 
     (scratch_tree / rel).write_text(source, encoding="utf-8")
     result = check()
     assert not result.ok and Path(rel).name in result.detail, result.detail
-    # The real tree is untouched: a new file is absent there, an existing one (WORKLOG.md) differs.
+    # The real tree is untouched: a new file is absent there, an existing one (CLAUDE.md) differs.
     assert not (ROOT / rel).exists() or (ROOT / rel).read_text(encoding="utf-8") != source
 
 

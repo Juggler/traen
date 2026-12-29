@@ -26,7 +26,3 @@ JOBS_WATCH = ROOT / "scripts" / "ci" / "jobs_watch.py"
 #: Which runtime receives which Secret Manager secret: the ``runtime_secrets`` local, one row
 #: per runtime, in a shape the `runtime-secrets` check reads.
 SECRETS_TF = SCALEWAY / "secrets.tf"
-
-
-#: The working document every session reads at start (`AGENTS.md`, "Start here").
-WORKLOG = ROOT / "WORKLOG.md"

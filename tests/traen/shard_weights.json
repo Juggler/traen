@@ -326,7 +326,6 @@
 "tests/traen/harness/test_harness_ui_copy_plurals.py": 0.0,
 "tests/traen/harness/test_harness_ui_guards.py": 0.2,
 "tests/traen/harness/test_harness_withdrawn_activity_kept.py": 0.1,
-"tests/traen/harness/test_harness_worklog_size.py": 0.3,
 "tests/traen/hr_quality/test_detector.py": 0.4,
 "tests/traen/hr_quality/test_findings_store.py": 1.5,
 "tests/traen/integrations/test_webpush.py": 0.0,

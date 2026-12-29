@@ -2,7 +2,7 @@
 
 The dangerous answer is a wrong fast tier: code would merge with only ruff and the guards run on
 it. So the step takes the fast tier only when every file the PR (or push) changes is README.md,
-CLAUDE.md, AGENTS.md, WORKLOG.md or under science/, exactly those paths, and nothing deploys;
+CLAUDE.md, AGENTS.md or under science/, exactly those paths, and nothing deploys;
 every doubt (no diff to read, a dispatch) is the whole gate. Before this step the tier was a
 paths-filter whose exclusions never subtracted (#170: always full until a probe PR showed it).
 
@@ -60,18 +60,18 @@ def _full(tmp_path: Path, change: list[str], *, event: str = "pull_request", app
 
 
 @pytest.mark.parametrize("change", [
-    ["WORKLOG.md"], ["science/evidence.md", "science/sources/a-2026-note.md"], ["AGENTS.md", "CLAUDE.md", "README.md"],
-], ids=["worklog", "science", "root-guides"])
+    ["science/evidence.md", "science/sources/a-2026-note.md"], ["AGENTS.md", "CLAUDE.md", "README.md"],
+], ids=["science", "root-guides"])
 @pytest.mark.parametrize("event", ["pull_request", "push"])
 def test_a_prose_only_change_takes_the_fast_tier(tmp_path, change, event):
     assert _full(tmp_path, change, event=event) == "false"
 
 
 @pytest.mark.parametrize("change", [
-    ["traen/cli.py"], [".github/workflows/checks.yml"], ["WORKLOG.md", "tests/traen/test_x.py"],
+    ["traen/cli.py"], [".github/workflows/checks.yml"], ["README.md", "tests/traen/test_x.py"],
     # Anchored and exact: look-alikes run the suite.
-    ["docs/WORKLOG.md"], ["WORKLOG.md.bak"], ["traen/science/rule.py"], ["science-data/x.md"],
-], ids=["code", "workflow", "prose-riding-with-a-test", "worklog-elsewhere", "worklog-backup",
+    ["docs/README.md"], ["README.md.bak"], ["traen/science/rule.py"], ["science-data/x.md"],
+], ids=["code", "workflow", "prose-riding-with-a-test", "readme-elsewhere", "readme-backup",
         "science-package", "science-prefixed"])
 def test_a_change_touching_anything_else_runs_the_whole_gate(tmp_path, change):
     assert _full(tmp_path, change) == "true"
@@ -81,4 +81,4 @@ def test_a_change_touching_anything_else_runs_the_whole_gate(tmp_path, change):
     {"app": "true"}, {"event": "workflow_dispatch"}, {"event": "push", "before": "0" * 40},
 ], ids=["a-deploy", "a-dispatch", "an-unreadable-before"])
 def test_a_deploy_or_a_doubt_runs_the_whole_gate_even_for_prose(tmp_path, kwargs):
-    assert _full(tmp_path, ["WORKLOG.md"], **kwargs) == "true"
+    assert _full(tmp_path, ["README.md"], **kwargs) == "true"
