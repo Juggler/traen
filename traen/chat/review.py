@@ -53,13 +53,12 @@ training that improves me most over the season; injury risk is a limit to manage
 fresh, not this conversation's memory.
 
 1. Run sync_now, then the opening reads that Keeping the plan names. If sync_now says that Garmin is not \
-connected, go on without it: what I did is then what I logged or ticked, my session reports, my comments and my \
-check-in answers. A planned session with no log may still have been done, so don't count it as missed; ask me \
-where it matters. If sync_now fails in any other way, or one of the reads fails, change nothing and tell me what \
-failed.
+connected, go on without it, from what I logged or ticked, my session reports, my comments and my check-in \
+answers. If sync_now fails in any other way, or one of the reads fails, change nothing and tell me what failed.
 
 2. The week that ended at midnight (in traen now "last week"):
-- What was the block meant to build, did I get that work done, and did I absorb it?
+- What was the block meant to build, did I get that work done, and did I absorb it? Where I don't usually record \
+or log a kind of session, a planned one with no trace may still have been done: ask me rather than count it as missed.
 - Am I getting fitter, and closer to my goals? Judge the trend over several weeks from tests and comparable key \
 sessions, or, for a skill or strength goal, from the sets I logged; read load, wellness and my reports over days, \
 not one-off readings. Say when it's inconclusive.

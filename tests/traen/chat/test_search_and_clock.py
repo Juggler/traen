@@ -74,7 +74,7 @@ def test_the_clock_line_names_the_time_the_gap_and_what_changed():
     zone = dt.timezone.utc
     now = dt.datetime(2026, 12, 19, 21, 36, tzinfo=zone)
     assert clock_line(None, now=now, zone=zone, zone_name="UTC", previous=None) == (
-        "Now: Saturday 2026-12-19, 21:36 (UTC). This is the athlete's first message here.")
+        "Now: Saturday 2026-12-19, 21:36 (UTC). This is the first message here.")
     assert gap_text(7 * 3600 + 12 * 60) == "7 h 12 min"
 
 

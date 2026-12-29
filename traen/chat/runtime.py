@@ -222,7 +222,7 @@ class ChatRuntime:
                                              summary=None, first_seq=store.last_seq(s, thread) + 1)
             elif release is not None:
                 compaction.swap_if_empty(s, thread, epoch, release)
-            previous = store.previous_athlete_message(s, thread)
+            previous = store.previous_athlete_message(s, thread) or store.last_message(s, thread)
             turn = CoachTurn(thread_id=thread.id, athlete_seq=store.last_seq(s, thread) + 1, status="queued")
             s.add(turn)
             s.flush()
@@ -230,8 +230,7 @@ class ChatRuntime:
                                    turn_id=turn.id, search_text=text if kind == "athlete" else None)
             zone = athlete_zone()
             line = clock_line(s, now=now, zone=zone, zone_name=zone_label(zone),
-                              previous=previous.created_at if previous else None,
-                              scheduled=kind in SCHEDULED_KINDS)
+                              previous=previous.created_at if previous else None)
             store.append(s, thread, role="system", kind="clock", content=line, turn_id=turn.id)
             s.flush()
             s.refresh(opening)

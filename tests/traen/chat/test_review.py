@@ -71,7 +71,8 @@ async def test_the_night_after_sunday_compacts_sends_the_review_and_compacts_aft
 
 async def test_an_athlete_who_never_wrote_here_gets_the_review_once_it_is_switched_on(
         athlete, fake, make_runtime, clock, pushes):
-    """The switch makes the thread, with no message in it: until D323 its review never came, and nothing said so."""
+    """The switch makes the thread, with no message in it: until D323 its review never came, and nothing said so.
+    What changed in traen after a review is still counted for the first words the athlete writes."""
     with use_athlete(athlete), open_session() as s:
         admin.set_weekly_review(s, True)
     runtime = make_runtime(coach_review_check=False)
@@ -80,10 +81,18 @@ async def test_an_athlete_who_never_wrote_here_gets_the_review_once_it_is_switch
     await runtime.sweep_once()
     await settle(runtime)
     assert rows(athlete) == [("user", "review"), ("system", "clock"), ("assistant", "reply")]
-    clock_line = fake.requests[-1]["messages"][-1]["content"]
-    assert clock_line.startswith("Now: Monday ") and clock_line.endswith(" The athlete has not written here yet.")
-    page = await runtime.read(athlete)
-    assert [m["role"] for m in page["messages"]] == ["review", "coach"]
+    line = fake.requests[-1]["messages"][-1]["content"]
+    assert line.startswith("Now: Monday ") and line.endswith(" This is the first message here.")
+    assert [m["role"] for m in (await runtime.read(athlete))["messages"]] == ["review", "coach"]
+
+    with use_athlete(athlete), open_session() as s:
+        s.execute(update(CoachMessage).values(created_at=clock["now"].replace(tzinfo=None)))
+    clock["now"] += dt.timedelta(days=3)
+    fake.add(text("Hello."))
+    await runtime.send(athlete, "Hello")
+    await settle(runtime)
+    line = fake.requests[-1]["messages"][-1]["content"]
+    assert ", 3 days ago. Since then in traen: " in line
 
 
 async def test_the_review_names_the_missing_garmin_as_sync_now_refuses_it(athlete):
