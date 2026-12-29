@@ -16,10 +16,12 @@ athlete's clock, on Monday between :data:`NIGHT_FROM` and :data:`REVIEW_UNTIL`:
 4. then the conversation is compacted again, within :data:`AFTER_REVIEW_WITHIN` of the review and once in a process.
    An answer to the check that failed holds it up as any failed reply does, until Retry or the athlete's next message.
 
-:data:`PROMPT` is product text (tier 2), the owner's own wording fitted to a Monday-night run: it says that traen
-sent it and that the athlete reads the answer later. A review message is no words of the athlete's: it is not
-searched (no ``search_text``) and the screen draws it as a "Weekly review" row. A review the monthly cap stops is
-skipped that week.
+:data:`PROMPT` is product text (tier 2), the owner's own wording fitted to a Monday-night run and to any athlete
+(D323): it says that traen sent it and that the athlete reads the answer later, aims at the athlete's own goals, a
+race or not, and goes on from what they logged where no Garmin is connected. The switch is all a review needs: a
+thread with no message yet gets one too. A review message is no words of the athlete's: it is not searched (no
+``search_text``) and the screen draws it as a "Weekly review" row. A review the monthly cap stops is skipped that
+week.
 """
 
 from __future__ import annotations
@@ -43,17 +45,24 @@ PROMPT = """\
 Scheduled weekly review: traen sends this message every week in the night after Sunday, while I sleep, and I \
 read your answer in the morning.
 
-The aim: make me as fit and fast as possible for my A races, without getting me injured. Find the training \
-that improves me most over the season; injury risk is a limit to manage, not the goal. Read traen fresh, not \
-this conversation's memory.
+The aim: get me as far as possible towards my own goals, the open goals in traen, without getting me injured. \
+Where a goal is a race, that means as fit and fast as possible for it, my A races first. Where it is something \
+else, such as a skill, strength or a regular habit, the training serves that. If traen holds no open goal, go by \
+what I have said I want, as the plan and my records tell it, and ask me only if nothing there does. Find the \
+training that improves me most over the season; injury risk is a limit to manage, not the goal. Read traen \
+fresh, not this conversation's memory.
 
-1. Run sync_now, then the opening reads that Keeping the plan names. If either fails, change nothing and tell \
-me what failed.
+1. Run sync_now, then the opening reads that Keeping the plan names. If sync_now says that Garmin is not \
+connected, go on without it: what I did is then what I logged or ticked, my session reports, my comments and my \
+check-in answers. A planned session with no log may still have been done, so don't count it as missed; ask me \
+where it matters. If sync_now fails in any other way, or one of the reads fails, change nothing and tell me what \
+failed.
 
 2. The week that ended at midnight (in traen now "last week"):
 - What was the block meant to build, did I get that work done, and did I absorb it?
-- Am I getting fitter? Judge the trend over several weeks from tests and comparable key sessions; read load, \
-wellness and my reports over days, not one-off readings. Say when it's inconclusive.
+- Am I getting fitter, and closer to my goals? Judge the trend over several weeks from tests and comparable key \
+sessions, or, for a skill or strength goal, from the sets I logged; read load, wellness and my reports over days, \
+not one-off readings. Say when it's inconclusive.
 - What worked, what didn't, and what should we learn, your coaching included?
 - Settle what's due where the evidence allows, and name what this week should tell us.
 If the week closes a block, judge the block against its goal too.
@@ -100,7 +109,7 @@ def due_review(s, thread: CoachThread, *, now: dt.datetime) -> bool:
                                             CoachMessage.seq == latest_turn.athlete_seq)).scalar() == "athlete":
         return False
     last = store.last_message(s, thread)
-    if last is None or now - _utc(last.created_at) < QUIET:
+    if last is not None and now - _utc(last.created_at) < QUIET:
         return False
     if compaction.due_nightly(s, thread, now=now):
         return False

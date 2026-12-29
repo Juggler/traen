@@ -13,11 +13,12 @@ import uuid
 import pytest
 from sqlalchemy import select, update
 
+from tests.traen.chat.conftest import SUBJECT
 from tests.traen.chat.fakes import Reply, settle, status_error, text, tool_call
 from tests.traen.chat.fakes import compaction as compaction_reply
 from tests.traen.chat.night import epochs, next_monday_night, rows, stamp, switch_on
-from traen.chat import compaction, review, store
-from traen.chat.tools import ReadConversation, read_conversation
+from traen.chat import admin, compaction, review, store
+from traen.chat.tools import CoachTools, ReadConversation, read_conversation
 from traen.db.coach_chat_models import CoachEpoch, CoachMessage, CoachThread, CoachTurn
 from traen.db.context import use_athlete
 from traen.db.session import open_session
@@ -66,6 +67,32 @@ async def test_the_night_after_sunday_compacts_sends_the_review_and_compacts_aft
     await settle(runtime)
     assert len(fake.requests) == asked  # once a week: nothing more tonight
     assert [kind for _, kind in rows(athlete)].count("review") == 1
+
+
+async def test_an_athlete_who_never_wrote_here_gets_the_review_once_it_is_switched_on(
+        athlete, fake, make_runtime, clock, pushes):
+    """The switch makes the thread, with no message in it: until D323 its review never came, and nothing said so."""
+    with use_athlete(athlete), open_session() as s:
+        admin.set_weekly_review(s, True)
+    runtime = make_runtime(coach_review_check=False)
+    clock["now"] = next_monday_night(clock["now"])
+    fake.add(text("Verdict: the week stands."))
+    await runtime.sweep_once()
+    await settle(runtime)
+    assert rows(athlete) == [("user", "review"), ("system", "clock"), ("assistant", "reply")]
+    clock_line = fake.requests[-1]["messages"][-1]["content"]
+    assert clock_line.startswith("Now: Monday ") and clock_line.endswith(" The athlete has not written here yet.")
+    page = await runtime.read(athlete)
+    assert [m["role"] for m in page["messages"]] == ["review", "coach"]
+
+
+async def test_the_review_names_the_missing_garmin_as_sync_now_refuses_it(athlete):
+    """The review goes on without Garmin where ``sync_now`` says it is not connected, and stops at any other
+    failure: the two texts have to name it alike."""
+    tools = CoachTools(athlete_id=athlete, subject=SUBJECT, thread_id=uuid.uuid4(), pubmed_url="")
+    refused = await tools.call("sync_now", {})
+    assert refused.is_error and "Garmin is not connected" in refused.text
+    assert "Garmin is not connected" in review.PROMPT
 
 
 async def test_an_empty_review_is_asked_for_again_the_same_night(athlete, fake, make_runtime, clock, pushes):

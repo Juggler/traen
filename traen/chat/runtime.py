@@ -230,7 +230,8 @@ class ChatRuntime:
                                    turn_id=turn.id, search_text=text if kind == "athlete" else None)
             zone = athlete_zone()
             line = clock_line(s, now=now, zone=zone, zone_name=zone_label(zone),
-                              previous=previous.created_at if previous else None)
+                              previous=previous.created_at if previous else None,
+                              scheduled=kind in SCHEDULED_KINDS)
             store.append(s, thread, role="system", kind="clock", content=line, turn_id=turn.id)
             s.flush()
             s.refresh(opening)
