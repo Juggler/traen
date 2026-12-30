@@ -23,7 +23,7 @@ chat_app = typer.Typer(no_args_is_help=True)
 def status() -> None:
     """Print the athlete's chat as counts: the cap and this month's spend, the epochs, the messages by kind, the
     turns by status, the latest reply's context size, how often the evidence reviews were read, the latest checks
-    of a weekly review and the looks between two. Read-only."""
+    of a weekly review, the looks between two and the coach's wake-ups. Read-only."""
     import datetime as dt
 
     from traen.chat import admin
@@ -73,7 +73,8 @@ def looks(
     on: Annotated[bool, typer.Option("--on/--off", help="Let the coach look between two reviews, or stop it.")],
 ) -> None:
     """Switch the looks between two weekly reviews on (--on) or off (--off): when something that happened may change
-    the days ahead, the coach checks them and says so only when it changes or asks something (traen.chat.looks)."""
+    the days ahead, or a wake-up the coach set is due, the coach checks them and says so only when it changes or asks
+    something, or had said that it would look (traen.chat.looks)."""
     from traen.chat import admin
     from traen.db.session import open_session
 

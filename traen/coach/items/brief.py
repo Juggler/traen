@@ -653,6 +653,8 @@ def opinion_lines(ctx: _Context) -> list[str]:
 #: The most looks the part lists, a line each.
 LOOK_LINES = 5
 _CAME_OF_IT = {"asked": "asked the athlete something", "stopped": "stopped by the athlete"}
+#: The two kinds a wake-up of the coach's own is looked at as (``traen.coach.events.WAKE_KINDS``) are one to a reader.
+_WOKEN = {"promise": "wake-up", "wake_up": "wake-up"}
 
 
 def look_lines(ctx: _Context) -> list[str]:
@@ -665,7 +667,8 @@ def look_lines(ctx: _Context) -> list[str]:
     head = (f"{len(looked)} in the last {looks.SHOWN_FOR.days} days by the coach in the app, {changed} changed the "
             "plan; what is named here has been looked at, and one that asked waits for the athlete's answer")
     return [head, *(_clip(
-        f"{one.day.isoformat()} · {', '.join(f'{kind} {ref}' for kind, ref in one.events)} · "
+        f"{one.day.isoformat()} · "
+        f"{', '.join(f'{_WOKEN.get(kind, kind)} {ref}' for kind, ref in one.events)} · "
         + (f"changed {one.changes}" if one.changes else _CAME_OF_IT.get(one.outcome, "no change")))
         for one in looked[:LOOK_LINES])]
 

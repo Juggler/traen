@@ -34,6 +34,7 @@ from traen.coach import assessments
 from traen.coach.assessments import brief_key_sessions
 from traen.coach.block import brief_block, unread_line
 from traen.coach.dose import brief_dose
+from traen.coach.events import WAKE_KINDS
 from traen.coach.items.brief import (
     CHECK_INS_CUT,
     CLOSED_CUT,
@@ -741,9 +742,10 @@ def _looks_at_their_most(engine) -> None:
             turn = CoachTurn(thread_id=thread.id, athlete_seq=n + 1, status="done", created_at=began)
             s.add(turn)
             s.flush()
+            about = [("no_trace", ref) for ref in sessions] if n != 1 else [(k, f"wake_{k[0]}") for k in WAKE_KINDS]
             s.add(CoachLook(turn_id=turn.id, created_at=began, outcome="no_change" if n else "changed",
                             changes=0 if n else 2,
-                            events=[{"kind": "no_trace", "ref": ref, "day": "2026-11-30"} for ref in sessions]))
+                            events=[{"kind": kind, "ref": ref, "day": "2026-11-30"} for kind, ref in about]))
         failed = CoachTurn(thread_id=thread.id, athlete_seq=99, status="failed", created_at=began)
         s.add(failed)
         s.flush()
@@ -778,6 +780,7 @@ def test_looks_are_listed_newest_first_and_cut_to_their_count_before_the_drift(e
     assert len(lines) == LOOK_LINES and all(len(line) <= LINE_MAX for line in lines)
     assert lines[0].endswith(" · changed 2") and lines[1].endswith(" · no change")
     assert lines[0].startswith(f"{PEAK.isoformat()} · no_trace s_madeup000, no_trace s_madeup010, ")
+    assert " · wake-up wake_p, wake-up wake_w · no change" in lines[1]
     cut = _brief(engine, PEAK, max_chars=max(4_000, whole.chars - 300))
     assert LOOKS_CUT in cut.cut and "drift list to its first findings" not in cut.cut
     assert _section(cut.text, "looks between reviews") == head and LOOKS_CUT in cut.text

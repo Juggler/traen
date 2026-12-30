@@ -17,6 +17,7 @@ export const GROUPS = [
   { id: "opinions", label: "Second opinions", kinds: ["second_opinion"] },
   { id: "questions", label: "Tests and questions", kinds: ["hypothesis", "ask"] },
   { id: "phases", label: "Phases and weeks", kinds: ["phase", "week"] },
+  { id: "followups", label: "Follow-ups", kinds: ["wake_up"] },
   { id: "checkins", label: "Check-ins", kinds: ["check_in"] },
   { id: "chat", label: "Coach chat", kinds: ["conversation"] },
   { id: "older", label: "Older items", kinds: [] },
@@ -45,7 +46,7 @@ export function pageAt(at, entries) {
 }
 
 // What an entry's day is, where the day alone does not say it.
-const DAY_IS = { hypothesis: "Check", ask: "Due", episode: "Since", conversation: "Written" };
+const DAY_IS = { hypothesis: "Check", ask: "Due", episode: "Since", wake_up: "By", conversation: "Written" };
 
 /** A row's quiet line: its state, and its day or span. */
 export function entryMeta(entry, today) {

@@ -13,6 +13,7 @@ import pytest
 from tests.traen.chat.fakes import FakeAnthropic
 from traen.chat import pubmed
 from traen.chat import runtime as runtime_module
+from traen.chat import tools as tools_module
 from traen.chat.runtime import ChatRuntime
 from traen.chat.tools import CoachTools, ToolOutcome
 from traen.config import get_settings
@@ -51,9 +52,10 @@ def make_runtime(fake):
 
 @pytest.fixture
 def clock(monkeypatch):
-    """The runtime's clock, set by the test."""
+    """The clock of the runtime and of the chat's own tools, set by the test."""
     state = {"now": dt.datetime.now(dt.timezone.utc)}
-    monkeypatch.setattr(runtime_module, "_now", lambda: state["now"])
+    for module in (runtime_module, tools_module):
+        monkeypatch.setattr(module, "_now", lambda: state["now"])
     return state
 
 

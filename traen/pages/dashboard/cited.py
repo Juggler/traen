@@ -1,8 +1,8 @@
 """Claude's reasons as the athlete reads them: words, not the store's handles (DESIGN.md, principle 7).
 
 A text Claude writes cites the store's ids, an item's (``i_`` and twelve characters), a session's (``s_``
-and ten) and a check-in's (``q_`` and hex): on production, 49 of the Plan screen's 50 changes did, 352 ids in all
-(2026-12-03). A screen sets such a text through :func:`in_words`:
+and ten), a check-in's (``q_`` and hex) and a wake-up's (``wake_`` and ten): on production, 49 of the Plan screen's 50
+changes did, 352 ids in all (2026-12-03). A screen sets such a text through :func:`in_words`:
 
 - **A citation in brackets goes**, made only of ids, each perhaps after a word ("(s_…, s_…)", "(weeks
   i_… and i_…; phase i_…)"): the sentence reads without it.
@@ -10,8 +10,8 @@ and ten) and a check-in's (``q_`` and hex): on production, 49 of the Plan screen
   quotes; an item of a kind the page never reads (a fact, a note, a review, an assessment, a question, an
   injury or illness note) as that kind's word, so none of its text reaches the page, and a kind word written
   before it ("note i_…") is taken into it ("a note"); a session the plan no longer holds as "a removed
-  session", an item the page cannot name as "an item", and a check-in, which no stored page reads, as
-  "a check-in".
+  session", an item the page cannot name as "an item", and a check-in and a wake-up, which no stored page reads, as
+  "a check-in" and "a follow-up".
 
 The names come from :func:`cited_names`, one read of the ids a page's reasons cite: an item's kind and
 its content only for a kind the page shows (``items_read.cited_items``), and a session's title. Memory, which
@@ -29,21 +29,21 @@ from sqlalchemy.orm import Session
 from traen.db.coach_models import PlanSession
 from traen.plan.items_read import cited_items
 
-_ID = r"(?:i_[a-z0-9]{12}|s_[a-z0-9]{10}|q_[0-9a-f]{6,32})"
+_ID = r"(?:i_[a-z0-9]{12}|s_[a-z0-9]{10}|q_[0-9a-f]{6,32}|wake_[0-9a-f]{10})"
 ID_TOKEN = re.compile(rf"(?<!\w){_ID}(?!\w)")
 #: A bracketed citation of ids alone, each perhaps after a word, joined by commas, semicolons or "and".
-_CITATION = re.compile(rf"\s*\((?:\s*(?:[A-Za-z]+\s+)?{_ID}\s*(?:,|;|and)?)+\s*\)")
+_CITATION = re.compile(rf"\s*\((?:\s*(?:[A-Za-z-]+\s+)?{_ID}\s*(?:,|;|and)?)+\s*\)")
 #: An id in a sentence, with the word written before it when it is a kind's (to fold "note i_…" into "a note").
-_IN_SENTENCE = re.compile(rf"(?:\b(?P<word>[A-Za-z]+(?:-in)?)\s+)?(?P<id>(?<!\w){_ID}(?!\w))")
+_IN_SENTENCE = re.compile(rf"(?:\b(?P<word>[A-Za-z]+(?:-in|-up)?)\s+)?(?P<id>(?<!\w){_ID}(?!\w))")
 
 #: The word a kind the page never reads stands as; its text is not read at all.
 HIDDEN_KIND_WORDS = {"fact": "a fact", "note": "a note", "review": "a review", "ask": "a question",
                      "assessment": "an assessment", "episode": "an injury or illness note"}
 #: A word Claude writes before an id, and the stand-in it folds into ("note i_…" reads "a note").
 _FOLDS = {**HIDDEN_KIND_WORDS, "question": "a question", "session": "a removed session", "item": "an item",
-          "check-in": "a check-in"}
+          "check-in": "a check-in", "wake-up": "a follow-up"}
 #: What an id nothing names reads as, by its prefix.
-_UNNAMED = {"s": "a removed session", "q": "a check-in", "i": "an item"}
+_UNNAMED = {"s": "a removed session", "q": "a check-in", "i": "an item", "w": "a follow-up"}
 
 
 def in_words(text: str, names: Mapping[str, str]) -> str:

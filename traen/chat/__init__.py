@@ -12,8 +12,8 @@ third model call, the check of its weekly review the fourth. Its rules, each sai
   rounds as it takes. One turn of a thread runs at a time; the athlete can stop it (Stop) or run a failed
   one again (Retry). It runs in the app process, an asyncio task beside the request that started it.
 - **The clock line** (``clock``): a ``role: "system"`` message after every athlete message, written by
-  traen: the athlete's local date and time, how long since their previous message, and what changed in
-  traen since then, as counts. The coach therefore always knows the day and the gap.
+  traen: the athlete's local date and time, how long since their previous message, what changed in traen
+  since then, as counts, and the coach's open wake-ups. The coach therefore always knows the day and the gap.
 - **Epochs and compaction** (``compaction``): an epoch freezes the system prompt, the tools and the model, so
   the cached prefix stays byte-identical. The conversation is compacted on demand (Anthropic's
   ``compaction`` parameter) every night when the athlete has been quiet for two hours, and in the
@@ -26,12 +26,16 @@ third model call, the check of its weekly review the fourth. Its rules, each sai
 - **A look between two reviews** (``looks``): when something happened that may change the days ahead (what the athlete
   wrote, a key session with no trace or cut short, a test, a race, a day a coach set), found by the fixed rules of
   ``traen.coach.events``, traen sends the coach a ``look`` message as a turn of its own. The coach checks those days
-  and mostly leaves them; the athlete gets a push only when the plan changed or the coach asks something.
+  and mostly leaves them; the athlete gets a push only when the plan changed, the coach asks something, or it had
+  told them that it would look.
+- **Wake-ups** (``traen.coach.wake_ups``): the coach acts only when a message comes, and with its ``wake_ups`` tool
+  it asks for one: a note to itself, a latest day, and at most one thing that wakes it sooner. What is due goes out
+  in a look. The app calls them follow-ups, and the athlete reads them in Memory.
 - **Search** (``tools``): ``search_conversation`` and ``read_conversation`` find and read any message of the
   thread, with its date, so nothing the athlete said is lost to a summary.
 - **Tools**: the 35 published traen tools, called in process as the athlete (``caller="coach"``, same gates
   and row-level security), the two chat tools, ``read_training_evidence`` (the plugin's evidence skill),
-  ``close_look`` (how a look ends), and PubMed, which traen proxies (``pubmed``).
+  ``wake_ups``, ``close_look`` (how a look ends), and PubMed, which traen proxies (``pubmed``).
 - **Cost**: every request is one ``llm_cost_events`` row (consumer ``coach:turn``, ``coach:compact`` or
   ``coach:check``); a thread's ``monthly_cap_usd`` bounds a calendar month's spend (``cap``), the second opinions'
   (``traen.opinion``, consumer ``coach:opinion``) included.

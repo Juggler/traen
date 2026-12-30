@@ -5,7 +5,8 @@ Four kinds, in this fixed order in every epoch's list:
 - **traen's published tools** (``ALL_TOOLS``), built by ``traen.app.mcp.toolspec.build_specs`` with
   ``caller="coach"``: the same handler ``/mcp`` runs (argument validation, the athlete's scope, every gate, the
   call record), so the coach's plan writes are labelled ``coach``;
-- **the chat's own reads**: ``search_conversation`` and ``read_conversation``, over this thread;
+- **the chat's own**: ``search_conversation`` and ``read_conversation``, over this thread; ``wake_ups``, when the
+  coach is woken to look again (``traen.coach.wake_ups``); ``close_look``, which ends a look (``traen.chat.looks``);
 - **read_training_evidence**: one theme of the plugin's evidence skill (``traen.chat.prompt``);
 - **PubMed** (``traen.chat.pubmed``), when its server answered as the epoch began.
 
@@ -23,15 +24,19 @@ from typing import Any, Literal
 
 import anyio
 import structlog
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import func, select
 
-from traen.app.mcp.calls import CallClient, record_call
-from traen.app.mcp.toolspec import ToolSpec, build_specs, served_json
-from traen.chat import prompt, pubmed
+from traen.app.mcp.calls import INVALID_ARGUMENTS, CallClient, record_call
+from traen.app.mcp.toolspec import ToolSpec, build_specs, schema_of, served_json, tool_error_text
+from traen.app.tools.interactions import looks_off
+from traen.chat import prompt, pubmed, store
+from traen.coach import wake_ups
 from traen.db.coach_chat_models import TURN_START_KINDS, CoachMessage
 from traen.db.context import use_athlete
 from traen.db.session import open_session
+from traen.refusal import CodedRefused, Refused
+from traen.schemas.storable import CANNOT_BE_STORED, all_storable
 from traen.timezone import athlete_zone
 
 logger = structlog.get_logger(__name__)
@@ -78,6 +83,7 @@ LABELS = {
     "search_conversation": "Searching our conversation",
     "read_conversation": "Reading earlier messages",
     "read_training_evidence": "Reading training evidence",
+    "wake_ups": "Updating follow-ups",
     "close_look": "Finishing the look",
     "pubmed_search_articles": "Searching PubMed",
     "pubmed_get_article_metadata": "Reading a paper's details",
@@ -140,6 +146,47 @@ class ReadTrainingEvidence(BaseModel):
     ))
 
 
+class WakeUp(BaseModel):
+    """A wake-up to set (``traen.coach.wake_ups``): its latest day, and at most one thing that wakes it sooner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(min_length=1, max_length=500, description="What to look at then, and what it settles.")
+    latest: dt.date = Field(description=(
+        "The day that wakes you whatever has come (ISO date), from tomorrow to 28 days ahead."))
+    athlete_waits: bool = Field(description=(
+        "Whether you tell the athlete that you will look: they are told once you have, also when nothing changes."))
+    session: str | None = Field(None, description=(
+        "Sooner, once this planned session (its id) has a recording or log; it may be moved meanwhile."))
+    next_session: str | None = Field(None, description=(
+        'Sooner, once the next session of a kind is in: "run" or "run/long" (sport/its workout_type).'))
+    check_in: str | None = Field(None, description="Sooner, once this check-in (its id) is answered.")
+    answer: str | None = Field(None, description=(
+        'With check_in: only an answer that reaches this, ">=N", "<=N", "yes" or "no".'))
+
+    @model_validator(mode="after")
+    def _one_trigger(self) -> WakeUp:
+        if sum(one is not None for one in (self.session, self.next_session, self.check_in)) > 1:
+            raise ValueError("a wake-up takes one of session, next_session and check_in")
+        if self.answer is not None and self.check_in is None:
+            raise ValueError("answer goes with check_in")
+        return self
+
+    def trigger(self) -> wake_ups.Trigger | None:
+        named = {"session": self.session, "next": self.next_session, "answer": self.check_in}
+        return next((wake_ups.Trigger(kind, ref, self.answer) for kind, ref in named.items() if ref is not None), None)
+
+
+class WakeUps(BaseModel):
+    """wake_ups's input: neither field lists what is open."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    set: WakeUp | None = Field(None, description="A wake-up to set.")
+    close: list[str] = Field(default_factory=list, max_length=20, description=(
+        "Ids of wake-ups that are no longer needed."))
+
+
 class CloseLook(BaseModel):
     """close_look's input."""
 
@@ -147,15 +194,6 @@ class CloseLook(BaseModel):
 
     mattered: list[int] = Field(description="Numbers of the listed events that bore on your decision; may be empty.")
     asks_athlete: bool = Field(description="Whether your answer, or a check-in you added, asks the athlete something.")
-
-
-def _schema(model: type[BaseModel]) -> dict[str, Any]:
-    schema = model.model_json_schema()
-    schema.pop("title", None)
-    schema.pop("description", None)
-    for field in schema.get("properties", {}).values():
-        field.pop("title", None)
-    return schema
 
 
 CHAT_DEFINITIONS: list[dict[str, Any]] = [
@@ -167,7 +205,7 @@ CHAT_DEFINITIONS: list[dict[str, Any]] = [
             "with its message number, who wrote it, its local date and time and a snippet, and how many "
             "matched. Read a hit in context with read_conversation."
         ),
-        "input_schema": _schema(SearchConversation),
+        "input_schema": schema_of(SearchConversation),
     },
     {
         "name": "read_conversation",
@@ -176,7 +214,7 @@ CHAT_DEFINITIONS: list[dict[str, Any]] = [
             "messages around it, or a whole day. Each comes with its number, who wrote it and its local date "
             "and time; your replies show the tools they used."
         ),
-        "input_schema": _schema(ReadConversation),
+        "input_schema": schema_of(ReadConversation),
     },
     {
         "name": "read_training_evidence",
@@ -184,7 +222,22 @@ CHAT_DEFINITIONS: list[dict[str, Any]] = [
             "Read one theme of traen's sports science reviews: graded findings with their PMIDs and where the "
             "evidence stops. Read the theme before a decision or an answer rests on it."
         ),
-        "input_schema": _schema(ReadTrainingEvidence),
+        "input_schema": schema_of(ReadTrainingEvidence),
+    },
+    {
+        "name": "wake_ups",
+        "description": (
+            "Have traen wake you, once, to look at something again. A wake-up sends you your note on its latest day, "
+            "or sooner once the one thing it waits for has come: between 06:00 and 22:00, one a day, or two where the "
+            "athlete waits for the second. Set one when a session, an answer or a day still to come settles what you "
+            "leave open now, and whenever you tell the athlete that you will look; close one that you have settled "
+            "before it wakes you, or you are woken for it all the same. Returns every open wake-up, with what traen "
+            "holds of what it waits for, and how many more may be open; with no argument it only lists them, and "
+            "close and set in one call replace one. The athlete reads them in Memory, where they are called "
+            "follow-ups. An episode's next_check_on, a hypothesis's check_on and an answer at a check-in's look_when "
+            "wake you by themselves."
+        ),
+        "input_schema": schema_of(WakeUps),
     },
     {
         "name": "close_look",
@@ -193,7 +246,7 @@ CHAT_DEFINITIONS: list[dict[str, Any]] = [
             "you ask the athlete something. Call it once, by itself, after your last write. Returns what this look "
             "changed in the plan, as stored: say no more than that. In any other turn it does nothing."
         ),
-        "input_schema": _schema(CloseLook),
+        "input_schema": schema_of(CloseLook),
     },
 ]
 
@@ -297,6 +350,35 @@ def read_conversation(thread_id: uuid.UUID, args: ReadConversation) -> dict[str,
         return {"messages": [_shown(r) for r in rows if r.search_text or isinstance(r.content, list)]}
 
 
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+#: What the tool says where nobody looks between reviews.
+NOTHING_WAKES = "looks between reviews are off: nothing wakes you, and the system line names what is due"
+
+
+def _wake_ups(_thread_id: uuid.UUID, args: WakeUps) -> dict[str, Any]:
+    """Close, then set, then list, in one transaction: a refusal changes nothing."""
+    now = _now()
+    with open_session() as s:
+        store.locked_thread(s)
+        out: dict[str, Any] = {}
+        if args.close:
+            out["closed"] = wake_ups.close(s, args.close, now=now)
+            if ended := sorted(set(args.close) - set(out["closed"])):
+                out["had_ended"] = ended
+        if args.set is not None:
+            out["set"] = wake_ups.add(s, note=args.set.note, latest=args.set.latest, awaited=args.set.athlete_waits,
+                                      trigger=args.set.trigger(), now=now).id
+        still = [wake_ups.view(one) for one in wake_ups.standing(s, now=now)]
+        out |= {"open": still, "room_for": wake_ups.AT_ONCE - len(still)}
+        if looks_off(s):
+            out["note"] = NOTHING_WAKES
+        s.commit()
+    return out
+
+
 def _close_look(thread_id: uuid.UUID, args: CloseLook) -> dict[str, Any]:
     from traen.chat import looks  # it reads the thread through this module's labels
 
@@ -330,11 +412,12 @@ class CoachTools:
         """Every definition, in the fixed order: traen's, the chat's, PubMed's."""
         return [*self.traen_definitions(), *CHAT_DEFINITIONS, *await pubmed.definitions(self.pubmed_url)]
 
-    def _record(self, name: str, outcome: str, started: float) -> None:
+    def _record(self, name: str, outcome: str, started: float, refusal_code: str | None = None) -> None:
         if not self.subject:
             return
         record_call(self.subject, tool=name, caller=COACH_CALLER, outcome=outcome,  # type: ignore[arg-type]
-                    duration_ms=round((time.perf_counter() - started) * 1000), client=CallClient())
+                    duration_ms=round((time.perf_counter() - started) * 1000), client=CallClient(),
+                    refusal_code=refusal_code)
 
     async def call(self, name: str, arguments: Any) -> ToolOutcome:
         """Run one call. Never raises: a failure is an error result the coach reads."""
@@ -346,10 +429,15 @@ class CoachTools:
             return ToolOutcome(text=result.output, is_error=result.is_error)
         started = time.perf_counter()
         try:
+            if not all_storable(arguments):  # as traen's tools refuse it (toolspec), before any SQL
+                raise CodedRefused("FORMAT", f"an argument holds {CANNOT_BE_STORED}. Nothing was written.")
             outcome = await self._own(name, arguments)
         except ValidationError as exc:
-            await anyio.to_thread.run_sync(self._record, name, "refused", started)
+            await anyio.to_thread.run_sync(self._record, name, "refused", started, INVALID_ARGUMENTS)
             return ToolOutcome(text=f"ERROR: invalid arguments for {name}: {exc}", is_error=True)
+        except Refused as exc:
+            await anyio.to_thread.run_sync(self._record, name, "refused", started, exc.code)
+            return ToolOutcome(text=tool_error_text(name, exc), is_error=True)
         except Exception as exc:  # a tool failure is the coach's to read, not the turn's end
             logger.warning("coach_tool_failed", tool=name, error_type=type(exc).__name__)
             await anyio.to_thread.run_sync(self._record, name, "error", started)
@@ -369,6 +457,8 @@ class CoachTools:
         if name == "read_training_evidence":
             args = ReadTrainingEvidence.model_validate(arguments)
             return ToolOutcome(text=prompt.evidence_text(args.theme))
+        if name == "wake_ups":
+            return ToolOutcome(text=served_json(await self._scoped(_wake_ups, WakeUps.model_validate(arguments))))
         if name == "close_look":
             closed = await self._scoped(_close_look, CloseLook.model_validate(arguments))
             return ToolOutcome(text=served_json(closed), is_error="error" in closed)

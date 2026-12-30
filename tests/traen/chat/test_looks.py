@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import uuid
 
 import pytest
 from sqlalchemy import select, update
@@ -119,8 +120,9 @@ def _add(athlete, *stored) -> None:
         s.add_all(stored)
 
 
-def _look(athlete, at: dt.datetime, *found: tuple[str, str], outcome: str = "no_change", status: str = "done") -> None:
-    """An earlier look, stored by hand."""
+def _look(athlete, at: dt.datetime, *found: tuple[str, str], outcome: str = "no_change",
+          status: str = "done") -> uuid.UUID:
+    """An earlier look, stored by hand: the turn that answered it."""
     with use_athlete(athlete), open_session() as s:
         thread = store.locked_thread(s)
         turn = CoachTurn(thread_id=thread.id, athlete_seq=store.last_seq(s, thread) + 1, status=status,
@@ -131,6 +133,7 @@ def _look(athlete, at: dt.datetime, *found: tuple[str, str], outcome: str = "no_
         store.close_open_reply(s, thread, note=looks.FAILED_NOTE, turn_id=turn.id)
         s.add(CoachLook(turn_id=turn.id, created_at=_naive(at), outcome=outcome,
                         events=[{"kind": k, "ref": r, "day": "2026-10-14"} for k, r in found]))
+        return turn.id
 
 
 def _call(tool: str, caller: str, at: dt.datetime, outcome: str = "ok") -> ToolCall:

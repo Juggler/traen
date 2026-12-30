@@ -8,6 +8,8 @@ read back, on one screen of the athlete's own.
 - every check-in with the athlete's answers;
 - every second opinion a coach asked for (``traen.opinion``): what was asked, what the reader said, and what the
   coach did with each point (:func:`_opinion`);
+- every wake-up the in-app coach set for itself (``traen.coach.wake_ups``), which the app calls a follow-up: what it
+  means to look at, by when, and how it ended (:func:`_follow_up`);
 - what the in-app coach carries of the chat so far: the current epoch's summary (``traen.chat.compaction``);
 
 and the store's latest revisions as the changes list. The athlete's words about a session (comments, reports)
@@ -19,7 +21,7 @@ something becomes a labelled field (:meth:`_Words.fields`), so a field a format 
 here. ``not stated``, an empty value and a ``False`` say nothing and are not drawn. An id a text cites reads as
 what it names (``cited.in_words``), and the entries it names are listed under it ("Mentions").
 
-**Read as it is served, never stored.** The check-ins, the second opinions and the chat are on
+**Read as it is served, never stored.** The check-ins, the second opinions, the wake-ups and the chat are on
 ``traen.pages.cache.UNREAD_TABLES``, and the store's health text has no second copy at rest in ``page_cache``: hence
 this module's place in ``traen.app``, beside ``coach_cost``. It judges nothing: ``in_use`` says only whether an entry
 still counts.
@@ -39,6 +41,7 @@ from traen.chat import compaction
 from traen.chat import store as chat_store
 from traen.clock_text import clock_text
 from traen.coach.assessments import NEXT_WORDS, OUTCOME_WORDS
+from traen.db.coach_chat_models import CoachWakeUp
 from traen.db.interactions_models import Answer, Question
 from traen.db.second_opinion_models import SecondOpinion
 from traen.interactions import schedule
@@ -366,10 +369,10 @@ def _ids(content: dict) -> list[str]:
 def _listed(entries: list[MemoryEntry]) -> list[MemoryEntry]:
     """The entries as the screen lists them: a kind's in SHAPES' order; in it what still counts by its day (the
     kind's own direction, an undated one last), then the rest, the latest changed first."""
-    kinds = {kind: n for n, kind in enumerate([*SHAPES, "second_opinion", "check_in", "conversation"])}
+    kinds = {kind: n for n, kind in enumerate([*SHAPES, "second_opinion", "wake_up", "check_in", "conversation"])}
 
     def key(entry: MemoryEntry) -> tuple:
-        shape = SHAPES.get(entry.kind, Shape(newest_first=True))
+        shape = SHAPES.get(entry.kind, Shape(newest_first=entry.kind != "wake_up"))
         touched = entry.changed.on if entry.changed else entry.until
         day = entry.on or (touched if entry.kind == "note" else None)
         if not entry.in_use:
@@ -383,15 +386,20 @@ def _listed(entries: list[MemoryEntry]) -> list[MemoryEntry]:
     return sorted(entries, key=key)
 
 
-# ── the check-ins and the chat ───────────────────────────────────────────────
+# ── the check-ins, the follow-ups and the chat ───────────────────────────────
+
+
+def _session_kind(label: str) -> str:
+    """A kind of session as the athlete says it: ``run/long`` is "long run"."""
+    sport, _, kind = label.partition("/")
+    return f"{kind.replace('_', ' ')} {sport}" if kind else sport
 
 
 def _asked(question: Question) -> str:
     """How a check-in is asked, for the athlete: "Every day", "On long run days"."""
     label = schedule.on_session_label(question)
     if label:
-        sport, _, kind = label.partition("/")
-        return f"On {kind.replace('_', ' ')} {sport} days" if kind else f"On {sport} days"
+        return f"On {_session_kind(label)} days"
     return "Every day" if schedule.asked_on(question) == "daily" else "Once"
 
 
@@ -417,6 +425,39 @@ def _answers(s: Session, questions: list[Question]) -> dict[str, list[MemoryAnsw
             text = _capital(answer.value) if answer.question_id in yes_no else answer.value
             out.setdefault(answer.question_id, []).append(MemoryAnswer(on=day, text=text))
     return out
+
+
+#: How a follow-up ended: the coach looked, dropped it, or a weekly review had settled it.
+FOLLOWED_UP = {"sooner": "Followed up", "latest": "Followed up", "closed": "Closed",
+               "reviewed": "Settled in the weekly review"}
+
+
+def _sooner(row: CoachWakeUp, words: _Words) -> str | None:
+    """What brings a follow-up forward, or None where it waits for its day alone."""
+    if row.sooner == "session":
+        return words.prose(f"After {row.sooner_ref}")
+    if row.sooner == "next":
+        return f"After the next {_session_kind(row.sooner_ref)} session"
+    if row.sooner == "answer":
+        level = row.sooner_level or ""
+        bound = {">=": " or more", "<=": " or less"}.get(level[:2])
+        said = f" {level[2:]}{bound}" if bound else f" {level}" if level else ""
+        return words.prose(f"Once {row.sooner_ref} is answered{said}")
+    return None
+
+
+def _follow_up(row: CoachWakeUp, words: _Words) -> MemoryEntry:
+    """A wake-up the coach set for itself: its note, the latest day it looks (once it has ended, the day it did), what
+    brings it forward, and when the athlete hears of it."""
+    ended = athlete_day(row.ended_at) if row.ended_at is not None else None
+    hears = "Yes, your coach said it would look" if row.awaited else "If it changes your plan or asks you something"
+    fields = [MemoryField(label=label, text=text) for label, text in (
+        ("Sooner", _sooner(row, words)), ("You hear back", hears),
+        ("Set", words.day(athlete_day(row.created_at))), ("Latest day", words.day(row.latest) if ended else None))
+        if text]
+    return MemoryEntry(
+        id=row.id, kind="wake_up", title=_capital(words.prose(row.note)), in_use=ended is None,
+        state=FOLLOWED_UP.get(row.ended), on=ended or row.latest, until=ended, fields=fields)
 
 
 #: What a second opinion was about, and the words for what came of each point.
@@ -523,6 +564,7 @@ def build_memory(s: Session, *, as_of: dt.date, generated_at: dt.datetime) -> Me
     items = every_item(s)
     questions = list(s.execute(select(Question).order_by(Question.created_at.desc(), Question.id)).scalars())
     opinions = list(s.scalars(select(SecondOpinion).order_by(SecondOpinion.created_at.desc(), SecondOpinion.id)))
+    follow_ups = list(s.scalars(select(CoachWakeUp).order_by(CoachWakeUp.id)))
     conversation = _conversation(s)
 
     handles = {i.id: item_handle(i.kind, i.content) for i in items}
@@ -532,7 +574,7 @@ def build_memory(s: Session, *, as_of: dt.date, generated_at: dt.datetime) -> Me
     handles |= {q.id: " ".join(q.prompt.split()) for q in questions}
     texts = _texts([*([i.content, i.reason] for i in items), *([c.before, c.reason] for c in changes),
                     *(q.why for q in questions), *([o.asked, o.report, o.answers] for o in opinions),
-                    *(conversation or ())[:1]])
+                    *([w.note, w.sooner_ref] for w in follow_ups), *(conversation or ())[:1]])
     sessions = cited_names(s, {i for i in cited_ids(texts) if i.startswith("s_")}, shown=())
     handles |= {i.id: f"Assessment of {sessions.get(str(i.content.get('session')), 'a removed session')}"
                 for i in items if i.kind == "assessment"}
@@ -546,6 +588,7 @@ def build_memory(s: Session, *, as_of: dt.date, generated_at: dt.datetime) -> Me
     entries = [_entry(i, words, stamps.get(i.id), thresholds, begun.get(i.id, ())) for i in items]
     entries += [_check_in(q, answers.get(q.id, []), words) for q in questions]
     entries += [_opinion(o, words) for o in opinions]
+    entries += [_follow_up(w, words) for w in follow_ups]
     if conversation:
         text, day = conversation
         entries.append(MemoryEntry(id="conversation", kind="conversation", title="The chat so far",

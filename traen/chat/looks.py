@@ -3,8 +3,10 @@
 Roadmap idea 24. ``traen.coach.events`` says what happened, by fixed rules over what traen stores; this module says
 when a look is due, what the coach is told, and what came of it. Code decides the timing and no model is asked whether
 to look: models judge such moments poorly and speak up too often (ProAgentBench, arXiv 2602.04482; ProACT, arXiv
-2607.03730; PRISM, arXiv 2602.01532). A look is a message of kind ``look`` that traen sends in the same conversation,
-and the coach's answer to it is a turn like any other, with every push held (``pushes_held``).
+2607.03730; PRISM, arXiv 2602.01532). What the coach may do is ask ahead to be woken, for a day or for one thing that
+comes (``traen.coach.wake_ups``): a wake-up that is due is an event like the others. A look is a message of kind
+``look`` that traen sends in the same conversation, and the coach's answer to it is a turn like any other, with every
+push held (``pushes_held``).
 
 **When** (:func:`due_look`, asked at every sweep), on the athlete's clock between :data:`LOOK_FROM` and
 :data:`LOOK_UNTIL`, for a thread whose ``between_reviews`` is on:
@@ -14,17 +16,23 @@ and the coach's answer to it is a turn like any other, with every push held (``p
   shows it (:data:`SHOWN_BY`; a read in a turn that failed does not count). The call record keeps no argument, so a
   read of the week closes only what lies in the week it was made in, which the tool shows when no other is asked for.
   That the review is to come closes nothing: if none ran, the event is due again. State closes the rest
-  (``traen.coach.events``): an item written again, a session judged, a recording that arrived.
-- **What comes together is looked at together.** The athlete's input is left :data:`GROUP` to settle, and a look is sent
-  every open event, also those that would not have started one.
+  (``traen.coach.events``): an item written again, a session judged, a recording that arrived; and a wake-up, whose
+  row says how it ended.
+- **What comes together is looked at together.** The athlete's input is left :data:`GROUP` to settle, and so is what a
+  wake-up waited for: the athlete's word on a session mostly comes after its recording. A look is sent every open event,
+  also those that would not have started one.
 - **It never talks over anyone**: no look while a turn runs, within :data:`CHAT_QUIET` of the athlete's last message,
   within :data:`OTHER_QUIET` of a call by their own Claude, or while an answer that failed still has its Retry
   (:data:`RETRY_STAYS`).
 - **The review comes first where it is near**: with the weekly review on, nothing from :data:`REVIEW_NEAR_FROM` on
-  Sunday until ``review.REVIEW_UNTIL`` on Monday, nor while the night's check or compaction is still to be done.
-- **Limits**: a look that holds none of the athlete's own words runs at most :data:`A_DAY` a day and :data:`IN_SEVEN` in
-  seven days. What the athlete writes is never held back by them. A look that failed leaves its events open and is tried
-  again after :data:`FAILED_WAIT`, at most :data:`FAILED_A_DAY` times a day.
+  Sunday until ``review.REVIEW_UNTIL`` on Monday, nor while the night's check or compaction is still to be done. On
+  Sunday only a wake-up the athlete waits for does not wait.
+- **Limits** (:func:`_may_start`): what the athlete writes is never held back. A wake-up and a day the coach set
+  (:data:`SET_KINDS`) start one look a day, and a second where the athlete waits for it (:data:`WOKEN_A_DAY`). What is
+  only measured starts at most :data:`A_DAY` a day and :data:`IN_SEVEN` in seven days. The last two count apart, so
+  that neither is lost behind the other in a busy week, and a look that holds the athlete's words counts in none. A look
+  that failed leaves its events open and is tried again after :data:`FAILED_WAIT`, at most :data:`FAILED_A_DAY` times a
+  day.
 
 Every number here is a convention, a limit on cost and attention and no training rule: no trial compares how often a
 plan is adjusted (E-S338).
@@ -32,8 +40,9 @@ plan is adjusted (E-S338).
 **What comes of it** (:func:`settle`, :func:`close`): the coach ends a look with the ``close_look`` tool, which answers
 with what the look changed, read from what the tools answered and not from its words. The outcome is code's: ``changed``
 where a session or the plan's frame was written, else ``asked`` where the coach says it asks something, else
-``no_change``, the normal result. Only the first two are told to the athlete, by one push with a fixed text
-(:func:`to_tell`) between :data:`TELL_FROM` and :data:`TELL_UNTIL`, unless they are there or have written since.
+``no_change``, the normal result. The athlete is told of the first two, and of any look at what the coach had told them
+it would look at, by one push with a fixed text (:func:`to_tell`) between :data:`TELL_FROM` and :data:`TELL_UNTIL`,
+unless they are there or have written since.
 
 The tools are frozen for an epoch (``traen.chat.compaction``), so after a release the first look waits for the next
 nightly compaction to bring ``close_look``.
@@ -43,20 +52,23 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from typing import Any, NamedTuple
 
+import structlog
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from traen.chat import cap, check, display, review, store
-from traen.coach import events
+from traen.coach import events, wake_ups
 from traen.coach.events import Event, Told
 from traen.db.coach_chat_models import CoachLook, CoachMessage, CoachThread, CoachTurn
 from traen.db.interactions_models import AthleteInput
 from traen.db.tool_call_models import ToolCall
 from traen.plan.dates import iso_week_of, sunday_of
 from traen.timezone import athlete_day, athlete_local, naive_utc
+
+logger = structlog.get_logger(__name__)
 
 #: The hours of the athlete's day a look may start in, and be told of.
 LOOK_FROM, LOOK_UNTIL = 6, 22
@@ -68,6 +80,8 @@ CHAT_QUIET = dt.timedelta(minutes=60)
 OTHER_QUIET = dt.timedelta(minutes=30)
 RETRY_STAYS = dt.timedelta(hours=24)
 A_DAY, IN_SEVEN = 1, 3
+#: Looks a day for what the coach set itself, and with the one the athlete waits for.
+WOKEN_A_DAY, WITH_A_PROMISE = 1, 2
 FAILED_WAIT = dt.timedelta(hours=2)
 FAILED_A_DAY = 2
 #: How far back a look, a review or a read can still have closed an event: longer than any event is raised for.
@@ -87,7 +101,10 @@ SHOWN_BY: dict[str, frozenset[str]] = {
     **dict.fromkeys((*events.RECORD_KINDS, "race"), frozenset({WEEK_TOOL})),
     "test": frozenset({"test_review"}),
     "due": frozenset({"plan_brief"}),
+    **dict.fromkeys(events.WAKE_KINDS, frozenset()),  # its own row says whether it is open: no read closes it
 }
+#: What the coach set itself: a wake-up, and the day an item is to be checked.
+SET_KINDS = frozenset({*events.WAKE_KINDS, "due"})
 #: The coaches whose read closes an event: this one, and the athlete's own Claude.
 COACHES = ("coach", "mcp")
 #: The plan items whose change moves training; any other is a record of it.
@@ -111,8 +128,11 @@ REVIEWED = _Until(
 UNREVIEWED = _Until("traen", "planned over the next seven days", "as they are", "wait for one", "can wait")
 
 OPENING = """\
-{opening} sends this message, not me, because something happened that may bear on the days ahead. I may not be reading \
-along. What is new, by fixed rules:"""
+{opening} sends this message, not me, because {why}. I may not be reading along. What is new, by fixed rules:"""
+
+HAPPENED = "something happened that may bear on the days ahead"
+WOKEN = "you asked to be woken now"
+WOKEN_AND = "you asked to be woken now, and something else happened that may bear on the days ahead"
 
 TASK = """\
 Read each of these in traen first, fresh, not from this conversation's memory, and then the days {days}. Decide one \
@@ -120,6 +140,13 @@ thing: does any of it change what those days should be? No change is a normal re
 
 - Change only what one of these bears on, by as much as it calls for and no more. Leave the rest of the week, and \
 later weeks, {later}."""
+
+SETTLE = """\
+- Settle what your note asks with what traen holds now, which may not be what you expected when you wrote it. If it \
+cannot be settled yet, set another wake-up."""
+
+PROMISED = """\
+- Where you told me that you would look, say what you found, also when nothing changes."""
 
 UNDONE = """\
 - Work that was not done is not squeezed into these days, nor added by lengthening another session. Move a key session \
@@ -159,12 +186,17 @@ def message(found: Sequence[Event], *, reviewed: bool) -> str:
     """The look as traen sends it: the events by number, and how to weigh them. ``reviewed``: whether a weekly review
     comes after it."""
     kinds = {e.kind for e in found}
+    woken = kinds & set(events.WAKE_KINDS)
+    why = HAPPENED if not woken else WOKEN if woken == kinds else WOKEN_AND
+    if any(e.kind in events.WAKE_KINDS and wake_ups.NO_TRACE in e.line for e in found):
+        kinds.add("no_trace")  # the session a wake-up waited for is one, whether or not the rules raised it
     rules = [TASK, *(text for text, about in (
-        (UNDONE, {"no_trace", "gap", "short"}), (SHORT, {"short"}), (UNTRACED, {"no_trace", "gap"}), (GAP, {"gap"}),
+        (SETTLE, set(events.WAKE_KINDS)), (PROMISED, {"promise"}), (UNDONE, {"no_trace", "gap", "short"}),
+        (SHORT, {"short"}), (UNTRACED, {"no_trace", "gap"}), (GAP, {"gap"}),
     ) if kinds & about), READING, *([TESTED] if kinds & {"test", "race"} else []), CARE]
     listed = "\n".join(f"{n}. {e.line}" for n, e in enumerate(found, 1))
     until = (REVIEWED if reviewed else UNREVIEWED)._asdict()
-    return "\n\n".join([OPENING.format(**until), listed, "\n".join(rules).format(**until), CLOSING])
+    return "\n\n".join([OPENING.format(why=why, **until), listed, "\n".join(rules).format(**until), CLOSING])
 
 
 # ── when a look is due ────────────────────────────────────────────────────────────────────────────────────────
@@ -173,9 +205,8 @@ class _Look(NamedTuple):
     outcome: str | None
     events: list[dict[str, str]]
 
-    @property
-    def of_words(self) -> bool:
-        return any(e["kind"] in events.WORD_KINDS for e in self.events)
+    def holds(self, kinds: Collection[str]) -> bool:
+        return any(e["kind"] in kinds for e in self.events)
 
 
 def _looks(s: Session, *, since: dt.datetime) -> list[_Look]:
@@ -212,12 +243,14 @@ def _undisturbed(s: Session, thread: CoachThread, *, now: dt.datetime) -> bool:
     return called is None or at - called >= OTHER_QUIET
 
 
-def _review_near(thread: CoachThread, *, now: dt.datetime) -> bool:
-    if not thread.weekly_review:
-        return False
+def _reviews_eve(thread: CoachThread, *, now: dt.datetime) -> bool:
     local = athlete_local(now)
-    return (local.isoweekday() == 7 and local.hour >= REVIEW_NEAR_FROM) or (
-        local.isoweekday() == 1 and local.hour < review.REVIEW_UNTIL)
+    return thread.weekly_review and local.isoweekday() == 7 and local.hour >= REVIEW_NEAR_FROM
+
+
+def _reviews_morning(thread: CoachThread, *, now: dt.datetime) -> bool:
+    local = athlete_local(now)
+    return thread.weekly_review and local.isoweekday() == 1 and local.hour < review.REVIEW_UNTIL
 
 
 def _closed(s: Session, thread: CoachThread, *, since: dt.datetime) -> Callable[[str, dt.date, dt.datetime], bool]:
@@ -243,17 +276,36 @@ def _closed(s: Session, thread: CoachThread, *, since: dt.datetime) -> Callable[
     return closed
 
 
-def _within_limits(looks: Iterable[_Look], *, now: dt.datetime) -> bool:
-    """Whether a look that holds none of the athlete's words may run now."""
-    at = naive_utc(now)
-    ran = [one.at for one in looks if one.outcome != "failed" and not one.of_words]
-    return (sum(athlete_day(one) == athlete_day(at) for one in ran) < A_DAY
-            and sum(at - one < dt.timedelta(days=7) for one in ran) < IN_SEVEN)
+def _may_start(found: Iterable[Event], looks: Iterable[_Look], *, now: dt.datetime, reviews_eve: bool) -> bool:
+    """Whether one of the events ``found`` may start a look now (the module docstring, "Limits" and "The review")."""
+    at, kinds = naive_utc(now), {e.kind for e in found}
+    ran = [one for one in looks if one.outcome != "failed" and not one.holds(events.WORD_KINDS)]
+    today = [one for one in ran if athlete_day(one.at) == athlete_day(at)]
+    woken = sum(one.holds(SET_KINDS) for one in today)
+    if "promise" in kinds and woken < WITH_A_PROMISE:
+        return True
+    if reviews_eve or not kinds:
+        return False
+    if kinds & set(events.WORD_KINDS) or (kinds & SET_KINDS and woken < WOKEN_A_DAY):
+        return True
+    in_seven = [one for one in ran if at - one.at < dt.timedelta(days=7) and not one.holds(SET_KINDS)]
+    return bool(kinds - SET_KINDS) and len(today) - woken < A_DAY and len(in_seven) < IN_SEVEN
+
+
+def _woken_by(s: Session, *, now: dt.datetime) -> list[Event]:
+    """The wake-ups that are due. One that cannot be read never holds back what the athlete wrote: none is sent then,
+    and they are read again at the next sweep."""
+    try:
+        with s.begin_nested():
+            return wake_ups.due(s, now=now)
+    except Exception as exc:
+        logger.warning("coach_wake_ups_unread", error_type=type(exc).__name__)
+        return []
 
 
 def due_look(s: Session, thread: CoachThread, *, now: dt.datetime) -> list[Event]:
     """The events a look is due for now, or none (in the athlete's scope)."""
-    if not thread.between_reviews or not LOOK_FROM <= athlete_local(now).hour < LOOK_UNTIL or _review_near(
+    if not thread.between_reviews or not LOOK_FROM <= athlete_local(now).hour < LOOK_UNTIL or _reviews_morning(
             thread, now=now):
         return []
     if not _closes_with_the_tool(s, thread) or not _undisturbed(s, thread, now=now) or cap.reached(s, thread, now=now):
@@ -275,16 +327,18 @@ def due_look(s: Session, thread: CoachThread, *, now: dt.datetime) -> list[Event
 
     today = athlete_day(now)
     until = sunday_of(today) if thread.weekly_review else today + dt.timedelta(days=6)
-    found = events.open_events(s, now=now, until=until, told=told, still_open=still_open)
-    if any(e.kind in events.WORD_KINDS for e in found) or _within_limits(looks, now=now):
-        return found
-    return []
+    found = events.in_order([
+        *events.open_events(s, now=now, until=until, told=told, still_open=still_open), *_woken_by(s, now=now)])
+    settled = [e for e in found if e.by != "sooner" or at - e.at >= GROUP]
+    return found if _may_start(settled, looks, now=now, reviews_eve=_reviews_eve(thread, now=now)) else []
 
 
 # ── the record ────────────────────────────────────────────────────────────────────────────────────────────────
 def record(s: Session, turn: CoachTurn, found: Sequence[Event], *, now: dt.datetime) -> CoachLook:
+    """The look that ``turn`` answers, with what it was sent: the wake-ups among it have woken the coach."""
     row = CoachLook(turn_id=turn.id, events=[e.stored() for e in found], created_at=naive_utc(now))
     s.add(row)
+    wake_ups.woke(s, found, turn.id, now=now)
     s.flush()
     return row
 
@@ -328,6 +382,7 @@ def settle(s: Session, thread: CoachThread, turn: CoachTurn, status: str) -> Coa
         row.outcome = status
         if status == "failed":
             store.close_open_reply(s, thread, note=FAILED_NOTE, turn_id=turn.id, always=True)
+            wake_ups.reopen(s, turn.id)
     else:
         row.outcome = "changed" if changed else "asked" if row.asks else "no_change"
     s.flush()
@@ -336,7 +391,8 @@ def settle(s: Session, thread: CoachThread, turn: CoachTurn, status: str) -> Coa
 
 # ── telling the athlete ───────────────────────────────────────────────────────────────────────────────────────
 class Tell(NamedTuple):
-    """What the athlete is told of: the latest look's turn, whether the plan changed and whether something is asked."""
+    """What the athlete is told of: the latest look's turn, whether the plan changed and whether something is asked.
+    Neither: the coach has looked at what it had told them it would."""
 
     turn_id: uuid.UUID
     changed: bool
@@ -349,14 +405,14 @@ def to_tell(s: Session, thread: CoachThread, *, now: dt.datetime, watching: bool
     if not TELL_FROM <= athlete_local(now).hour < TELL_UNTIL:
         return None
     at = naive_utc(now)
-    rows = s.scalars(select(CoachLook).where(
-        CoachLook.outcome.in_(("changed", "asked", "failed", "stopped")), CoachLook.told_at.is_(None),
-        CoachLook.created_at > at - TELL_WITHIN).order_by(CoachLook.created_at)).all()
+    rows = [row for row in s.scalars(select(CoachLook).where(
+        CoachLook.outcome.is_not(None), CoachLook.told_at.is_(None), CoachLook.created_at > at - TELL_WITHIN,
+    ).order_by(CoachLook.created_at)) if row.outcome != "no_change" or display.promised(row)]
     tells = []
     written = store.previous_athlete_message(s, thread)
     for row in rows:
         row.told_at = at
-        if (row.changes or row.outcome == "asked") and not watching and (
+        if (row.changes or row.outcome in ("asked", "no_change")) and not watching and (
                 written is None or written.created_at < row.created_at):
             tells.append(row)
     if not tells:

@@ -10,6 +10,7 @@ from traen.pages.dashboard.cited import cited_ids, in_words
 GATE, NOTE, FACT, OTHER = "i_gatebase2ex1", "i_note00000001", "i_fact00000001", "i_unknown00001"
 RIDE, GONE = "s_ride000001", "s_gone000001"
 ASKED, UNKNOWN_ASKED = "q_5e5e84ee7c", "q_045a84e396"
+WOKEN = "wake_0a1b2c3d4e"
 NAMES = {GATE: "“Base 2 exit”", NOTE: "a note", FACT: "a fact", RIDE: "“Long ride”", ASKED: "“How is the calf?”"}
 
 
@@ -26,6 +27,8 @@ NAMES = {GATE: "“Base 2 exit”", NOTE: "a note", FACT: "a fact", RIDE: "“Lo
     # A check-in's id alike: its question, or its kind's word when it is not known.
     (f"Read off {ASKED}; check-in {UNKNOWN_ASKED} asked it before.",
      "Read off “How is the calf?”; a check-in asked it before."),
+    # A wake-up's is what the app calls it, and a hyphened word before an id in brackets goes with it.
+    (f"Saturday waits for wake-up {WOKEN} (check-in {ASKED}).", "Saturday waits for a follow-up."),
     # A stand-in that opens a sentence, or folds a capitalised word, opens with a capital.
     (f"{FACT} holds. Note {NOTE} gains. {GONE} went.", "A fact holds. A note gains. A removed session went."),
     # Brackets without ids stay, and so does a revert's suffix.

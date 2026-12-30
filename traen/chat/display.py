@@ -6,14 +6,14 @@ message is one stored message (its id and seq); a review message is the weekly r
 (``traen.chat.review``), a check message what the check of it found (``traen.chat.check``) and a look message a look
 between two reviews (``traen.chat.looks``), all with no parts: the screen names them, and their words are traen's, not
 the athlete's. A look says what it was ``about``, in the athlete's words, and whether its answer is ``quiet``: folded
-away, since nothing changed and nothing is asked. A look that failed and changed nothing is not shown at all, nor its
-turn (``hidden``): its events are looked at again. A coach message is one turn's answer, gathered from every reply of
-the turn in order: its text blocks as ``text`` parts and its tool calls as ``tool`` parts (``name``, ``label`` and
-``status``: ``running``, ``done`` or ``error``, from the call's result). Its id is ``reply-<turn id>``, its seq the
-seq of the turn's last stored reply, and its state the turn's: ``streaming`` while the turn runs (no seq then, so it
-sorts last), else ``complete``, ``failed`` or ``stopped``. Thinking, tool results, clock lines and traen's own
-notes are not shown. A page is a run of opening messages (the athlete's and those traen sent), each with its answer
-(:func:`page`).
+away, since nothing changed, nothing is asked and nobody waited for it. A look that failed and changed nothing is not
+shown at all, nor its turn (``hidden``): its events are looked at again. A coach message is one turn's answer, gathered
+from every reply of the turn in order: its text blocks as ``text`` parts and its tool calls as ``tool`` parts
+(``name``, ``label`` and ``status``: ``running``, ``done`` or ``error``, from the call's result). Its id is
+``reply-<turn id>``, its seq the seq of the turn's last stored reply, and its state the turn's: ``streaming`` while the
+turn runs (no seq then, so it sorts last), else ``complete``, ``failed`` or ``stopped``. Thinking, tool results, clock
+lines and traen's own notes are not shown. A page is a run of opening messages (the athlete's and those traen sent),
+each with its answer (:func:`page`).
 """
 
 from __future__ import annotations
@@ -43,6 +43,8 @@ LOOKED_AT = {
     "answer": "your check-in answer",
     "comment": "your comment",
     "report": "your session report",
+    "promise": "a follow-up your coach had promised",
+    "wake_up": "a follow-up your coach had set",
     "due": "a follow-up your coach had set",
     "no_trace": "a key session with no recording",
     "gap": "days with nothing recorded",
@@ -69,12 +71,17 @@ def about(row: CoachLook) -> list[str]:
     return list(dict.fromkeys(LOOKED_AT[e["kind"]] for e in row.events))
 
 
+def promised(row: CoachLook) -> bool:
+    """Whether the coach had told the athlete that it would look (a wake-up they wait for)."""
+    return any(e["kind"] == "promise" for e in row.events)
+
+
 def quiet(row: CoachLook) -> bool | None:
-    """Whether the screen folds the answer away: nothing changed, nothing asked, and the athlete had written nothing
-    that it answers. None while the look runs."""
+    """Whether the screen folds the answer away: nothing changed, nothing asked, and the athlete neither wrote what it
+    answers nor waited for it. None while the look runs."""
     if row.outcome is None:
         return None
-    return row.outcome == "no_change" and not any(e["kind"] in WORD_KINDS for e in row.events)
+    return row.outcome == "no_change" and not promised(row) and not any(e["kind"] in WORD_KINDS for e in row.events)
 
 
 def opening_message(row: CoachMessage, turn_id: uuid.UUID | None, *, look: CoachLook | None = None) -> dict[str, Any]:

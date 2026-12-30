@@ -88,7 +88,8 @@ def _each_question_once(view: dict) -> dict:
 LOOKS_OFF = "looks between reviews are off: an answer at look_when waits for whoever reads it next"
 
 
-def _looks_off(s) -> bool:
+def looks_off(s) -> bool:
+    """Whether nobody looks between reviews: switched off for this athlete, or for everyone."""
     return not (get_settings().coach_looks and s.execute(select(CoachThread.between_reviews)).scalar_one_or_none())
 
 
@@ -102,7 +103,7 @@ def _check_in_view(s, row, *, today: dt.date, asked_today: bool) -> dict:
         out["why"] = row.why
     if row.look_when:
         out["look_when"] = row.look_when
-        if _looks_off(s):
+        if looks_off(s):
             out["look_when_note"] = LOOKS_OFF
     if schedule.asked_on(row) == "sessions" and out["status"] != "ended":
         upcoming = schedule.schedule(s, row, today, today=today, answered=set())

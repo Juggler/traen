@@ -17,6 +17,7 @@ from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
 from tests.traen.plan_items.seed import seed_gate, seed_item, seed_stored
 from traen.app import memory
 from traen.chat import compaction, store
+from traen.db.coach_chat_models import CoachTurn, CoachWakeUp
 from traen.db.coach_models import PlanSession, PlanWeek, new_write_id
 from traen.db.context import DEFAULT_ATHLETE_ID, use_athlete
 from traen.db.interactions_models import Answer, Question
@@ -497,3 +498,60 @@ def test_a_second_opinion_without_points_says_how_it_ended(mine, values, body, l
     entry = _entry(_read(mine), "o_1")
     assert (entry.body, entry.state, entry.in_use) == (body, None, False)  # its days are over
     assert labels is None or [f.label for f in entry.fields] == labels
+
+
+def _follow_up(session, ref: str, note: str, **values) -> None:
+    row = {"awaited": False, "latest": dt.date(2026, 11, 28), "created_at": dt.datetime(2026, 11, 23, 9), **values}
+    session.add(CoachWakeUp(id=f"wake_{ref:0>10}", note=note, **row))
+
+
+def test_a_follow_up_says_what_the_coach_looks_at_when_and_when_the_athlete_hears(mine):
+    """Open ones the soonest first; what brings one forward and what a note names, in words."""
+    with session_scope(mine) as session:
+        session.add(PlanWeek(iso_week="2026-W48", revision=1))
+        session.flush()
+        session.add(PlanSession(id="s_ride000001", iso_week="2026-W48", ordinal=0, title="Threshold 4 x 8 min",
+                                prescription={}, revision=1))
+        session.add(Question(id="q_000001", prompt="How is the calf?", kind="scale_0_10", active_from="2026-11-20",
+                             active_to="2026-11-30", cadence="daily", channel="card", source="mcp",
+                             created_at=utc_stamp()))
+        _follow_up(session, "4", "does Saturday stand?", sooner="session", sooner_ref="s_ride000001", awaited=True)
+        _follow_up(session, "3", "Is the calf (q_000001) easing?", sooner="answer", sooner_ref="q_000001",
+                   sooner_level="<=3", latest=dt.date(2026, 11, 27))
+        _follow_up(session, "2", "Pace after s_ride000001?", sooner="next", sooner_ref="run/race_prep",
+                   latest=dt.date(2026, 12, 2))
+        _follow_up(session, "1", "The camp.", latest=dt.date(2026, 12, 9))
+        _follow_up(session, "5", "Gone from the plan.", sooner="session", sooner_ref="s_gone000001",
+                   latest=dt.date(2026, 12, 10))
+    shown = [(e.title, e.on, e.state, e.in_use, {f.label: f.text for f in e.fields})
+             for e in _read(mine).entries if e.kind == "wake_up"]
+    quiet, set_on = {"You hear back": "If it changes your plan or asks you something"}, {"Set": "Mon 23 Nov"}
+    assert shown == [
+        ("Is the calf easing?", dt.date(2026, 11, 27), None, True,
+         {"Sooner": "Once “How is the calf?” is answered 3 or less", **quiet, **set_on}),
+        ("Does Saturday stand?", dt.date(2026, 11, 28), None, True,
+         {"Sooner": "After “Threshold 4 x 8 min”", "You hear back": "Yes, your coach said it would look", **set_on}),
+        ("Pace after “Threshold 4 x 8 min”?", dt.date(2026, 12, 2), None, True,
+         {"Sooner": "After the next race prep run session", **quiet, **set_on}),
+        ("The camp.", dt.date(2026, 12, 9), None, True, {**quiet, **set_on}),
+        ("Gone from the plan.", dt.date(2026, 12, 10), None, True,
+         {"Sooner": "After a removed session", **quiet, **set_on})]
+
+
+def test_a_follow_up_that_has_ended_says_how_and_when_the_latest_first(mine):
+    with session_scope(mine) as session:
+        thread = store.locked_thread(session, create=True)
+        turn = CoachTurn(thread_id=thread.id, athlete_seq=1, status="done")
+        session.add(turn)
+        session.flush()
+        for n, (ended, turn_id) in enumerate({"closed": None, "sooner": turn.id, "latest": turn.id,
+                                              "reviewed": None}.items()):
+            _follow_up(session, str(n), f"{ended}?", ended=ended, turn_id=turn_id,
+                       ended_at=dt.datetime(2026, 11, 20 + n, 9))
+    entries = [e for e in _read(mine).entries if e.kind == "wake_up"]
+    assert [(e.title, e.state, e.on, e.until, e.in_use) for e in entries] == [
+        (title, state, day, day, False) for title, state, day in (
+            ("Reviewed?", "Settled in the weekly review", dt.date(2026, 11, 23)),
+            ("Latest?", "Followed up", dt.date(2026, 11, 22)), ("Sooner?", "Followed up", dt.date(2026, 11, 21)),
+            ("Closed?", "Closed", dt.date(2026, 11, 20)))]
+    assert {f.label: f.text for f in entries[0].fields}["Latest day"] == "Sat 28 Nov"

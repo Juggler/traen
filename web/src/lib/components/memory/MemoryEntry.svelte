@@ -16,8 +16,9 @@
   let allAnswers = $state(false);
 
   const chat = $derived(entry.kind === "conversation");
-  // A sentence kept as its title (the athlete's words, a question) reads as text, not as a heading.
-  const said = $derived(["fact", "hypothesis", "ask", "check_in"].includes(entry.kind));
+  // A sentence kept as its title (the athlete's words, a question, the coach's note to itself) reads as text, not as
+  // a heading.
+  const said = $derived(["fact", "hypothesis", "ask", "wake_up", "check_in"].includes(entry.kind));
   const answers = $derived(allAnswers ? entry.answers : entry.answers.slice(0, ANSWERS));
   const day = (iso) => spanLabel(iso, iso, today);
   const links = (ids) => ids.map((id) => ({ id, name: name(id) })).filter((l) => l.name);

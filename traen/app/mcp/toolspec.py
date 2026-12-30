@@ -210,15 +210,22 @@ def _omitted_not_null(schema: dict[str, Any]) -> dict[str, Any]:
     return schema
 
 
-@lru_cache(maxsize=None)
-def _pristine_schema(fn: Callable) -> dict[str, Any]:
-    schema = input_model_for(fn).model_json_schema(schema_generator=_NoFieldTitles)
-    # The two titles the field-level hook cannot reach: the model's own (which is the
-    # tool name, already carried by the spec) and one per nested model in ``$defs``.
+def schema_of(model: type[BaseModel]) -> dict[str, Any]:
+    """The JSON Schema a model sees for a tool whose input is ``model``: :func:`schema_for` for a
+    tool that is a function, and the coach chat's own tools (``traen.chat.tools``) directly."""
+    schema = model.model_json_schema(schema_generator=_NoFieldTitles)
+    # What the field-level hook cannot reach: the model's own title and docstring (the tool's name
+    # and description, already carried by the spec) and one title per nested model in ``$defs``.
     schema.pop("title", None)
+    schema.pop("description", None)
     for definition in schema.get("$defs", {}).values():
         definition.pop("title", None)
     return _omitted_not_null(_inline_defs(schema))
+
+
+@lru_cache(maxsize=None)
+def _pristine_schema(fn: Callable) -> dict[str, Any]:
+    return schema_of(input_model_for(fn))
 
 
 def schema_for(fn: Callable) -> dict[str, Any]:

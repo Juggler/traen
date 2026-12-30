@@ -85,6 +85,7 @@ UNREAD_TABLES = {
     "coach_messages": "the chat's messages",
     "coach_turns": "the chat's turns",
     "coach_looks": "what the coach looked at between two weekly reviews",
+    "coach_wake_ups": "when the coach asked to be woken (/api/memory)",
     "answers": "check-in answers (/api/state)",
     "answer_history": "what a check-in answer was before it was changed",
     "garmin_credentials": "the Garmin key",

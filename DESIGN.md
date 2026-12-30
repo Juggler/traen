@@ -235,7 +235,10 @@ A phone is unchanged, and below 1280 px a screen keeps its one column unless its
   changes last; a card shows its first three and links to the rest, what no longer counts folded under it. A
   row is a title, two lines of its text and its day, and opens in place to every field that says something,
   whom it was said by, what it names and what names it. A second opinion's row says how many problems it raised and
-  other ways it named, never that the plan is sound, and how many wait for the coach's answer; open, each point is followed by what the coach did. The search reads every text and shows where the word
+  other ways it named, never that the plan is sound, and how many wait for the coach's answer; open, each point is followed by what the coach did.
+  A follow-up, what the coach set itself to look at again (a wake-up in the code), is its note to itself and the day it
+  looks by; open, what brings it forward and whether the athlete hears back. One that has ended says how: followed up,
+  closed, or settled in the weekly review. The search reads every text and shows where the word
   stands. Two columns from a 900 px window, each cut where the two are nearest one height, the order down them
   the phone's.
 - **Strength** (Stats' Strength card, a row an exercise: its last sets, and "≈" before a rep max, since that one is
@@ -300,12 +303,12 @@ reads like the chat apps the athlete already knows (the owner asked for Claude's
   first words after it join it, however late); then it folds like any other. It sends no push, nor do its writes.
   When a check of it found something, the coach's answer to that stands under a row of the same kind, "Review
   check" and its time, in the same conversation; a check that found nothing shows nothing.
-- **A look between two reviews.** When something happened and the coach checked the days ahead, the same
-  quiet row, a magnifier, says what it looked at and when: "Looked at your comment and a key session
-  recorded short". One that changed the plan or asks something stands open and waits for the athlete like the
-  review, and is the only kind that sends a push, one, between 7 and 22. One that did neither ends on
-  "no change" and folds its answer under the row, which opens it, unless it answers something the athlete
-  wrote. A look that failed shows nothing: it is made again.
+- **A look between two reviews.** When something happened, or a follow-up was due, and the coach checked the days
+  ahead, the same quiet row, a magnifier, says what it looked at and when: "Looked at your comment and a key session
+  recorded short". One that changed the plan, asks something or was promised ("Looked at a follow-up your coach had
+  promised") stands open and waits for the athlete like the review, and is the only kind that sends a push, one,
+  between 7 and 22. Any other ends on "no change" and folds its answer under the row, which opens it, unless it
+  answers something the athlete wrote. A look that failed shows nothing: it is made again.
 - **Scrolling.** The thread opens at its end and follows a reply while the athlete is there; scrolled
   up, nothing pulls them down, and a round button returns them. Older messages load at the top
   without moving what is on screen.
