@@ -6,6 +6,8 @@ read back, on one screen of the athlete's own.
 - every item of the plan store, whatever its kind and status (``items_read.every_item``), a retired kind's row
   and one whose content no format takes any more among them;
 - every check-in with the athlete's answers;
+- every second opinion a coach asked for (``traen.opinion``): what was asked, what the reader said, and what the
+  coach did with each point (:func:`_opinion`);
 - what the in-app coach carries of the chat so far: the current epoch's summary (``traen.chat.compaction``);
 
 and the store's latest revisions as the changes list. The athlete's words about a session (comments, reports)
@@ -17,9 +19,10 @@ something becomes a labelled field (:meth:`_Words.fields`), so a field a format 
 here. ``not stated``, an empty value and a ``False`` say nothing and are not drawn. An id a text cites reads as
 what it names (``cited.in_words``), and the entries it names are listed under it ("Mentions").
 
-**Read as it is served, never stored.** The check-ins and the chat are on ``traen.pages.cache.UNREAD_TABLES``, and
-the store's health text has no second copy at rest in ``page_cache``: hence this module's place in ``traen.app``,
-beside ``coach_cost``. It judges nothing: ``in_use`` says only whether an entry still counts.
+**Read as it is served, never stored.** The check-ins, the second opinions and the chat are on
+``traen.pages.cache.UNREAD_TABLES``, and the store's health text has no second copy at rest in ``page_cache``: hence
+this module's place in ``traen.app``, beside ``coach_cost``. It judges nothing: ``in_use`` says only whether an entry
+still counts.
 """
 
 from __future__ import annotations
@@ -37,8 +40,11 @@ from traen.chat import store as chat_store
 from traen.clock_text import clock_text
 from traen.coach.assessments import NEXT_WORDS, OUTCOME_WORDS
 from traen.db.interactions_models import Answer, Question
+from traen.db.second_opinion_models import SecondOpinion
 from traen.interactions import schedule
 from traen.interactions.store import check_in_status
+from traen.opinion.report import Report
+from traen.opinion.store import latest_answers
 from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE, author_label, day_span
 from traen.pages.dashboard.cited import ID_TOKEN, cited_ids, cited_names, in_words, item_handle, week_name
 from traen.pages.dashboard.item_measures import Thresholds, a_day, hours_range, measure_views
@@ -352,7 +358,7 @@ def _ids(content: dict) -> list[str]:
 def _listed(entries: list[MemoryEntry]) -> list[MemoryEntry]:
     """The entries as the screen lists them: a kind's in SHAPES' order; in it what still counts by its day (the
     kind's own direction, an undated one last), then the rest, the latest changed first."""
-    kinds = {kind: n for n, kind in enumerate([*SHAPES, "check_in", "conversation"])}
+    kinds = {kind: n for n, kind in enumerate([*SHAPES, "second_opinion", "check_in", "conversation"])}
 
     def key(entry: MemoryEntry) -> tuple:
         shape = SHAPES.get(entry.kind, Shape(newest_first=True))
@@ -405,6 +411,64 @@ def _answers(s: Session, questions: list[Question]) -> dict[str, list[MemoryAnsw
     return out
 
 
+#: What a second opinion was about, and the words for what came of each point.
+DECISION_WORDS = {"block": "A training block", "taper": "A taper", "return": "A return to training"}
+DID_WORDS = {"changed": "Changed the plan", "partly": "Changed part of it", "kept": "Kept the plan"}
+#: Who read it: said on every opinion, as a reading by a model is easily taken for more.
+READ_BY = "An AI model that had not seen the conversation"
+
+
+def _opinion(row: SecondOpinion, words: _Words) -> MemoryEntry:
+    """A second opinion, whole: its points first, each with what the coach did, then the reader's own view, what it
+    checked and could not, and what the coach asked. Its row says how many points of each kind there were."""
+    fields: list[MemoryField] = []
+
+    def field(label: str, *lines: str | None) -> None:
+        if text := "\n".join(words.prose(line) for line in lines if line):
+            fields.append(MemoryField(label=label, text=text))
+
+    report = Report.model_validate(row.report) if row.report is not None else None
+    points = report.points if report else []
+    answers = latest_answers(row)
+    standing = [p for p in points if p.stands]
+    for p in standing:
+        did = answers.get(p.n)
+        by = f", by {words.day(p.watch_by)}" if p.watch_by else ""
+        field("Problem" if p.weight == "material" else "Another way", p.about)
+        field("Rests on", p.read, p.dose, p.evidence)
+        field("At stake", p.stake)
+        field("Could change", p.smallest_change)
+        field("Watch for", p.watch and f"{p.watch.rstrip('.')}{by}")
+        field("Your coach", f"{DID_WORDS[did['did']]}: {did['why']}" if did else "No answer yet")
+    for p in points:
+        if not p.stands:
+            field("Settled", p.about, _capital(p.withdrawn_because or ""))
+    if report:
+        view = report.own_view
+        field("Its own view", view.stands, view.aim, view.load, view.key_sessions)
+        field("Would ask", *view.unknown)
+        field("Checked", *report.checked)
+        field("Could not check", *report.not_verified)
+        if points and not report.reasons_read:
+            field("Not read", "Your coach's reasons")
+    field("Asked by", author_label(row.caller))
+    field("The draft", row.asked.get("draft"))
+    field("The reasons", row.asked.get("reasons"))
+    field("Passed on", row.asked.get("told"))
+    field("Read by", READ_BY)
+    counts = [(sum(p.weight == "material" for p in standing), "problem", "problems"),
+              (sum(p.weight == "choice" for p in standing), "other way to do it", "other ways to do it")]
+    found = " and ".join(f"{n} {one if n == 1 else more}" for n, one, more in counts if n)
+    body = {"queued": "Waiting to be read", "running": "Being read",
+            "failed": "It could not be finished. Your coach goes on without it."}.get(
+                row.status, _capital(found) if found else "No problem found")
+    unanswered = sum(p.n not in answers for p in standing)
+    return MemoryEntry(
+        id=row.id, kind="second_opinion", title=DECISION_WORDS[row.decision], body=body,
+        state=f"{unanswered} not answered" if unanswered else None, in_use=row.ends_on >= words.today,
+        on=row.starts_on, until=row.ends_on, fields=fields)
+
+
 def _conversation(s: Session) -> tuple[str, dt.date] | None:
     """What the in-app coach carries of the chat so far, and the day it was written; None before the first
     summary."""
@@ -448,6 +512,7 @@ def build_memory(s: Session, *, as_of: dt.date, generated_at: dt.datetime) -> Me
     changes, total = recent_revisions(s, (*ITEM_FORMATS, *RETIRED_KINDS), limit=CHANGES_CARRIED)
     items = every_item(s)
     questions = list(s.execute(select(Question).order_by(Question.created_at.desc(), Question.id)).scalars())
+    opinions = list(s.scalars(select(SecondOpinion).order_by(SecondOpinion.created_at.desc(), SecondOpinion.id)))
     conversation = _conversation(s)
 
     handles = {i.id: item_handle(i.kind, i.content) for i in items}
@@ -456,7 +521,8 @@ def build_memory(s: Session, *, as_of: dt.date, generated_at: dt.datetime) -> Me
         handles[review.id] = f"Review of {handles.get(about) or week_name(about)}"
     handles |= {q.id: " ".join(q.prompt.split()) for q in questions}
     texts = _texts([*([i.content, i.reason] for i in items), *([c.before, c.reason] for c in changes),
-                    *(q.why for q in questions), *(conversation or ())[:1]])
+                    *(q.why for q in questions), *([o.asked, o.report, o.answers] for o in opinions),
+                    *(conversation or ())[:1]])
     sessions = cited_names(s, {i for i in cited_ids(texts) if i.startswith("s_")}, shown=())
     handles |= {i.id: f"Assessment of {sessions.get(str(i.content.get('session')), 'a removed session')}"
                 for i in items if i.kind == "assessment"}
@@ -469,6 +535,7 @@ def build_memory(s: Session, *, as_of: dt.date, generated_at: dt.datetime) -> Me
     begun = goal_stamps(s, [i.id for i in items if i.content.get("goal_type", "event") != "event"])
     entries = [_entry(i, words, stamps.get(i.id), thresholds, begun.get(i.id, ())) for i in items]
     entries += [_check_in(q, answers.get(q.id, []), words) for q in questions]
+    entries += [_opinion(o, words) for o in opinions]
     if conversation:
         text, day = conversation
         entries.append(MemoryEntry(id="conversation", kind="conversation", title="The chat so far",

@@ -9,7 +9,7 @@ describe("Memory's groups", () => {
   test("every entry stands in one group, a kind no group knows in the last; an empty group is left out", () => {
     const groups = grouped(entries);
     expect(groups.map((g) => [g.id, g.inUse.length, g.past.length])).toEqual([
-      ["goals", 1, 1], ["rules", 1, 0], ["facts", 4, 1], ["notes", 1, 0], ["checkins", 1, 0], ["older", 1, 0]]);
+      ["goals", 1, 1], ["rules", 1, 0], ["facts", 4, 1], ["notes", 1, 0], ["opinions", 1, 0], ["checkins", 1, 0], ["older", 1, 0]]);
     expect(groups.flatMap((g) => [...g.inUse, ...g.past]).length).toBe(entries.length);
   });
 
@@ -47,7 +47,7 @@ describe("a row's quiet line", () => {
   });
 
   test("the counts, what no longer counts named only where there is any", () => {
-    expect(countsLine(entries)).toBe("9 in use, 2 no longer in use");
+    expect(countsLine(entries)).toBe("10 in use, 2 no longer in use");
     expect(countsLine([one("i_goal")])).toBe("1 in use");
   });
 });
