@@ -343,7 +343,10 @@ class _KeyPart:
 
     def _rep_work(self, reps: "_Reps") -> list[str]:
         i = self.i
-        begun = _begun(reps, i.plan) if reps.watch_steps else []
+        drills = [step for step in i.plan if step.intent in ("technique", "activation")]
+        extras = [c.actual for c in reps.extras if not any(
+            abs(_share(drill, c.actual) - 1) <= DURATION_TOLERANCE_PCT for drill in drills)]
+        begun = _begun(reps, extras) if reps.watch_steps else []
         line = f"{len(reps.paired)} of {len(reps.planned)} planned reps found"
         # A swim's distance is a count of lengths, and says nothing of where the rep was stopped.
         if cut := sum(r.shorter(by_distance=i.sport != SportType.SWIM.value) for r in reps.paired):
@@ -351,8 +354,8 @@ class _KeyPart:
         if begun:
             line += (f", and {len(begun)} begun and stopped before half (after "
                      f"{', '.join(duration_text(seconds) for seconds in begun)})")
-        if len(reps.extras) > len(begun):
-            line += f", and {len(reps.extras) - len(begun)} more"
+        if len(extras) > len(begun):
+            line += f", and {len(extras) - len(begun)} more"
         above = sum(r.outcome is BoutOutcome.NOT_REACHED for r in reps.pairs)
         if above:
             line += f"; {above} stages lie above the test's stopping point"
@@ -936,20 +939,17 @@ def _likeness(step: PlannedBout) -> tuple:
             step.intensity_of, step.intensity_offset, step.rpe_min, step.rpe_max)
 
 
-def _begun(reps: _Reps, plan: list[PlannedBout]) -> list[int]:
+def _begun(reps: _Reps, extras: list[Any]) -> list[int]:
     """The seconds of each planned rep the watch stepped into and the athlete left before half. The comparator pairs no
     rep under half its planned size, so each is a step of its own beside a rep that was not run: matched on size, since
-    among like reps nothing says which one it was, and never a planned drill, which is that short."""
-    drills = [step for step in plan if step.intent in ("technique", "activation")]
+    among like reps nothing says which one it was. ``extras`` holds no planned drill, which is that short."""
     missing = [r.planned for r in reps.pairs if r.outcome is BoutOutcome.MISSED]
     begun: list[int] = []
-    for extra in reps.extras:
-        if any(abs(_share(step, extra.actual) - 1) <= DURATION_TOLERANCE_PCT for step in drills):
-            continue
+    for extra in extras:
         for step in missing:
-            if 0 < _share(step, extra.actual) < 0.5:
+            if 0 < _share(step, extra) < 0.5:
                 missing.remove(step)
-                begun.append(extra.actual.duration_sec)
+                begun.append(extra.duration_sec)
                 break
     return begun
 

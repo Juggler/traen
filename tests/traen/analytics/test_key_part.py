@@ -207,12 +207,12 @@ def test_a_rep_stopped_before_half_was_begun_and_is_not_missing_from_the_watch(s
     assert not any("not among its steps" in gap for gap in facts.not_observed)
 
 
-def test_a_drill_the_plan_holds_is_no_rep_begun():
+def test_a_drill_the_plan_holds_is_no_rep_begun_and_none_more():
     """Four planned 20 s drills run before a set whose last two reps were not: the reps are missing, not begun."""
     bouts = _bouts([(600 + 80 * n, 620 + 80 * n) for n in range(4)] + _spans(3, 240, 120, start=1200), [4.0] * 7)
     drills = _repeat(4, _step(1 / 3, intent="technique"), _step(1, intent="recovery"))
     facts = _facts([drills, _set_of(5, **FOUR_MIN)], bouts=bouts, watch_steps=_watch(bouts))
-    assert "3 of 5 planned reps found" in facts.work[0] and "begun" not in facts.work[0]
+    assert facts.work[0] == "3 of 5 planned reps found."
     assert any("2 of the planned reps are not among its steps" in gap for gap in facts.not_observed)
 
 
