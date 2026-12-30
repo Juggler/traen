@@ -120,7 +120,7 @@ def _merge_records(target, sources: list) -> None:
     value is never lost to an empty field. The answers about the hardest part move as one
     (``_HARDEST_PART``): one record's label beside another's reserve is an effort nobody
     described. A tie goes to ``target``, the record already on the device raw. The merged
-    record carries the latest writer and its stamp.
+    record carries the latest writer and its stamp, and the latest moment any of them was given words (``words_at``).
     """
     from sqlalchemy.orm.attributes import flag_modified
 
@@ -142,6 +142,7 @@ def _merge_records(target, sources: list) -> None:
     target.updated_by = latest.updated_by or target.updated_by
     target.updated_at = latest.updated_at
     flag_modified(target, "updated_at")
+    target.words_at = max((r.words_at for r in records if r.words_at is not None), default=None)
 
 
 def pick_up_detached_report(db: Session, activity: ActivityResult, raw: RawActivity, *, zone: tzinfo) -> None:

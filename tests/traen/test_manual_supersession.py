@@ -677,7 +677,7 @@ def test_a_merge_carries_every_field_a_record_holds():
     and not to the list would be dropped by every merge without a word."""
     bookkeeping = {
         "id", "athlete_id", "raw_activity_id", "source", "updated_by", "created_at", "updated_at",
-        "detached_from_key", "detached_from_session", "detached_at",
+        "detached_from_key", "detached_from_session", "detached_at", "words_at",
     }
     columns = {column.key for column in SessionReport.__table__.columns}
     assert {*session_reports._RECORD_FIELDS, *session_reports._HARDEST_PART} == columns - bookkeeping
@@ -697,6 +697,20 @@ def test_a_merge_takes_the_hardest_part_from_one_record():
     assert merged(record(13, **hard), record(14, effort_label="all_out")) == ("all_out", None, None)
     assert merged(record(13, **hard), record(14, fresh=True)) == ("hard", False, 20)
     assert merged(record(13, fresh=False), record(14, minutes_in_reserve=5)) == (None, None, 5)
+
+
+def test_a_merge_keeps_when_words_were_last_written():
+    """A rating given later moves the record's own stamp, not this one; a merge writes no words."""
+    def record(day, words=None, **said):
+        return SessionReport(updated_at=dt.datetime(2026, 10, day, tzinfo=dt.UTC), source="dashboard",
+                             words_at=words and dt.datetime(2026, 10, words, tzinfo=dt.UTC), **said)
+
+    target = record(15, 12, notes="first", session_rpe=7)
+    session_reports._merge_records(target, [record(14, 13, gi_note="later"), record(13, session_rpe=5)])
+    assert target.words_at == dt.datetime(2026, 10, 13, tzinfo=dt.UTC)
+    bare = record(13, session_rpe=5)
+    session_reports._merge_records(bare, [record(14, session_rpe=6)])
+    assert bare.words_at is None
 
 
 def test_two_records_merge_field_by_field_the_latest_write_winning(athlete):
