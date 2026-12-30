@@ -37,12 +37,19 @@ const settled = async () => { for (let i = 0; i < 6; i += 1) await Promise.resol
 const words = () => target.textContent.replace(/\s+/g, " ").trim();
 
 describe("the coach's assessment on the session page", () => {
-  it("leads with the outcome, then why and what follows, and the facts below", async () => {
+  it("leads with the outcome, then why and what follows, and opens the facts with a tap", async () => {
     await show();
     expect(fetch.mock.calls[0][0]).toContain("/api/plan/sessions/s_done100001/assessment");
     expect(target.querySelector(".outcome").textContent).toBe("Partly achieved");
     expect(words()).toMatch(/Partly achieved The last effort faded\. Next time: Repeat\. Start slower\./);
-    expect([...target.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Work", "Early to late", "Not known"]);
+    const fold = target.querySelector("button");
+    const facts = target.querySelector(`#${CSS.escape(fold.getAttribute("aria-controls"))}`);
+    expect(fold.textContent.trim()).toBe("The key part in figures");
+    expect([fold.getAttribute("aria-expanded"), facts.hidden]).toEqual(["false", true]);
+    fold.click();
+    flushSync();
+    expect([fold.getAttribute("aria-expanded"), facts.hidden]).toEqual(["true", false]);
+    expect([...facts.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Work", "Early to late", "Not known"]);
   });
 
   it("leaves the effort and the sets to the athlete's own record, which this screen shows", async () => {
@@ -57,21 +64,10 @@ describe("the coach's assessment on the session page", () => {
     expect(words()).toContain("New since then: another recording, a comment");
   });
 
-  it("shows the facts alone where nobody has assessed it, without what was not measured", async () => {
+  it("draws nothing where nobody has assessed it, whatever was measured", async () => {
     answer = () => json({ assessment: null, key_part: FACTS });
     await show();
-    expect(target.querySelector(".outcome")).toBeNull();
-    expect([...target.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Work", "Early to late"]);
-  });
-
-  it("draws nothing for the session's length alone, which its card says, or for a session only ticked", async () => {
-    for (const part of [{ work: ["The whole recording is 45 min against 45 planned."], held: [] }, { work: [], held: [] }]) {
-      answer = () => json({ assessment: null, key_part: { ...FACTS, ...part } });
-      await show();
-      expect(words()).toBe("");
-      await unmount(app);
-      app = null;
-    }
+    expect(words()).toBe("");
   });
 
   it("asks again when a note is added", async () => {
