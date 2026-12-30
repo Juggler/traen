@@ -4,7 +4,8 @@ counts, its cap, its two switches, and its ledger rows priced again.
 Counts and structure only, from the columns the read-only role may read (``traen.db.readonly_grants``): the
 thread's cap and this month's spend, the epochs (number, kind, model, the release's digest), the messages by
 kind, the turns by status, the latest reply's context size, how often the evidence reviews were read, the latest
-checks of a weekly review, the looks between reviews and the latest second opinions. Never a message's words.
+checks of a weekly review, the looks between reviews, the coach's wake-ups and the latest second opinions. Never a
+message's words.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from traen.chat.check import PLAN_WRITES
 from traen.chat.request import context_tokens
 from traen.chat.tools import COACH_CALLER
 from traen.coach.events import EVENT_KINDS
-from traen.db.coach_chat_models import CoachEpoch, CoachLook, CoachMessage, CoachThread, CoachTurn
+from traen.db.coach_chat_models import CoachEpoch, CoachLook, CoachMessage, CoachThread, CoachTurn, CoachWakeUp
 from traen.db.cost_models import LLMCostEvent
 from traen.db.tool_call_models import ToolCall
 from traen.opinion import store as opinions
@@ -33,7 +34,7 @@ CHECKS_SHOWN = 8
 #: The tool that reads a theme of the evidence reviews, and the days ``status`` counts its reads over.
 EVIDENCE_TOOL = "read_training_evidence"
 EVIDENCE_DAYS = 28
-#: The days ``status`` counts the looks between reviews over.
+#: The days ``status`` counts the looks between reviews and the wake-ups over.
 LOOK_DAYS = 28
 #: The consumer a turn's requests are priced under (``traen.chat.runtime``).
 TURN_CONSUMER = "coach:turn"
@@ -77,7 +78,8 @@ def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
         share = f", {read / total:.0%} read from the cache" if total else ""
         lines.append(f"latest reply: context {total:,} tokens{share}")
     lines.append(_evidence_line(s, thread, now=now))
-    return lines + _check_lines(s, thread, now=now) + _look_lines(s, now=now) + opinions.status_lines(s)
+    return [*lines, *_check_lines(s, thread, now=now), *_look_lines(s, now=now), *_wake_up_lines(s, now=now),
+            *opinions.status_lines(s)]
 
 
 def _counted(n: int, one: str) -> str:
@@ -166,8 +168,29 @@ def _look_lines(s: Session, *, now: dt.datetime) -> list[str]:
         sent.update(kinds)
         mattered.update(kinds[n - 1] for n in row.mattered or () if n <= len(kinds))
     return [f"looks between reviews, the last {LOOK_DAYS} days: {len(rows)} "
-            f"({', '.join(f'{k} {came[k]}' for k in sorted(came))}), {spent:.2f} USD",
+            f"({_by(came)}), {spent:.2f} USD",
             "  events sent (mattered): " + ", ".join(f"{k} {sent[k]} ({mattered[k]})" for k in EVENT_KINDS if sent[k])]
+
+
+def _by(counted: Counter[str]) -> str:
+    return ", ".join(f"{name} {counted[name]}" for name in sorted(counted))
+
+
+def _wake_up_lines(s: Session, *, now: dt.datetime) -> list[str]:
+    """The coach's wake-ups (``traen.coach.wake_ups``) by the day they were set: how many, how many the athlete was told
+    of, what they wait for, how they ended and what the looks they woke it with came to. What the owner judges them by:
+    whether the coach sets any, and whether one leads to anything. The note is not read: the read-only role may not."""
+    since = naive_utc(now - dt.timedelta(days=LOOK_DAYS))
+    rows = s.execute(select(CoachWakeUp.awaited, CoachWakeUp.sooner, CoachWakeUp.ended, CoachLook.outcome)
+                     .outerjoin(CoachLook, CoachLook.turn_id == CoachWakeUp.turn_id)
+                     .where(CoachWakeUp.created_at >= since)).all()
+    if not rows:
+        return []
+    line = (f"  ended: {_by(Counter(row.ended or 'still open' for row in rows))}")
+    if came := Counter(row.outcome for row in rows if row.outcome):
+        line += f"; their looks: {_by(came)}"
+    return [f"wake-ups, the last {LOOK_DAYS} days: {len(rows)} set, {sum(row.awaited for row in rows)} the athlete "
+            f"waits for; sooner on: {_by(Counter(row.sooner or 'nothing' for row in rows))}", line]
 
 
 def set_between_reviews(s: Session, on: bool) -> str:

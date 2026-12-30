@@ -20,15 +20,19 @@
   review also holds the record of its check (``check_*``, ``traen.chat.check``): codes and counts, never text.
 - ``coach_looks``: one per look between two weekly reviews (``traen.chat.looks``): the turn that ran it, the events it
   was sent for and what came of it. Ids, days, kinds and counts, never text, so the read-only role reads all of it.
+- ``coach_wake_ups``: one per time the coach asked to be woken (``traen.coach.wake_ups``): the note it left itself, the
+  latest day, what may wake it sooner, and how it ended. A row is ended once and otherwise never changed: a wake-up that
+  is replaced is closed and a new one set. The app role cannot delete one (``NO_DELETE_TABLES``).
 
 The read-only role reads these by column only (``COLUMN_FENCED_TABLES``): structure, counts and token usage,
-never ``content``, ``search_text`` or ``summary``. No page reads them (``traen.pages.cache.UNREAD_TABLES``).
+never ``content``, ``search_text``, ``summary`` or a wake-up's ``note``. No page reads them
+(``traen.pages.cache.UNREAD_TABLES``).
 """
 
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -36,6 +40,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Computed,
+    Date,
     ForeignKey,
     Index,
     Integer,
@@ -70,6 +75,13 @@ ACTIVE_TURN_STATUSES = ("queued", "running")
 CHECK_STATUSES = ("running", "clean", "found", "failed")
 #: What came of a look: the plan changed, the athlete was asked something, neither, or it did not finish.
 LOOK_OUTCOMES = ("changed", "asked", "no_change", "failed", "stopped")
+#: What may wake the coach before a wake-up's latest day: a planned session done, the next session of a kind, an answer
+#: to a check-in.
+WAKE_UP_TRIGGERS = ("session", "next", "answer")
+#: How a wake-up ended. It woke the coach, because what it waited for came (``sooner``) or on its latest day; or the
+#: coach closed it, or a weekly review came once it was due.
+WOKE = ("sooner", "latest")
+WAKE_UP_ENDS = (*WOKE, "closed", "reviewed")
 #: Why an epoch began: the thread's start, the nightly compaction, the size compaction.
 EPOCH_KINDS = ("start", "nightly", "size")
 
@@ -214,4 +226,39 @@ class CoachLook(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
         UniqueConstraint("turn_id", name="uq_coach_look_turn"),
         CheckConstraint(f"outcome IS NULL OR {_in('outcome', LOOK_OUTCOMES)}", name="ck_coach_look_outcome"),
         Index("ix_coach_look_created", "athlete_id", "created_at"),
+    )
+
+
+class CoachWakeUp(AthleteScopedMixin, Base):
+    """One time the coach asked to be woken: what it is to look at, the latest day, and what may wake it sooner."""
+
+    __tablename__ = "coach_wake_ups"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)  # wake_<hex>
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
+    #: What the coach is to look at, in its own words: the one column that holds text.
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    #: Whether the coach told the athlete that it would look: they then hear what it found, a change or none.
+    awaited: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    latest: Mapped[date] = mapped_column(Date, nullable=False)
+    #: What may wake it sooner, and which: a plan session's id, a kind of session (``run/long``), a check-in's id.
+    sooner: Mapped[str | None] = mapped_column(String(10))
+    sooner_ref: Mapped[str | None] = mapped_column(Text)
+    #: The answer that wakes it, as ``traen.interactions.levels`` spells a level; NULL is any answer.
+    sooner_level: Mapped[str | None] = mapped_column(Text)
+    #: NULL while it is open.
+    ended: Mapped[str | None] = mapped_column(String(10))
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    #: The turn of the look it woke the coach with (``coach_looks.turn_id``).
+    turn_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("coach_turns.id"))
+
+    # Each constraint is true or false, never NULL, which a CHECK would let through.
+    __table_args__ = (
+        CheckConstraint(f"sooner IS NULL OR {_in('sooner', WAKE_UP_TRIGGERS)}", name="ck_coach_wake_up_sooner"),
+        CheckConstraint("(sooner IS NULL) = (sooner_ref IS NULL)", name="ck_coach_wake_up_ref"),
+        CheckConstraint("sooner_level IS NULL OR sooner IS NOT DISTINCT FROM 'answer'", name="ck_coach_wake_up_level"),
+        CheckConstraint(f"ended IS NULL OR {_in('ended', WAKE_UP_ENDS)}", name="ck_coach_wake_up_ended"),
+        CheckConstraint("(ended IS NULL) = (ended_at IS NULL)", name="ck_coach_wake_up_ended_at"),
+        CheckConstraint(f"(turn_id IS NOT NULL) = (ended IS NOT NULL AND {_in('ended', WOKE)})",
+                        name="ck_coach_wake_up_turn"),
     )

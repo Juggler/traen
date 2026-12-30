@@ -9,7 +9,8 @@ describe("Memory's groups", () => {
   test("every entry stands in one group, a kind no group knows in the last; an empty group is left out", () => {
     const groups = grouped(entries);
     expect(groups.map((g) => [g.id, g.inUse.length, g.past.length])).toEqual([
-      ["goals", 1, 1], ["rules", 1, 0], ["facts", 4, 1], ["notes", 1, 0], ["opinions", 1, 0], ["checkins", 1, 0], ["older", 1, 0]]);
+      ["goals", 1, 1], ["rules", 1, 0], ["facts", 4, 1], ["notes", 1, 0], ["opinions", 1, 0], ["followups", 1, 1],
+      ["checkins", 1, 0], ["older", 1, 0]]);
     expect(groups.flatMap((g) => [...g.inUse, ...g.past]).length).toBe(entries.length);
   });
 
@@ -28,7 +29,7 @@ describe("Memory's groups", () => {
   });
 
   test("each group's page has an address no entry's id can take", () => {
-    for (const g of GROUPS) expect(g.id).not.toMatch(/^[iq]_/);
+    for (const g of GROUPS) expect(g.id).not.toMatch(/^([iq]|wake)_/);
   });
 });
 
@@ -39,6 +40,8 @@ describe("a row's quiet line", () => {
     expect(entryMeta(one("q_1"), today)).toBe("10–30 Nov");
     expect(entryMeta(one("i_rule"), today)).toBe("");
     expect(entryMeta(one("i_note"), today)).toBe("Changed 20 Nov");
+    expect(entryMeta(one("wake_a"), today)).toBe("By 28 Nov");
+    expect(entryMeta(one("wake_b"), today)).toBe("Followed up · 19 Nov");
     const hypothesis = { ...one("i_f1"), kind: "hypothesis" };
     expect(entryMeta(hypothesis, today)).toBe("Check 20 Nov");
     expect(entryMeta({ ...hypothesis, in_use: false, state: "Supported" }, today)).toBe("Supported · 20 Nov");
@@ -47,7 +50,7 @@ describe("a row's quiet line", () => {
   });
 
   test("the counts, what no longer counts named only where there is any", () => {
-    expect(countsLine(entries)).toBe("10 in use, 2 no longer in use");
+    expect(countsLine(entries)).toBe("11 in use, 3 no longer in use");
     expect(countsLine([one("i_goal")])).toBe("1 in use");
   });
 });

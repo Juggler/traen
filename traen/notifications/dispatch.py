@@ -435,14 +435,17 @@ def notify_coach_reply(turn_id: str) -> NotifyOutcome:
 
 def notify_coach_look(turn_id: str, *, changed: bool, asks: bool) -> NotifyOutcome:
     """The in-app coach looked at something between two weekly reviews (``traen.chat.looks``) and changed the plan or
-    asks the athlete something: one push for the whole look, whatever it wrote, on the plan changes' switch, or on the
-    check-ins' where it only asks. Its words are fixed: a lock screen is not the chat."""
+    asks the athlete something, or, with neither, had told them that it would look: one push for the whole look,
+    whatever it wrote, on the plan changes' switch, on the check-ins' where it only asks, and on none, as a reply is,
+    where it does neither. Its words are fixed: a lock screen is not the chat."""
+    kind = NotificationKind.QUESTION if asks else NotificationKind.COACH_REPLY
     return notify(
-        NotificationKind.PLAN_CHANGE if changed else NotificationKind.QUESTION,
-        title="Training updated" if changed else "Your coach has a question",
+        NotificationKind.PLAN_CHANGE if changed else kind,
+        title="Training updated" if changed else "Your coach has a question" if asks else "Your coach got back to you",
         body="Your coach changed the days ahead and has a question. Open the chat to read why." if changed and asks
         else "Your coach changed the days ahead. Open the chat to read why." if changed
-        else "Open the chat to answer it.",
+        else "Open the chat to answer it." if asks
+        else "It looked at what it said it would. Open the chat to read it.",
         navigate=NAVIGATE_COACH,
         tag="traen-coach-look",
         source_id=turn_id,

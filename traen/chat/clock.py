@@ -2,12 +2,13 @@
 
 It is code-written and kept forever, like every message, and states facts only: the athlete's local date and
 time and zone, when their previous message was and how long ago (for an athlete who has not written yet, the latest
-weekly review), and what others changed in traen since then, as counts. It rides after the newest message, so it
-never breaks the cached prefix, and the athlete cannot forge it (a system message is the operator's channel).
-Example::
+weekly review), what others changed in traen since then, as counts, and the coach's own open wake-ups. It rides after
+the newest message, so it never breaks the cached prefix, and the athlete cannot forge it (a system message is the
+operator's channel). Example::
 
     Now: Saturday 2026-12-19, 21:36 (Europe/Copenhagen). Previous message: today 14:24, 7 h 12 min ago.
     Since then in traen: 1 activity received, 2 plan changes by others, 1 session comment.
+    Your open wake-ups: wake_0a1b2c3d4e (Friday 2026-12-25 at the latest, sooner with session s_x, the athlete waits).
 
 **What is counted** (:data:`COUNTS`) is what the coach would plan on without knowing: activities received,
 activities ticked, logged or taken back in the app, plan changes, check-in answers, session comments and
@@ -17,6 +18,10 @@ session reports. What this coach did itself is not news to it and is left out, b
 **What the line may claim.** With nothing counted it names what was counted (``no new activity, plan change by
 others, ...``) and never says that nothing changed: sleep, wellness and settings are not counted. A count that
 could not be read is named (``Not read: ...``), so a missing one never reads as none.
+
+**The wake-ups** (``traen.coach.wake_ups``) are named every time, by id and day: a model still knows what it meant to
+do long after it has stopped acting on it (TriggerBench, arXiv 2606.23459). Their notes stay in the ``wake_ups`` tool's
+answer: a note may quote the athlete, and nothing of theirs speaks as the operator.
 
 **Where the counting starts**: :data:`~traen.interactions.input_log.INPUT_SLACK` before the previous message, as
 ``plan_brief`` does. A row holds the moment it was written and is seen once its transaction commits, so one written
@@ -36,6 +41,7 @@ from sqlalchemy.orm import Session, aliased
 
 from traen.app.surface import channel_of
 from traen.chat.tools import COACH_CALLER
+from traen.coach import wake_ups
 from traen.db.interactions_models import Answer, AthleteInput, SessionComment
 from traen.db.models import RawActivity
 from traen.db.session_report_models import SessionReport
@@ -174,6 +180,17 @@ def _since_then(s: Session, since: dt.datetime) -> str:
     return said
 
 
+def _open_wake_ups(s: Session, now: dt.datetime) -> str:
+    """The coach's open wake-ups, or nothing where there are none. A read that fails is said, as a count's is."""
+    try:
+        with s.begin_nested():
+            named = [wake_ups.in_brief(one) for one in wake_ups.standing(s, now=now)]
+    except Exception as exc:
+        logger.warning("coach_clock_wake_ups_failed", error_type=type(exc).__name__)
+        return " Not read: your wake-ups."
+    return f" Your open wake-ups: {'; '.join(named)}." if named else ""
+
+
 def _either(names: list[str]) -> str:
     """"a, b or c", or the one name there is."""
     return " or ".join(part for part in (", ".join(names[:-1]), names[-1]) if part)
@@ -189,4 +206,4 @@ def clock_line(s: Session, *, now: dt.datetime, zone: dt.tzinfo, zone_name: str,
     before = _aware(previous).astimezone(zone)
     line += (f" Previous message: {_day_word(before.date(), local.date())} {before:%H:%M}, "
              f"{gap_text((_aware(now) - _aware(previous)).total_seconds())} ago.")
-    return line + _since_then(s, previous - INPUT_SLACK)
+    return line + _since_then(s, previous - INPUT_SLACK) + _open_wake_ups(s, _aware(now))

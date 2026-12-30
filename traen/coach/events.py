@@ -2,7 +2,8 @@
 
 Fixed rules over what traen stores: no model reads anything here. :func:`open_events` returns the events nobody has
 dealt with; when a look is due, and what the coach is told, is ``traen.chat.looks``. An event carries ids, days and a
-line written here: never the athlete's words, which the coach reads with its own tools.
+line written here: never the athlete's words, which the coach reads with its own tools. The coach's own wake-ups
+(:data:`WAKE_KINDS`) are events too, with a rule of their own: ``traen.coach.wake_ups``.
 
 **The list is a convention** (E-S340: no source ranks events by their need of a prompt look), and so is every number
 below. What stands behind each kind:
@@ -79,11 +80,13 @@ from traen.timezone import athlete_day, athlete_local, athlete_zone, naive_utc
 
 #: The events that are the athlete's own word: no daily or weekly limit holds them back.
 WORD_KINDS = ("level", "answer", "comment", "report")
+#: A wake-up that is due (``traen.coach.wake_ups``): one the coach told the athlete of, and one for itself alone.
+WAKE_KINDS = ("promise", "wake_up")
 #: What a planned session gives: raised only while something is still planned.
 RECORD_KINDS = ("no_trace", "gap", "short", "late")
 #: Every kind, in the order a look lists them: the athlete's word first. The read-only role reads a stored event's
 #: kind (``coach_looks``), so no kind names an illness or an injury: ``due`` is an episode's or a hypothesis's day.
-EVENT_KINDS = (*WORD_KINDS, "due", *RECORD_KINDS, "test", "race")
+EVENT_KINDS = (*WORD_KINDS, *WAKE_KINDS, "due", *RECORD_KINDS, "test", "race")
 
 #: How far back an event is still raised: the athlete's words and a day a coach set; and what is about one session,
 #: which can only be moved for some days.
@@ -107,13 +110,15 @@ _ANCHORS = {
 
 class Event(NamedTuple):
     """One thing that happened. ``ref`` names it by an id, ``day`` is its day on the athlete's calendar, ``at`` the
-    moment traen could first tell (naive UTC), and ``line`` what the coach is told (product text)."""
+    moment traen could first tell (naive UTC), and ``line`` what the coach is told (product text; a wake-up's quotes its
+    note). ``by`` is how a wake-up ends once a look has been sent it, None on any other event."""
 
     kind: str
     ref: str
     day: dt.date
     at: dt.datetime
     line: str
+    by: str | None = None
 
     def stored(self) -> dict[str, str]:
         """What a look keeps of it: no line, no text."""
@@ -459,4 +464,9 @@ def open_events(s: Session, *, now: dt.datetime, until: dt.date, told: Iterable[
         *_race_events(s, today=today, still_open=still_open),
         *_due_events(s, today=today, still_open=still_open),
     ]
+    return in_order(events)
+
+
+def in_order(events: Iterable[Event]) -> list[Event]:
+    """``events`` as a look lists them."""
     return sorted(events, key=lambda e: (EVENT_KINDS.index(e.kind), e.at, e.ref))

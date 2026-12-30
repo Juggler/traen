@@ -22,8 +22,9 @@ empty one, fails the turn with a code (``empty``, or why it stopped), and Retry 
 
 **The sweep** (every :data:`SWEEP_EVERY`) adopts such turns, runs the nightly compaction where it is due
 (``traen.chat.compaction``), then the weekly review (``traen.chat.review``), the check of it (``traen.chat.check``)
-and the compaction after them, or, between two reviews, a look at what happened (``traen.chat.looks``) and the push
-that tells of one. A size compaction starts after a reply passes ``coach_compact_at_tokens``.
+and the compaction after them, or, between two reviews, a look at what happened or what the coach asked to be woken
+for (``traen.chat.looks``) and the push that tells of one. A size compaction starts after a reply passes
+``coach_compact_at_tokens``.
 
 **The request form**: a request the API refuses outright (a 400) is sent again in the plain form
 (``traen.chat.request.PLAIN``); when that one answers, the process stays plain, logged by code. A 400 the plain
@@ -394,6 +395,7 @@ class ChatRuntime:
                 store.close_open_reply(s, thread, note=store.STOPPED_NOTE, turn_id=turn_id, always=True)
             turn.status, turn.error, turn.finished_at = status, error, _naive(_now())
             look = looks.settle(s, thread, turn, status)
+            review.settle(s, turn, status, now=_now())
             s.flush()
             rows = display._turn_rows(s, [turn_id])[turn_id]
             if look is not None:  # what came of it is on its opening row: the screen draws that again
@@ -743,7 +745,8 @@ class ChatRuntime:
         logger.info("coach_look_sent", events=len(found))
 
     async def _tell_of_looks(self, athlete_id: uuid.UUID) -> None:
-        """One push for a look that changed or asked something, when the hour is right and the athlete is away."""
+        """One push for a look that changed or asked something, or that the coach had told the athlete of, when the hour
+        is right and they are away."""
         now, watching = _now(), self.hub.listening(athlete_id)
 
         def take(s):

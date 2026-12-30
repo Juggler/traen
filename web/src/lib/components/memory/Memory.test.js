@@ -44,7 +44,8 @@ describe("Memory's overview", () => {
   it("says each group's first three, and what is behind them", async () => {
     await open("#/profile/memory");
     expect([...target.querySelectorAll("section h2")].map((h) => h.textContent)).toEqual([
-      "Goals", "Rules", "What you told your coach", "Notes", "Second opinions", "Check-ins", "Older items", "Changes"]);
+      "Goals", "Rules", "What you told your coach", "Notes", "Second opinions", "Follow-ups", "Check-ins", "Older items",
+      "Changes"]);
     expect(card("facts").querySelectorAll("li.entry").length).toBe(3);
     const links = Object.fromEntries(["goals", "rules", "facts", "changes"].map((id) => {
       const a = card(id).querySelector("a.more");

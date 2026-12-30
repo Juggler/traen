@@ -135,6 +135,12 @@ COLUMN_FENCED_TABLES: dict[str, ColumnFence] = {
                   "first_seq"),
         fenced=("system_prompt", "tools", "summary"),
     ),
+    # When the coach asked to be woken, for what and how it ended, never the note it left itself.
+    "coach_wake_ups": ColumnFence(
+        readable=("id", "athlete_id", "created_at", "awaited", "latest", "sooner", "sooner_ref", "sooner_level",
+                  "ended", "ended_at", "turn_id"),
+        fenced=("note",),
+    ),
     # A second opinion (``traen/db/second_opinion_models.py``): what was decided about, how it ended and its counts,
     # never what the coach asked, what the reader said or why a point was kept.
     "second_opinions": ColumnFence(
@@ -176,8 +182,8 @@ DEFINER_FUNCTIONS_ALLOWED = ("public.bump_athlete_data_version()",)
 TRIGGER_FUNCTION = "public.bump_athlete_data_version()"
 #: Tables the app role may only insert into and read.
 APPEND_ONLY_TABLES = ("answer_history", "tool_calls", "plan_item_revisions", "athlete_inputs", "coach_messages")
-#: Tables the app role may not delete from: nothing in the app deletes an athlete or a second opinion.
-NO_DELETE_TABLES = ("athletes", "second_opinions")
+#: Tables the app role may not delete from: nothing in the app deletes an athlete, a second opinion or a wake-up.
+NO_DELETE_TABLES = ("athletes", "second_opinions", "coach_wake_ups")
 
 _IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*")
 

@@ -36,6 +36,7 @@ from tests.traen.conftest import TEST_DATABASE_URL
 from traen.chat.admin import status_lines
 from traen.cli import app
 from traen.db import readonly_grants
+from traen.db.coach_chat_models import CoachWakeUp
 from traen.db.context import use_athlete
 from traen.db.second_opinion_models import SecondOpinion
 from traen.db.session import open_session
@@ -293,10 +294,12 @@ def test_the_refresh_fences_the_reader_and_makes_the_app_append_only(roles):
     _assert_app_append_only(roles)
 
 
-def test_the_reader_reads_the_chats_status_its_review_checks_included(roles):
-    """``traen chat status`` runs on this role in production."""
+def test_the_reader_reads_the_chats_status_its_review_checks_and_wake_ups_included(roles):
+    """``traen chat status`` runs on this role in production, which may not read a wake-up's note."""
     sent = dt.datetime(2026, 12, 21, 2, 30)
     checked_review(ATHLETE_A, sent, "found", points=24, findings=2, answer="done")
+    with use_athlete(ATHLETE_A), open_session() as s:
+        s.add(CoachWakeUp(id="wake_1", created_at=sent, note="x", awaited=True, latest=dt.date(2026, 12, 23)))
     assert _upgrade().exit_code == 0
     engine = create_engine(URL.set(username=roles.readonly, password=roles.password), poolclass=NullPool)
     try:
@@ -305,7 +308,9 @@ def test_the_reader_reads_the_chats_status_its_review_checks_included(roles):
             lines = status_lines(s, now=sent.replace(tzinfo=dt.timezone.utc))
     finally:
         engine.dispose()
-    assert lines[-1] == "  2026-12-21: found, 24 checked, 2 findings; answer done, 0 writes"
+    assert lines[-3:] == [
+        "  2026-12-21: found, 24 checked, 2 findings; answer done, 0 writes",
+        "wake-ups, the last 28 days: 1 set, 1 the athlete waits for; sooner on: nothing 1", "  ended: still open 1"]
 
 
 def test_the_reader_counts_second_opinions_and_reads_no_word_of_one(roles):

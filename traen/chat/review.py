@@ -10,10 +10,12 @@ athlete's clock, on Monday between :data:`NIGHT_FROM` and :data:`REVIEW_UNTIL`:
    no review sent since Monday began. traen appends :data:`PROMPT` as a ``user`` message of kind ``review`` with
    its clock line, and the turn runs like any other, every push held (``pushes_held``): the athlete reads what
    it wrote in its answer;
-3. once that turn is done, and while the athlete has not written since (:func:`due_after_review`), a fresh reader
-   checks the review against what traen stores (``traen.chat.check``); what it finds goes to the coach as one more
-   message, kind ``check``, answered the same way;
-4. then the conversation is compacted again, within :data:`AFTER_REVIEW_WITHIN` of the review and once in a process.
+3. once that turn is done, the wake-ups that were due as the review began end with it (:func:`settle`), but those the
+   athlete waits for: what they were about is settled, or the coach has set another;
+4. then, while the athlete has not written since (:func:`due_after_review`), a fresh reader checks the review against
+   what traen stores (``traen.chat.check``); what it finds goes to the coach as one more message, kind ``check``,
+   answered the same way;
+5. then the conversation is compacted again, within :data:`AFTER_REVIEW_WITHIN` of the review and once in a process.
    An answer to the check that failed holds it up as any failed reply does, until Retry or the athlete's next message.
 
 :data:`PROMPT` is product text (tier 2), the owner's own wording fitted to a Monday-night run and to any athlete
@@ -29,12 +31,16 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
+import structlog
 from sqlalchemy import select
 
 from traen.chat import compaction, store
 from traen.chat.compaction import NIGHT_FROM, QUIET
-from traen.db.coach_chat_models import REVIEW_KINDS, CoachMessage, CoachThread
+from traen.coach import wake_ups
+from traen.db.coach_chat_models import REVIEW_KINDS, CoachMessage, CoachThread, CoachTurn
 from traen.timezone import athlete_zone
+
+logger = structlog.get_logger(__name__)
 
 #: The review starts no later than this hour of Monday morning; a night too busy for it skips the week.
 REVIEW_UNTIL = 8
@@ -76,7 +82,8 @@ that would serve the block's goal better, such as after missed or failed key wor
 much or too little load, or a new constraint. No change is a good outcome. Leave later weeks alone unless \
 something forces a change.
 
-4. Record the review in traen as a review item for the week that ended.
+4. Record the review in traen as a review item for the week that ended. Then go through your wake-ups (wake_ups): \
+close those this review has settled, and set one where something this week should tell you more before the next review.
 
 5. Respond with your verdict and this week's decision first; then the evidence, your reading and the lessons; \
 what changed and why, or why the week stands; this week by day, session and minutes; numbered questions only I \
@@ -119,6 +126,20 @@ def due_review(s, thread: CoachThread, *, now: dt.datetime) -> bool:
         return False
     latest = latest_review(s, thread)
     return latest is None or _utc(latest.created_at) < monday
+
+
+def settle(s, turn: CoachTurn, status: str, *, now: dt.datetime) -> None:
+    """End what a review has settled as ``turn`` ends with ``status``; nothing when it answered none, or is not done.
+    A wake-up that cannot be read never fails the review: they stay open, and wake the coach."""
+    if status != "done" or s.execute(select(CoachMessage.id).where(
+            CoachMessage.turn_id == turn.id, CoachMessage.kind == "review")).first() is None:
+        return
+    s.flush()
+    try:
+        with s.begin_nested():
+            wake_ups.reviewed(s, began=turn.created_at, now=now)
+    except Exception as exc:
+        logger.warning("coach_review_wake_ups_failed", error_type=type(exc).__name__)
 
 
 def athlete_wrote_since(s, thread: CoachThread) -> bool:

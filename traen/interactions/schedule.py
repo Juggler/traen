@@ -82,19 +82,23 @@ def session_vocabulary() -> dict[str, frozenset[str]]:
 
 
 def parse_on_session(value: str) -> tuple[str, str | None] | None:
-    """``"run/long"`` as ``("run", "long")``, ``"run"`` as ``("run", None)``, ``"daily"`` as None.
-
-    Refused (``ValueError``, naming what is accepted) when the sport or the workout type is not
-    one the plan can hold: a misspelt type would match no session, and the check-in would be asked
-    on no day, silently."""
-    text = value.strip().casefold()
-    if text == DAILY:
+    """``on_session`` as :func:`parse_session_kind` reads it, ``"daily"`` as None."""
+    if value.strip().casefold() == DAILY:
         return None
-    sport, _, kind = text.partition("/")
+    return parse_session_kind(value, "on_session", or_else=" (or 'daily')")
+
+
+def parse_session_kind(value: str, field: str, *, or_else: str = "") -> tuple[str, str | None]:
+    """``"run/long"`` as ``("run", "long")``, ``"run"`` as ``("run", None)``.
+
+    Refused (``ValueError``, naming the caller's ``field`` and what it accepts) when the sport or the workout type is
+    not one the plan can hold: a misspelt type would match no session, silently, so a check-in would be asked on no
+    day and a wake-up (``traen.coach.wake_ups``) would wait for nothing."""
+    sport, _, kind = value.strip().casefold().partition("/")
     sport, kind = sport.strip(), kind.strip()
     vocabulary = session_vocabulary()
     if sport not in vocabulary:
-        raise Refused(f"on_session sport must be one of {sorted(vocabulary)} (or 'daily'), not {sport!r}")
+        raise Refused(f"{field} sport must be one of {sorted(vocabulary)}{or_else}, not {sport!r}")
     if not kind:
         return sport, None
     if kind not in vocabulary[sport]:

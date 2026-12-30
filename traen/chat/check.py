@@ -81,7 +81,8 @@ the stored sessions and plan items themselves, their wording included.
 
 Report a point only when you have read the stored value and it differs. Quote the review's words, and give the \
 value you read with the tool and the session, item or date it came from. Leave out what you could not find or could \
-not compute, what the review calls its own estimate or forecast, and what changed after the review was written. \
+not compute, what the review calls its own estimate or forecast, when the coach says it will look again (your tools \
+do not show its wake-ups), and what changed after the review was written. \
 Whether the coach's reading, advice or phrasing is good is not part of this check. When everything you checked \
 holds, the list is empty; that is the normal result for a careful review.
 
