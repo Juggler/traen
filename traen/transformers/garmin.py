@@ -1657,15 +1657,17 @@ def _stream_series(fit_data: FitData) -> _StreamSeries:
     )
 
 
+def implausible_power_w(ftp: float | None) -> float:
+    """The power above which a reading is the sensor's fault. Twice FTP is normal sprinting, and stays in the load."""
+    return max(2000.0, 4.0 * (ftp or 0.0))
+
+
 def _power_spikes_detected(sport_type: SportType, valid_power: list, ftp: float | int | None) -> bool:
     """Whether a power reading is physically implausible: above both 2000 W and four times FTP; on a ride, above 2000 W
     where there is none, since its settled load needs none (D311)."""
-    # Flag only physically implausible sensor artifacts. Values above
-    # 2x FTP are normal sprinting and must remain in NP/load.
     if not ftp and sport_type != SportType.BIKE:
         return False
-    spike_threshold = max(2000, (ftp or 0) * 4)
-    return any(p > spike_threshold for p in valid_power)
+    return any(p > implausible_power_w(ftp) for p in valid_power)
 
 
 def _hr_dropouts_detected(active_records: list[FitRecord]) -> bool:

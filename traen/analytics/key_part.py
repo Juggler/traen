@@ -24,11 +24,13 @@ zone minutes and the set log that report already holds. The rules, each with its
   (E-S312), always beside their output.
 - **Terrain** is never read as a fade: where two halves, or the last rep and the others, climb differently, their
   pace gets no percentage.
-- **A rep cut short** stays in the set it was planned in and is counted: it is often the failure itself.
+- **A rep cut short** stays in the set it was planned in and is counted: it is often the failure itself. Only the
+  watch's own step shows that it was stopped (E-S319); a rep found in the signal is "shorter in the recording".
 - **Recoveries** are the time from one rep's end to the next one's start, a median beside the prescribed one.
-- **A steady session** is read half against half on the stored stream, the planned warm-up and cool-down left
-  out and nothing else, and served where decoupling is refused because output and heart rate fell together: that
-  is the runner who eased off. An easier end nobody planned stays in the second half and is named beside it.
+- **A steady session** is read half against half on the stored stream, the planned warm-up and cool-down and the
+  time stood still left out (E-S319) and nothing else. It is served where decoupling is refused because output and
+  heart rate fell together: that is the runner who eased off. An easier end nobody planned stays in the second half
+  and is named beside it.
 - **Not observed** says what nobody measured. A figure left out for a reason has that reason there.
 """
 
@@ -41,6 +43,7 @@ from typing import Any, NamedTuple
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from traen.analytics.adherence import (
+    DISTANCE_TOLERANCE_PCT,
     DURATION_TOLERANCE_MIN_S,
     DURATION_TOLERANCE_PCT,
     TARGET_TOLERANCE_PCT,
@@ -63,7 +66,12 @@ from traen.schemas.key_part import Evidence, KeyPartFacts
 from traen.schemas.streams import StreamPayload
 from traen.schemas.strength import PERFORMED, StrengthExecutionSummary, StrengthSetComparison
 from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
-from traen.transformers.garmin import DECOUPLING_MIN_WARMUP_S, MIN_HR_COVERAGE, decoupling_tail
+from traen.transformers.garmin import (
+    DECOUPLING_MIN_WARMUP_S,
+    MIN_HR_COVERAGE,
+    decoupling_tail,
+    implausible_power_w,
+)
 
 #: The shortest rep whose mean output is compared with another's, and the fewest like reps read half against
 #: half (heuristics, E-S310): a shorter rep's pace is mostly its start and the watch's lag, while a power meter
@@ -77,11 +85,14 @@ LISTED_REPS = 20
 #: from about 10 min heart rate drifts at a held output, and the climb is lost in the mean (E-S312, E-S65).
 HOLD_MIN_HR_REP_S = 180
 MEAN_HR_REP_S = 600
-#: How far a swum rep's counted distance may be from the like reps' median: a missed or added length is 25 % of a
-#: 100, and would read as a fade (E-S318).
+SETTLED_HR_S = 30
+#: How far a swum rep's counted distance may be from the planned one: a missed or added length is 25 % of a 100, and
+#: would read as a fade (E-S318).
 SWIM_DISTANCE_TOLERANCE = 0.02
-#: A yard pool swum for a plan in metres counts this share of it, and is no miscount.
+#: A yard pool swum for a plan in metres counts this share of it, and is no miscount, unless the count is a whole
+#: number of 25 m lengths: 275 m for 300 is a length missed, and 274.3 is 300 yards.
 YARD = 0.9144
+POOL_LENGTH_M = 25
 #: The fewest recoveries a median is said of.
 RECOVERY_MIN_GAPS = 2
 #: How far apart two halves' mean grades may be before a run's change of speed is not given: a point of grade
@@ -106,6 +117,8 @@ _GAPS: dict[str, str] = {
     "reps_not_run": "The watch stepped through the workout, and {n} of the planned reps are not among its steps.",
     "output_not_recorded": "The recording has no {what} to compare with the target.",
     "no_anchor": "The threshold the target names had no value that day, so nothing was compared with it.",
+    "anchor_not_used": "The threshold the target names was stale or provisional that day, so nothing was compared "
+                       "with it.",
     "target_is_effort": "The target is an effort, which no recording measures.",
     "target_not_compared": "Reps not compared with their target: {n}.",
     "no_target": "The plan gives the work no intensity target.",
@@ -118,8 +131,7 @@ _GAPS: dict[str, str] = {
     "hilly_reps": "Reps on steep or uneven ground are left out of the change across reps, and their pace says less "
                   "of the effort.",
     "reps_too_short": "The reps are too short to compare their output.",
-    "swim_distance_off": "Reps whose recorded distance fits neither the plan nor the other reps: {n}. Their pace is "
-                         "left out.",
+    "swim_distance_off": "Reps whose recorded distance does not fit the plan: {n}. Their pace is left out.",
     "swim_timed_reps": "The reps were set by time, so a length counted wrong would read as a change of pace.",
     "swim_lap_times": "A swim watch can mistime a rep's start and end by seconds, so a small change may be the watch.",
     "pace_inferred": "Some rep times were estimated from the description, not stated.",
@@ -305,26 +317,44 @@ class _KeyPart:
             bout.get("start_sec"): bout
             for one in analysis.get("sets") or [] for bout in one.get("bouts") or []
         }
+        spike = implausible_power_w(i.profile.get("ftp"))
         return _Reps(
             planned=rep_steps,
-            pairs=[_Rep.of(c, bouts) for c in comparisons if c.planned is not None],
+            pairs=[self._settled(_Rep.of(c, bouts, spike)) for c in comparisons if c.planned is not None],
             extras=[c for c in comparisons if c.planned is None],
             watch_steps=bool(analysis.get("watch_steps")),
             graded=prescribes_graded_stages(rep_steps, declared_test=i.declared_test),
         )
 
+    def _settled(self, rep: "_Rep") -> "_Rep":
+        """The rep with its last 30 s of heart rate read off the stored stream, where its target needs them and only
+        the watch's step holds it: the detector found no rep there, so none of its figures were kept."""
+        if rep.found or _target_kind(rep.planned) != "heart_rate" or not rep.lasts(HOLD_MIN_HR_REP_S) or (
+                rep.actual.end_sec is None or (payload := self.i.stream()) is None):
+            return rep
+        end = int(rep.actual.end_sec // payload.step_s)
+        beats = (payload.channels.get("hr") or [])[end - SETTLED_HR_S // payload.step_s: end]
+        known = [beat for beat in beats if beat is not None]
+        if not known or len(known) < MIN_HR_COVERAGE * len(beats):
+            return rep
+        return rep._replace(end_hr=statistics.fmean(known))
+
     def _rep_work(self, reps: "_Reps") -> list[str]:
         i = self.i
+        begun = _begun(reps) if reps.watch_steps else 0
         line = f"{len(reps.paired)} of {len(reps.planned)} planned reps found"
-        if cut := sum(r.cut_short for r in reps.paired):
-            line += f", {cut} of them cut short"
-        if reps.extras:
-            line += f", and {len(reps.extras)} more"
+        # A swim's distance is a count of lengths, and says nothing of where the rep was stopped.
+        if cut := sum(r.shorter(by_distance=i.sport != SportType.SWIM.value) for r in reps.paired):
+            line += f", {cut} of them " + ("cut short" if reps.watch_steps else "shorter in the recording than planned")
+        if begun:
+            line += f", and {begun} begun and stopped before half"
+        if len(reps.extras) > begun:
+            line += f", and {len(reps.extras) - begun} more"
         above = sum(r.outcome is BoutOutcome.NOT_REACHED for r in reps.pairs)
         if above:
             line += f"; {above} stages lie above the test's stopping point"
         lines = [line + "."]
-        unfound = sum(r.outcome is BoutOutcome.MISSED for r in reps.pairs)
+        unfound = sum(r.outcome is BoutOutcome.MISSED for r in reps.pairs) - begun
         if unfound and reps.watch_steps:
             self.gap("reps_not_run", n=unfound)
         elif unfound:
@@ -332,7 +362,8 @@ class _KeyPart:
             self.read_whole = False
 
         on_target: list[_Rep] = []
-        faulty = [r for r in reps.paired if r.faulty(r.target_kind or _target_kind(r.planned))]
+        faulty = [r for r in reps.paired if (kind := r.target_kind or _target_kind(r.planned)) and r.faulty(kind)
+                  and not (kind == "heart_rate" and i.activity.avg_hr is None)]  # no sensor is a gap of its own
         if faulty:
             self.read_whole = False
             self.gap("faulty_reps", n=len(faulty))
@@ -386,9 +417,11 @@ class _KeyPart:
 
     def _anchor_gaps(self, steps: list[PlannedBout]) -> None:
         for step in steps:
-            status = self.i.anchor_status.get(canonical_of(step.intensity_of) or "") if step.intensity_of else None
-            if status is not None:
+            if (status := self._anchor_status(step)) is not None:
                 self.gap("target_anchor_provisional" if "provisional" in status else "target_anchor_stale")
+
+    def _anchor_status(self, step: PlannedBout) -> str | None:
+        return self.i.anchor_status.get(canonical_of(step.intensity_of) or "") if step.intensity_of else None
 
     def _zone_reps(self, reps: "list[_Rep]") -> "dict[_Zone, list[tuple[_Rep, str]]]":
         """The reps prescribed in a zone, each below, in or above it on that day's threshold. The comparator compares
@@ -418,7 +451,7 @@ class _KeyPart:
             elif rep.value(kind) is None and not (kind == "heart_rate" and self.i.activity.avg_hr is not None):
                 reason = f"output:{_KIND_WORDS[kind]}"
             elif self.i.profile.get(canonical_of(step.intensity_of) or "") is None:
-                reason = "no_anchor"
+                reason = "no_anchor" if self._anchor_status(step) is None else "anchor_not_used"
             else:
                 reason = "target_not_compared"
             reasons[reason] = reasons.get(reason, 0) + 1
@@ -438,7 +471,7 @@ class _KeyPart:
             return []
         kind = "power" if i.sport == SportType.BIKE.value else "speed"
         shortest = HOLD_MIN_POWER_REP_S if kind == "power" else HOLD_MIN_REP_S
-        long = [r for r in like if (r.planned.duration_seconds or r.actual.duration_sec) >= shortest]
+        long = [r for r in like if r.whole_sec >= shortest]
         if len(long) < 2:
             self.gap("reps_too_short")
             return []
@@ -447,8 +480,10 @@ class _KeyPart:
             self.gap("faulty_reps", n=len(long) - len(sound))
         if i.sport == SportType.SWIM.value:
             read = self._swum(sound)
-            if not read and self.recorded and len(sound) >= 2:  # every count is off, and the clock still stands
-                return [f"Times of {len(sound)} like reps of {_size(sound[0].planned)}, in order: "
+            if len(read) < 2 and 2 <= len(self._miscounted(sound)) <= len(sound) <= LISTED_REPS:
+                self.gap("swim_lap_times")  # the counts are off, and the clock still stands
+                return [f"Times of {len(sound)} reps planned at {_size(sound[0].planned)}, which the watch counted as "
+                        f"{', '.join(f'{r.actual.distance_m:g}' for r in sound)} m, in order: "
                         f"{', '.join(clock_text(r.actual.duration_sec) for r in sound)}."]
         else:
             read = [r for r in sound if r.output_source == kind and r.confidence == "high" and r.value(kind)]
@@ -511,20 +546,12 @@ class _KeyPart:
         return [r for r in reps if r.value("speed")]
 
     def _miscounted(self, reps: "list[_Rep]") -> "list[_Rep]":
-        """The reps of a watch-recorded swim whose pace is a wrong count of lengths (E-S318): those off the median
-        of the reps planned at their distance, and all of them where that median is neither the planned distance
-        nor the same number in yards."""
+        """The reps of a watch-recorded swim whose pace is a wrong count of lengths (E-S318): those whose distance is
+        neither the planned one nor the same number in yards."""
         if self.i.sport != SportType.SWIM.value or not self.recorded:
             return []
-        out: list[_Rep] = []
-        for planned in dict.fromkeys(r.planned.distance_meters for r in reps if r.planned.distance_meters):
-            same = [r for r in reps if r.planned.distance_meters == planned and r.actual.distance_m]
-            if not same:
-                continue
-            usual = statistics.median(r.actual.distance_m for r in same)
-            whole = any(abs(usual / planned - share) <= SWIM_DISTANCE_TOLERANCE for share in (1.0, YARD))
-            out += [r for r in same if not whole or abs(r.actual.distance_m / usual - 1) > SWIM_DISTANCE_TOLERANCE]
-        return out
+        return [r for r in reps if r.planned.distance_meters and r.actual.distance_m
+                and not _fits(r.actual.distance_m, r.planned.distance_meters)]
 
     def _like_reps(self, reps: "_Reps") -> "list[_Rep]":
         """The paired reps of the set :meth:`_rep_hold` reads, in recorded order."""
@@ -634,7 +661,7 @@ class _KeyPart:
             self.gap("output_not_recorded", what=_KIND_WORDS[kinds[0]] + " by zone")
         elif all(self.i.profile.get(canonical_of(step.intensity_of) or "") is None for step in steps
                  if _target_kind(step) is not None):
-            self.gap("no_anchor")
+            self.gap("no_anchor" if not any(map(self._anchor_status, steps)) else "anchor_not_used")
         else:
             self.gap("zone_minutes_unread" if any(step.duration_seconds for step in steps) else "set_by_distance")
 
@@ -662,10 +689,11 @@ class _KeyPart:
             self.gap("pauses_unmarked")  # a stop stands in it as 0 W, and would read as a fade
             return []
         moving = _moving(payload, kind, until)
-        end = len(moving) if until is not None else _work_end(i.plan, moving)
-        if end is None:
+        placed = (len(moving), "") if until is not None else _work_end(i.plan, moving)
+        if placed is None:
             self.gap("cool_down_unplaced")
             return []
+        end, cool_down = placed
         part = moving[_work_start(i.plan, moving):end]
         mid = len(part) // 2
         one, two = _half(part[:mid]), _half(part[mid:])
@@ -681,8 +709,11 @@ class _KeyPart:
         if drift is not None:
             parts.append(f"decoupling of the recording {drift:.1f} %")
         self._indoor_gap(kind)
-        return [f"The steady part's first half to its second, warm-up and cool-down left out: {'; '.join(parts)}.",
-                *_free_to_fall(steps)]
+        lines = [f"The steady part's first half to its second, warm-up{cool_down or ''} left out: {'; '.join(parts)}."]
+        if cool_down is None:
+            lines.append("The recording is shorter than the plan, so some of the planned cool-down may be in the "
+                         "second half.")
+        return lines + _free_to_fall(steps)
 
     def _halves_text(self, kind: str, one: "_Half", two: "_Half") -> str:
         """The halves' output and its change. Where they climb differently a pace gets its two grades and no
@@ -775,20 +806,26 @@ class _Rep(NamedTuple):
     artifacts: frozenset[str]
     end_hr: float | None
     grade: float | None
+    #: Whether the detector found the rep, so its own figures were kept; False on a watch's step it made none of.
+    found: bool
 
     @classmethod
-    def of(cls, comparison: BoutComparison, bouts: Mapping[Any, Mapping[str, Any]]) -> "_Rep":
+    def of(cls, comparison: BoutComparison, bouts: Mapping[Any, Mapping[str, Any]], spike_w: float) -> "_Rep":
         actual = comparison.actual
         bout = bouts.get(actual.start_sec, {}) if actual is not None and actual.start_sec is not None else {}
         quality = bout.get("quality") or {}
-        artifacts = frozenset(quality.get("artifacts") or [])
+        artifacts = set(quality.get("artifacts") or []) - {"power_spike"}  # twice FTP is a sprint, or a hard start
+        if (bout.get("max_power") or 0) > spike_w:
+            artifacts.add("power_spike")
+        if quality.get("hr_valid"):
+            artifacts.discard("hr_dropout")  # a pause's few seconds: the rep's heart rate was read all the same
         hr = bout.get("end_hr") if quality.get("hr_valid") and not artifacts & _HR_FAULTS else None
         return cls(
             planned=comparison.planned, actual=actual, outcome=comparison.outcome,
             deviation=comparison.target_delta_pct, target_kind=comparison.target_metric,
             output_source=quality.get("output_source") or "none",
-            confidence=quality.get("output_confidence") or "none", artifacts=artifacts, end_hr=hr,
-            grade=quality.get("avg_grade_pct"),
+            confidence=quality.get("output_confidence") or "none", artifacts=frozenset(artifacts),
+            end_hr=hr, grade=quality.get("avg_grade_pct"), found=bool(bout),
         )
 
     def faulty(self, kind: str | None) -> bool:
@@ -799,12 +836,19 @@ class _Rep(NamedTuple):
         """Whether the rep ran this long, a lap's rounding allowed for (E-S131)."""
         return self.actual is not None and self.actual.duration_sec + DURATION_TOLERANCE_MIN_S >= seconds
 
+    def shorter(self, *, by_distance: bool) -> bool:
+        """Whether the rep is under its planned size by more than the comparator allows (E-S131)."""
+        asked, metres = self.planned.duration_seconds, self.planned.distance_meters
+        if asked:
+            return not self.lasts(asked) and self.actual.duration_sec < asked * (1 - DURATION_TOLERANCE_PCT)
+        return bool(by_distance and metres and self.actual.distance_m) and (
+            self.actual.distance_m < metres * (1 - DISTANCE_TOLERANCE_PCT))
+
     @property
-    def cut_short(self) -> bool:
-        """Whether the rep ended before its planned time by more than the comparator allows (E-S131)."""
-        asked = self.planned.duration_seconds
-        return bool(asked) and self.actual is not None and not self.lasts(asked) and (
-            self.actual.duration_sec < asked * (1 - DURATION_TOLERANCE_PCT))
+    def whole_sec(self) -> float:
+        """How long the rep was planned to take: a distance's time is the one its recorded pace gives the whole."""
+        metres, done = self.planned.distance_meters, self.actual.distance_m
+        return self.planned.duration_seconds or self.actual.duration_sec * (metres / done if metres and done else 1)
 
     @property
     def settled_hr(self) -> float | None:
@@ -888,6 +932,31 @@ def _likeness(step: PlannedBout) -> tuple:
             step.intensity_of, step.intensity_offset, step.rpe_min, step.rpe_max)
 
 
+def _begun(reps: _Reps) -> int:
+    """How many planned reps the watch stepped into and the athlete stopped before half. The comparator pairs no rep
+    under half its planned size, so each is a step of its own beside a rep that was not run: matched on size, since
+    among like reps nothing says which one it was."""
+    missing = [r.planned for r in reps.pairs if r.outcome is BoutOutcome.MISSED]
+    begun = 0
+    for extra in reps.extras:
+        for step in missing:
+            asked, done = (step.duration_seconds, extra.actual.duration_sec) if step.duration_seconds else (
+                step.distance_meters, extra.actual.distance_m)
+            if asked and done and 2 * done < asked:
+                missing.remove(step)
+                begun += 1
+                break
+    return begun
+
+
+def _fits(counted: float, planned: float) -> bool:
+    """Whether a swum rep's counted distance is the planned one, or the same number in yards (:data:`YARD`)."""
+    if abs(counted / planned - 1) <= SWIM_DISTANCE_TOLERANCE:
+        return True
+    in_metres = abs(counted - POOL_LENGTH_M * round(counted / POOL_LENGTH_M)) < 0.5
+    return not in_metres and abs(counted / (planned * YARD) - 1) <= SWIM_DISTANCE_TOLERANCE
+
+
 def _hr_basis(kind: str | None, reps: list[_Rep]) -> str:
     """What a heart rate held against a target was read on (:meth:`_Rep.value`), empty for any other metric."""
     if kind != "heart_rate":
@@ -966,15 +1035,19 @@ class _Half(NamedTuple):
 
 
 def _moving(payload: StreamPayload, kind: str, until: float | None) -> list[_Second]:
-    """The recording's moving seconds, up to ``until`` (the first rep of a set that follows the steady part)."""
+    """The recording's moving seconds, up to ``until`` (the first rep of a set that follows the steady part). A
+    stop with the timer running is stored as 0, no output and no speed, and would read as a fade in the half it
+    fell in (E-S319); a rider who coasts has a speed, and that second stays."""
     output = payload.channels[kind]
     blank: list[float | None] = [None] * len(output)
-    hr, grade, distance = (payload.channels.get(name) or blank for name in ("hr", "grade", "distance"))
+    hr, grade, distance, speed = (
+        payload.channels.get(name) or blank for name in ("hr", "grade", "distance", "speed"))
     end = len(output) if until is None else min(len(output), int(until // payload.step_s))
     moving: list[_Second] = []
-    for beat, value, slope, metres in zip(hr[:end], output[:end], grade[:end], distance[:end], strict=True):
-        if beat is None and value is None:
-            continue  # a pause holds neither
+    for beat, value, slope, metres, pace in zip(
+            hr[:end], output[:end], grade[:end], distance[:end], speed[:end], strict=True):
+        if (beat is None and value is None) or (not value and not pace):
+            continue  # a pause holds neither, and a stop no movement
         read = value if value is not None and (kind == "power" or value > 0) else None
         moving += [_Second(beat, read, slope, metres)] * payload.step_s
     return moving
@@ -1003,22 +1076,42 @@ def _work_start(plan: list[PlannedBout], moving: list[_Second]) -> int:
     return max(DECOUPLING_MIN_WARMUP_S, warm_up or 0)
 
 
-def _work_end(plan: list[PlannedBout], moving: list[_Second]) -> int | None:
-    """Where the steady part ends: before the planned cool-down, as far as the recording runs past the planned
-    warm-up and work, so that one never done takes nothing off the work. An athlete who added to the work keeps
-    what they added. The whole recording when no cool-down is planned: an easier end is then part of how the
-    session went. None when a cool-down is planned and the plan's sizes cannot place it."""
+def _steps_start(steps: list[PlannedBout], moving: list[_Second]) -> int | None:
+    """The moving second at which ``steps``, ended with the recording, began: :func:`_steps_end` read backwards."""
+    at = len(moving)
+    for step in reversed(steps):
+        if at <= 0:
+            return 0
+        if step.duration_seconds:
+            at -= int(step.duration_seconds)
+            continue
+        here = moving[at - 1].distance
+        if not step.distance_meters or here is None:
+            return None
+        goal = here - float(step.distance_meters)
+        at = next((n for n in range(at - 1, -1, -1)
+                   if (metres := moving[n].distance) is not None and metres <= goal), 0)
+    return max(0, at)
+
+
+def _work_end(plan: list[PlannedBout], moving: list[_Second]) -> tuple[int, str | None] | None:
+    """Where the steady part ends, and what the line says was left out with the warm-up: " and cool-down", nothing,
+    or None where a planned cool-down may partly be in it. The planned cool-down leaves as far as the recording runs
+    past the planned warm-up and work, so that one never done takes nothing off the work. An athlete who added to the
+    work keeps what they added. The whole recording when no cool-down is planned: an easier end is then part of how
+    the session went. None when a cool-down is planned and the plan's sizes cannot place it."""
     cool_down = [b for b in plan if b.intent == "cooldown"]
     if not cool_down:
-        return len(moving)
+        return len(moving), ""
     work = _steps_end([b for b in plan if b.intent == "warmup"], moving, 0)
     if work is not None:
         work = _steps_end([b for b in plan if b.intent not in ("warmup", "cooldown")], moving, work)
-    if work is None:
+    begins = _steps_start(cool_down, moving)
+    if work is None or begins is None:
         return None
-    spare = max(0, len(moving) - work)
-    timed = [b.duration_seconds for b in cool_down]
-    return len(moving) - (min(spare, int(sum(t or 0.0 for t in timed))) if all(timed) else spare)
+    end = max(begins, min(work, len(moving)))
+    whole = len(moving) - end >= (1 - DURATION_TOLERANCE_PCT) * (len(moving) - begins)
+    return end, " and cool-down" if whole else None
 
 
 def _easier_end(part: list[_Second], kind: str) -> str | None:
@@ -1030,8 +1123,10 @@ def _easier_end(part: list[_Second], kind: str) -> str | None:
     if not tail or not rest or not end:
         return None
     lower = 100.0 * (1 - statistics.fmean(end) / statistics.fmean(rest))
+    if lower < 1:
+        return None  # easier than the part's median, and no easier than its mean
     return f"its last {duration_text(60 * round(tail / 60) or tail)} are {lower:.0f} % " + (
-        "lower in power" if kind == "power" else "slower") + " than the rest, at a lower heart rate"
+        "lower in power" if kind == "power" else "slower") + " than the rest, at a lower heart rate than just before"
 
 
 def _half(seconds: list[_Second]) -> _Half | None:

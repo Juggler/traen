@@ -1249,7 +1249,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none (measurement heuristic)
 - **Checked:** 2026-11-25, by sport-science-reviewer, M2 post review
-- **Used in:** `traen/analytics/adherence.py` (`DURATION_TOLERANCE_PCT`, `DURATION_TOLERANCE_MIN_S`); **Status:** current
+- **Used in:** `traen/analytics/adherence.py` (`DURATION_TOLERANCE_PCT`, `DURATION_TOLERANCE_MIN_S`),
+  `traen/analytics/key_part.py` (`_Rep.lasts`, `_Rep.shorter`); **Status:** current
 
 ### E-S132: A low-intensity work step leading or trailing a plan's repeats is its warm-up or cool-down, not a rep
 - **Claim:** in a plan with a repeat, each work step outside every repeat before the first repeated work step that is low intensity reads as the warm-up, and each after the last as the cool-down; the walk stops at the first work step that is neither. Low intensity is read off the step: a zone's domain, a percent's band in the athlete's zone set (else the defaults), else the midpoint of its RPE below 3. A counting convention resting on E-S120 (an interval session is the repeated bouts) and E-S121 (strides are short bouts); no source defines how to count the run that holds the strides.
@@ -3758,12 +3759,23 @@ The checked claims traen's rules rest on. The rules for this file and the source
 ### E-S318: Swum reps are compared where the watch counts one distance; their times stay rough
 - **Claim:** a watch counts freestyle well (99.5 % of 15,000 m; 0 % error over 400 m in the best case) and stroke changes
   badly (up to 92 % error on a 200 m medley changing every 25 m). One missed 25 m length is over 2 % of any rep under
-  1,250 m. A rep within 2 % of the like reps' median was counted the same as they were, so their times compare; the count,
-  and so the pace, can still be wrong for all of them, and is read as wrong where the median is neither the planned distance
-  nor the same number in yards. The first length of an
+  1,250 m. A rep within 2 % of its planned distance was counted as planned, so such reps' times compare. The count, and so
+  the pace, is read as wrong where a rep's distance is neither the planned one nor the same number in yards; a whole number
+  of 25 m lengths is never read as yards (275 m for 300 is a length missed, 274.3 m is 300 yards). The first length of an
   interval was timed 4.6 s long (limits −4.9 to +14.1) and the last 1.4 s (−4.2 to +6.9). No whole-rep error is reported, so
   a change of a few percent may be the watch.
 - **Source:** [Mooney 2017](sources/mooney-2017-swim-monitors.md), [Jacko 2024](sources/jacko-2024-smartwatches-triathlon.md)
 - **Strength:** studies (10 and 6 swimmers); the 2 % is arithmetic
 - **Checked:** 2026-12-29, by sport-science-reviewer, session facts (post review)
 - **Used in:** `traen/analytics/key_part.py` (`SWIM_DISTANCE_TOLERANCE`); **Status:** current
+
+### E-S319: Standing time is left out of a steady session's halves, and "cut short" is said only of the watch's own steps
+- **Claim:** a stop with the timer running is stored as 0 W at 0 m/s. A 20-min stop in one half of an even 180 W ride
+  reads as a fall or a rise of that half, and hides a real 8 % fall when it is early. So a second with no output and no
+  speed is no part of either half, while 0 W at speed (a descent) stays. A rep under its planned size by more than 10 % was
+  stopped only where the watch's own step ended there; a rep found in the signal can be short because its edges were read
+  late. A step ended before half its size is paired with no planned rep, and is counted as begun and stopped.
+- **Source:** none; simulated recordings
+- **Strength:** none (measurement heuristic)
+- **Checked:** 2026-12-30, by sport-science-reviewer, session facts (post review)
+- **Used in:** `traen/analytics/key_part.py` (`_moving`, `_rep_work`, `_begun`); **Status:** current
