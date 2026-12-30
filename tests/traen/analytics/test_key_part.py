@@ -359,6 +359,17 @@ def test_an_unfound_rep_is_unknown_unless_the_watch_stepped_through_the_workout(
     assert any("not among its steps" in gap for gap in stepped.not_observed)
 
 
+@pytest.mark.parametrize(("tier", "said"), [
+    ("full", "The planned reps were not told apart in the recording"), ("partial", "The recording holds no detail"),
+])
+def test_steps_too_alike_to_tell_apart_are_no_recording_without_detail(tier, said):
+    """A three-hour ride with an hour a little harder in its middle has every second recorded, and one effort."""
+    plan = [_step(60, percent=60, of="ftp"), _step(60, percent=70, of="ftp"), _step(60, percent=60, of="ftp")]
+    facts = _facts(plan, sport="bike", duration_minutes=180, data_tier=tier)
+    assert facts.evidence == "partly_measured" and not facts.held
+    assert [gap for gap in facts.not_observed if gap.startswith(said)]
+
+
 def test_an_easy_run_with_strides_serves_the_run_beside_the_strides():
     strides = _repeat(6, _step(1 / 3, rpe=8), _step(1, intent="recovery"))
     easy = _step(45, percent=70, of="threshold_pace")
@@ -692,6 +703,13 @@ def test_a_tick_or_a_rating_alone_is_no_evidence_and_words_are(said, evidence):
     assert facts.evidence == evidence
     assert facts.not_observed[0] == "No recording: a ticked session carries the plan's own minutes."
     assert "Stopped" not in facts.model_dump_json()  # the athlete's words stay in their record
+
+
+def test_a_session_typed_into_garmin_is_not_called_a_tick():
+    """Its minutes and metres are the athlete's own, and no plan's; how the work went is as unknown as for a tick."""
+    facts = _facts(HUNDREDS, sport="swim", data_tier="volume_only", distance_km=2.4)
+    assert facts.evidence == "none"
+    assert facts.not_observed[0].startswith("No recording: only the session's totals are known")
 
 
 def test_the_hardest_part_and_the_whole_session_are_named_apart():
