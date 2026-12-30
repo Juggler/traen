@@ -1,5 +1,5 @@
 """The coach's assessment on a done session's page, in a real browser: it stands under the purpose with the facts of
-the key part below it, on a phone and on a desktop, and a note the athlete adds shows as news since it was written.
+the key part behind a fold, on a phone and on a desktop, and a note the athlete adds shows as news since it was written.
 
 The gallery's invented athlete; the assessment is written by the item write the coach's tool runs, the ride's three
 efforts as the detector would store them."""
@@ -47,12 +47,15 @@ def seed_judged_ride() -> None:
 
 
 @pytest.mark.parametrize("width", [390, 1440])
-def test_the_assessment_stands_under_the_purpose_with_the_facts_below(page_factory, dashboard_url, width):
+def test_the_assessment_stands_under_the_purpose_with_the_facts_behind_a_fold(page_factory, dashboard_url, width):
     seed_judged_ride()
     page = page_factory(viewport={"width": width, "height": 844})
     sign_in(page, dashboard_url, f"#/session/{seed.DONE_RIDE}")
     section = page.get_by_role("region", name="Purpose")
     expect(section.get_by_text("Partly achieved", exact=True)).to_be_visible(timeout=TIMEOUT)
+    expect(section.get_by_text("3 of 3 planned reps found")).to_be_hidden()
+    section.get_by_role("button", name="The key part in figures").click()
+    expect(section.get_by_text("3 of 3 planned reps found")).to_be_visible()
     said = section.inner_text()
     order = [said.index(words) for words in (WHY, "Next time: Repeat.", "Work", "3 of 3 planned reps found")]
     assert order == sorted(order), said
