@@ -1,7 +1,10 @@
 <script>
-  // What the coach made of a done session, and the facts of its key part (roadmap idea 5), under the purpose they
-  // are read against. The coach's word leads, then why, then what follows for the next one like it, then what came
-  // in after it was written. The facts stand below, warm-up and cool-down left out, with or without an assessment.
+  // What the coach made of a done session (roadmap idea 5), under the purpose it is read against. The coach's word
+  // leads, then why, then what follows for the next one like it, then what came in after it was written. The facts of
+  // the key part, warm-up and cool-down left out, open with a tap; they are today's, which a later recording may have
+  // changed since the coach wrote, so their title does not call them the coach's. A session nobody has assessed draws
+  // nothing: the facts are written for the coach, and the screen shows each effort against its target already (the
+  // owner, 2026-12-30).
   //
   // Read apart from the page (`loadAssessment`): both turn on the athlete's comments, so a note sent from this
   // screen asks for them again (`notes`). Nothing is drawn while it loads. The athlete's own record is on this
@@ -9,6 +12,7 @@
   import { fmtDate } from "../dates.js";
   import { pagePayload } from "../pageRead.svelte.js";
   import { loadAssessment } from "../pages.js";
+  import Fold from "./Fold.svelte";
   import Parts from "./Parts.svelte";
 
   let { id, notes = 0, refreshVersion = 0 } = $props();
@@ -18,13 +22,11 @@
 
   const view = $derived(page.key === id ? page.data?.assessment ?? null : null);
   const facts = $derived(page.key === id ? page.data?.key_part ?? null : null);
-  const known = $derived(facts ? [
+  const rows = $derived(facts ? [
     ["Work", facts.work], ["Early to late", facts.held], ["Recoveries", facts.recoveries ? [facts.recoveries] : []],
+    ["Not known", facts.not_observed],
   ].filter(([, lines]) => lines.length) : []);
-  // Without the coach's word: only what the screen does not say already. A lone line of work is the session's
-  // length, which its card carries; what nobody measured is drawn only as part of what the coach could go by.
-  const rows = $derived(view ? [...known, ...(facts?.not_observed.length ? [["Not known", facts.not_observed]] : [])]
-    : known.flatMap(([, lines]) => lines).length > 1 ? known : []);
+  let open = $state(false);
 </script>
 
 {#if view}
@@ -34,16 +36,18 @@
     <p class="text">{view.why}</p>
     <p class="text"><span class="lead">Next time: {view.next}.</span>{#if view.next_note}{" "}{view.next_note}{/if}</p>
     <p class="meta"><Parts parts={[fmtDate(view.on), view.came_in_since.length ? `New since then: ${view.came_in_since.join(", ")}` : null]} /></p>
-  </div>
-{/if}
-{#if rows.length}
-  <div class="judged" role="group" aria-labelledby="{uid}-facts">
-    <h3 class="label" id="{uid}-facts">The key part of the session</h3>
-    <dl class="facts">
-      {#each rows as [name, lines] (name)}
-        <div><dt>{name}</dt><dd>{#each lines as line, i (i)}<p>{line}</p>{/each}</dd></div>
-      {/each}
-    </dl>
+    {#if rows.length}
+      <div>
+        <Fold {open} controls="{uid}-facts" ontoggle={() => (open = !open)}>The key part in figures</Fold>
+        <div id="{uid}-facts" hidden={!open}>
+          <dl class="facts">
+            {#each rows as [name, lines] (name)}
+              <div><dt>{name}</dt><dd>{#each lines as line, i (i)}<p>{line}</p>{/each}</dd></div>
+            {/each}
+          </dl>
+        </div>
+      </div>
+    {/if}
   </div>
 {/if}
 {#if page.error}
@@ -54,7 +58,7 @@
 {/if}
 
 <style>
-  /* Two parts of the purpose's section, each under an inset hairline (DESIGN.md, principle 1). */
+  /* A part of the purpose's section, under an inset hairline (DESIGN.md, principle 1). */
   .judged { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); min-width: 0;
           border-top: 1px solid var(--divider); }
   .label { margin: 0; font: 500 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); }
