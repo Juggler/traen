@@ -484,9 +484,10 @@ class FactWindow(_Model):
         return self
 
 
-# The profile values a fact may declare (``FactFormat.declares``, :data:`Declares` below): what the
-# Profile shows as the athlete's own word, dated by the fact's ``said_on`` (plan-store package 5,
-# WORKLOG D167). A maximum heart rate is not one: it is a threshold anchor, declared through the
+# The profile values a fact may declare (``FactFormat.declares``, :data:`Declares` below), dated by the
+# fact's ``said_on`` (plan-store package 5, WORKLOG D167). The day of birth and the height are the
+# Profile's own; a weight, a resting HR or an HRV stands there only while nothing newer is measured;
+# the descriptor is Memory's. A maximum heart rate is not one: it is a threshold anchor, declared through the
 # pipeline (E-S126, E-S127). Each declared number's bounds below are its plausible ones (science
 # pre-review of package 5, Should 2).
 
@@ -510,37 +511,37 @@ class _Declares(_Model):
 
 
 class DeclaresDescriptor(_Declares):
-    name: Annotated[Literal["descriptor"], _p("declared_rows")]
+    name: Annotated[Literal["descriptor"], Reader("traen.app.memory:declared_text")]
     value: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=DESCRIPTOR_MAX_CHARS),
-        _p("declared_rows"),
+        Reader("traen.app.memory:declared_text"),
     ]
 
 
 class DeclaresBornOn(_Declares):
-    name: Annotated[Literal["born_on"], _p("declared_rows"), _c("born_before_today")]
-    value: Annotated[Day, AfterValidator(_born_after_1900), _p("declared_rows"), _c("born_before_today")]
+    name: Annotated[Literal["born_on"], _p("you_line"), _c("born_before_today")]
+    value: Annotated[Day, AfterValidator(_born_after_1900), _p("you_line"), _c("born_before_today")]
 
 
 class DeclaresHeight(_Declares):
-    name: Annotated[Literal["height_cm"], _p("declared_rows")]
-    value: Annotated[float, Field(ge=100, le=250, allow_inf_nan=False), _p("declared_rows")]
+    name: Annotated[Literal["height_cm"], _p("you_line")]
+    value: Annotated[float, Field(ge=100, le=250, allow_inf_nan=False), _p("you_line")]
 
 
 class DeclaresWeight(_Declares):
-    name: Annotated[Literal["weight_kg"], _p("declared_rows"), _wm("declared_weight")]
-    value: Annotated[float, Field(ge=25, le=250, allow_inf_nan=False), _p("declared_rows"), _wm("declared_weight")]
+    name: Annotated[Literal["weight_kg"], _p("body_rows"), _wm("declared_weight")]
+    value: Annotated[float, Field(ge=25, le=250, allow_inf_nan=False), _p("body_rows"), _wm("declared_weight")]
 
 
 class DeclaresRestingHr(_Declares):
-    name: Annotated[Literal["resting_hr"], _p("declared_rows")]
+    name: Annotated[Literal["resting_hr"], _p("body_rows")]
     #: Whole beats per minute, above 30 and below 120.
-    value: Annotated[int, Field(gt=30, lt=120, strict=True), _p("declared_rows")]
+    value: Annotated[int, Field(gt=30, lt=120, strict=True), _p("body_rows")]
 
 
 class DeclaresHrv(_Declares):
-    name: Annotated[Literal["hrv_ms"], _p("declared_rows")]
-    value: Annotated[float, Field(ge=1, le=300, allow_inf_nan=False), _p("declared_rows")]
+    name: Annotated[Literal["hrv_ms"], _p("body_rows")]
+    value: Annotated[float, Field(ge=1, le=300, allow_inf_nan=False), _p("body_rows")]
 
 
 _DECLARES = (DeclaresDescriptor, DeclaresBornOn, DeclaresHeight, DeclaresWeight, DeclaresRestingHr, DeclaresHrv)
@@ -755,8 +756,8 @@ class FactFormat(ItemFormat):
     window: Annotated[
         FactWindow | None, _b("weeks_now_and_next"), Reader("traen.plan.items_read:closed_sports")
     ] = None
-    #: A profile value the athlete declared (``DECLARED_NAMES``): the Profile shows the standing fact
-    #: with the latest ``said_on`` per name.
+    #: A profile value the athlete declared (``DECLARED_NAMES``): the standing fact with the latest
+    #: ``said_on`` per name is the one that counts.
     declares: Annotated[Declares | None, Reader("traen.plan.items_read:declared_values")] = None
     superseded_by: Annotated[ItemRef | None, _c("refs_exist"), _b("drift_loose_ends")] = None
     context: OptionalText600 = None

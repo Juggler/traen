@@ -167,10 +167,12 @@ def test_every_section_on_invented_items(engine):
     assert (page.due[-1].gap_from, page.due[-1].gap_to) == (dt.date(2026, 12, 21), dt.date(2026, 12, 27))
 
     # Season: the set phases (the withdrawn one left out), the current one with its purpose.
+    # A goal is its name and day here; what it aims at is the Profile's (``test_goals``).
     season = page.season
     assert [(p.title, p.current, p.weeks) for p in season.phases] == [("Base 2", True, 5), ("Build 1", False, 7)]
     assert season.phases[0].purpose == "Raise the aerobic floor on the bike." and season.phases[1].purpose is None
-    assert [g.id for g in season.goals] == [G_B, G_A]
+    assert [(g.id, g.title) for g in season.goals] == [(G_B, "10 km road race"), (G_A, "Half-distance triathlon")]
+    assert "78 to 80 %" not in season.model_dump_json()
     assert (season.starts_on, season.ends_on) == (dt.date(2026, 11, 16), dt.date(2027, 6, 13))
     assert page.current_phase == "Base 2"
 
@@ -277,7 +279,6 @@ def test_an_athlete_with_no_item_has_no_plan(engine):
     page = _page(engine)
     assert not page.has_plan
     assert (page.due, page.season, page.weeks, page.rules) == ([], None, [], [])
-    assert page.thresholds_note is None
     with session_scope(engine) as s:
         assert not build_today_payload(s, as_of=TODAY, generated_at=NOW).has_plan
 

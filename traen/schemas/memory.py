@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from traen.schemas.dashboard import PlanMeasureView
+from traen.schemas.dashboard import MeasureView
 
 
 class MemoryField(BaseModel):
@@ -54,7 +54,7 @@ class MemoryEntry(BaseModel):
     on: date | None = None
     until: date | None = None
     fields: list[MemoryField] = Field(default_factory=list)
-    measures: list[PlanMeasureView] = Field(default_factory=list)
+    measures: list[MeasureView] = Field(default_factory=list)
     #: A race's recording, by its key (the activity's screen).
     activity: str | None = None
     answers: list[MemoryAnswer] = Field(default_factory=list)

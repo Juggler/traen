@@ -10,6 +10,11 @@ export function count(n, one, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** Text whose numbers keep what they count on their line: "4 reps", "268 W" and "12 Nov" never break in two. */
+export function unbroken(text) {
+  return String(text ?? "").replace(/(\d) (?=\S)/gu, "$1\u00a0");
+}
+
 /** A word or label with its first letter capitalised: "flow" reads "Flow", "not reached" "Not reached". */
 export function capitalised(text) {
   const t = String(text ?? "");

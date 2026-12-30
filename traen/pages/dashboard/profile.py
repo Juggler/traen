@@ -1,26 +1,25 @@
-"""Profile view builder for the dashboard snapshot (Maintain / Profile screen).
+"""The Profile's builder (its Overview and Zones tabs), off the snapshot's own reads:
 
-Assembles a read-only ProfilePayload from four sources:
-  1. the athlete's own records: the name and the sex (`athletes.name`, `athletes.sex`);
-  2. the plan store (plan-store package 5, read through `traen.plan.items_read`): each
-     profile value a standing fact declares (`declares`: the descriptor, the day of birth,
-     height, weight, resting HR, HRV), the latest said per name and shown "declared <day>",
-     and the athlete's episodes as the injuries and illnesses;
-  3. live threshold anchors from the threshold pipeline (FTP, run threshold pace,
-     swim CSS, the HR maxima) — never hand-computed, per the AGENTS.md rule; the FTP's
-     W/kg is the measure printer's (`weight_measures.print_w_per_kg`), each weight dated;
-  4. the full training-zone grid — every sport, in both its prescribing metric
-     (power or pace) and heart rate — computed from those anchors via the shared
-     zone defaults in `traen.zone_defaults`.
+  1. the goals (``goals``): what the athlete aims at, in the plan store's words;
+  2. the body: each measure's newest value, the number its Stats card leads with
+     (``wellness.BodyFigure``), and where nothing newer was measured the value the athlete stated (a
+     standing fact's ``declares``, `traen.plan.items_read.declared_values`). The Profile keeps no copy
+     of a measured value: it showed the stated ones alone, however old, beside the Garmin readings;
+  3. who the athlete is: the sex on their own record (`athletes.sex`), and the day of birth and the
+     height they stated;
+  4. the athlete's episodes, as the injuries and illnesses;
+  5. the training-zone grid: every sport, in both its prescribing metric (power or pace) and heart
+     rate, computed from the threshold pipeline's live anchors, never by hand (the AGENTS.md rule),
+     via the shared zone defaults in `traen.zone_defaults`. Each table carries what its anchor rests
+     on: its day, the FTP's W/kg (`weight_measures.print_w_per_kg`) and the sport's maximum heart rate.
 
-Goal races and blocks are on no screen: the season plan lives in the athlete's
-Claude. Everything degrades gracefully: when the DB
-carries no threshold evidence yet, the threshold rows render as "not tested" and
-each zone surface ships an `unavailable` reason rather than vanishing.
+Everything degrades gracefully: when the DB carries no threshold evidence yet, each zone surface
+ships an `unavailable` reason rather than vanishing.
 """
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Mapping
 
 import structlog
 from pydantic import BaseModel, ConfigDict
@@ -36,14 +35,18 @@ from traen.analytics.weight_measures import print_w_per_kg, w_per_kg_text
 from traen.clock_text import clock_text
 from traen.db.context import current_athlete_id
 from traen.db.errors import log_swallowed
-from traen.db.identity import SEED_ATHLETE_NAME, Athlete
+from traen.db.identity import Athlete
+from traen.db.models import WellnessMetric
 from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE
+from traen.pages.dashboard.goals import build_goals
+from traen.pages.dashboard.wellness import BodyFigure
 from traen.plan.items_read import DeclaredValue, declared_values, profile_episodes
 from traen.schemas.dashboard import (
+    ProfileBodyRow,
     ProfileFlag,
     ProfileInjury,
     ProfilePayload,
-    ProfileStat,
+    ProfilePerKg,
     ProfileZone,
     ProfileZoneScale,
 )
@@ -63,18 +66,7 @@ logger = structlog.get_logger(__name__)
 _EN = "–"  # en-dash for ranges (Traen micro-format)
 
 
-def _initials(name: str) -> str:
-    parts = [p for p in name.replace("-", " ").split() if p]
-    if not parts:
-        return "?"
-    if len(parts) == 1:
-        return parts[0][:2].upper()
-    return (parts[0][0] + parts[-1][0]).upper()
-
-
-def _age(dob: dt.date | None, as_of: dt.date) -> int | None:
-    if dob is None:
-        return None
+def _age(dob: dt.date, as_of: dt.date) -> int:
     return as_of.year - dob.year - ((as_of.month, as_of.day) < (dob.month, dob.day))
 
 
@@ -86,60 +78,45 @@ def _fmt_pace_per_100m(mps: float) -> str:
     return f"{clock_text(100.0 / mps)} /100 m"
 
 
-#: The declared rows, in the order the Profile shows them, with each value's unit.
-_DECLARED_ROWS = (
-    ("born_on", "Age", ""), ("height_cm", "Height", "cm"), ("weight_kg", "Weight", "kg"),
-    ("resting_hr", "Resting HR", "bpm"), ("hrv_ms", "HRV", "ms"),
+#: The body's rows, in the order the Profile shows them: the measure, the value the athlete may have
+#: stated for it, its name and its unit.
+_BODY_ROWS = (
+    (WellnessMetric.WEIGHT, "weight_kg", "Weight", "kg"),
+    (WellnessMetric.RESTING_HR, "resting_hr", "Resting HR", "bpm"),
+    (WellnessMetric.OVERNIGHT_HRV, "hrv_ms", "HRV", "ms"),
 )
 
 
-def declared_rows(declared: dict[str, DeclaredValue], as_of: dt.date) -> list[ProfileStat]:
-    """The rows of the profile values the athlete declared (``FactFormat.declares``): Age from
-    ``born_on``, Height, Weight, Resting HR, HRV. Each but Age carries the day it was said (``on``),
-    which the screen sets once under "Declared" (E-S126: a declared weight is labelled as declared),
-    or says "declared, date not stated"; an age is today's, so its day said is not shown. HRV names
-    no metric or window, so it shows as declared and nothing else (E-S86)."""
-    out: list[ProfileStat] = []
-    for name, label, unit in _DECLARED_ROWS:
-        found = declared.get(name)
-        if found is None or found.name != name:
-            continue
-        if name == "born_on":
-            out.append(ProfileStat(label=label, value=str(_age(found.value, as_of))))
-            continue
-        out.append(ProfileStat(label=label, value=f"{_num(found.value)} {unit}", on=found.said_on,
-                               sub=None if found.said_on else "declared, date not stated"))
+def body_rows(figures: Mapping[WellnessMetric, BodyFigure],
+              declared: Mapping[str, DeclaredValue]) -> list[ProfileBodyRow]:
+    """The body as it stands: each measure's newest value, by one rule. The later day wins, the newest
+    measured or the stated, a tie going to the measurement; a statement with no day stands only where nothing was
+    measured. So an athlete with no scale, or whose last weigh-in is long ago, has the weight they gave,
+    and a statement never stands over a newer measurement. A stated value is marked as the athlete's own
+    (E-S126) and is compared with nothing: a stated HRV names no metric or window (E-S86)."""
+    out: list[ProfileBodyRow] = []
+    for metric, name, label, unit in _BODY_ROWS:
+        figure, said = figures.get(metric), declared.get(name)
+        if said is not None and said.name == name and (
+                figure is None or (said.said_on is not None and said.said_on > figure.measured_on)):
+            out.append(ProfileBodyRow(label=label, value=_num(said.value), unit=unit, on=said.said_on, stated=True))
+        elif figure is not None:
+            out.append(ProfileBodyRow(
+                label=f"{label}, 7 nights" if figure.seven_day else label,
+                value=f"{figure.value:.1f}" if metric is WellnessMetric.WEIGHT else f"{figure.value:.0f}", unit=unit,
+                on=figure.on, usual=f"{figure.usual:.0f} {unit}" if figure.usual is not None else None))
     return out
 
 
-def _bio_stats(athlete: Athlete | None, declared: dict[str, DeclaredValue],
-               anchors: dict[tuple[AnchorSport, AnchorId], _Anchor], as_of: dt.date,
-               *, unreadable: bool = False) -> list[ProfileStat]:
-    """The identity and physiology rows. The sex row is the athlete's own record
-    (``athletes.sex``), the value the HR load is weighted by; the declared rows follow, and the Max
-    HR row is the threshold pipeline's selected HR maxima, never a declared number; when the threshold
-    read failed it says so, as the threshold rows do."""
-    out: list[ProfileStat] = []
-    if athlete is not None and athlete.sex:
-        out.append(ProfileStat(label="Sex", value=athlete.sex))
-    rows = declared_rows(declared, as_of)
-    out += [row for row in rows if row.label != "HRV"]
-    max_hr = _max_hr_label(anchors)
-    if unreadable:
-        out.append(ProfileStat(label="Max HR", value="Couldn't be read", stale=True))
-    elif max_hr:
-        out.append(ProfileStat(label="Max HR", value=max_hr))
-    out += [row for row in rows if row.label == "HRV"]
-    return out
-
-
-def _max_hr_label(anchors: dict[tuple[AnchorSport, AnchorId], _Anchor]) -> str | None:
-    run = anchors.get((AnchorSport.RUNNING, AnchorId.HR_MAX_RUNNING))
-    bike = anchors.get((AnchorSport.CYCLING, AnchorId.HR_MAX_CYCLING))
-    if run is not None and bike is not None:
-        return f"{round(run.value)} run · {round(bike.value)} bike"
-    one = run or bike
-    return f"{round(one.value)} bpm" if one is not None else None
+def you_line(athlete: Athlete | None, declared: Mapping[str, DeclaredValue], as_of: dt.date) -> str | None:
+    """Who the athlete is, on one line ("Female, 37 years, 180 cm"): the sex on their own record
+    (``athletes.sex``), which the HR load is weighted by, their age today and their height as they
+    stated them. What is not known is left out; None with none of it."""
+    said = {value.name: value.value for value in declared.values()}
+    parts = [athlete.sex if athlete is not None else None,
+             f"{_age(said['born_on'], as_of)} years" if "born_on" in said else None,
+             f"{_num(said['height_cm'])} cm" if "height_cm" in said else None]
+    return ", ".join(part for part in parts if part) or None
 
 
 def _num(v: float) -> str:
@@ -167,11 +144,11 @@ class _Anchor(BaseModel):
 
 def _load_anchors(session: Session, as_of: dt.date) -> dict[tuple[AnchorSport, AnchorId], _Anchor]:
     """Fetch authoritative anchors keyed by (sport, anchor_id); empty when the pipeline selects
-    none, which is what renders a threshold row "not tested".
+    none, which leaves each zone table saying what would set it.
 
-    Read at the instant that ends the athlete's day ``as_of`` (``normalise_as_of``), as Zones and
-    the tools read it: a test done today is on Profile today. Any error in the read propagates:
-    a failed read is a failure, never an untested athlete."""
+    Read at the instant that ends the athlete's day ``as_of`` (``normalise_as_of``), as the tools
+    read it: a test done today is on Zones today. Any error in the read propagates: a failed read
+    is a failure, never an untested athlete."""
     from traen.analytics.threshold_state.service import get_threshold_state
     from traen.analytics.zones_view import normalise_as_of
 
@@ -225,45 +202,6 @@ _LIMITING_COPY = {
 def _why_not_prescribing(anchor: _Anchor) -> str:
     reasons = [_LIMITING_COPY.get(f, f) for f in anchor.limiting]
     return "; ".join(reasons) if reasons else "the threshold pipeline does not rate it usable"
-
-
-def _threshold_stats(anchors: dict[tuple[AnchorSport, AnchorId], _Anchor],
-                     w_per_kg: str | None, *, unreadable: bool = False) -> list[ProfileStat]:
-    """The three headline anchors, each dated by its source day (``on``) and saying which fact is
-    wrong with it.
-
-    `stale` drives the muted row and now means AGE only — a fresh but untrusted
-    anchor reads at full strength and says "not setting targets" in its sub-line,
-    which is the true statement about it. ``unreadable``: the read failed, so each
-    row says that, never "Not tested". ``w_per_kg`` is the FTP's W/kg (:func:`_w_per_kg`).
-    """
-    out: list[ProfileStat] = []
-
-    for label, key, fmt in (
-        ("FTP", (AnchorSport.CYCLING, AnchorId.FTP), lambda v: f"{round(v)} W"),
-        ("Threshold pace", (AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE), _fmt_pace_per_km),
-        ("Swim CSS", (AnchorSport.SWIMMING, AnchorId.CSS), _fmt_pace_per_100m),
-    ):
-        anchor = anchors.get(key)
-        if anchor is None:
-            out.append(ProfileStat(label=label, value="Couldn't be read" if unreadable else "Not tested", stale=True))
-            continue
-        subs: list[str] = []
-        if label == "FTP" and w_per_kg:
-            subs.append(w_per_kg)
-        if not anchor.prescribing:
-            subs.append("not setting targets")
-        out.append(
-            ProfileStat(
-                label=label,
-                value=fmt(anchor.value),
-                sub=" · ".join(subs) or None,
-                on=anchor.on,
-                stale=anchor.stale,
-            )
-        )
-
-    return out
 
 
 # ── Training zones ───────────────────────────────────────────────────────────
@@ -371,6 +309,19 @@ _ZONE_SURFACES: list[_ZoneSurface] = [
 _STALE_NOTE = "Reflects historical fitness — retest before setting intensity."
 _ABS_UNIT = {"power": "W", "heart_rate": "bpm"}
 
+#: Each sport's maximum heart rate: an anchor of the pipeline, never a stated profile value (WORKLOG D167).
+_MAX_HR = {
+    "bike": (AnchorSport.CYCLING, AnchorId.HR_MAX_CYCLING),
+    "run": (AnchorSport.RUNNING, AnchorId.HR_MAX_RUNNING),
+}
+
+
+def _max_hr(anchors: dict[tuple[AnchorSport, AnchorId], _Anchor], surface: _ZoneSurface) -> str | None:
+    """The sport's selected maximum heart rate, for its heart-rate table."""
+    key = _MAX_HR.get(surface.sport) if surface.metric == "heart_rate" else None
+    anchor = anchors.get(key) if key is not None else None
+    return f"{round(anchor.value)} bpm" if anchor is not None else None
+
 
 def _flags(anchor: _Anchor) -> list[ProfileFlag]:
     """The caveats on one anchor — at most one per independent fact.
@@ -441,13 +392,15 @@ def _anchor_label(surface: _ZoneSurface, value: float) -> str:
     return f"{surface.anchor_name} {fmt(value)}"
 
 
-def _zone_scales(anchors: dict, *, unreadable: bool = False) -> list[ProfileZoneScale]:
+def _zone_scales(anchors: dict, *, per_kg: ProfilePerKg | None = None,
+                 unreadable: bool = False) -> list[ProfileZoneScale]:
     """Build every (sport × metric) zone table, present or not.
 
     An absent anchor yields a card carrying `unavailable` rather than no card at
     all: a zone table the athlete cannot see is indistinguishable from one that
     does not exist, and only one of those is worth a test. ``unreadable``: the read
-    failed, so an anchored table says so instead of naming a test.
+    failed, so an anchored table says so instead of naming a test. ``per_kg`` is the
+    FTP's W/kg (:func:`_per_kg`), on the table the FTP sets.
     """
     scales: list[ProfileZoneScale] = []
     for surface in _ZONE_SURFACES:
@@ -460,7 +413,7 @@ def _zone_scales(anchors: dict, *, unreadable: bool = False) -> list[ProfileZone
             scales.append(
                 ProfileZoneScale(
                     sport=surface.sport, metric=surface.metric,
-                    metric_label=surface.metric_label, anchor_label="",
+                    metric_label=surface.metric_label, anchor_label="", max_hr=_max_hr(anchors, surface),
                     unavailable=(THRESHOLDS_UNREADABLE if unreadable and surface.anchor_id is not None
                                  else surface.missing),
                 )
@@ -486,26 +439,27 @@ def _zone_scales(anchors: dict, *, unreadable: bool = False) -> list[ProfileZone
             ProfileZoneScale(
                 sport=surface.sport, metric=surface.metric,
                 metric_label=surface.metric_label,
-                anchor_label=_anchor_label(surface, value),
+                anchor_label=_anchor_label(surface, value), on=anchor.on,
+                per_kg=per_kg if surface.anchor_id is AnchorId.FTP else None, max_hr=_max_hr(anchors, surface),
                 note=surface.note, flags=_flags(anchor), zones=zones,
             )
         )
     return scales
 
 
-def _w_per_kg(session: Session, as_of: dt.date) -> str | None:
+def _per_kg(session: Session, as_of: dt.date) -> ProfilePerKg | None:
     """The FTP over body weight, as the measure printer gives it (``print_w_per_kg``): over the
-    7-day mean of measured weight to the FTP's source day, else over the declared weight, said so
-    (E-S89, E-S126). The days are on the screen once each: the week ends on the FTP's source day,
-    the row's own day (``on``), and the declared weight's day is its row's in Physiology (D167).
-    None without an FTP or a weight."""
+    7-day mean of measured weight to the FTP's source day, the table's own day, else over the weight
+    the athlete stated, said so with the day they gave it (E-S89, E-S126). None without an FTP or a
+    weight."""
     value = print_w_per_kg(session, WPerKgMeasure(measure="w_per_kg", anchor="ftp"), on=as_of)
     if value.threshold.source_date is None or not value.threshold.value:
         return None
     if value.available and value.w_per_kg is not None and value.weight is not None:
-        return w_per_kg_text(value.w_per_kg)
+        return ProfilePerKg(text=w_per_kg_text(value.w_per_kg))
     if value.declared is not None and value.declared.kg > 0:
-        return f"{w_per_kg_text(value.threshold.value / value.declared.kg)} over the declared weight"
+        return ProfilePerKg(text=w_per_kg_text(value.threshold.value / value.declared.kg), stated=True,
+                            stated_on=value.declared.declared_on)
     return None
 
 
@@ -522,42 +476,31 @@ def _injuries(session: Session) -> list[ProfileInjury]:
     ]
 
 
-#: The header's name when the athlete has none on record: a neutral word, over a "?" avatar.
-_NO_NAME = "Athlete"
-
-
-def _own_name(athlete: Athlete | None) -> str:
-    """``athletes.name``, stripped; empty when none is recorded (null, blank, or the seed's)."""
-    name = (athlete.name or "").strip() if athlete is not None else ""
-    return "" if name == SEED_ATHLETE_NAME else name
-
-
-def build_profile_payload(session: Session, *, as_of: dt.date) -> ProfilePayload:
-    """Assemble the read-only Profile payload: the athlete's own records, what the athlete
-    declared and the episodes from the plan store, the thresholds and the zones. No season row
-    is read (plan-store package 5).
+def build_profile_payload(
+    session: Session, *, as_of: dt.date, figures: Mapping[WellnessMetric, BodyFigure],
+) -> ProfilePayload:
+    """The Profile for the athlete the session is scoped to, on their day ``as_of``. ``figures``: each
+    body measure's newest figure, as the snapshot's body cards read it (``wellness.BodyRead``), so the
+    Profile and Stats never disagree.
 
     A failed threshold read is never a 500 on the snapshot (m003 ARCH-005) and never "not
-    tested" (issue 829): the rows and tables say the thresholds could not be read, and the FTP
-    has no W/kg. A database failure still surfaces."""
-    athlete = session.get(Athlete, current_athlete_id())
+    tested" (issue 829): the zone tables say the thresholds could not be read. A database failure
+    still surfaces."""
     declared = declared_values(session)
     try:
         anchors, unreadable = _load_anchors(session, as_of), False
-        w_per_kg = _w_per_kg(session, as_of) if (AnchorSport.CYCLING, AnchorId.FTP) in anchors else None
+        per_kg = _per_kg(session, as_of) if (AnchorSport.CYCLING, AnchorId.FTP) in anchors else None
     except SQLAlchemyError:
         raise
     except Exception as exc:  # noqa: BLE001 — see the docstring
         log_swallowed(logger, "profile: thresholds unavailable", exc)
-        anchors, unreadable, w_per_kg = {}, True, None
-    name = _own_name(athlete)
-    descriptor = declared.get("descriptor")
+        anchors, unreadable, per_kg = {}, True, None
+    goals = build_goals(session, as_of=as_of)
     return ProfilePayload(
-        name=name or _NO_NAME,
-        initials=_initials(name),
-        descriptor=str(descriptor.value) if descriptor is not None else None,
-        bio=_bio_stats(athlete, declared, anchors, as_of, unreadable=unreadable),
-        core_stats=_threshold_stats(anchors, w_per_kg, unreadable=unreadable),
-        zones=_zone_scales(anchors, unreadable=unreadable),
+        today=as_of,
+        goals=goals.rows, goals_unreadable=goals.unreadable, thresholds_note=goals.thresholds_note,
+        body=body_rows(figures, declared),
+        you=you_line(session.get(Athlete, current_athlete_id()), declared, as_of),
+        zones=_zone_scales(anchors, per_kg=per_kg, unreadable=unreadable),
         injuries=_injuries(session),
     )

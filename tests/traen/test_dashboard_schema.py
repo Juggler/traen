@@ -110,7 +110,7 @@ def _view(plot=None) -> ViewPayload:
 def test_snapshot_roundtrips_and_reads_kind():
     snap = DashboardSnapshot(generated_at=datetime(2026, 6, 15, 12, 0), views={"load.weekly": _view(_week_bars())})
     again = DashboardSnapshot.model_validate_json(snap.model_dump_json())
-    assert again.schema_version == 7
+    assert again.schema_version == 8
     assert again.views["load.weekly"].options[0].plot.kind == "week_bars"
     assert again.views["load.weekly"].options[0].plot.bars()[2].done is None
     assert again == snap

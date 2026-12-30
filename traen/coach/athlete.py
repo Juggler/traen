@@ -8,7 +8,7 @@ through the one leaf (``traen.timezone.zone_from_name``) so a name that resolves
 but not on the deployed image can never be stored.
 
 ``athletes.sex`` is the one input of the HR load's weighting (Banister's TRIMP,
-published for women and for men) and a row on the dashboard Profile, nothing else:
+published for women and for men) and a word on the dashboard Profile, nothing else:
 the harness's ``life-stage-boundary`` guard holds this module, the field's one
 writer, to storing and printing it. The operator sets it at onboarding with
 `traen athlete set-sex`; no tool writes it.

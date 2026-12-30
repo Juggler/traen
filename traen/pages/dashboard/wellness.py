@@ -1,13 +1,16 @@
-"""The body cards (well.*): HRV, resting heart rate, sleep and weight.
+"""The body cards (well.*): HRV, resting heart rate, sleep and weight, and the newest figure of each
+(``BodyFigure``), which the card leads with and the Profile shows.
 
-Each night is a point. The bold line is a 7-day figure: the watch's own for HRV (``hrv_7day_avg``),
-and the wellness read's rolling mean for resting heart rate and sleep, the ``roll7`` the ``wellness``
-tool serves, on the same floor as that read's 7-day z (``ROLLING_7D_MIN_SAMPLES``, most of a week),
-so a day with too few nights behind it is a gap. The baseline is the reference that 7-day figure is
-read against: the same read's median of the 28 nights before the seven (``rolling_7d_ref_median``),
-the one Today's Overnight panel, ``week_review``'s flags and the dose score a 7-day mean on (WORKLOG
-D234, E-S217). Drawn against the night's own reference, the 28 nights to the one before, which holds
-six of the seven, a week's rise read as smaller on the card than Today said it was.
+Each night is a point. The bold line is a 7-day figure, the wellness read's rolling mean, the
+``roll7`` the ``wellness`` tool serves, on the same floor as that read's 7-day z
+(``ROLLING_7D_MIN_SAMPLES``, most of a week), so a day with too few nights behind it is a gap. HRV's
+is that mean too, taken in ln (the trend the coach reads, ``compute_hrv_trend_signal``): the watch's
+own 7-day average (``hrv_7day_avg``) is never read, since its method is not disclosed (WORKLOG D130,
+E-S86). The baseline is the reference that 7-day figure is read against: the same read's median of
+the 28 nights before the seven (``rolling_7d_ref_median``), the one Today's Overnight panel,
+``week_review``'s flags and the dose score a 7-day mean on (WORKLOG D234, E-S217). Drawn against the
+night's own reference, the 28 nights to the one before, which holds six of the seven, a week's rise
+read as smaller on the card than Today said it was.
 
 All three are night and morning metrics, final once the night is in, so today's reading is drawn as
 any other. Weight is its readings alone, with no line bridging them (``DESIGN.md``'s chart rule 8).
@@ -34,6 +37,8 @@ import math
 import statistics
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, NamedTuple
 
 from sqlalchemy.orm import Session
 
@@ -64,6 +69,60 @@ BODY_DAYS = 730
 _ByDay = dict[dt.date, float]
 
 
+class _Nights(NamedTuple):
+    """A night measure by day: its nights, the 7-day figure to each day, and the baseline of each."""
+
+    nights: _ByDay
+    average: _ByDay
+    baseline: _ByDay
+
+
+@dataclass(frozen=True, slots=True)
+class BodyFigure:
+    """A body measure's newest figure, the one number its card leads with and the Profile shows."""
+
+    value: float
+    #: The day it holds for: a 7-day figure's last night, a night's or a weigh-in's own day.
+    on: dt.date
+    #: The newest day measured at all: later than ``on`` where the newest night's seven hold too few for a mean.
+    #: What a stated value's day is held against.
+    measured_on: dt.date
+    #: Whether it is the 7-day figure to ``on``, rather than the one night or reading.
+    seven_day: bool = False
+    #: The athlete's usual on that day, the baseline a 7-day figure is read against; None while too few
+    #: nights stand for one.
+    usual: float | None = None
+
+
+class BodyRead(NamedTuple):
+    views: dict[str, ViewPayload]
+    #: Each measure's newest figure, sleep's in hours; a measure with no reading has none.
+    figures: dict[WellnessMetric, BodyFigure]
+
+
+def _newest_night(series: _Nights) -> BodyFigure | None:
+    """A night measure's newest figure: the 7-day figure to its newest night, as the coach's latest
+    reading is dated (``traen.analytics.latest_readings``). While that night's seven hold too few, the
+    newest 7-day figure of the week to it, which says more than one night (E-S84); with none in that
+    week, the night alone, so an average from before a break never stands for the nights after it."""
+    nights, average, baseline = series
+    if not nights:
+        return None
+    last = max(nights)
+    day = max((d for d in average if d in nights and (last - d).days < 7), default=None)
+    if day is None:
+        return BodyFigure(value=nights[last], on=last, measured_on=last, usual=baseline.get(last))
+    return BodyFigure(value=average[day], on=day, measured_on=last, seven_day=True, usual=baseline.get(day))
+
+
+def _newest_reading(readings: _ByDay) -> BodyFigure | None:
+    """A sparse measure's newest figure (weight): its newest reading."""
+    if not readings:
+        return None
+    last = max(readings)
+    return BodyFigure(value=readings[last], on=last, measured_on=last)
+
+
 def _nightly_key(key: str) -> str:
     return key if RANGE_KEYS.index(key) <= RANGE_KEYS.index(NIGHTLY_UNTIL) else NIGHTLY_UNTIL
 
@@ -91,34 +150,33 @@ def _dense(days: list[dt.date], by_day: _ByDay) -> list[float | None] | None:
 
 
 def _night_card(
-    *, today: dt.date, starts: dict[str, dt.date], keys: list[str], nights: _ByDay, average: _ByDay,
-    baseline: _ByDay, unit: str, average_name: str, missing: str,
+    *, today: dt.date, starts: dict[str, dt.date], keys: list[str], series: _Nights,
+    figure: BodyFigure | None, unit: str, missing: str,
     parts: Callable[[float], tuple[str, str]], said: Callable[[float], str],
     illnesses: list[IllnessSpan] | None = None,
 ) -> ViewPayload:
-    """A night metric's card: its number is the newest 7-day figure, and without one the newest
-    night; its sentence reads the newest night against the baseline, or against the mean of the
-    range's nights where there is no baseline. ``illnesses`` are drawn as bands over the plot's
-    whole axis, its weekly means' included."""
-    if not nights:
+    """A night metric's card: its number is ``figure``, the newest one (:func:`_newest_night`); its
+    sentence reads the newest night against that figure's baseline, or against the mean of the
+    range's nights where there is no baseline. ``illnesses`` are drawn as bands over the plot's whole
+    axis, its weekly means' included."""
+    if figure is None:
         return nothing_yet(no_data(missing))
+    nights, average, baseline = series
     widest = longest(keys, _NIGHT_DEFAULT)
     start = starts[_nightly_key(widest)]
     days = [start + dt.timedelta(days=i) for i in range((today - start).days + 1)]
     last = max(nights)
-    if average:
-        newest = max(average)
-        value, shown = parts(average[newest])
-        caption = average_name if newest == today else f"{average_name}, {day_label(newest)}"
+    value, shown = parts(figure.value)
+    if figure.seven_day:
+        caption = "7-day mean" if figure.on == today else f"7-day mean, {day_label(figure.on)}"
     else:
-        value, shown = parts(nights[last])
         caption = "Last night" if last == today else day_label(last)
     lead = f"Last night {said(nights[last])}" if last == today else f"{said(nights[last])} on {day_label(last)}"
 
     def text(key: str) -> OptionText:
         inside = [v for day, v in nights.items() if day >= starts[key]]
-        if baseline:
-            takeaway = f"{lead}, baseline {said(baseline[max(baseline)])}."
+        if figure.usual is not None:
+            takeaway = f"{lead}, baseline {said(figure.usual)}."
         elif len(inside) > 1:
             takeaway = f"{lead}, the mean of {len(inside)} nights is {said(statistics.mean(inside))}."
         elif inside:
@@ -145,25 +203,23 @@ def _night_card(
 
 
 def _weight_card(
-    readings: _ByDay, *, today: dt.date, starts: dict[str, dt.date], first: dt.date | None,
+    readings: _ByDay, *, figure: BodyFigure | None, today: dt.date, starts: dict[str, dt.date], first: dt.date | None,
 ) -> ViewPayload:
-    if not readings:
+    if figure is None:
         return nothing_yet(no_data("weight"))
     keys = offered(starts, _WEIGHT_DEFAULT, first)
     widest = longest(keys, _WEIGHT_DEFAULT)
     start = starts[_nightly_key(widest)]
     ordered = sorted(day for day in readings if day >= start)
-    newest_day = max(readings)
-    newest = readings[newest_day]
 
     def text(key: str) -> OptionText:
         inside = sorted(day for day in readings if day >= starts[key])
         window = f"in the last {RANGE_WORDS[key]}"
         takeaway = (
-            f"{signed(newest - readings[inside[0]], 1)} kg over {len(inside)} readings {window}."
+            f"{signed(figure.value - readings[inside[0]], 1)} kg over {len(inside)} readings {window}."
             if len(inside) > 1 else f"{fmt_count(len(inside), 'reading')} {window}."
         )
-        return OptionText(value=f"{newest:.1f}", unit="kg", caption=latest_caption(newest_day, today),
+        return OptionText(value=f"{figure.value:.1f}", unit="kg", caption=latest_caption(figure.on, today),
                           takeaway=takeaway)
 
     own = text(_WEIGHT_DEFAULT)
@@ -183,13 +239,14 @@ def _weight_card(
 
 def build_wellness_views(
     session: Session, *, as_of: dt.date, illnesses: list[IllnessSpan] | None,
-) -> dict[str, ViewPayload]:
+) -> BodyRead:
+    """The body cards, and the newest figures the Profile shows (:class:`BodyFigure`), off one read."""
     starts = day_starts(as_of)
     observed: dict[WellnessMetric, _ByDay] = {}
     for row in fetch_wellness_observations(
         session, as_of - dt.timedelta(days=BODY_DAYS - 1), as_of,
-        metrics=[WellnessMetric.OVERNIGHT_HRV, WellnessMetric.HRV_7DAY_AVG, WellnessMetric.RESTING_HR,
-                 WellnessMetric.SLEEP_DURATION, WellnessMetric.WEIGHT],
+        metrics=[WellnessMetric.OVERNIGHT_HRV, WellnessMetric.RESTING_HR, WellnessMetric.SLEEP_DURATION,
+                 WellnessMetric.WEIGHT],
     ):
         if row.status == WellnessStatus.OBSERVED and row.value is not None:
             observed.setdefault(row.metric, {})[row.date] = row.value
@@ -209,9 +266,6 @@ def build_wellness_views(
 
     def nights(metric: WellnessMetric) -> _ByDay:
         return dict(observed.get(metric, {}))
-
-    def in_window(by_day: _ByDay) -> _ByDay:
-        return {day: value for day, value in by_day.items() if day >= since}
 
     # The one baseline read: only the charts' own three metrics, so no coaching baseline is
     # computed for nothing. Its references leave a recorded illness's days out, as every
@@ -246,32 +300,27 @@ def build_wellness_views(
     def in_hours(by_day: _ByDay) -> _ByDay:
         return {day: round(minutes / 60, 2) for day, minutes in by_day.items()}
 
-    return {
-        "well.hrv": _night_card(
-            today=as_of, starts=starts, keys=keys[WellnessMetric.OVERNIGHT_HRV],
-            nights=nights(WellnessMetric.OVERNIGHT_HRV),
-            average=in_window(nights(WellnessMetric.HRV_7DAY_AVG)), baseline=medians(WellnessMetric.OVERNIGHT_HRV),
-            unit="ms", average_name="7-day average", missing="HRV",
-            parts=whole("ms"), said=lambda value: f"{value:.0f} ms", illnesses=illnesses,
-        ),
-        "well.rhr": _night_card(
-            today=as_of, starts=starts, keys=keys[WellnessMetric.RESTING_HR],
-            nights=nights(WellnessMetric.RESTING_HR),
-            average=rolling(WellnessMetric.RESTING_HR), baseline=medians(WellnessMetric.RESTING_HR),
-            unit="bpm", average_name="7-day mean", missing="resting HR",
-            parts=whole("bpm"), said=lambda value: f"{value:.0f} bpm", illnesses=illnesses,
-        ),
-        "well.sleep": _night_card(
-            today=as_of, starts=starts, keys=keys[WellnessMetric.SLEEP_DURATION],
-            nights=in_hours(nights(WellnessMetric.SLEEP_DURATION)),
-            average=in_hours(rolling(WellnessMetric.SLEEP_DURATION)),
-            baseline=in_hours(medians(WellnessMetric.SLEEP_DURATION)),
-            unit="h", average_name="7-day mean", missing="sleep",
-            parts=lambda hours: duration_parts(hours * 60), said=lambda hours: duration_text(hours * 60),
-            illnesses=illnesses,
-        ),
-        "well.weight": _weight_card(observed.get(WellnessMetric.WEIGHT, {}), today=as_of, starts=starts,
+    series = {metric: _Nights(nights(metric), rolling(metric), medians(metric)) for metric in night_metrics}
+    series[WellnessMetric.SLEEP_DURATION] = _Nights(*map(in_hours, series[WellnessMetric.SLEEP_DURATION]))
+    weights = nights(WellnessMetric.WEIGHT)
+    newest = {**{metric: _newest_night(by_day) for metric, by_day in series.items()},
+              WellnessMetric.WEIGHT: _newest_reading(weights)}
+
+    def night_card(metric: WellnessMetric, **words: Any) -> ViewPayload:
+        return _night_card(today=as_of, starts=starts, keys=keys[metric], series=series[metric],
+                           figure=newest[metric], illnesses=illnesses, **words)
+
+    views = {
+        "well.hrv": night_card(WellnessMetric.OVERNIGHT_HRV, unit="ms", missing="HRV", parts=whole("ms"),
+                               said=lambda value: f"{value:.0f} ms"),
+        "well.rhr": night_card(WellnessMetric.RESTING_HR, unit="bpm", missing="resting HR", parts=whole("bpm"),
+                               said=lambda value: f"{value:.0f} bpm"),
+        "well.sleep": night_card(WellnessMetric.SLEEP_DURATION, unit="h", missing="sleep",
+                                 parts=lambda hours: duration_parts(hours * 60),
+                                 said=lambda hours: duration_text(hours * 60)),
+        "well.weight": _weight_card(weights, figure=newest[WellnessMetric.WEIGHT], today=as_of, starts=starts,
                                     first=first(WellnessMetric.WEIGHT)),
         # Left out where the role cannot read the plan store: no card rather than a wrong "none".
         **({"well.illness": illness_card(illnesses, today=as_of)} if illnesses is not None else {}),
     }
+    return BodyRead(views=views, figures={metric: figure for metric, figure in newest.items() if figure is not None})

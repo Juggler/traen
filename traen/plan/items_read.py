@@ -335,12 +335,16 @@ class PageItems(BaseModel):
     unreadable: int
 
 
-def items_of_kinds(session: Session, kinds: tuple[str, ...]) -> PageItems:
+def items_of_kinds(session: Session, kinds: tuple[str, ...], *, open_only: bool = False) -> PageItems:
     """The items of ``kinds``, every status, by id: the Plan page's one read of the store's
-    content. A kind left out is never read, so its text cannot reach a page."""
+    content. A kind left out is never read, so its text cannot reach a page. ``open_only``: the open
+    items alone, so a closed one that no longer parses is not counted as left out."""
+    wanted = select(PlanItem).where(PlanItem.kind.in_(kinds)).order_by(PlanItem.id)
+    if open_only:
+        wanted = wanted.where(PlanItem.is_open)
     rows: list[ItemRow] = []
     unreadable = 0
-    for row in session.execute(select(PlanItem).where(PlanItem.kind.in_(kinds)).order_by(PlanItem.id)).scalars():
+    for row in session.execute(wanted).scalars():
         try:
             item = _format(row)
         except (ValidationError, TypeError):

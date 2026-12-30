@@ -1,4 +1,4 @@
-"""An item's measures as the screens print them (the Plan's goals, Memory's goals and hypotheses): what each stood
+"""An item's measures as the screens print them (the Profile's goals, Memory's goals and hypotheses): what each stood
 at in the item's latest stamp and, a threshold only, what the pipeline selects today.
 
 A measure prints what the item's latest stamp stored (a W/kg in ``weight_measures.w_per_kg_text``'s wording), and an
@@ -34,7 +34,7 @@ from traen.plan.goal_progress import (
     weeks_since,
     window_from,
 )
-from traen.schemas.dashboard import PlanMeasureView
+from traen.schemas.dashboard import MeasureView
 
 logger = structlog.get_logger(__name__)
 
@@ -242,7 +242,7 @@ class Thresholds:
 
 
 def measure_views(refs: list[dict], stamp: dict | None, thresholds: Thresholds,
-                  *, after_the_fact: bool = False, since_start: Sequence[dict] = ()) -> list[PlanMeasureView]:
+                  *, after_the_fact: bool = False, since_start: Sequence[dict] = ()) -> list[MeasureView]:
     """An item's ``measures`` (each ref as JSON): each as the item's latest ``stamp`` printed it and, a
     threshold only, today. An item recorded afterwards carries no stamp to show. ``since_start``: every stamp of an
     ongoing goal, oldest first, for where it began; a goal written once has its one stamp alone."""
@@ -250,7 +250,7 @@ def measure_views(refs: list[dict], stamp: dict | None, thresholds: Thresholds,
     stamped_on = a_day(stamp.get("athlete_today"))
     values = {repr(_key(pair.get("ref"))): pair.get("value")
               for pair in stamp.get("values", []) if isinstance(pair, dict)}
-    out: list[PlanMeasureView] = []
+    out: list[MeasureView] = []
     for ref in refs:
         ref = {k: v for k, v in ref.items() if v is not None}
         stored = values.get(repr(_key(ref)))
@@ -266,9 +266,9 @@ def measure_views(refs: list[dict], stamp: dict | None, thresholds: Thresholds,
             today, today_on = thresholds.get(str(ref.get("anchor")))
             if at_start is not None and today_on is not None and not after_began(today_on, start):
                 today, today_on = None, None  # the value the goal began with, or an older one
-        out.append(PlanMeasureView(label=_measure_label(ref), began=at_start,
-                                   began_on=start.value_day if at_start else None, then=then, then_note=note,
-                                   then_on=stamped_on if then else None, today=today, today_on=today_on))
+        out.append(MeasureView(label=_measure_label(ref), began=at_start,
+                               began_on=start.value_day if at_start else None, then=then, then_note=note,
+                               then_on=stamped_on if then else None, today=today, today_on=today_on))
     return out
 
 

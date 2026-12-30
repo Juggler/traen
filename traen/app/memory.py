@@ -126,7 +126,7 @@ VALUE_WORDS: dict[str, Mapping[str, str]] = {
     "outcome": {key: _capital(said) for key, said in OUTCOME_WORDS.items()},
     "next": {key: _capital(said) for key, said in NEXT_WORDS.items()},
 }
-#: The profile values a fact declares, as the Profile names them.
+#: The profile values a fact declares, in words.
 DECLARED = {"descriptor": ("Who you are", ""), "born_on": ("Born", ""), "height_cm": ("Height", " cm"),
             "weight_kg": ("Weight", " kg"), "resting_hr": ("Resting HR", " bpm"), "hrv_ms": ("HRV", " ms")}
 #: The statuses that go without saying while an item counts.
@@ -144,6 +144,15 @@ def _clip(text: str) -> str:
 
 def _says_nothing(value: Any) -> bool:
     return value is None or value is False or value == NOT_STATED or value in ("", [], {})
+
+
+def declared_text(declared: dict, words: _Words) -> str | None:
+    """A profile value a fact declares, in words ("Height: 171 cm"); None for a name ``DECLARED`` does not hold.
+    Memory is the only screen that shows a descriptor."""
+    if declared.get("name") not in DECLARED:
+        return None
+    label, unit = DECLARED[declared["name"]]
+    return f"{label}: {words.value('', declared.get('value'))}{unit}"
 
 
 class _Words:
@@ -212,9 +221,8 @@ class _Words:
             span = day_span(first, last, today=self.today) if last else f"From {self.day(first)}"
             closed = ", ".join(value.get("sports_closed") or [])
             return f"{span}, no {closed}" if closed else span
-        if name == "declares" and value.get("name") in DECLARED:
-            label, unit = DECLARED[value["name"]]
-            return f"{label}: {self.value('', value.get('value'))}{unit}"
+        if name == "declares" and (said := declared_text(value, self)) is not None:
+            return said
         if name == "lessons" and isinstance(value.get("text"), str):
             return self.prose(value["text"])
         if name == "supports":

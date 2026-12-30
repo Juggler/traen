@@ -1,10 +1,11 @@
 // The Plan screen's words and geometry (P3-SPEC, PR B), pure so vitest reads them without a
 // component. The page (`/api/plan`, traen/pages/dashboard/plan_page.py) carries the plan's own
-// words and dates; this module says them: a due line and its state, a week's hours, a measure,
-// and where each phase and goal sits on the season's timeline.
+// words and dates; this module says them: a due line and its state, a week's hours, a goal's day,
+// and where each phase and goal sits on the season's timeline. The Profile's goals and Memory's
+// say a goal's measures and how long until its day by it too.
 import { MON, dayNumber, fmtDate } from "./dates.js";
 import { hoursText } from "./durations.js";
-import { count } from "./words.js";
+import { capitalised, count, unbroken } from "./words.js";
 
 /** A due row's line: what is due, in the plan's words. */
 export function dueText(row) {
@@ -50,6 +51,26 @@ export function measureLine(m) {
   return parts.length ? `${m.label} ${parts.join(", ")}` : m.label;
 }
 
+/** A measure as the Profile sets it under its goal: its name, the newest figure there is of it, and in the quiet ink
+ *  what that is read against: "272 W" ", was 268 W on 12 Nov" (the goal's latest stamp), or the day of a figure that
+ *  is the stamp's own, " on 12 Nov". An ongoing goal's, written again since it began: "6 reps since" ", 4 reps at the
+ *  start", or "4 reps at the start" ", nothing new since". One with no figure to print says so there, and its
+ *  figure is null. `day` writes a date. */
+export function measureParts(m, day) {
+  const start = m.began ? `${m.began} at the start` : null;
+  const stamped = !m.began && m.then && m.then_on ? ` on ${day(m.then_on)}` : "";
+  // Newest first. Words with no number in them ("nothing new since", "no full week") are never the figure.
+  const said = (m.began ? [m.today, m.then, start] : [m.today ?? m.then]).filter(Boolean);
+  const figure = said.find((text) => /\d/.test(text));
+  if (!figure) {
+    const words = said.reverse().join(", ") || (m.then_note ?? "no figure yet");
+    return { label: m.label, figure: null, beside: unbroken(` ${words}${stamped}`) };
+  }
+  const beside = m.began ? said.filter((text) => text !== figure).reverse().map((text) => `, ${text}`).join("")
+    : m.today ? (stamped && m.then !== m.today ? `, was ${m.then}${stamped}` : "") : stamped;
+  return { label: m.label, figure: unbroken(figure), beside: unbroken(beside) };
+}
+
 /** A season's goals as its screens list them: the events, each with its day, and the ongoing goals, which have
  *  none (a performance, a skill, a habit, a level kept) and are judged at a review. */
 export const eventGoals = (season) => (season?.goals ?? []).filter((g) => g.on);
@@ -57,6 +78,10 @@ export const ongoingGoals = (season) => (season?.goals ?? []).filter((g) => !g.o
 
 /** A goal's quiet word at its row's end: "A · Sun 13 Jun", or an ongoing goal's "Review Wed 27 Jan". */
 export const goalWhen = (g) => (g.on ? `${g.priority} · ${fmtDate(g.on)}` : `Review ${fmtDate(g.review_on)}`);
+
+/** A goal's line under its title, which has the room: "Sun 13 Jun · A race", "Habit · review Wed 27 Jan". */
+export const goalLine = (g) => (g.on ? [fmtDate(g.on), `${g.priority} race`]
+  : [capitalised(g.goal_type), `review ${fmtDate(g.review_on)}`]);
 
 /** Whether the season has a line to draw: a phase, or a day to aim at. */
 export const hasLine = (season) => !!season && season.phases.length + eventGoals(season).length > 0;

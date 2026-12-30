@@ -331,7 +331,7 @@ def _statuses(page: PageName, document: dict) -> list[str]:
     (PageName.STATS, "traen.pages.dashboard.stats_plan", "build_week_execution_report"),
     (PageName.ACTIVITY, "traen.analytics.session_analysis.subject", "load_subject"),
     (PageName.WEEK, "traen.pages.dashboard.plan_view", "build_threshold_dict"),
-    (PageName.PLAN, "traen.pages.dashboard.item_measures", "Thresholds._load"),
+    (PageName.STATS, "traen.pages.dashboard.item_measures", "Thresholds._load"),
     (PageName.STATS, "traen.pages.dashboard.profile", "_load_anchors"),
     (PageName.STATS, "traen.pages.dashboard.progress", "_state"),
     (PageName.STATS, "traen.pages.dashboard.stats_context", "day_inputs"),
@@ -344,8 +344,8 @@ def test_a_page_whose_report_raises_is_served_logged_and_stored(cache_on, monkey
     week = _week_yaml("2026-W28", "Easy run")
     with use_athlete(athlete):
         seed_week(week, author="test", reason="seed")
-        if page is PageName.PLAN:
-            # A goal measured by a threshold: the Plan page reads today's thresholds for it.
+        if name == "Thresholds._load":
+            # A goal measured by a threshold: the Profile reads today's thresholds for it.
             from tests.traen.plan_items.examples import MINIMAL
             from tests.traen.plan_items.seed import seed_item
 

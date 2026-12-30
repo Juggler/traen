@@ -410,7 +410,8 @@
 {/snippet}
 
 <style>
-  .card { padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
+  .card { padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; gap: var(--space-4);
+          container-type: inline-size; }
   .card > :global(.sh) { margin-bottom: calc(-1 * var(--space-1)); }
   .quiet { margin: 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
   .shoes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -431,7 +432,7 @@
   /* First choice is a word in the line, in ink: orange marks the screen's one action (DESIGN.md). */
   .first { color: var(--ink-1); font-weight: 600; }
   .km { flex: 0 0 auto; display: flex; align-items: baseline; gap: 3px; }
-  /* A shoe's distance on the same step as the athlete's figures above it (Profile's thresholds), not over them. */
+  /* A shoe's distance on the same step as the body's figures on the same page (Profile's Body card), not over them. */
   .fig { font: 700 var(--fs-num)/1 var(--font-display); font-stretch: var(--display-stretch); color: var(--ink-0); }
   .unit { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .counts { margin: 0; font: 400 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
@@ -444,7 +445,7 @@
   .strong { font-weight: 700; color: var(--ink-0); }
   .runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
   .run { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--divider); }
-  .runlink { display: flex; align-items: baseline; gap: var(--space-2); min-height: 44px; width: 100%; padding: 0; background: none; border: none;
+  .runlink { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; width: 100%; padding: 0; background: none; border: none;
           cursor: pointer; text-align: left; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-1); min-width: 0; }
   .rdate { flex: 0 0 auto; color: var(--ink-2); }
   .rtitle { flex: 1; min-width: 0; color: var(--ink-0); text-decoration: underline; text-underline-offset: 3px;
@@ -458,8 +459,8 @@
   select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .pick select { flex: 1; width: auto; }
   .run { min-width: 0; }
-  /* Wide: a run and its shoe control on one line. */
-  @media (min-width: 721px) {
+  /* Wide: a run and its shoe control on one line, by the card's own width: a desktop's card is half the page. */
+  @container (min-width: 600px) {
     .run { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); align-items: center; column-gap: var(--space-4); }
     .run .err { grid-column: 1 / -1; }
   }
