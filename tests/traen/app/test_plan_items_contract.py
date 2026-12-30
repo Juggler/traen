@@ -56,7 +56,10 @@ def test_the_tool_says_it_holds_both_formats():
 
 
 def test_there_is_one_example_per_kind():
-    assert sorted(example["kind"] for example in _examples()) == sorted(KINDS)
+    """And two of a goal: the event, and one with no day to race on, whose fields differ."""
+    examples = _examples()
+    assert sorted(example["kind"] for example in examples) == sorted([*KINDS, "goal"])
+    assert [e.get("goal_type", "event") for e in examples if e["kind"] == "goal"] == ["event", "skill"]
     assert len(KINDS) == 11
 
 
@@ -222,5 +225,6 @@ def test_the_bounds_are_the_codes():
 
 
 def test_the_part_stays_bounded():
-    """Served whole on every read of the contract: bounded apart from the session contract's 18,000."""
-    assert len(_part()) <= 12_500
+    """Served whole on every read of the contract: bounded apart from the session contract's 18,000. It was 12,500
+    until a goal could be ongoing (2026-12-30): a second goal example and two measures."""
+    assert len(_part()) <= 14_200

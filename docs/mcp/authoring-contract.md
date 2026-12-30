@@ -448,12 +448,12 @@ judged:
 - `event`, the default: a day to be ready for, with `on` and `priority`.
 - `performance`, a level to reach; `skill`, something to be able to do; `habit`, a
   regularity to keep; `maintenance`, a level to hold. These are ongoing: no
-  `priority`, and a `review_on`, the day the goal is next judged, which moves on
-  at each review. A day the athlete names without an event ("by June") is said in
-  `target`, with `review_on` on that day.
+  `priority`, and a `review_on`, the day the goal is next judged, moved on at each
+  review. A day named without an event ("by June") is said in `target`, with
+  `review_on` on it.
 
 `status`: planned | done | did_not_finish | did_not_start | dropped | withdrawn
-(an ongoing goal is never the third or fourth).
+(the two `did_not` are an event's).
 
 ```yaml
 kind: goal
@@ -473,11 +473,11 @@ status: planned
 goal_type: skill
 title: Row on both sides of the boat
 review_on: 2027-05-10
-target: A whole outing on the other side, on the river and without help.
+target: A whole outing on the other side, without help.
 role: Beside the running, which leads.
-supports:               # what the coach develops for it, at most 6; not the goal
+supports:               # what the coach develops for it, at most 6
   - capability: Balance on the new side
-    why: The boat tips when the blade leaves the water.
+    why: The boat tips at each stroke.
 # optional: sources, measures; once done: on (the day it was reached or last
 # held), outcome (what showed it; required), rests_on (a fact, required for a
 # skill: the athlete's own word)
@@ -588,7 +588,8 @@ current_state: not stated
 ### review
 
 A look back over a week, phase or goal; its numbers are stamped by the write, an
-ongoing goal's over the days since its last review. A correction is a new review. `status`: written | withdrawn.
+ongoing goal's over the days since its last review. A correction is a new review.
+`status`: written | withdrawn.
 
 ```yaml
 kind: review
@@ -665,7 +666,7 @@ neither held nor changed.
   session; the default) or session, `weeks` 4 to 26 (default 8). Each whole week
   reads kept, short, or unknown where a planned session with no trace could have
   kept it.
-- `exercise_best`: `exercise`, its `program_exercise_id` or its name. The best
+- `exercise_best`: `exercise` by `program_exercise_id` or name. The best
   logged sets of 84 days, by body weight, added load, help or hold. Reps at body
   weight also change with `body_weight`: a note for reading a change, not a
   reason to lose weight.
