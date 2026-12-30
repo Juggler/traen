@@ -42,11 +42,11 @@ tested and not shown to work; untested; where the evidence stops.
   hard sessions only once the mean was back at the band's centre. Off band, the trials prescribed low intensity or
   rest instead, Vesterinen holding weekly session and rest-day counts (Vesterinen 2016; Javaloyes 2019,
   PMID 29809080).
-- **Weak.** The one trial on overnight wrist HRV (Polar; 30 recreational runners about 35 y; 15 weeks) combined it
-  with perceived recovery and a heart-rate-to-speed index, decided twice a week: 10 km −6.2 % against −2.9 % for a
-  predefined plan that eased every third week; the guided arm had no set taper. 55 % of its decisions kept load, 35 %
-  raised it (the rule when all three markers were in range), 10 % cut it. Only 45-52 % of nights fell inside the HRV
-  band, so HRV alone could not have decided (Nuuttila 2022, PMID 35975912).
+- **Weak.** The one trial on overnight wrist HRV (Polar; 30 recreational runners about 35 y; 15 weeks) combined it with
+  perceived recovery and a heart-rate-to-speed index, decided twice a week: 10 km −6.2 % against −2.9 % for a
+  predefined plan that eased every third week, top treadmill speed no different (+4.0 against +3.0 %, P 0.32); the
+  guided arm had no set taper. 55 % of its decisions kept load, 35 % raised it, 10 % cut it. Only 45-52 % of nights
+  fell inside the HRV band, so HRV alone could not have decided (Nuuttila 2022, PMID 35975912).
 - **Weak.** A stress questionnaire-guided group improved 5 km more (−12.8 %) than HRV-guided (−8.3 %) or predefined
   (−6.0 %); 3 groups of 12 recreational men, 5 weeks, no between-group test in the abstract (Figueiredo 2022,
   PMID 36940300).
@@ -98,11 +98,11 @@ tested and not shown to work; untested; where the evidence stops.
   PMID 38956784).
 - **Moderate.** Effort against output: in overreaching, RPE at a fixed pace or power rises while HR there and maximal
   HR fall (trained cyclists, effort +8.6 %, maximal HR −9.3 %; Halson 2002, PMID 12183490; triathletes, RPE +0.7 to
-  +2.1 points at fixed speeds; Le Meur 2017, PMID 27617566). The same pattern preceded the best taper responses
-  (Martin & Andersen 2000, PMID 11125762): it marks accumulated fatigue, not harm. Higher effort with higher HR at the
-  same output points more to heat, illness or dehydration (inference, no study). An output-per-heartbeat trend can
-  read "improving" during overreaching unless read beside effort. One session is noise; a run of matched sessions is
-  the unit.
+  +2.1 points at fixed speeds; Le Meur 2017, PMID 27617566). The same pattern preceded the best taper responses (Martin
+  & Andersen 2000, PMID 11125762): it marks accumulated fatigue, not harm. Higher effort with higher HR at the same
+  output points more to heat, illness, dehydration (inference) or a recent break (references/interruptions.md). An
+  output-per-heartbeat trend can read "improving" during overreaching unless read beside effort. One session is noise;
+  a run of matched sessions is the unit.
 
 ## Sleep
 

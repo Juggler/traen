@@ -245,10 +245,15 @@ The checked claims traen's rules rest on. The rules for this file and the source
 ### E-S21: A taper cuts volume by about 41-60 % over about 2 weeks, keeping intensity and frequency
 - **Claim:** pooled over 27 studies of runners, swimmers and cyclists, the largest performance effect came from a
   2-week taper (ES 0.59 ± 0.33), volume reduced exponentially by 41-60 % (ES 0.72 ± 0.36), intensity and frequency
-  unchanged.
-- **Source:** [Bosquet et al. 2007](sources/bosquet-2007-tapering-meta-analysis.md)
-- **Strength:** meta-analysis
-- **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (abstract via search)
+  unchanged. A 2023 meta-analysis of 14 endurance studies (174 people) agrees on the cut (41-60 %, SMD −0.77, −1.23 to
+  −0.30) and on holding intensity (−0.55 held; 0.25, −0.67 to 1.17 lowered), and found gains at 7 days or less, 8-14 and
+  15-21 days, none at 22 or more. Subgroups are small; size of cut (P 0.32), intensity (P 0.10) and frequency (P 0.42)
+  did not differ significantly between groups.
+- **Source:** [Bosquet et al. 2007](sources/bosquet-2007-tapering-meta-analysis.md),
+  [Wang 2023](sources/wang-2023-tapering-endurance-meta-analysis.md)
+- **Strength:** two meta-analyses
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (abstract via search); 2026-12-30, by
+  sport-science-reviewer, the training-evidence themes (Wang 2023, full text)
 - **Used in:** nothing since plan-store package 5 (`check_taper_direction`, `TAPER_VOLUME_INCREASE`, read by no one
   after WP29 step 6, left with the whole-plan checks, D168); **Status:** current
 
@@ -743,13 +748,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
   characters)
 - **Used in:** design §3 "detail falls with distance"; **Status:** current
 
-### E-S79: Rule-based individualised adjustment beat a predefined plan in recreational runners
+### E-S79: Rule-based individualised adjustment improved 10 km more than a predefined plan in recreational runners; treadmill speed did not differ
 - **Claim:** adjusted twice a week on nocturnal HRV (4-week mean ±0.5 SD), perceived recovery and an HR-speed index, by
   a predefined rule set (+5 % volume or +1 HIT session; −25 %): 10 km −6.2 ± 2.8 % vs −2.9 ± 2.4 %, between groups
-  P = 0.002, ES 1.23, n = 30 analysed, 15 weeks. The missing taper is a possible confound.
+  P = 0.002, ES 1.23; maximal treadmill speed +4.0 ± 1.9 % vs +3.0 ± 2.4 %, P = 0.322, ES 0.46 (−0.27 to 1.18). n = 30
+  analysed of 40 recruited, 15 weeks. Mean weekly hours and HIT sessions did not differ. 55 % of decisions kept the load,
+  35 % raised it and 10 % cut it, so the trial tests the whole rule, not easing by signs. The adjusted arm had no set
+  easy week before the tests; the authors offer that as why only the 10 km, run later in the test week, differed.
 - **Source:** [Nuuttila 2022](sources/nuuttila-2022-individualized-endurance-training.md)
 - **Strength:** study (matched-pair randomised, recreational runners)
-- **Checked:** 2026-11-18, by sport-science-reviewer, for the plan-store design pre review (full text via summariser)
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the plan-store design pre review (full text via summariser);
+  2026-12-30, by sport-science-reviewer, the training-evidence themes (full text at PMC)
 - **Used in:** design §6 row 2; the named-measure list; **Status:** current
 
 ### E-S80: HRV-guided training is not significantly better for endurance performance at group level
@@ -1266,11 +1275,13 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-25, by sport-science-reviewer, for the M1 selection change (WORKLOG D174)
 - **Used in:** `traen/analytics/threshold_state/selector.py` (`_disagreement_against`, `_a_change`; `_confirmed_since` went with WORKLOG D251); E-S16's LTHR line; E-S246, E-S248; **Status:** current
 
-### E-S134: Heart rate at the thresholds varies 1.4-2.9 % between 18 and 35 °C
-- **Claim:** in 16 trained participants tested at 18 °C and 35 °C, heart rate at the lactate and ventilatory thresholds had a coefficient of variation of 1.4-2.9 % between conditions. It brackets the low end of traen's 2.5 % LTHR placeholder error.
-- **Source:** [Maunder et al. 2021](sources/maunder-2021-threshold-hr-heat.md)
-- **Strength:** study (16 trained participants; abstract)
-- **Checked:** 2026-11-25, by sport-science-reviewer, for the M1 selection change (WORKLOG D174)
+### E-S134: Heart rate at the lactate thresholds varies little between 18 and 35 °C; at the breathing thresholds the studies disagree
+- **Claim:** in 16 trained participants tested at 18 °C and 35 °C, heart rate at the lactate and ventilatory thresholds had a coefficient of variation of 1.4-2.9 % between conditions. In 11 physically active men (18 against 36 °C, 40 % relative humidity) heart rate at the lactate thresholds did not differ, but at the respiratory thresholds it was 10 ± 8 bpm higher in the heat (Bourgois 2023). The first brackets the low end of traen's 2.5 % LTHR placeholder error.
+- **Source:** [Maunder et al. 2021](sources/maunder-2021-threshold-hr-heat.md),
+  [Bourgois 2023](sources/bourgois-2023-heat-exercise-thresholds.md)
+- **Strength:** two studies (16 trained, 11 active men; abstracts)
+- **Checked:** 2026-11-25, by sport-science-reviewer, for the M1 selection change (WORKLOG D174); 2026-12-30, by
+  sport-science-reviewer, the training-evidence themes (Bourgois 2023)
 - **Used in:** `traen/analytics/threshold_state/measurement.py` (the LTHR entries of `PROTOCOL_TYPICAL_ERROR`); E-S16's LTHR line; **Status:** current
 
 ### E-S135: Heart-rate typical error at the second threshold is about 5-6 bpm (3.3-3.5 %), MDC about 15 bpm
@@ -2504,13 +2515,23 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** after 90 min at 90 % of LT1 speed (fixed, treadmill), LT1 speed fell 5.3-5.8 %; the change in HR was the
   strongest marker after DFA-a1 (r = 0.463) but not significant (r = −0.316, p = 0.083, n = 31: a trend too small a
   study to confirm). HR at fixed power steps before and after about 2.5 h tracked the loss of VT1 power (r_rm −0.76,
-  95 % CI −0.87 to −0.58). Neither study tested free-paced field decoupling, and neither proposed a cut-off.
+  95 % CI −0.87 to −0.58). Neither of these two tested free-paced field decoupling or proposed a cut-off. Two others read
+  it in a marathon (35-40 km against 5-10 km): in 82,303 recreational runners the third with the least (ratio under 1.1)
+  finished in 217.3 ± 33.1 min and the third with the most (1.2 or more) in 238.5 ± 30.7 min (Smyth 2022); in 17 runners
+  neither its size (r = −0.058, p = 0.826) nor its onset (r = −0.067, p = 0.798) went with marathon speed, nor its size
+  with the losses measured after 90 min in the laboratory (Hunter 2025). It came mostly from slowing down, not from a
+  rising heart rate, so its link with finish time is partly built in. The 1.1 and 1.2 sort groups; no cut-off is validated
+  for one person.
 - **Source:** [Nuuttila 2025](sources/nuuttila-2025-durability-lt1-speed.md),
-  [Rothschild 2025](sources/rothschild-2025-decoupling-durability-vt1.md)
-- **Strength:** study (31 recreational runners; 51 trained cyclists)
+  [Rothschild 2025](sources/rothschild-2025-decoupling-durability-vt1.md),
+  [Smyth 2022](sources/smyth-2022-marathon-decoupling.md),
+  [Hunter 2025](sources/hunter-2025-durability-marathoners.md)
+- **Strength:** studies (31 recreational runners; 51 trained cyclists; 82,303 marathon runners, observational; 17
+  marathoners)
 - **Checked:** 2026-12-10, by sport-science-reviewer, for item 1 / D239 (pre); the citations and abstracts checked
   against PubMed (PMID 39384626, 40402269) while D239 was built; 2026-12-11, by sport-science-reviewer (post; Nuuttila
-  full text)
+  full text); 2026-12-30, by sport-science-reviewer, the training-evidence themes (Hunter full text; Smyth abstract and
+  methods)
 - **Used in:** `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`: no drift strain
   label, no decoupling leg; `_compute_strain` and `traen/analytics/execution_flags.py` `_MIN_ADVERSE_SESSIONS`
   point to it); **Status:** current
@@ -3165,14 +3186,20 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
 - **Used in:** `traen/analytics/response/backtest.py` (`Judged.score`); **Status:** current
 
-### E-S270: Heart rate at a fixed power is clearly higher at about 31 °C; between 21 and 30 °C no source read here measured it
-- **Claim:** cycling at about 70 % VO2max at 4, 11, 21 and 31 °C (0.7 m/s airflow), HR was significantly higher at 31
-  °C than in every other trial. In a model of consumer-watch runs, high temperatures raised HR by up to 10 %; heat and
-  humidity raised demand 3-6 % near 100 °F, about 4.5-9 bpm at 150 bpm. traen's 30 °C mark stays a policy choice.
-- **Source:** [Galloway & Maughan 1997](sources/galloway-1997-ambient-temperature-cycling.md), [Nazaret
-  2023](sources/nazaret-2023-personal-hr-model.md)
-- **Strength:** study (8 men; abstracts); observational model
-- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review)
+### E-S270: Heart rate at a fixed power rises with air temperature, about 1 bpm per °C from 18 to 36 °C with a fan
+- **Claim:** cycling 45 min at 70 % VO2peak at 18, 27 and 36 °C (matched absolute humidity, about 4.5 m/s airflow), heart
+  rate rose about 1 bpm per °C (P < 0.001). It was significantly higher at 36 °C than at 18 °C from minute 15 and than at
+  27 °C from minute 35; no significant 27 against 18 °C difference is reported (Jenkins 2023). At 4, 11, 21 and 31 °C
+  (about 70 % VO2max, 0.7 m/s airflow) it was significantly higher at 31 °C than in every other trial. In a model of
+  consumer-watch runs, high temperatures raised HR by up to 10 %; heat and humidity raised demand 3-6 % near 100 °F, about
+  4.5-9 bpm at 150 bpm. traen's 30 °C mark stays a policy choice: the rise is gradual, so stretches at 25-29 °C may
+  already carry part of it.
+- **Source:** [Jenkins 2023](sources/jenkins-2023-air-temperature-humidity.md), [Galloway & Maughan
+  1997](sources/galloway-1997-ambient-temperature-cycling.md), [Nazaret 2023](sources/nazaret-2023-personal-hr-model.md)
+- **Strength:** studies (14 trained people, 13 analysed for heart rate, full text in part; 8 men, abstract);
+  observational model
+- **Checked:** 2026-12-23, by sport-science-reviewer, for the personal heart-rate model (D307, pre review); 2026-12-30, by
+  sport-science-reviewer, the training-evidence themes (Jenkins 2023)
 - **Used in:** `scripts/hr_model_backtest.py` and `traen/sync/own_hr.py` (no stretch at `HEAT_MARK_C` or hotter;
   outdoors in effect, since a ride indoors carries no temperature); **Status:** current
 
@@ -3781,3 +3808,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none (measurement heuristic)
 - **Checked:** 2026-12-30, by sport-science-reviewer, session facts (post review)
 - **Used in:** `traen/analytics/key_part.py` (`_timed`, `STILL_RIDE_MS`, `_rep_work`, `_begun`); **Status:** current
+
+### E-S320: What an athlete can hold is stable between sessions; what a training block gains them is hardly repeatable
+- **Claim:** the same 8-week endurance block repeated after 8 weeks off: ICC of the individual gain 0.19 (0.00 to 0.37)
+  for VO2max and 0.20 (0.00 to 0.37) for 15-min power, against 0.98 and 0.96 for the baselines (42 untrained middle-aged
+  adults). Pooled trials show no strong evidence of true differences in VO2max gain (24 studies; 1,879 people in 8 trials).
+  Four identical interval sessions to exhaustion: SD 9.3 min between and 4.5 min within 22 cyclists, about 0.81 of the
+  variance personal. By Spearman-Brown an ICC of 0.19 needs about 5 repeats before a person's own mean outweighs the
+  group's (2 at 0.37, never at 0).
+- **Source:** [Odden 2026](sources/odden-2026-repeated-training-response.md),
+  [Bossi 2024](sources/bossi-2024-delta-interval-variability.md), [Renwick 2024](sources/renwick-2024-sdir-vo2max.md),
+  [Bonafiglia 2022](sources/bonafiglia-2022-trainability-ipd.md)
+- **Strength:** studies and two meta-analyses, abstracts only; the repeat counts are arithmetic
+- **Checked:** 2026-12-30, by sport-science-reviewer, the training-evidence themes (post review)
+- **Used in:** `plugins/traen/skills/training-evidence/SKILL.md` ("Set it beside their own record"); **Status:** current

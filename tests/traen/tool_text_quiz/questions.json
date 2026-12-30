@@ -12,7 +12,7 @@
    "D": "week_review(iso_week=\"last\")"
   },
   "accept": ["B"],
-  "evidence": "detail=true adds deltas",
+  "evidence": "its assessment, deltas, zones, sets",
   "why": "Asked about last week, Claude reviews the week still running (iso_week left out) or misses the per-session differences (detail left out)."
  },
  {

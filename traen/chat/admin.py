@@ -3,8 +3,8 @@ its ledger rows priced again.
 
 Counts and structure only, from the columns the read-only role may read (``traen.db.readonly_grants``): the
 thread's cap and this month's spend, the epochs (number, kind, model, the release's digest), the messages by
-kind, the turns by status, the latest reply's context size and the latest checks of a weekly review. Never a
-message's words.
+kind, the turns by status, the latest reply's context size, how often the evidence reviews were read and the latest
+checks of a weekly review. Never a message's words.
 """
 
 from __future__ import annotations
@@ -17,15 +17,19 @@ from sqlalchemy.orm import Session
 
 from traen.app import tools as app_tools
 from traen.chat import cap, store
+from traen.chat.check import PLAN_WRITES
 from traen.chat.request import context_tokens
 from traen.chat.tools import COACH_CALLER
 from traen.db.coach_chat_models import CoachEpoch, CoachMessage, CoachThread, CoachTurn
 from traen.db.cost_models import LLMCostEvent
 from traen.db.tool_call_models import ToolCall
-from traen.timezone import athlete_day, athlete_local
+from traen.timezone import athlete_day, athlete_local, naive_utc
 
 #: How many checked reviews ``status`` lists.
 CHECKS_SHOWN = 8
+#: The tool that reads a theme of the evidence reviews, and the days ``status`` counts its reads over.
+EVIDENCE_TOOL = "read_training_evidence"
+EVIDENCE_DAYS = 28
 
 
 def _cap_text(value: Decimal | None) -> str:
@@ -64,11 +68,34 @@ def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
         read, total = int(usage.get("cache_read_tokens") or 0), context_tokens(usage)
         share = f", {read / total:.0%} read from the cache" if total else ""
         lines.append(f"latest reply: context {total:,} tokens{share}")
+    lines.append(_evidence_line(s, thread, now=now))
     return lines + _check_lines(s, thread, now=now)
 
 
 def _counted(n: int, one: str) -> str:
     return f"{n} {one if n == 1 else one + 's'}"
+
+
+def _evidence_line(s: Session, thread: CoachThread, *, now: dt.datetime) -> str:
+    """Whether the coach reads the evidence reviews when it plans: its answered reads, and of the turns that changed
+    the plan, how many had read a theme before the first change. Which theme is not known: the call record keeps no
+    argument. A theme read in an earlier turn can still be in the coach's context, so the share is a floor."""
+    since = naive_utc(now - dt.timedelta(days=EVIDENCE_DAYS))
+    calls = s.execute(select(ToolCall.tool, ToolCall.called_at).where(
+        ToolCall.caller == COACH_CALLER, ToolCall.outcome == "ok", ToolCall.called_at >= since,
+        ToolCall.tool.in_([EVIDENCE_TOOL, *PLAN_WRITES])).order_by(ToolCall.called_at)).all()
+    turns = s.execute(select(CoachTurn.created_at, CoachTurn.finished_at).where(
+        CoachTurn.thread_id == thread.id, CoachTurn.created_at >= since)).all()
+    changed = informed = 0
+    for began, ended in turns:
+        tools = [tool for tool, at in calls if began <= at and (ended is None or at <= ended)]
+        first = next((n for n, tool in enumerate(tools) if tool in PLAN_WRITES), None)
+        if first is not None:
+            changed += 1
+            informed += EVIDENCE_TOOL in tools[:first]
+    reads = sum(tool == EVIDENCE_TOOL for tool, _ in calls)
+    return (f"evidence, the last {EVIDENCE_DAYS} days: {_counted(reads, 'theme')} read; "
+            f"{informed} of the {_counted(changed, 'turn')} that changed the plan read one first")
 
 
 def _check_lines(s: Session, thread: CoachThread, *, now: dt.datetime) -> list[str]:

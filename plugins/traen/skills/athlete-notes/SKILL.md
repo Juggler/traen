@@ -18,6 +18,9 @@ limits set on their training; the plan answers that question within them.
 2. Plan from the brief's training dose. Before a write that moves a week's dose, check the draft with
    plan_audit(draft=...). After a session write, read its dose: `changed` is what this write did to each week;
    correct what you did not mean.
+
+   Before you settle a block's shape, a key session's format, a taper, a race plan or a return after a gap, read
+   the training-evidence theme it rests on, and weigh it beside what this athlete's own record shows.
 3. Judge a key session before you plan the next one like it: did its key part do what the session was for? The
    brief names the key sessions done that nobody has assessed. Read the facts (`key_part` in
    week_review(detail=true) or activity_detail) against the session's purpose, not its status or score, write an
