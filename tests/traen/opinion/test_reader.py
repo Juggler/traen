@@ -15,6 +15,7 @@ from sqlalchemy import select
 from tests.traen.chat.fakes import FakeAnthropic, status_error, text, tool_call
 from tests.traen.opinion.scripted import CHOICE, DRAFT, POINT, REASONS, TOLD, VIEW, answer, asked, three_steps
 from traen.app import tools as app_tools
+from traen.app.mcp.toolspec import description_for
 from traen.chat import prompt
 from traen.config import get_settings
 from traen.db.context import use_athlete
@@ -138,6 +139,16 @@ def test_the_rule_grades_findings_as_the_evidence_skill_does():
 def test_every_decision_says_what_to_look_at(decision):
     said = reader.DECISIONS[decision]
     assert said.strip() and said in reader.first(asked(decision=decision), now=dt.datetime.now(dt.timezone.utc))
+
+
+def test_every_text_says_the_same_of_what_a_return_is():
+    """A runner who cycled through three injured weeks lost no training: named as a return in all three texts, or the
+    coach asks about a block, where "too little" can be a problem (E-S335, E-S228)."""
+    skill = (prompt.EVIDENCE_DIR.parents[1] / "athlete-notes" / "SKILL.md").read_text(encoding="utf-8")
+    for said in (reader.DECISIONS["return"], description_for(app_tools.ask_second_opinion), skill):
+        words = " ".join(said.split())
+        assert "about a week or more" in words and re.search(r"changed by illness or injury|illness or injury that "
+                                                             r"changed the plan", words)
 
 
 def test_the_marks_are_in_the_question():

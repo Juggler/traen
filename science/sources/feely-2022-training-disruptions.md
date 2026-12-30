@@ -9,7 +9,8 @@
 - **Read:** 2026-12-30, sport-science-reviewer, abstract only
 
 ## Key findings
-Gaps of 7 days or more went with a 5-8 % slower finish; 5.2 % when late in training, 4.4 % when early.
+Gaps of 7 days or more went with a 5-8 % slower finish; 5.2 % when late in training, 4.4 % when early. The full text
+(`interruptions.md`) gives 4.25 % for a gap of 7-13 days.
 
 ## Limits
 Why they stopped is unknown; other sports are not seen; only those who raced.

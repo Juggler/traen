@@ -41,12 +41,12 @@ def ask_second_opinion(
     told: Annotated[str, Field(max_length=MAX_WORDS, description=(
         "What the athlete or a clinician said that bears on it and traen does not hold, in their words."))] = "",
 ) -> dict:
-    """Asks another AI model for a second opinion on a training decision before you write it: a new block, a taper
-    for an event ranked A, or a return after about a week or more of lost training. It has not seen this conversation.
-    It reads traen and the evidence and writes down its own view, then sees your draft, and your reasons last. Ask
-    before put_plan_items and put_sessions: a plan already stored is the first thing it reads. It takes some minutes.
-    Returns {id, status}; second_opinion waits for it and returns it. One runs at a time, three in seven days, on the
-    coach's monthly budget; a refused call says why."""
+    """Asks a fresh AI reader, which may be the same model as you, for a second opinion on a training decision before
+    you write it: a new block, a taper for an event ranked A, or a return after about a week or more of training lost,
+    or changed by illness or injury. It has not seen this conversation. It reads traen and the evidence and writes
+    down its own view, then sees your draft, and your reasons last. Ask before put_plan_items and put_sessions: a plan
+    already stored is the first thing it reads. It takes some minutes. Returns {id, status}; second_opinion waits for
+    it and returns it. At most three in seven days, one at a time."""
     author = write_author()
     asked = Asked(decision=decision, starts_on=starts_on, ends_on=ends_on, draft=draft, told=told, reasons=reasons)
     with athlete_scope() as athlete_id:
@@ -66,9 +66,10 @@ def second_opinion(
     """Returns a second opinion, and records what you did with it. While it is still being read the call waits, and may
     come back with status queued or running: call again, or go on and read it later. It holds the reader's own view
     from before it saw your draft, its points, those your reasons settled, what it checked and what it could not. A
-    material point is one the reader holds to be a real problem, a choice another sound way to coach; no point is a
-    normal result. The reader can be wrong, and the decision is yours: kept, with why, is a full answer. Answer each
-    point; the athlete reads the points and your answers in the app."""
+    material point is one the reader holds to be a real problem, a choice another sound way to coach (short_of: raised
+    as a problem, but missing what one needs); no point is a normal result. The reader can be wrong, and the decision
+    is yours: kept, with why, is a full answer. Answer each point; the athlete reads the points and your answers in
+    the app."""
     author = write_author()
     with athlete_scope():
         with scoped_session() as s:

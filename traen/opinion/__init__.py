@@ -7,9 +7,10 @@ either. A reader that judges before it sees the coach's answer is pulled by it l
 the draft, and only then the reasons.
 
 **What it is not.** Not the check of the weekly review (``traen.chat.check``), which holds figures and promised edits to
-what is stored and says nothing of whether the coaching is good. Not an independent opinion either: two runs of one
-model share most of their errors (E-S332). And no result is claimed of it: one athlete's block cannot show whether a
-changed plan was better (E-S334). traen records what was raised, what was changed and why, and what to watch for.
+what is stored and says nothing of whether the coaching is good. Not an independent opinion either: models share
+many of their errors (E-S332), and this one is the in-app coach's own. And no result is claimed of it: one athlete's
+block cannot show whether a changed plan was better (E-S334). traen records what was raised, what was changed and why,
+and what to watch for.
 
 The modules:
 

@@ -8,11 +8,12 @@ to what the rule in ``traen.opinion.reader`` says and code can see:
 - a dose point gives the sport and both figures, completed and drafted;
 - a dose "too low" is no material point in a return or a taper, where less than the athlete could do is a choice;
 - an evidence point names a theme the reader opened in this reading, and a grade of Strong or Moderate;
-- at most one ``choice``;
+- at most one ``choice`` of the reader's own;
 - a point is withdrawn only for a fact, a record or a finding the reader names.
 
-A ``material`` point that misses one of these is kept as a ``choice``. That a point passes says nothing about whether
-it is right: the coach judges that. What bounds the tests is in E-S333.
+A point the reader called ``material`` that misses one of these is kept as a ``choice`` that says what it is short of
+(``short_of``), never dropped: a missing field is no reason to lose what may be a real problem. That a point passes says
+nothing about whether it is right: the coach judges that. What bounds the tests is in E-S333.
 """
 
 from __future__ import annotations
@@ -77,6 +78,12 @@ class Point(_Shape):
         except ValueError:
             return ""
 
+    @field_validator("theme")
+    @classmethod
+    def _a_themes_name(cls, value: str) -> str:
+        """The theme without its file's ending."""
+        return value.removesuffix(".md")
+
 
 class Withdrawal(_Shape):
     """A point the coach's reasons settled: its number, and what they gave that the reader did not have."""
@@ -130,7 +137,7 @@ SCHEMA: dict[str, Any] = _object(
         watch_by=_string("By when: an ISO date."),
         sport=_string("dose: the sport."),
         completed=_string("dose: what they completed, with its unit and weeks."),
-        drafted=_string("dose: what the draft asks for, in the same unit."),
+        drafted=_string("dose: what the draft asks for, in the same unit, and for how many weeks."),
         direction=_string("dose: too_much or too_little.", enum=["too_much", "too_little", ""]),
         theme=_string("evidence: the theme you opened."),
         grade=_string("evidence: the finding's grade.",
@@ -148,11 +155,13 @@ SCHEMA: dict[str, Any] = _object(
 
 class KeptPoint(BaseModel):
     """A point as traen keeps it and a coach reads it. ``n`` is its number in every later step; ``test`` is None on a
-    choice, and the fields a point does not use are None."""
+    choice, ``short_of`` says why a point the reader called material is not held as one (:func:`short_of`), and the
+    fields a point does not use are None."""
 
     n: int
     weight: Literal["material", "choice"]
     test: str | None = None
+    short_of: str | None = None
     about: str
     read: str
     stake: str
@@ -199,35 +208,43 @@ def kept_view(view: View) -> View:
                 key_sessions=_cut(view.key_sessions), unknown=listed(view.unknown))
 
 
-def is_material(point: Point, *, decision: str, opened: set[str]) -> bool:
-    """Whether a point the reader calls material meets what code can see of its test (the module docstring).
-    ``opened`` is the themes it read in this reading."""
-    if point.weight != "material" or point.test == "none" or not (point.about and point.read and point.watch):
-        return False
+def short_of(point: Point, *, decision: str, opened: set[str]) -> str | None:
+    """What a point the reader calls material is short of, by what code can see of its test (the module docstring);
+    None when it is short of nothing. ``opened`` is the themes it read in this reading."""
+    if point.test == "none":
+        return "it names no test"
+    if not point.watch:
+        return "it does not say what to watch for"
     if point.test == "dose":
-        too_little = point.direction == "too_little" and decision in EASY_DECISIONS
-        return bool(point.sport and point.completed and point.drafted and point.direction) and not too_little
+        if not (point.sport and point.completed and point.drafted and point.direction):
+            return "it does not give the sport, both figures and which way they differ"
+        if point.direction == "too_little" and decision in EASY_DECISIONS:
+            return "doing less than they could is a way to coach here"
     if point.test == "evidence":
-        return point.theme in opened and point.grade in FIRM_GRADES
-    return True
+        if point.theme not in opened:
+            return "the reader did not open the theme it names"
+        if point.grade not in FIRM_GRADES:
+            return "its finding is not graded Strong or Moderate"
+    return None
 
 
 def sift(points: list[Point], *, decision: str, opened: set[str]) -> list[KeptPoint]:
-    """The points as they are kept: the material ones that meet their test, then one choice, the reader's own before a
-    material point that did not. Numbered from 1; an entry that says nothing about the draft is left out."""
+    """The points as they are kept, numbered from 1: the material ones, then those called material that are short of
+    something, then one choice of the reader's own. An entry that says nothing about the draft is left out."""
     said = [p for p in points if p.about and p.read]
-    material = [p for p in said if is_material(p, decision=decision, opened=opened)]
-    others = sorted((p for p in said if p not in material), key=lambda p: p.weight != "choice")
-    kept = [*material[:MAX_POINTS], *others[:1]]
-    return [_kept(n, p, material=p in material) for n, p in enumerate(kept, 1)]
+    called = [(p, short_of(p, decision=decision, opened=opened)) for p in said if p.weight == "material"]
+    held = [*((p, short) for p, short in called if short is None), *((p, short) for p, short in called if short)]
+    kept = [*held[:MAX_POINTS], *[(p, None) for p in said if p.weight == "choice"][:1]]
+    return [_kept(n, p, short) for n, (p, short) in enumerate(kept, 1)]
 
 
-def _kept(n: int, p: Point, *, material: bool) -> KeptPoint:
+def _kept(n: int, p: Point, short: str | None) -> KeptPoint:
+    material = p.weight == "material" and short is None
     dose = f"{p.sport}: completed {p.completed}; draft {p.drafted}" if p.sport and p.completed and p.drafted else None
     evidence = f"{p.theme} ({p.grade})" if p.theme and p.grade else None
     return KeptPoint(
-        n=n, weight="material" if material else "choice", test=p.test if material else None, about=_cut(p.about),
-        read=_cut(p.read), stake=_cut(p.stake), smallest_change=_cut(p.smallest_change) or None,
+        n=n, weight="material" if material else "choice", test=p.test if material else None, short_of=short,
+        about=_cut(p.about), read=_cut(p.read), stake=_cut(p.stake), smallest_change=_cut(p.smallest_change) or None,
         watch=_cut(p.watch) or None, watch_by=dt.date.fromisoformat(p.watch_by) if p.watch_by else None,
         dose=_cut(dose) if dose else None, evidence=evidence)
 

@@ -55,9 +55,11 @@ reading is not enough.
 3. dose. The draft asks for a step up that nothing they have completed supports; or, in a block, it holds them well \
 below what they have been absorbing, for longer than a reduced dose is known to keep fitness, with no reason in the \
 plan, the goal or the record. Give both figures, completed and drafted, for that sport: hours or distance a week, the \
-longest session, or hard sessions a week. After a gap, give the weeks before it and the weeks since. A steady build \
-past their best is not such a step. No study sets a limit for a weekly increase, so a percentage, the 10 % rule, an \
-acute:chronic ratio or a flag in traen's audit is no reason by itself. In a return, a taper or an easy week, less than \
+longest session, or hard sessions a week. After a gap, the weeks before it support less the \
+longer it was: give those weeks, the gap and the weeks since. A steady build past their best is not such a step. No \
+study sets a limit for a weekly increase, so a percentage, the 10 % rule or an acute:chronic ratio is no reason by \
+itself. A long-run flag in traen's audit is worth reading and is no reason by itself either: most injuries follow \
+runs that were not flagged. In a return, a taper or an easy week, less than \
 they could do is a `choice`.
 4. purpose. Nothing in the draft trains what it says it is for, or what the event asks in that sport; or the athlete's \
 own record shows that a key session fails when it is placed as the draft places it.
@@ -81,7 +83,7 @@ and by when."""
 
 _SYSTEM = """\
 You give a second opinion on one decision in an athlete's training, before their coach writes it into the plan. The \
-coach is another AI model. It works in traen, the app that holds the athlete's training data and plan, and it asks \
+coach is an AI model too. It works in traen, the app that holds the athlete's training data and plan, and it asks \
 you because you have not seen its conversation with the athlete. You only read. The coach decides, and the athlete \
 can read what you write.
 

@@ -56,8 +56,10 @@ class OpinionRunner:
         store.CLOSING.clear()
         if not self.settings.coach_sweep:
             return
-        loop = asyncio.get_running_loop()
-        store.tell(partial(loop.call_soon_threadsafe, self.spawn))
+        # In the app's own context: the asking call's would come along, its Stop among it (``use_given_up``), and a
+        # reader whose asker has stopped is refused its data queries.
+        home = detached_context()
+        store.tell(partial(asyncio.get_running_loop().call_soon_threadsafe, self.spawn, context=home))
         self._sweeper = asyncio.create_task(self._sweep_forever(), context=detached_context())
 
     def stop_waiting(self) -> None:

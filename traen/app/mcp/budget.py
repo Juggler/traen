@@ -64,7 +64,7 @@ PER_TOOL_CAPS: dict[str, int] = {
     "wellness": 1_100,
     # The second opinion (roadmap idea 22). Asking has six fields that only their descriptions keep apart: the draft
     # without its reasons, the reasons, and what the athlete said. Reading says what a point's two weights mean and that
-    # the decision stays the coach's, and carries the answers' schema. 1,578 and 1,326 measured.
+    # the decision stays the coach's, and carries the answers' schema. 1,596 and 1,386 measured.
     "ask_second_opinion": 1_600,
     "second_opinion": 1_400,
 }

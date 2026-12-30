@@ -46,12 +46,14 @@ from traen.coach.items.brief import (
     KEY_HEADING,
     LEFT_OUT_KEPT_AIMS,
     LINE_MAX,
+    OPINIONS_CUT,
     STANDING_HEADING,
     WEEKS_HEADING,
     build_brief,
 )
 from traen.coach.items.write import put_items
 from traen.db.interactions_models import AthleteInput
+from traen.db.second_opinion_models import SecondOpinion
 from traen.db.session import session_scope
 from traen.db.tool_call_models import ToolCall
 from traen.enums import SportType
@@ -679,6 +681,49 @@ def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine,
                                "11-29 2 · daily made up")
     assert lines[1].startswith(f"{ids['long run']} check-in on run/long days · no answer today · last 7 days: none · ")
     assert lines[2].startswith(f"{ids['ride']} check-in on bike/sweet_spot days · last 7 days: 11-24 text · ride ")
+
+
+def _opinions_at_their_most(engine) -> None:
+    """Three opinions in a week, each with two points kept and a day to watch by, and the longest texts kept."""
+    point = {"weight": "material", "about": "x", "read": "x", "stake": "x", "watch": _text(900),
+             "watch_by": "2026-12-20"}
+    with session_scope(engine) as s:
+        for n in range(3):
+            s.add(SecondOpinion(
+                id=f"o_00000000000{n}", caller="mcp", decision="block", starts_on=PEAK, ends_on=dt.date(2026, 12, 20),
+                asked={}, status="done", report={"points": [{"n": 1, **point}, {"n": 2, **point}]},
+                created_at=dt.datetime.combine(PEAK, dt.time(8)),
+                answers=[{"point": p, "did": "kept", "why": "x"} for p in (1, 2)]))
+
+
+@pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
+def test_second_opinions_never_push_the_goals_and_the_phase_out(engine, labelled):
+    """On the largest day they are left out and named; the never-cut part is what it was without them."""
+    with session_scope(engine) as s:
+        seed_peak_fixture(s, labelled=labelled, phase_ends=MAX_PHASE_ENDS, phase_title=_text(120),
+                          illness_onset="2026-11-26")
+    _plan_at_its_largest(engine)
+    before = _brief(engine, PEAK, key_reader=_key_sessions_at_their_largest)
+    _opinions_at_their_most(engine)
+    after = _brief(engine, PEAK, key_reader=_key_sessions_at_their_largest)
+    assert after.cut == before.cut and after.chars <= DEFAULT_CHARS and not after.over_budget
+    assert "hypotheses, second opinions, drift, last changes" in after.text and "o_0000" not in after.text
+    for heading in ("goals", "current phase"):
+        assert (f"\n== {heading} ==\n" in after.text) == (f"\n== {heading} ==\n" in before.text)
+
+
+def test_second_opinions_are_cut_to_their_count_before_the_hypotheses(engine):
+    with session_scope(engine) as s:
+        seed_item(s, "i_aaaaaaaaaaa1", {**MINIMAL["phase"], "starts_on": "2026-11-16", "ends_on": "2026-12-20"})
+    _opinions_at_their_most(engine)
+    whole = _brief(engine, PEAK)
+    head, *lines = _section(whole.text, "second opinions").splitlines()
+    assert head == "0 points without an answer, 6 to watch; second_opinion(id) returns each whole"
+    assert len(lines) == 6 and all(len(line) == 2 * LINE_MAX for line in lines)
+    assert lines[0].startswith("by 2026-12-20 o_000000000000 point 1, kept · watch for: ")
+    cut = _brief(engine, PEAK, max_chars=whole.chars - 1_500)
+    assert OPINIONS_CUT in cut.cut and "hypotheses to one line each" not in cut.cut
+    assert _section(cut.text, "second opinions") == head and OPINIONS_CUT in cut.text
 
 
 # ── the order and what each part holds ───────────────────────────────────────

@@ -19,7 +19,7 @@ from tests.traen.chat.fakes import After, FakeAnthropic, Hold, status_error
 from tests.traen.opinion.scripted import CHOICE, DRAFT, POINT, REASONS, TOLD, answer, asked, three_steps
 from traen.app import tools as app_tools
 from traen.app.mcp.toolspec import build_specs
-from traen.app.surface import use_given_up, use_tool_caller
+from traen.app.surface import given_up, use_given_up, use_tool_caller
 from traen.chat import store as chat_store
 from traen.coach.items import brief as brief_module
 from traen.config import get_settings
@@ -296,16 +296,30 @@ async def test_a_process_that_died_is_taken_over_when_stale_and_given_up_after_t
     assert (await _swept()).requests == [] and _read()["error"] == "gave_up"
 
 
-async def test_the_app_starts_a_question_the_moment_it_is_stored(athlete):
+async def test_the_app_starts_a_question_the_moment_it_is_stored(athlete, monkeypatch):
+    """And reads on when the coach's turn that asked is stopped: a tool that sees its caller gone gives up a wait."""
+    seen: list[bool] = []
+    run = runner_module.reader.run
+
+    async def noting(*args, **kw):
+        seen.append(given_up())
+        return await run(*args, **kw)
+
+    monkeypatch.setattr(runner_module.reader, "run", noting)
     runner, _ = _runner(*three_steps(POINT))
     runner.start()
+
+    def stopped_after_asking() -> dict:
+        with use_given_up(lambda: True):
+            return _ask()
+
     try:
-        held = await asyncio.to_thread(_ask)
+        held = await asyncio.to_thread(stopped_after_asking)
         for _ in range(500):
             if _row(athlete, held["id"]).status == "done":
                 break
             await asyncio.sleep(0.01)
-        assert _row(athlete, held["id"]).status == "done"
+        assert _row(athlete, held["id"]).status == "done" and seen == [False]
     finally:
         await runner.shutdown(timeout=5)
 
@@ -386,21 +400,27 @@ def _open_matters(athlete, *, on: dt.date | None = None) -> list[str]:
 async def test_the_brief_keeps_what_the_coach_left_open(athlete):
     by = dt.date.today() + dt.timedelta(days=20)
     held = _ask()
+    assert _open_matters(athlete) == []
     await _swept(*three_steps({**POINT, "watch_by": by.isoformat()}, CHOICE))
-    about = f"{held['id']} second opinion on the block from {asked().starts_on}"
-    assert _open_matters(athlete) == [f"{about} · no answer to point 1, 2"]
+    returns = "second_opinion(id) returns each whole"
+    assert _open_matters(athlete) == [
+        f"2 points without an answer, 0 to watch; {returns}",
+        f"{held['id']} on the block from {asked().starts_on} · no answer to point 1, 2"]
     _read(held["id"], answers=[{"point": 1, "did": "kept", "why": "x"}, {"point": 2, "did": "changed", "why": "x"}])
-    kept = f"by {by} {held['id']} point 1, kept · watch for: {POINT['watch']}"
-    assert _open_matters(athlete) == _open_matters(athlete, on=by + opinions.WATCH_AFTER) == [kept]
+    kept = [f"0 points without an answer, 1 to watch; {returns}",
+            f"by {by} {held['id']} point 1, kept · watch for: {POINT['watch']}"]
+    assert _open_matters(athlete) == _open_matters(athlete, on=by + opinions.WATCH_AFTER) == kept
     assert _open_matters(athlete, on=by + opinions.WATCH_AFTER + dt.timedelta(days=1)) == []
 
 
-async def test_an_old_unanswered_point_is_let_go(athlete):
-    _ask()
-    await _swept(*three_steps(POINT))
-    today = athlete_today()
-    assert _open_matters(athlete, on=today + opinions.UNANSWERED_FOR) != []
-    assert _open_matters(athlete, on=today + opinions.UNANSWERED_FOR + dt.timedelta(days=1)) == []
+async def test_an_unanswered_point_is_asked_after_then_only_a_problem_is_watched(athlete):
+    by = dt.date.today() + dt.timedelta(days=30)
+    held = _ask()
+    await _swept(*three_steps({**POINT, "watch_by": by.isoformat()}, {**CHOICE, "watch_by": by.isoformat()}))
+    last = athlete_today() + opinions.UNANSWERED_FOR
+    assert "no answer to point 1, 2" in _open_matters(athlete, on=last)[1]
+    _, *after = _open_matters(athlete, on=last + dt.timedelta(days=1))
+    assert after == [f"by {by} {held['id']} point 1, not answered · watch for: {POINT['watch']}"]
 
 
 @pytest.mark.parametrize(("caller", "told"), [("coach", True), ("mcp", True), ("opinion", False)])

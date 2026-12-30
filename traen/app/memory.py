@@ -415,7 +415,7 @@ def _answers(s: Session, questions: list[Question]) -> dict[str, list[MemoryAnsw
 DECISION_WORDS = {"block": "A training block", "taper": "A taper", "return": "A return to training"}
 DID_WORDS = {"changed": "Changed the plan", "partly": "Changed part of it", "kept": "Kept the plan"}
 #: Who read it: said on every opinion, as a reading by a model is easily taken for more.
-READ_BY = "An AI model that had not seen the conversation"
+READ_BY = "An AI model that had not seen the conversation. It can be wrong."
 
 
 def _opinion(row: SecondOpinion, words: _Words) -> MemoryEntry:
@@ -434,7 +434,7 @@ def _opinion(row: SecondOpinion, words: _Words) -> MemoryEntry:
     for p in standing:
         did = answers.get(p.n)
         by = f", by {words.day(p.watch_by)}" if p.watch_by else ""
-        field("Problem" if p.weight == "material" else "Another way", p.about)
+        field("Problem raised" if p.weight == "material" else "Weaker point" if p.short_of else "Another way", p.about)
         field("Rests on", p.read, p.dose, p.evidence)
         field("At stake", p.stake)
         field("Could change", p.smallest_change)
@@ -456,12 +456,14 @@ def _opinion(row: SecondOpinion, words: _Words) -> MemoryEntry:
     field("The reasons", row.asked.get("reasons"))
     field("Passed on", row.asked.get("told"))
     field("Read by", READ_BY)
-    counts = [(sum(p.weight == "material" for p in standing), "problem", "problems"),
-              (sum(p.weight == "choice" for p in standing), "other way to do it", "other ways to do it")]
-    found = " and ".join(f"{n} {one if n == 1 else more}" for n, one, more in counts if n)
+    counts = [(sum(p.weight == "material" for p in standing), "problem raised", "problems raised"),
+              (sum(p.short_of is not None for p in standing), "weaker point", "weaker points"),
+              (sum(p.weight == "choice" and not p.short_of for p in standing), "other way to do it", "")]
+    found = ", ".join(f"{n} {one if n == 1 else more}" for n, one, more in counts if n)
+    nothing = "All it raised was settled by your coach's reasons" if points else "No problem raised"
     body = {"queued": "Waiting to be read", "running": "Being read",
             "failed": "It could not be finished. Your coach goes on without it."}.get(
-                row.status, _capital(found) if found else "No problem found")
+                row.status, found or nothing)
     unanswered = sum(p.n not in answers for p in standing)
     return MemoryEntry(
         id=row.id, kind="second_opinion", title=DECISION_WORDS[row.decision], body=body,

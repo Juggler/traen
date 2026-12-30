@@ -1,6 +1,6 @@
 """What code holds of a second opinion's points (``traen.opinion.report``): a point is material only where what it rests
-on can be seen, at most one other way to coach is kept, and a point is withdrawn only for something new the reader
-names. Invented points only."""
+on can be seen, one short of that is kept and says so, at most one other way to coach is kept, and a point is withdrawn
+only for something new the reader names. Invented points only."""
 
 from __future__ import annotations
 
@@ -22,35 +22,41 @@ def point(**over) -> Point:
 
 DOSE = {"test": "dose", "sport": "run", "completed": "31 km a week over 6 weeks", "drafted": "52 km in week 1",
         "direction": "too_much"}
-EVIDENCE = {"test": "evidence", "theme": "taper", "grade": "Moderate"}
+EVIDENCE = {"test": "evidence", "theme": "taper-racing", "grade": "Moderate"}
 
 
-@pytest.mark.parametrize(("over", "decision", "weight"), [
-    ({}, "block", "material"),
-    ({"watch": ""}, "block", "choice"),  # nothing would show who was right
-    ({"test": "none"}, "block", "choice"),
-    (DOSE, "block", "material"),
-    ({**DOSE, "completed": ""}, "block", "choice"),  # a dose needs both figures
-    ({**DOSE, "sport": ""}, "block", "choice"),
-    ({**DOSE, "direction": "too_little"}, "block", "material"),
-    ({**DOSE, "direction": "too_little"}, "return", "choice"),  # going easier than it could is a way to coach
-    ({**DOSE, "direction": "too_little"}, "taper", "choice"),
-    (EVIDENCE, "taper", "material"),
-    ({**EVIDENCE, "grade": "Weak"}, "taper", "choice"),
-    ({**EVIDENCE, "grade": "Disputed"}, "taper", "choice"),
-    ({**EVIDENCE, "theme": "strength"}, "taper", "choice"),  # a theme it never opened
-    ({"weight": "choice"}, "block", "choice"),
+@pytest.mark.parametrize(("over", "decision", "short"), [
+    ({}, "block", None),
+    ({"watch": ""}, "block", "what to watch for"),
+    ({"test": "none"}, "block", "names no test"),
+    (DOSE, "block", None),
+    (DOSE, "return", None),  # too much is a problem in every decision
+    (DOSE, "taper", None),
+    ({**DOSE, "completed": ""}, "block", "both figures"),
+    ({**DOSE, "sport": ""}, "block", "the sport"),
+    ({**DOSE, "direction": ""}, "return", "which way they differ"),
+    ({**DOSE, "direction": "too_little"}, "block", None),
+    ({**DOSE, "direction": "too_little"}, "return", "a way to coach here"),
+    ({**DOSE, "direction": "too_little"}, "taper", "a way to coach here"),
+    (EVIDENCE, "taper", None),
+    ({**EVIDENCE, "theme": "taper-racing.md"}, "taper", None),  # the file's name is the theme's
+    ({**EVIDENCE, "grade": "Weak"}, "taper", "not graded"),
+    ({**EVIDENCE, "grade": "Disputed"}, "taper", "not graded"),
+    ({**EVIDENCE, "theme": "strength"}, "taper", "did not open"),
 ])
-def test_a_point_is_material_only_where_its_ground_can_be_seen(over, decision, weight):
-    (kept,) = sift([point(**over)], decision=decision, opened={"taper"})
-    assert kept.weight == weight and (kept.test is not None) == (weight == "material")
+def test_a_point_is_material_only_where_its_ground_can_be_seen(over, decision, short):
+    """And one that is not is kept, saying what it is short of: a missing field never loses what may be a problem."""
+    (kept,) = sift([point(**over)], decision=decision, opened={"taper-racing"})
+    assert (kept.weight, kept.test is None) == (("material", False) if short is None else ("choice", True))
+    assert (kept.short_of is None) if short is None else (short in kept.short_of)
 
 
-def test_one_choice_at_most_and_the_readers_own_before_a_point_that_missed_its_test():
-    kept = sift([point(watch="", about="missed"), point(weight="choice", test="none", about="own"),
+def test_one_choice_of_the_readers_own_and_every_point_it_called_material():
+    kept = sift([point(watch="", about="short"), point(weight="choice", test="none", about="own"),
                  point(weight="choice", test="none", about="second"), point(about="real")],
                 decision="block", opened=set())
-    assert [(p.n, p.weight, p.about) for p in kept] == [(1, "material", "real"), (2, "choice", "own")]
+    assert [(p.n, p.weight, p.about, p.short_of is None) for p in kept] == [
+        (1, "material", "real", True), (2, "choice", "short", False), (3, "choice", "own", True)]
 
 
 def test_a_point_that_names_nothing_is_left_out_and_long_ones_are_cut():

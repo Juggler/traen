@@ -2,9 +2,10 @@
 the coach kept its plan (``traen.opinion`` writes them; its tools give the whole).
 
 A point answered ``changed`` asks nothing more: the plan holds what came of it. One ``partly`` answered or ``kept``
-keeps what the reader said would show it was right, until :data:`WATCH_AFTER` past the day it named, so that the coach
-that reads the brief weeks later looks for it. The reader itself is never shown any of this (``traen.coach.items.brief``
-leaves it out): it would judge the next plan by an earlier reading of the last.
+keeps what the reader said to watch for, until :data:`WATCH_AFTER` past the day it named, so that the coach that reads
+the brief weeks later looks for it; so does a material point nobody answered, once it is no longer asked after. The
+reader itself is never shown any of this (``traen.coach.items.brief`` leaves it out): it would judge the next plan by
+an earlier reading of the last.
 """
 
 from __future__ import annotations
@@ -55,12 +56,14 @@ def still_open(s: Session, today: dt.date) -> tuple[list[Unanswered], list[Watch
         did = {one["point"]: one["did"] for one in row.answers}
         points = [p for p in row.report["points"] if not p.get("withdrawn_because")]
         left = tuple(p["n"] for p in points if p["n"] not in did)
-        if left and athlete_day(row.created_at) + UNANSWERED_FOR >= today:
+        asked_after = bool(left) and athlete_day(row.created_at) + UNANSWERED_FOR >= today
+        if asked_after:
             unanswered.append(Unanswered(row.id, row.decision, row.starts_on, left))
         for p in points:
-            if did.get(p["n"]) not in ("kept", "partly") or not p.get("watch"):
+            let_go = p["n"] in left and p["weight"] == "material" and not asked_after
+            if not (let_go or did.get(p["n"]) in ("kept", "partly")) or not p.get("watch"):
                 continue
             by = dt.date.fromisoformat(p["watch_by"]) if p.get("watch_by") else row.ends_on
             if today <= by + WATCH_AFTER:
-                watches.append(Watch(row.id, p["n"], did[p["n"]], p["watch"], by))
+                watches.append(Watch(row.id, p["n"], did.get(p["n"], "not answered"), p["watch"], by))
     return unanswered, sorted(watches, key=lambda w: (w.by, w.opinion_id, w.point))

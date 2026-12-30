@@ -450,12 +450,12 @@ def test_a_second_opinion_shows_every_point_and_what_the_coach_did(mine):
                       withdrawn=1, kept=1)
     entry = _entry(_read(mine), "o_1")
     assert (entry.title, entry.body, entry.state, entry.in_use) == (
-        "A training block", "1 problem and 1 other way to do it", "1 not answered", True)
+        "A training block", "1 problem raised, 1 other way to do it", "1 not answered", True)
     assert (entry.on, entry.until) == (TODAY, TODAY + dt.timedelta(days=28))
     point_labels = ["Rests on", "At stake", "Could change", "Watch for", "Your coach"]
     assert [f.label for f in entry.fields] == [
-        "Problem", *point_labels, "Another way", *point_labels, "Settled", "Its own view", "Would ask", "Checked",
-        "Could not check", "Asked by", "The draft", "The reasons", "Passed on", "Read by"]
+        "Problem raised", *point_labels, "Another way", *point_labels, "Settled", "Its own view", "Would ask",
+        "Checked", "Could not check", "Asked by", "The draft", "The reasons", "Passed on", "Read by"]
     said = [f.text for f in entry.fields]
     assert said[1].startswith("SAYS the rule “No hills”") and said[4] == "SAYS watch, by Wed 9 Dec"
     assert (said[5], said[11]) == ("Kept the plan: SAYS why", "No answer yet")
@@ -464,12 +464,32 @@ def test_a_second_opinion_shows_every_point_and_what_the_coach_did(mine):
         assert text in shown, text
 
 
+def _said(**over) -> dict:
+    return {"n": 1, "weight": "choice", "test": None, "about": "x", "read": "x", "stake": "x", **over}
+
+
+NO_POINTS = {"own_view": {"stands": "x", "aim": "", "load": "", "key_sessions": "", "unknown": []}, "points": [],
+             "checked": [], "not_verified": []}
+
+
+@pytest.mark.parametrize(("points", "body", "first"), [
+    ([_said(short_of="it names no test")], "1 weaker point", "Weaker point"),
+    # Settled by the reasons is not the same as nothing raised.
+    ([_said(withdrawn_because="fact: x")], "All it raised was settled by your coach's reasons", "Settled"),
+])
+def test_a_second_opinion_says_no_more_than_was_raised(mine, points, body, first):
+    with session_scope(mine) as session:
+        _seed_opinion(session, "o_1", starts=TODAY, days=20, report={**NO_POINTS, "points": points})
+    entry = _entry(_read(mine), "o_1")
+    assert (entry.body, entry.fields[0].label) == (body, first)
+    assert entry.fields[-1].text.endswith("It can be wrong.")
+
+
 @pytest.mark.parametrize(("values", "body", "labels"), [
     ({"status": "queued"}, "Waiting to be read", ["Asked by", "The draft", "The reasons", "Passed on", "Read by"]),
-    ({"status": "failed", "error": "overloaded"}, "It could not be finished. Your coach goes on without it.", None),
-    ({"status": "done", "report": {"own_view": {"stands": "x", "aim": "", "load": "", "key_sessions": "",
-                                                "unknown": []}, "points": [], "checked": [], "not_verified": []}},
-     "No problem found", None),
+    ({"status": "failed", "error": "internal"},
+     "It could not be finished. Your coach goes on without it.", None),
+    ({"status": "done", "report": NO_POINTS}, "No problem raised", None),
 ])
 def test_a_second_opinion_without_points_says_how_it_ended(mine, values, body, labels):
     with session_scope(mine) as session:
