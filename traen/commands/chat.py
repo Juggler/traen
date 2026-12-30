@@ -22,7 +22,8 @@ chat_app = typer.Typer(no_args_is_help=True)
 @chat_app.command("status")
 def status() -> None:
     """Print the athlete's chat as counts: the cap and this month's spend, the epochs, the messages by kind, the
-    turns by status, the latest reply's context size and the latest checks of a weekly review. Read-only."""
+    turns by status, the latest reply's context size, how often the evidence reviews were read and the latest checks
+    of a weekly review. Read-only."""
     import datetime as dt
 
     from traen.chat import admin

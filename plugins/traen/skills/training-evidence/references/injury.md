@@ -1,9 +1,10 @@
-# Injury risk and durability
+# Injury risk
 
-Reviewed: 2026-12-10, from about 320 PubMed records (44 read in full): overuse injury and durability in amateur
-endurance athletes. Contents: in short; running load; who gets injured; early warning signs; strength work; durability;
-shoes and surfaces; triathlon, age and the return; predicting injury for one person; tested and not shown to work;
-untested; where the evidence stops.
+Reviewed: 2026-12-30, from about 320 PubMed records (44 read in full): overuse injury in amateur endurance athletes.
+What strength work does for performance, tendon and bone is in `references/strength.md`, output late in a session in
+`references/durability-multisport.md`. Contents: in short; running load; who gets injured; early warning signs;
+strength work and injury; shoes and surfaces; triathlon, age and the return; predicting injury for one person; tested
+and not shown to work; untested; where the evidence stops.
 
 ## In short
 
@@ -15,14 +16,13 @@ untested; where the evidence stops.
 3. **Moderate.** Per kilometre, runners who ran more often were injured less (self-reported frequency, unadjusted).
 4. **Moderate.** The athlete's own report of a problem while still training carries the most signal found; no watch
    signal has a shown link to a later overuse injury.
-5. **Moderate.** Strength training cut injuries to about a third across sports, but not significantly in the light
-   programmes tested in runners; heavy strength work, untested against injury, improves economy a little.
-6. **Moderate.** Threshold power or speed and critical power fell 5-10 % over 1.5 to 2.5 hours, with large differences
-   between people; carbohydrate taken during the session lessened the fall.
-7. **Moderate.** No shoe type is shown to prevent running injury; prescribing shoes by foot posture probably made
+5. **Moderate.** Strength training cut injuries to about a third across sports. In novice runners one supervised hip
+   and core programme lowered them by about a third; the supervised ankle and foot programme beside it did not, nor did
+   unsupervised ones; heavy strength work is untested against injury.
+6. **Moderate.** No shoe type is shown to prevent running injury; prescribing shoes by foot posture probably made
    little or no difference (three military trials).
-8. **Moderate.** No injury model is validated for one person.
-9. **Weak.** Return-to-running guidance is expert opinion; in football the re-injury risk stayed raised for weeks after
+7. **Moderate.** No injury model is validated for one person.
+8. **Weak.** Return-to-running guidance is expert opinion; in football the re-injury risk stayed raised for weeks after
    return.
 
 ## Running load
@@ -90,58 +90,19 @@ untested; where the evidence stops.
   PMID 35484131).
 - **Weak.** In men, low energy availability may lower testosterone and libido while weight stays stable (narrative
   review, track and field; Melin 2019, PMID 30632422).
+- **Moderate.** Fatigue lengthens contact time and raises tibial acceleration while cadence and stiffness fall (68
+  studies of runners, mostly lab; Apte 2021, PMID 34512370); a link from these changes to injury is not shown.
 
-## Strength work
+## Strength work and injury
 
 - **Moderate.** Across sports, strength training cut injuries to about a third (RR 0.315, 0.207-0.480; 25 trials, 26,610
   people, mostly not endurance athletes; Lauersen 2014, PMID 24100287).
-- **Weak.** In runners, protection appeared only with supervision (3 small trials, post hoc; Wu 2024, PMID 38261240) and
-  in one foot-core trial of 118 recreational runners, controls 2.42 times as likely to be injured (Taddei 2020,
-  PMID 33156692).
-- **Moderate.** Heavy loads (80 % of one-repetition maximum or more) improved running economy a little (ES −0.27)
-  where submaximal and isometric loading did not, plyometrics too at slower speeds (31 studies, 652 runners;
-  Llanos-Lagos 2024, PMID 38165636); strength work improved cycling then running economy in 25 long-distance
-  triathletes (Luckin-Baldwin 2021, PMID 33571959).
-- **Moderate.** Late in long sessions, after 10-12 weeks of heavy work: 5-minute power after 185 minutes of cycling rose
-  from 371 to 400 W (20 well-trained cyclists; Rønnestad 2011, PMID 19903319); a 5-minute run after 1.5 hours rose 4.7 %
-  (19 female duathletes; Vikmoen 2017, PMID 28292885); oxygen cost at 90 minutes changed −2.1 % against +0.6 % (28
-  well-trained male runners; Zanini 2025, PMID 40016936).
-- **Weak.** One session a week, after 12 weeks of heavy work twice a week, kept strength through 13 weeks of
-  competition (well-trained cyclists, 6 per group; Rønnestad 2010, PMID 20799042) and up to 32 weeks while the relative
-  load held (narrative review, general populations; Spiering 2021, PMID 33629972); 8 weeks without it lost the gains (7
-  elite cyclists; Rønnestad 2016, PMID 26641569).
-- **Weak.** Carry-over depends on the session: 6 hours after heavy sessions, economy held but time to exhaustion
-  above threshold fell (15 trained male runners; Doma & Deakin 2014, PMID 24533516); 100 drop jumps cut a 30-minute
-  running time trial 4 % at 48 hours (30 runners; Marcora & Bosio 2007, PMID 17346288). No cut-off in hours holds for
-  one person.
-- **Moderate.** Tendon stiffened most under heavy loads: SMD 0.90 above about 70 % of maximum against 0.04 below (5
-  interventions; 27 studies, 264 healthy adults aged 18-50; Bohm 2015, PMID 27747846); a larger meta-analysis found a
-  moderate rise below 70 % too (0.74), a clearer split by tendon strain, and less over age 60 (0.40 against 0.91; 61
-  studies, 763 people; Lazarczuk 2022, PMID 35657492).
-- **Weak.** 84.2 % of 19 male master cyclists had osteopenia or osteoporosis; weight or impact training went with less
-  loss over 7 years (Nichols & Rauh 2011, PMID 20581701).
-
-## Durability
-
-- **Moderate.** Critical power fell about 9 % at 2 hours of heavy cycling (16 trained cyclists; Clark 2019,
-  PMID 31295069); first-threshold power about 10 % after 2 hours, heart rate there rising 9-10 bpm (14 cyclists and
-  triathletes; Stevenson 2022, PMID 36127418); first-threshold running speed 5-6 % over 90 minutes (31 recreational
-  runners; Nuuttila 2025, PMID 39384626). Individual falls ran from under 1 % to about a third (review; Jones 2024,
-  PMID 37606604).
-- **Moderate.** Carbohydrate during the session lessened the fall: 60 g an hour kept critical power (Clark 2019,
-  PMID 31295069); 15 g an hour kept first-threshold power over 150 minutes (13 cyclists and triathletes; Iten 2026,
-  PMID 43037275); with it first-threshold power fell 3 % against 6 % without (significant), a 5-minute test 4 ± 3 %
-  against 10 ± 10 % (not significantly different; 12 cyclists and triathletes; Dudley-Rode 2025, PMID 39709586).
-- **Weak.** Reading it: changes in VO2max and thresholds over two 2.5-hour runs repeated poorly (ICC 0.07-0.36; 26
-  well-trained runners; Malinen 2026, PMID 42050344); heart rate at a fixed power before and after a long ride tracked
-  threshold loss under controlled feeding (r −0.76; 51 trained cyclists; Rothschild 2025, PMID 40402269), while drift in
-  a fixed-speed run did not (Nuuttila 2025, PMID 39384626). No agreed size marks deterioration, and fuelling and
-  environment move it (methods review; Hunter 2025, PMID 40150840).
-- **Weak.** What builds it: 13 men with regular 90-minute runs lost less economy over 90 minutes than 13 without (+3.1 %
-  against +6.0 %, cross-sectional; Zanini 2026, PMID 40878015); in 35 untrained adults low- and high-intensity training
-  helped alike and modestly (Matomäki 2023, PMID 36875044).
-- **Moderate.** Fatigue lengthens contact time and raises tibial acceleration while cadence and stiffness fall (68
-  studies of runners, mostly lab; Apte 2021, PMID 34512370); a link from these changes to injury is not shown.
+- **Moderate.** In 325 novice runners (245 women) supervised hip and core work before runs lowered leg injuries over 24
+  weeks (HR 0.66, 0.45-0.97) and substantial overuse problems (prevalence ratio 0.48, 0.27-0.90) against stretching;
+  ankle and foot work did not, and went with more acute injuries (HR 3.60, 1.20-10.86; Leppänen 2024, PMID 38724071).
+- **Weak.** Elsewhere in runners, protection appeared only with supervision (3 small trials, post hoc; Wu 2024,
+  PMID 38261240) and in one foot-core trial of 118 recreational runners, controls 2.42 times as likely to be injured
+  (Taddei 2020, PMID 33156692).
 
 ## Shoes and surfaces
 
@@ -178,13 +139,10 @@ untested; where the evidence stops.
   36.8 % in Ironman-distance athletes (British national squad, retrospective; Vleck 2010, PMID 20042924).
 - **Weak.** Masters cyclists (about 45-56) recovered measured performance as fast as young ones but reported more
   soreness and fatigue (9 against 9; Fell 2008, PMID 18427425; 9 against 8; Borges 2018, PMID 29843564).
-- **Moderate.** Over 6 weeks deep-water running kept VO2max and threshold (16 trained male runners; Wilber 1996,
-  PMID 8871917), and water running or cycling kept 2-mile time as well as running did (32 trained adults aged 18-26;
-  Eyestone 1993, PMID 8427367); none measured tissue tolerance, longer breaks or masters athletes. The cost of full
-  rest: references/illness.md.
 - **Weak.** Return guidance is expert opinion (scoping review, 50 sources on tibial bone stress injury): walk-run,
   alternate days, distance before speed; the 10 % rule has "no empirical research providing validation" and pain is "the
-  only metric available" (George 2024, PMID 39141251).
+  only metric available" (George 2024, PMID 39141251). Training that replaces running meanwhile:
+  `references/durability-multisport.md`; what full rest costs: `references/interruptions.md`.
 - **Moderate.** In football, strain recurrence was highest in the first match back and raised for 15 weeks (3,647
   strains, professional Australian football; Orchard 2020, PMID 32024646); after an overuse calf injury re-injury risk
   peaked about 3 weeks after return (German professional football; Zhang 2026, PMID 42433474). No running cohort has
@@ -219,8 +177,8 @@ untested; where the evidence stops.
 
 ## Untested
 
-- **Untested.** Heavy strength or durability training against injury in runners or triathletes; durability by age; an
-  age-specific gap between hard sessions.
+- **Untested.** Heavy strength training against injury in runners or triathletes; an age-specific gap between hard
+  sessions.
 - **Untested.** HRV or resting heart rate as a sign of a coming overuse injury.
 - **Untested.** A safe rate for moving into a new shoe class; a link between shoe distance and injury ("500-800 km" has
   no source).
@@ -233,7 +191,7 @@ untested; where the evidence stops.
 
 Triathlon injury data are mostly retrospective and self-reported, and nearly every running cohort here self-reports
 injury too. The best load evidence is one Garmin cohort, not replicated, whose rise in traumatic injuries suggests
-confounding. Strength trials in runners used light programmes; durability evidence is mostly young trained cyclists
-under lab feeding. Masters athletes are barely studied, though the Garmin cohorts' mean age was 46. The spike, frequency
-and problem findings are three analyses of one cohort, Garmin-RUNSAFE. Nothing validates injury prediction for one
-person, and the one study of feeding risk back to athletes found no benefit.
+confounding. Strength trials in runners used light programmes, the clearest one in novices under a physiotherapist.
+Masters athletes are barely studied, though the Garmin cohorts' mean age was 46. The spike, frequency and problem
+findings are three analyses of one cohort, Garmin-RUNSAFE. Nothing validates injury prediction for one person, and
+the one study of feeding risk back to athletes found no benefit.

@@ -46,11 +46,12 @@ untested; where the evidence stops.
   12 h a week, 20,747 s polarized against 20,745 s pyramidal (Sellés-Pérez 2019, PMID 31827355).
 - **Weak.** "80/20" began as a count of elite athletes' sessions (Seiler 2010, PMID 20861519); one trial, 12 sub-elite
   runners, favoured 80.5 % low over 66.8 % at equal high time (Esteve-Lanao 2007, PMID 17685689).
-- **Moderate.** The trials used two interval sessions a week; none compared counts: 48 well-trained endurance
-  athletes, polarized with two 4 × 4 min sessions, VO2peak +11.7 % in 9 weeks, more than threshold or high-volume
-  training (Stöggl & Sperlich 2014, PMID 24550842). Interval training raised time trial about 2 % in trained and up to
-  6 % in less-trained athletes, more with more sessions, weeks and work, though beyond a minimal dose it "may not
-  augment" the gain (meta-analysis, 29 studies; Rosenblat 2021, PMID 33826121).
+- **Moderate.** The trials used two interval sessions a week; none compared counts (small trials that did:
+  `references/block-design.md`, `references/interval-formats.md`): 48 well-trained endurance athletes, polarized with
+  two 4 × 4 min sessions, VO2peak +11.7 % in 9 weeks, more than threshold or high-volume training (Stöggl & Sperlich
+  2014, PMID 24550842). Interval training raised time trial about 2 % in trained and up to 6 % in less-trained
+  athletes, more with more sessions, weeks and work, though beyond a minimal dose it "may not augment" the gain
+  (meta-analysis, 29 studies; Rosenblat 2021, PMID 33826121).
 - **Moderate.** Counting: 17.0 % middle and 3.4 % top zone by heart rate, 5.3 % and 14.7 % by speed, 14 highly trained
   runners (Bellinger 2020, PMID 31188692); 8.8 against 9.0 % middle and 4.4 against 11.5 % top by heart rate and
   power, 15 road cyclists (Sanders 2017, PMID 28253026). Re-counted by heart rate, 19 % of Rosenblat 2025's athletes
@@ -95,8 +96,9 @@ untested; where the evidence stops.
   5-km run off a 1-h ride (Etxebarria 2014, PMID 24206175).
 - **Moderate.** Heart rate takes 3-4 min to settle in a rep, power and pace none (review, mostly team-sport and
   running data; Buchheit 2014, PMID 24578692).
-- **Weak.** The stimulus sought is several minutes a session above 90 % of VO2max, a frame no trial validated as a
-  dose (narrative review; Buchheit & Laursen 2013, PMID 23539308).
+- **Weak.** The stimulus sought is several minutes a session above 90 % of VO2max (narrative review; Buchheit & Laursen
+  2013, PMID 23539308); in two small trials more of that time gave no larger time-trial gain, in one a larger VO2max
+  gain: see `references/interval-formats.md`.
 - **Weak.** A mean inside a band did not prove the stimulus: reps of equal duration and mean power, varied against
   constant, gave 410 against 286 s above 90 % of VO2max with equal heart-rate and RPE load, 14 cyclists (Bossi 2020,
   PMID 32244222).
@@ -176,8 +178,6 @@ untested; where the evidence stops.
   ratio 0.92 swim, 0.87 bike, 0.90 run, 17 well-trained male age-groupers (Aoyagi 2021, PMID 33494505).
 - **Weak.** Wrist heart rate in water: limits of agreement −53 to +34 bpm, 26 well-trained swimmers (Olstad & Zinner
   2020, PMID 32298322).
-- **Weak.** Transfer is partial: more from running to cycling than the reverse, least from swimming (reviews, mostly
-  VO2max; Millet 2009, PMID 19290675; Tanaka 1994, PMID 7871294).
 - **Weak.** Club swims: coaches rated easy sessions easier and hard ones harder than 12 well-trained swimmers did
   (Wallace 2009, PMID 19002069); without feedback, 16 male swimmers and triathletes started 3 × 400 m too fast
   (Altavilla 2018, PMID 30687430).

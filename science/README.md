@@ -56,7 +56,8 @@ cites a claim here (`E-S07`), not a model's memory. Reference material, not a pr
 `evidence.md` holds the claims traen's own rules rest on. What a science review concluded for the
 coach, the athlete's Claude, ships in the plugin's `training-evidence` skill
 (`plugins/traen/skills/training-evidence/`, WORKLOG D238): one file per theme under `references/`,
-which Claude opens only when a question rests on it. A theme is added when its review is done:
+which Claude opens only when a question rests on it. The skill's body lists the themes by the decision they
+serve. A theme is added when its review is done:
 
 - **Write from the review, not from memory**, for this reader: a coach weighing load and recovery for
   an amateur endurance athlete. A heading per sub-question, then "Tested and not shown to work" (when
@@ -66,8 +67,12 @@ which Claude opens only when a question rests on it. A theme is added when its r
   wording, caps) are `plugin-skill`'s docstring.
 - **Each finding** gives its numbers with their population on the same line (n, level, age, sex,
   device, morning or overnight), and a finding of another grade is a bullet of its own. One cohort
-  reported in two papers is said once and graded as one study. Check each PMID against PubMed: a
-  wrong one sends Claude to another paper.
+  reported in two papers is said once and graded as one study. Check the citations against PubMed
+  with `scripts/eval/evidence_citations.py` (free): a wrong PMID sends Claude to another paper, and
+  the numbers it finds in no cited abstract are the ones to read again.
+- **One home per topic.** A finding stands in one theme and the others point to it
+  (`references/<theme>.md`), so a correction is made once. Strength work for performance is in
+  `strength`, against injury in `injury`; what a session costs late on is in `durability-multisport`.
 - **Evidence, never instruction:** no rule, threshold verdict, red-flag list or referral (WORKLOG
   D119), and nothing about the owner or his data: the repository and the skill are public. No traen
   tool semantics either; those live in the docstrings.
