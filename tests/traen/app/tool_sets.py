@@ -5,7 +5,7 @@ register again, are ``scripts.harness.served_text.RETIRED_TOOL_NAMES``."""
 from __future__ import annotations
 
 #: The MCP pivot's surface (``wiki/architecture.md``, "The traen plugin and /mcp").
-#: Published: the core 33; implemented, tested and unpublished: the optional 9 (``zone_distribution`` left
+#: Published: the core 35; implemented, tested and unpublished: the optional 9 (``zone_distribution`` left
 #: the core for them, WORKLOG D226).
 CORE_TOOLS = frozenset({
     "plan_week", "plan_session", "put_sessions", "plan_revert", "plan_history", "plan_audit",
@@ -14,7 +14,7 @@ CORE_TOOLS = frozenset({
     "test_review", "declare_threshold", "log_activity", "record_session_report", "list_interactions",
     "create_check_in", "update_check_in", "answer_check_in", "athlete_overview", "session_context",
     "session_structure", "session_stats", "plan_brief", "plan_items", "put_plan_items", "query_training_data",
-    "record_estimate",
+    "record_estimate", "ask_second_opinion", "second_opinion",
 })
 OPTIONAL_TOOLS = frozenset({
     "zone_distribution", "session_series", "session_kinetics", "session_compare", "session_history", "benchmarks",

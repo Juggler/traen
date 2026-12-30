@@ -353,7 +353,7 @@ async def tracked_chat(
     ledger_writer=None,
 ):
     """The accounted chat request: ONE streamed Messages API request the coach chat wrote whole
-    (``traen.chat.request``, ``traen.chat.check.check_request``). Returns the driver's ``ChatResult``;
+    (``traen.chat.request``, ``traen.chat.reading.request``). Returns the driver's ``ChatResult``;
     raises ``ChatCallFailed`` when the request did not finish.
 
     ``model_ref`` and ``effort`` are checked against the registry before anything is spent; the output

@@ -135,6 +135,14 @@ COLUMN_FENCED_TABLES: dict[str, ColumnFence] = {
                   "first_seq"),
         fenced=("system_prompt", "tools", "summary"),
     ),
+    # A second opinion (``traen/db/second_opinion_models.py``): what was decided about, how it ended and its counts,
+    # never what the coach asked, what the reader said or why a point was kept.
+    "second_opinions": ColumnFence(
+        readable=("id", "athlete_id", "created_at", "caller", "decision", "starts_on", "ends_on", "status", "error",
+                  "attempts", "claim_token", "started_at", "heartbeat_at", "finished_at", "model", "material",
+                  "choices", "withdrawn", "changed", "partly", "kept"),
+        fenced=("asked", "report", "answers"),
+    ),
 }
 #: Views allowed to depend on a fenced object, each with its column names pinned, in order.
 #: Owned by the tables' owner, never text: the item store's two counts views (migration
@@ -168,8 +176,8 @@ DEFINER_FUNCTIONS_ALLOWED = ("public.bump_athlete_data_version()",)
 TRIGGER_FUNCTION = "public.bump_athlete_data_version()"
 #: Tables the app role may only insert into and read.
 APPEND_ONLY_TABLES = ("answer_history", "tool_calls", "plan_item_revisions", "athlete_inputs", "coach_messages")
-#: Tables the app role may not delete from (nothing in the app deletes an athlete).
-NO_DELETE_TABLES = ("athletes",)
+#: Tables the app role may not delete from: nothing in the app deletes an athlete or a second opinion.
+NO_DELETE_TABLES = ("athletes", "second_opinions")
 
 _IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*")
 

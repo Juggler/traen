@@ -1,7 +1,8 @@
-"""The ``detached-model-calls`` guard knows both model jobs: the swim parse and the shoe pick (WP45, PR 3).
+"""The ``detached-model-calls`` guard knows the model jobs: the swim parse, the shoe pick (WP45, PR 3) and the second
+opinion.
 
 Red on a scratch copy whose ``server.py`` no longer starts or stops the shoe-pick
-sweep, and on one whose request handler, or tool, awaits a model call inline.
+sweep or the second opinions' runner, and on one whose request handler, or tool, awaits a model call inline.
 """
 
 from __future__ import annotations
@@ -17,8 +18,9 @@ def test_the_shoe_pick_is_a_detached_model_call():
     assert {"JOBS.adopt_orphans()", "JOBS.start_sweeper()", "JOBS.shutdown()"} <= set(architecture.JOB_LIFECYCLE)
 
 
-@pytest.mark.parametrize("call", ["SHOE_PICKS.start_sweeper()", "SHOE_PICKS.shutdown()"])
-def test_a_server_that_drops_the_shoe_sweep_fails(scratch_tree, call):
+@pytest.mark.parametrize("call", ["SHOE_PICKS.start_sweeper()", "SHOE_PICKS.shutdown()", "opinions.start()",
+                                  "opinions.stop_waiting()", "opinions.shutdown()"])
+def test_a_server_that_drops_a_jobs_lifecycle_fails(scratch_tree, call):
     server = scratch_tree / "traen" / "app" / "server.py"
     server.write_text(server.read_text(encoding="utf-8").replace(call, "None"), encoding="utf-8")
     result = architecture.check_detached_model_calls()

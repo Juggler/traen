@@ -66,14 +66,18 @@ def evidence_text(theme: str) -> str:
     return (EVIDENCE_DIR / f"{theme}.md").read_text(encoding="utf-8")
 
 
+def evidence_skill() -> str:
+    """The evidence skill's body (its grades and its themes), each theme named by the tool that reads it."""
+    return re.sub(r"references/([a-z0-9-]+)\.md", r'read_training_evidence("\1")', _skill_body("training-evidence"))
+
+
 def system_prompt(*, athlete_name: str | None, zone: str) -> str:
     """The whole system prompt for a new epoch. ``athlete_name`` is shown when the athlete has one."""
     who = f"The athlete's name is {athlete_name}. " if athlete_name else ""
-    evidence = re.sub(r"references/([a-z0-9-]+)\.md", r'read_training_evidence("\1")', _skill_body("training-evidence"))
     return (
         f"{FRAME}\n\n{who}Their time zone is {zone}.\n\n"
         f"# Keeping the plan\n\n{_skill_body('athlete-notes')}\n\n"
-        f"# Training evidence\n\n{evidence}\n"
+        f"# Training evidence\n\n{evidence_skill()}\n"
     )
 
 

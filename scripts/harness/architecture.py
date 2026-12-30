@@ -206,7 +206,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     ("pages", ("traen.pages",)),
     # The app, and the coach chat it runs: the chat runs the published tools (`traen.app.mcp`) in process.
-    ("host", ("traen.app", "traen.chat")),
+    ("host", ("traen.app", "traen.chat", "traen.opinion")),
     ("entry", ("traen.cli", "traen.commands")),
 )
 
@@ -856,26 +856,28 @@ def check_core_purity(root: Path | None = None) -> CheckResult:
 #: chat learned the same lesson first, until it was deleted (2026-10-29). The parse now
 #: runs as detached work the API only starts, polls and stops; the shoe pick (WP45) runs
 #: only in its background sweep.
-DETACHED_MODEL_CALLS = ("parse_swim_report(", "name_rule_row(", "tracked_message(")
+DETACHED_MODEL_CALLS = ("parse_swim_report(", "name_rule_row(", "tracked_message(", "reader.run(")
 
-#: What the two job seams need to stay wired: the swim registry adopts orphans at boot,
+#: What the three job seams need to stay wired: the swim registry adopts orphans at boot,
 #: sweeps and hands work back at shutdown, or a deploy silently loses a parse; the shoe
 #: pick's sweeper starts at boot (it adopts as it sweeps) and hands its job back at
-#: shutdown, or no planned run is ever given a shoe.
+#: shutdown, or no planned run is ever given a shoe; the second opinions' runner likewise,
+#: and it first ends the calls that wait for one, or each holds the chat's close.
 JOB_LIFECYCLE = (
     "JOBS.adopt_orphans()", "JOBS.start_sweeper()", "JOBS.shutdown()",
     "SHOE_PICKS.start_sweeper()", "SHOE_PICKS.shutdown()",
+    "opinions.start()", "opinions.stop_waiting()", "opinions.shutdown()",
 )
 
 
 def check_detached_model_calls() -> CheckResult:
-    """No request handler awaits a model call, and both model jobs' lifecycles stay wired.
+    """No request handler awaits a model call, and the model jobs' lifecycles stay wired.
 
     (1) No line of a module under `traen/app/` (the REST routes, and the MCP tools and their host, whose
     calls are requests too) calls an entry point in `DETACHED_MODEL_CALLS`; an import, a comment and a
     docstring (a tool's is published prose) are allowed (the scan is textual). (2) `traen/app/server.py`
-    keeps every call in `JOB_LIFECYCLE` (the swim parse's and the shoe pick's: adopt or sweep at boot, keep
-    sweeping, hand work back at shutdown).
+    keeps every call in `JOB_LIFECYCLE` (the swim parse's, the shoe pick's and the second opinion's:
+    adopt or sweep at boot, keep sweeping, hand work back at shutdown).
     Why: a model call takes minutes, longer than a request lives, so an inline parse died with the
     request and the athlete's words with it; without the lifecycle a deploy during a parse loses the job.
     Fix: start a job in the registry (`traen/interactions/swim_jobs.py`, `traen/shoes/pick_job.py`) and
@@ -913,7 +915,8 @@ def check_detached_model_calls() -> CheckResult:
         "detached-model-calls",
         True,
         "No request handler awaits a model call; the swim job registry is adopted at boot, "
-        "swept, and handed back at shutdown; the shoe pick's sweeper is started and stopped.",
+        "swept, and handed back at shutdown; the shoe pick's sweeper and the second opinions' runner are started "
+        "and stopped.",
     )
 
 
@@ -1758,14 +1761,16 @@ def check_model_jobs_fenced(fences: tuple[Fence, ...] | None = None) -> CheckRes
                                    f"reaches none of {len(fences)} fences (module-level; see the docstring).")
 
 
-#: The in-app coach chat (``traen.chat``): its own modules, each checked by itself (``chat-reads-through-tools``).
-CHAT_PACKAGE = "traen/chat"
+#: The in-app coach chat (``traen.chat``) and the second opinion (``traen.opinion``), whose reader is run the same way:
+#: their own modules, each checked by itself (``chat-reads-through-tools``).
+CHAT_PACKAGES = ("traen/chat", "traen/opinion")
 
 
 def check_chat_reads_through_tools(fences: tuple[Fence, ...] | None = None, package: str | None = None) -> CheckResult:
-    """The coach chat's own code reaches the plan store and the stored pages only through traen's published tools.
+    """The coach chat's own code, and the second opinion's, reaches the plan store and the stored pages only through
+    traen's published tools.
 
-    Each module directly under `CHAT_PACKAGE` (not its closure: the published tools it runs read the plan store,
+    Each module directly under `CHAT_PACKAGES` (not its closure: the published tools it runs read the plan store,
     as they do for the athlete's own Claude) is held to `model-jobs-fenced`'s fences (`_fence_offenders`): no
     import of the plan store's packages or the pages, no naming their models, no SQL on their tables. A package
     with no module fails ("a broken walk").
@@ -1777,9 +1782,11 @@ def check_chat_reads_through_tools(fences: tuple[Fence, ...] | None = None, pack
     `package` are for the check's own tests.
     """
     name = "chat-reads-through-tools"
-    modules = sorted((_paths.ROOT / (package or CHAT_PACKAGE)).glob("*.py"))
-    if not modules:
-        return CheckResult(name, False, f"{package or CHAT_PACKAGE} holds no module: a broken walk")
+    modules: list[Path] = []
+    for one in (package,) if package else CHAT_PACKAGES:
+        if not (found := sorted((_paths.ROOT / one).glob("*.py"))):
+            return CheckResult(name, False, f"{one} holds no module: a broken walk")
+        modules += found
     if fences is None:
         from traen.app import tools as app_tools
 
@@ -1791,7 +1798,8 @@ def check_chat_reads_through_tools(fences: tuple[Fence, ...] | None = None, pack
     if offenders:
         return CheckResult(name, False, "The coach chat's own code reaches the plan store or a stored page:\n"
                            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)))
-    return CheckResult(name, True, f"The coach chat's {len(modules)} modules reach none of {len(fences)} fences "
+    return CheckResult(name, True, f"The {len(modules)} modules of the coach chat and the second opinion reach none of "
+                                   f"{len(fences)} fences "
                                    "but through the published tools.")
 
 
@@ -1799,6 +1807,7 @@ def check_chat_reads_through_tools(fences: tuple[Fence, ...] | None = None, pack
 JOB_QUEUES = {
     "traen/interactions/swim_jobs.py": ("SwimParseJob", "swim_parse_jobs"),
     "traen/shoes/pick_job.py": ("ShoePickJob", "shoe_pick_jobs"),
+    "traen/opinion/runner.py": ("SecondOpinion", "second_opinions"),
 }
 #: A job row's ownership: what ``traen.job_queue``'s claim, beat, settle and hand-back write.
 JOB_OWNERSHIP_FIELDS = frozenset({"status", "attempts", "claim_token", "heartbeat_at"})
@@ -1858,7 +1867,8 @@ def check_job_claim_writes(root: Path | None = None) -> CheckResult:
     """A model job's row is written by its claimant only through ``traen.job_queue``, bound to the claim's
     token (WORKLOG D267).
 
-    Scans the queues in ``JOB_QUEUES`` (the swim parse, the shoe pick) and fails a write of a job row's
+    Scans the queues in ``JOB_QUEUES`` (the swim parse, the shoe pick, the second opinion) and fails a write of a job
+    row's
     ownership (``status``, ``attempts``, ``claim_token``, ``heartbeat_at``) outside ``job_queue``'s helpers: an
     ``update(<job model>)``, an assignment to one of those attributes, or SQL updating the job's table.
     The writes no claimant makes are named one by one in ``JOB_WRITES_OUTSIDE_A_CLAIM``, each with why

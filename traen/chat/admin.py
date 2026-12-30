@@ -3,8 +3,8 @@ its ledger rows priced again.
 
 Counts and structure only, from the columns the read-only role may read (``traen.db.readonly_grants``): the
 thread's cap and this month's spend, the epochs (number, kind, model, the release's digest), the messages by
-kind, the turns by status, the latest reply's context size, how often the evidence reviews were read and the latest
-checks of a weekly review. Never a message's words.
+kind, the turns by status, the latest reply's context size, how often the evidence reviews were read, the latest
+checks of a weekly review and the latest second opinions. Never a message's words.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from traen.chat.tools import COACH_CALLER
 from traen.db.coach_chat_models import CoachEpoch, CoachMessage, CoachThread, CoachTurn
 from traen.db.cost_models import LLMCostEvent
 from traen.db.tool_call_models import ToolCall
+from traen.opinion import store as opinions
 from traen.timezone import athlete_day, athlete_local, naive_utc
 
 #: How many checked reviews ``status`` lists.
@@ -39,7 +40,7 @@ def _cap_text(value: Decimal | None) -> str:
 def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
     thread = store.thread_of(s)
     if thread is None:
-        return ["thread: none (no message yet)"]
+        return ["thread: none (no message yet)", *opinions.status_lines(s)]
     lines = [f"thread: since {athlete_local(thread.created_at):%Y-%m-%d}; cap {_cap_text(thread.monthly_cap_usd)}; "
              f"spent this month {cap.month_spend(s, now=now):.2f} USD; weekly review "
              f"{'on' if thread.weekly_review else 'off'}"]
@@ -69,7 +70,7 @@ def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
         share = f", {read / total:.0%} read from the cache" if total else ""
         lines.append(f"latest reply: context {total:,} tokens{share}")
     lines.append(_evidence_line(s, thread, now=now))
-    return lines + _check_lines(s, thread, now=now)
+    return lines + _check_lines(s, thread, now=now) + opinions.status_lines(s)
 
 
 def _counted(n: int, one: str) -> str:

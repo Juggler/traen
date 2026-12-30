@@ -15,7 +15,8 @@
 3. **the weeks back and ahead** (``block_reader``, :data:`WEEKS_HEADING`): the weeks around this one, a
    row each, with the week items' role and hours and the training planned and done (WORKLOG D225);
 4. **due and waiting**, one line each, oldest first (:func:`due_lines`): every open item due on or
-   before today, every open ask; then every active check-in with its answers of the last seven days
+   before today, every open ask; then what a second opinion still asks (:func:`opinion_lines`, never told to
+   the reader that writes one); then every active check-in with its answers of the last seven days
    and, when Today asks it today unanswered, ``no answer today`` (:func:`check_in_lines`);
 5. **goals**, each with its measures then (its latest stamp) and now, an ongoing goal's since it began
    (:func:`goals`);
@@ -93,8 +94,10 @@ from sqlalchemy.orm import Session
 from traen.analytics.weight_measures import w_per_kg_text
 from traen.db.coach_models import PlanRevision, PlanSession
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
+from traen.db.second_opinion_models import OPINION_READER
 from traen.db.tool_call_models import ToolCall
 from traen.interactions.input_log import INPUT_SLACK, input_mark, inputs_since
+from traen.plan import opinions
 from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday, week_span
 from traen.plan.goal_progress import (
     Began,
@@ -618,6 +621,21 @@ def due_lines(ctx: _Context) -> list[str]:
     lines = [_clip(line) for _, _, line in sorted(dated)]
     lines += [_clip(line) for _, _, line in sorted(undated)]
     return lines
+
+
+#: The most lines the second opinions take in the never-cut part, soonest first; there are three in a week at most.
+OPINION_LINES = 6
+
+
+def opinion_lines(ctx: _Context) -> list[str]:
+    """What a second opinion still asks of the coach (``traen.plan.opinions``): the points nobody answered, a line per
+    opinion, and for each point the plan did not take whole, what the reader said to watch for and by when."""
+    unanswered, watches = opinions.still_open(ctx.session, ctx.today)
+    lines = [f"{o.opinion_id} second opinion on the {o.decision} from {o.starts_on.isoformat()} · "
+             f"no answer to point {', '.join(map(str, o.points))}" for o in unanswered]
+    lines += [f"by {w.by.isoformat()} {w.opinion_id} point {w.point}, {w.did} · watch for: {_one_line(w.watch)}"
+              for w in watches]
+    return [_clip(line, 2 * LINE_MAX) for line in lines[:OPINION_LINES]]
 
 
 #: The days of answers a check-in's line carries: today and the six days before it, as the prior-week item
@@ -1457,7 +1475,7 @@ def build_brief(
     unread = dose == [DOSE_UNREAD] and block == [BLOCK_UNREAD]
     left_out = LEFT_OUT_UNREAD if unread else LEFT_OUT
     left_out_kept = LEFT_OUT_KEPT_AIMS_UNREAD if unread else LEFT_OUT_KEPT_AIMS
-    due = due_lines(ctx)
+    due = due_lines(ctx) + ([] if caller == OPINION_READER else opinion_lines(ctx))
     check_ins = check_in_lines(ctx)
     held = rules_in_force(ctx) + open_episodes(ctx)
     standing = {short: _section(STANDING_HEADING, held + closed_injuries(ctx, short=short)) for short in (False, True)}

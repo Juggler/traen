@@ -33,6 +33,7 @@ from traen.app.tools import (
     activities,
     athlete,
     interactions,
+    opinions,
     overview,
     plan,
     plan_store,
@@ -92,6 +93,9 @@ declare_threshold = thresholds.declare_threshold
 # What an AI agent estimates of the curve and the zones: stored and shown, never evidence (WORKLOG D318).
 record_estimate = thresholds.record_estimate
 test_review = thresholds.test_review
+# A second reader's view of a block, a taper or a return, before it is written (``traen.opinion``).
+ask_second_opinion = opinions.ask_second_opinion
+second_opinion = opinions.second_opinion
 
 # interaction channel: the athlete's input, and the check-in verbs the athlete's own
 # Claude schedules, moves, ends and answers a check-in with.
@@ -120,7 +124,7 @@ session_compare = session_analysis.session_compare
 session_history = session_analysis.session_history
 
 # Registration order = display order. (name, callable) — name is the tool id.
-# The published surface: the core 33, grouped by area, the opening reads first. Every definition
+# The published surface: the core 35, grouped by area, the opening reads first. Every definition
 # costs its description and schema in each conversation the athlete's Claude holds, so
 # the set is held to a character budget (``traen.app.mcp.budget``, the harness's
 # ``mcp-tool-budget``); a tool joins it from ``OPTIONAL_TOOLS`` when a real conversation
@@ -156,6 +160,8 @@ ALL_TOOLS: list = [
     plan_week,
     plan_session,
     plan_audit,
+    ask_second_opinion,
+    second_opinion,
     put_sessions,
     plan_history,
     plan_revert,
@@ -210,8 +216,10 @@ _READ_ONLY = {
 # content is destructive even when history makes it recoverable: put_sessions replaces and
 # removes sessions, put_plan_items replaces items whole, update_check_in moves or ends
 # a check-in, answer_check_in replaces the day's earlier answer, and record_estimate an agent's
-# earlier estimate of the day.
-_ADDITIVE_WRITES = {log_activity, declare_threshold, create_check_in, sync_now}
+# earlier estimate of the day. A second opinion's answer is added after an earlier one, which stays.
+_ADDITIVE_WRITES = {
+    log_activity, declare_threshold, create_check_in, sync_now, ask_second_opinion, second_opinion,
+}
 # Writes whose repeat with identical input converges to the same state. A replacement verb
 # (put_sessions, put_plan_items) refuses a repeat of its own success as a stale revision (an
 # item write's as a stale brief), and log_activity
@@ -221,10 +229,12 @@ _ADDITIVE_WRITES = {log_activity, declare_threshold, create_check_in, sync_now}
 # already there (as does a repeated estimate), a repeated revert finds the session already restored and cuts no
 # revision (a repeated undo of a whole write answers the undo already in force, under the
 # write's locks, and writes nothing), a repeated declaration is recognised as a replay, a
-# repeated delete finds nothing left to delete, and a repeated sync_now pulls nothing new.
+# repeated delete finds nothing left to delete, a repeated sync_now pulls nothing new, the same
+# question asked again gets the opinion it has, and an answer already recorded is not added twice.
 _IDEMPOTENT_WRITES = {
     create_check_in, update_check_in, answer_check_in, record_session_report, plan_revert,
     set_athlete_timezone, declare_threshold, record_estimate, delete_logged_activity, sync_now,
+    ask_second_opinion, second_opinion,
 }
 # Tools that reach outside traen. sync_now alone: it calls Garmin Connect, a third-party
 # service traen does not control (its answers, its rate limits, its outages), on the
@@ -259,7 +269,7 @@ def tool_annotations(fn) -> dict:
 _WRITES = {
     sync_now, declare_threshold, record_estimate, put_sessions, put_plan_items, plan_revert, log_activity,
     record_session_report, create_check_in, update_check_in, answer_check_in, delete_logged_activity,
-    set_athlete_timezone,
+    set_athlete_timezone, ask_second_opinion, second_opinion,
 }
 
 

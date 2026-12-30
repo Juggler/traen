@@ -287,7 +287,7 @@ async def test_a_write_the_reader_names_changes_nothing_and_its_reads_are_its_ow
     *_, answers = fake.requests[-1]["messages"]
     refused, (brief, sync, week) = answers["content"][:len(writes)], answers["content"][len(writes):]
     assert [(r["tool_use_id"], r["is_error"], r["content"]) for r in refused] == [
-        (f"toolu_{i}", True, f"ERROR: there is no tool {name!r} here: this check only reads.")
+        (f"toolu_{i}", True, f"ERROR: there is no tool {name!r} here: you can only read here.")
         for i, (name, _) in enumerate(writes, 1)]
     assert "is_error" not in brief and "is_error" not in sync and week["is_error"]
     assert _calls(athlete) == [("plan_brief", "coach", "ok"), ("plan_brief", "check", "ok"),

@@ -189,6 +189,7 @@ def register_models() -> None:
     import traen.db.own_hr_models  # noqa: F401  (register the athlete's own heart-rate line)
     import traen.db.page_cache_models  # noqa: F401  (register the page cache and data versions)
     import traen.db.plan_item_models  # noqa: F401  (register the item store, fenced)
+    import traen.db.second_opinion_models  # noqa: F401  (register the second opinions)
     import traen.db.session_report_models  # noqa: F401  (register the post-session record)
     import traen.db.shoe_models  # noqa: F401  (register the shoes and their picks)
     import traen.db.strength_models  # noqa: F401  (register the typed maxes)
