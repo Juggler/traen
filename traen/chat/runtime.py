@@ -726,13 +726,13 @@ class ChatRuntime:
 
         def inspect(s):
             thread = store.thread_of(s)
-            return looks.due_look(s, thread, now=now) if thread is not None else []
+            return (looks.due_look(s, thread, now=now), thread.weekly_review) if thread is not None else ([], False)
 
         try:
-            found = await self._db(athlete_id, inspect)
+            found, reviewed = await self._db(athlete_id, inspect)
             if not found:
                 return
-            await self._queue(athlete_id, kind="look", text=looks.message(found),
+            await self._queue(athlete_id, kind="look", text=looks.message(found, reviewed=reviewed),
                               record=lambda s, turn: looks.record(s, turn, found, now=now))
         except ChatRefused as exc:  # the cap, or a turn that started meanwhile: asked again at the next sweep
             logger.info("coach_look_skipped", code=exc.code)

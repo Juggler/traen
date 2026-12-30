@@ -40,3 +40,13 @@ def reaches(level: str | None, value: str) -> bool:
         return False
     figure, bound = int(value), int(level[2:])
     return figure >= bound if level.startswith(">=") else figure <= bound
+
+
+def stays_at(level: str | None, before: str | None, value: str) -> bool:
+    """Whether an answer that reaches ``level`` says nothing new: the one before it reached it too, and this one goes
+    no further."""
+    if before is None or not reaches(level, before):
+        return False
+    if level in ("yes", "no"):
+        return True
+    return int(value) <= int(before) if level.startswith(">=") else int(value) >= int(before)

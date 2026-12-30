@@ -1,4 +1,4 @@
-"""Which events ``traen.coach.events`` raises between two weekly reviews, and which it leaves alone (E-S336 to E-S340).
+"""Which events ``traen.coach.events`` raises between two weekly reviews, and which it leaves alone (E-S336 to E-S341).
 
 The world: Copenhagen, Wednesday 14 October 2026 at 10:00. A runner with a threshold run (key) every Tuesday and easy
 runs on Mondays, Thursdays and Saturdays since late September, all recorded up to Sunday the 11th unless a test says
@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import update
 
 from tests.traen.activity_fixtures import add_activity
+from tests.traen.adherence_fixtures import METRICS, REP_S, rep_analysis, rep_structure_yaml
 from tests.traen.audit_yaml import endurance_session, week_yaml
 from tests.traen.plan_items.examples import MINIMAL
 from tests.traen.plan_items.measure_rows import seed_wellness
@@ -37,7 +38,6 @@ from traen.enums import SportType
 from traen.interactions.levels import parse_level, reaches
 from traen.plan.dates import WEEKDAY_CODES, iso_week_of
 from traen.refusal import Refused
-from traen.schemas.execution import SetView
 
 pytestmark = pytest.mark.usefixtures("copenhagen_midday")
 CPH = ZoneInfo("Europe/Copenhagen")
@@ -103,6 +103,10 @@ def _night(s, day: dt.date, value: float = 50, metric: WellnessMetric = Wellness
                                                     WellnessObservation.metric == metric).values(created_at=at))
 
 
+def _written(s, item_id: str, at: dt.datetime) -> None:
+    s.execute(update(PlanItem).where(PlanItem.id == item_id).values(updated_at=at))
+
+
 def _synced(s, at: dt.datetime) -> None:
     s.add(SyncRun(window_start=FIRST, window_end=TODAY, completed_at=at))
 
@@ -145,7 +149,7 @@ def test_the_athletes_words_are_events_and_their_text_stays_out(db_session):
     _question(s, "q_words", "text")
     _answer(s, "q_words", "My calf aches", at)
     run = add_activity(s, _utc(TODAY, 7), key="act-1", minutes=40)
-    report = SessionReport(raw_activity_id=run.raw_activity_id, notes="My calf aches", source="dashboard")
+    report = SessionReport(raw_activity_id=run.raw_activity_id, notes="My calf aches", source="dashboard", words_at=at)
     s.add(report)
     s.flush()
     _input(s, "report", str(report.id), at)
@@ -157,10 +161,14 @@ def test_the_athletes_words_are_events_and_their_text_stays_out(db_session):
     assert "session s_madeup001" in found[1].line and "activity act-1" in found[2].line
 
 
-def test_a_rating_a_tick_and_an_old_comment_are_no_events(db_session):
+@pytest.mark.parametrize("words", [
+    {}, {"notes": "fine"}, {"notes": "fine", "words_at": _utc(dt.date(2026, 10, 1), 8)},
+])
+def test_a_rating_a_tick_and_an_old_comment_are_no_events(db_session, words):
+    """The rating is new and the note beside it, if any, is not: written before looks were, or weeks ago."""
     s = db_session
     run = add_activity(s, _utc(TODAY, 7), key="act-1", minutes=40)
-    report = SessionReport(raw_activity_id=run.raw_activity_id, session_rpe=10, feel=1, source="dashboard")
+    report = SessionReport(raw_activity_id=run.raw_activity_id, session_rpe=10, feel=1, source="dashboard", **words)
     s.add(report)
     s.add(SessionComment(id=72, session_id="s_madeup001", body="fine", source="athlete",
                          created_at="2026-10-01T06:00:00+00:00"))
@@ -179,6 +187,21 @@ def test_a_rating_a_tick_and_an_old_comment_are_no_events(db_session):
 ])
 def test_an_answer_is_an_event_only_at_the_level_its_coach_set(db_session, kind, level, value, raised):
     _question(db_session, "q_level", kind, level)
+    _answer(db_session, "q_level", value, _utc(TODAY, 8))
+    assert _kinds(_open(db_session)) == ([("level", f"q_level:{TODAY}")] if raised else [])
+
+
+@pytest.mark.parametrize(("kind", "level", "before", "value", "raised"), [
+    ("scale_0_10", ">=5", "5", "5", False), ("scale_0_10", ">=5", "5", "7", True),
+    ("scale_0_10", ">=5", "7", "6", False), ("scale_0_10", ">=5", "3", "5", True),
+    ("scale_0_10", "<=3", "3", "1", True), ("bool", "yes", "yes", "yes", False),
+    ("bool", "yes", "no", "yes", True),
+])
+def test_a_level_reached_again_is_an_event_only_when_it_goes_further(db_session, kind, level, before, value, raised):
+    """A pain that sits at its level is read over time (E-S23): one look, not one a day."""
+    _question(db_session, "q_level", kind, level)
+    db_session.add(Answer(question_id="q_level", answer_date=KEY.isoformat(), value=before, source="dashboard",
+                          created_at="2026-10-13T06:00:00+00:00"))
     _answer(db_session, "q_level", value, _utc(TODAY, 8))
     assert _kinds(_open(db_session)) == ([("level", f"q_level:{TODAY}")] if raised else [])
 
@@ -267,6 +290,8 @@ def test_the_gap_stays_one_event_as_it_grows(world):
 @pytest.mark.parametrize(("item", "content"), [
     ("i_illness00001", {**MINIMAL["episode"], "episode_type": "illness", "onset": "2026-10-11", "rests_on": FACT,
                         "next_check_on": "2026-10-30"}),
+    ("i_illness00002", {**MINIMAL["episode"], "episode_type": "illness", "onset": "about a week ago", "rests_on": FACT,
+                        "next_check_on": "2026-10-30"}),
     ("i_injury000001", {**MINIMAL["episode"], "onset": "2026-10-11", "rests_on": FACT, "next_check_on": "2026-10-30"}),
     ("i_window000001", {**MINIMAL["fact"], "window": {"starts_on": "2026-10-10", "ends_on": "2026-10-20",
                                                       "sports_closed": ["run"]}}),
@@ -275,8 +300,52 @@ def test_an_illness_an_active_injury_and_a_closed_sport_explain_an_empty_day(wor
     seed_item(world, FACT, MINIMAL["fact"])
     seed_item(world, item, content)
     world.flush()
-    friday = dt.datetime(2026, 10, 17, 10, 0, tzinfo=CPH)
-    assert _record(_open(world, now=friday)) == []
+    _written(world, item, _utc(dt.date(2026, 10, 17), 8))
+    saturday = dt.datetime(2026, 10, 17, 10, 0, tzinfo=CPH)
+    assert _record(_open(world, now=saturday)) == []
+
+
+@pytest.mark.parametrize(("written", "raised"), [(KEY, False), (dt.date(2026, 10, 12), True)])
+def test_an_injury_explains_an_empty_day_only_until_its_episode_was_last_written(world, written, raised):
+    """Most overuse problems do not stop training (E-S341): a session still planned after the coach wrote of the
+    injury is meant to be done."""
+    seed_item(world, FACT, MINIMAL["fact"])
+    seed_item(world, "i_injury000001", {**MINIMAL["episode"], "onset": "2026-10-12", "rests_on": FACT,
+                                        "next_check_on": "2026-10-30"})
+    world.flush()
+    _written(world, "i_injury000001", _utc(written, 20))
+    thursday = dt.datetime(2026, 10, 15, 10, 0, tzinfo=CPH)
+    assert _record(_open(world, now=thursday)) == ([("no_trace", _sid(KEY))] if raised else [])
+
+
+def test_the_days_after_an_illness_are_asked_about_and_the_ill_ones_are_not(world):
+    """Ill from 12 to 22 October, then a key run with no trace; and three empty days after it, begun more than ten days
+    before today, are one gap that holds no ill day."""
+    _plan(_planned(dt.date(2026, 10, 19), dt.date(2026, 11, 1)))
+    seed_item(world, FACT, MINIMAL["fact"])
+    seed_item(world, "i_illness00001", {
+        **MINIMAL["episode"], "episode_type": "illness", "status": "resolved", "onset": "2026-10-12",
+        "closed_on": "2026-10-22", "rests_on": FACT})
+    world.flush()
+    _written(world, "i_illness00001", _utc(dt.date(2026, 10, 23), 8))
+    until = dt.date(2026, 11, 1)
+
+    ran = _run(world, dt.date(2026, 10, 24))
+    _run(world, dt.date(2026, 10, 26))
+    found = _open(world, now=dt.datetime(2026, 10, 29, 10, 0, tzinfo=CPH), until=until)
+    assert _record(found) == [("no_trace", _sid(dt.date(2026, 10, 27)))]
+
+    for row in world.query(type(ran)).filter(type(ran).started_at > _utc(dt.date(2026, 10, 12), 0)):
+        world.delete(row)
+    found = _open(world, now=dt.datetime(2026, 10, 29, 10, 0, tzinfo=CPH), until=until)
+    assert _record(found) == [("gap", "2026-10-24")] and "3 planned days" in found[0].line
+
+
+def test_a_gap_nobody_raises_any_more_still_names_its_key_sessions(world):
+    """Twenty days in: the gap was told long ago, and a key session inside it is no second event."""
+    _plan(_planned(dt.date(2026, 10, 19), dt.date(2026, 11, 8)))
+    now = dt.datetime(2026, 11, 5, 10, 0, tzinfo=CPH)
+    assert _record(_open(world, now=now, until=dt.date(2026, 11, 8))) == []
 
 
 # ── what arrives late, and what is recorded short ─────────────────────────────────────────────────────────────
@@ -309,21 +378,31 @@ def test_a_session_done_within_the_band_or_an_easy_one_cut_short_is_no_event(wor
     assert _record(_open(world)) == []
 
 
-@pytest.mark.parametrize(("missed", "raised"), [(0, False), (2, True)])
-def test_short_easy_minutes_around_whole_reps_are_no_shortfall(world, monkeypatch, missed, raised):
-    from traen.analytics import execution
-
-    built = execution.build_activity_execution_report
-
-    def with_reps(*args, **kwargs):
-        report = built(*args, **kwargs)
-        report.sets = [SetView(set_id=1, planned_count=5, actual_count=5 - missed, missed_count=missed)]
-        return report
-
-    monkeypatch.setattr(execution, "build_activity_execution_report", with_reps)
-    _run(world, dt.date(2026, 10, 12))
-    _run(world, KEY, minutes=20)
-    assert bool(_record(_open(world))) is raised
+@pytest.mark.parametrize(("reps", "raised"), [
+    ([REP_S] * 5, False), ([REP_S * 0.56] * 5, True), ([REP_S] * 3, True), ([REP_S * 0.9] * 5, False),
+])
+def test_short_easy_minutes_around_whole_reps_are_no_shortfall(world, reps, raised):
+    """Five reps of five minutes, 35 of 80 planned minutes recorded: whole reps leave the easy minutes short, reps cut
+    to about half their length or left out are what the session was for."""
+    monday = dt.date(2026, 10, 19)
+    now = dt.datetime(2026, 10, 21, 10, 0, tzinfo=CPH)
+    anchor_candidate(world, sport=AnchorSport.CYCLING, anchor_id=AnchorId.FTP, value=METRICS["ftp"], unit="W",
+                     day=FIRST)
+    tuesday, saturday = monday + dt.timedelta(days=1), dt.date(2026, 10, 24)
+    easy = ("        - type: segment\n          intent: recovery\n          name: easy\n"
+            "          prescription: {mode: time, time_minutes: 40}\n")
+    structure = rep_structure_yaml([0.0] * 5) + easy
+    seed_week(week_yaml(iso_week_of(monday), [
+        endurance_session(sport="bike", day="tue", minutes=80, workout_type="threshold", sid=_sid(tuesday),
+                          structure_yaml=structure),
+        endurance_session(sport="run", day="sat", minutes=50, workout_type="easy", sid=_sid(saturday)),
+    ]))
+    analysis = rep_analysis([0.0] * len(reps))
+    for bout, seconds in zip(analysis["sets"][0]["bouts"], reps, strict=True):
+        bout["duration_sec"], bout["end_sec"] = seconds, bout["start_sec"] + seconds
+    add_activity(world, _utc(tuesday, 7), sport=SportType.BIKE, minutes=35, planned_session_id=_sid(tuesday),
+                 raw_fields={"ingested_at": _utc(tuesday, 9)}, interval_analysis=analysis)
+    assert _record(_open(world, now=now, until=dt.date(2026, 10, 25))) == ([("short", _sid(tuesday))] if raised else [])
 
 
 # ── tests, races and days a coach set ─────────────────────────────────────────────────────────────────────────
@@ -351,10 +430,6 @@ def test_a_race_is_an_event_once_its_day_is_over_with_a_recording(world):
     add_activity(world, _utc(KEY, 10), minutes=95, raw_fields={"ingested_at": _utc(KEY, 13)})
     assert "race" not in [e.kind for e in _open(world, now=dt.datetime(2026, 10, 13, 20, 0, tzinfo=CPH))]
     assert ("race", "i_race00000001") in _kinds(_open(world))
-
-
-def _written(s, item_id: str, at: dt.datetime) -> None:
-    s.execute(update(PlanItem).where(PlanItem.id == item_id).values(updated_at=at))
 
 
 def test_a_day_a_coach_set_is_an_event_until_the_item_is_written_again(db_session):
@@ -387,5 +462,6 @@ def test_what_is_dealt_with_is_not_raised_again(world):
     _run(world, dt.date(2026, 10, 12))
     _run(world, KEY, minutes=20, arrived=_utc(TODAY, 9))
     read = _utc(TODAY, 9, 30)
-    assert _record(_open(world, still_open=lambda _kind, _ref, at: at > read)) == []
-    assert _record(_open(world, still_open=lambda _kind, _ref, at: at > read - dt.timedelta(hours=1))) != []
+    assert _record(_open(world, still_open=lambda _kind, _ref, _day, at: at > read)) == []
+    before = read - dt.timedelta(hours=1)
+    assert _record(_open(world, still_open=lambda _kind, _ref, _day, at: at > before)) != []

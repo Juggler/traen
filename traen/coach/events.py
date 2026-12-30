@@ -8,32 +8,37 @@ line written here: never the athlete's words, which the coach reads with its own
 below. What stands behind each kind:
 
 - ``comment``, ``report``, ``answer``: words the athlete wrote in the app, on a session, in a session report, as a
-  free-text check-in answer. Their own report has the best support of any event (E-S124, E-S222), so nothing holds it
-  back but the grouping of what is written together.
-- ``level``: a check-in answer that reaches the level its coach set for it (``traen.interactions.levels``). traen
-  ships no level, and an unanswered day is no answer.
+  free-text check-in answer. A report of symptoms has the best support of any event (E-S124, E-S222), and code cannot
+  tell one from a routine note, so every note is treated alike: nothing holds it back but the grouping of what is
+  written together. A report whose ratings alone change is no words.
+- ``level``: a check-in answer that reaches the level its coach set for it (``traen.interactions.levels``), raised
+  again on a later day only once an answer in between did not, or when it goes further: a pain that sits at its level
+  is read over time (E-S23). traen ships no level, and an unanswered day is no answer.
 - ``short``: a key session recorded well short of its plan: its status reads ``partial``, but not where every planned
-  rep was done, and never on ``modified``. **What it cannot see:** a session inside the 80 to 120 % that reads done
-  (reps may be missing in it), and a run, ride or swim typed in or ticked, whose minutes were never recorded.
+  rep was done at its length, and never on ``modified``. **What it cannot see:** a session split over two recordings
+  or cut by the watch, which reads short too; a session inside the 80 to 120 % that reads done (reps may be missing in
+  it); and a run, ride or swim typed in or ticked, whose minutes were never recorded.
 - ``no_trace``: a key session whose day is over with no recording or log of it. Unknown, never "missed" (E-S26,
   E-S327). For an athlete with a watch it waits until the watch has reported from after that day and a sync has
-  finished since; and it is raised only where the athlete usually records that sport: :data:`TRACED_OF_LAST`.
+  finished since; and it is raised only where the athlete usually records that sport: :data:`TRACED_OF_LAST`. A
+  session done a day late is still to come then, and a bike computer that has not uploaded says nothing.
 - ``gap``: :data:`GAP_DAYS` planned days in a row with nothing recorded, under the same two conditions. One event
   until training is recorded again, however long it lasts.
 - ``test``, ``race``: a planned test or a goal's race that has been done. The line names the threshold traen holds
   now, not what the test read.
-- ``due``: the day a coach set itself: an episode's next check, a hypothesis's check. An ongoing goal's review day
-  waits for the weekly review.
+- ``due``: the day a coach set itself: an episode's next check, a hypothesis's check. An ongoing goal's review day, a
+  rule's and a dated ask wait for the weekly review.
 - ``late``: a recording or a log that arrived for a session an earlier look was told had none.
 
-``no_trace`` and ``gap`` leave out a day an illness covers, a day of an injury that is active, and a session whose
-sport a stated constraint closes: the coach knows why nothing is there.
+``no_trace`` and ``gap`` leave out a day a recorded illness or injury explains (``items_read.explained_days``) and a
+session whose sport a stated constraint closes: the coach knows why nothing is there. Neither counts for what is usual.
 
 **What is no event**, on purpose: a night or a run of nights of HRV, resting heart rate or sleep (E-S339, E-S80); load,
-form and their ratios (E-S230); a rating of effort alone, which moves by about a point on its own (E-S336); an easy
+form and their ratios (E-S35); a rating of effort alone, which moves by about a point on its own (E-S336); an easy
 session missed or cut. These are read as trends, in the weekly review, in a look made for another reason, or on a day
-the coach set. The rules see shortfalls, never too much: a run far longer than any before it (E-S07) is no event
-either, and the coach is told so.
+the coach set. The rules see shortfalls, never too much: a run far longer than any before it (E-S07), or a hard
+session nobody planned, or a key one done late, close to the next hard one (E-S22), is no event either, and the coach
+is told so.
 
 The kinds a session gives (:data:`RECORD_KINDS`) are raised only while something is still planned before the next
 review: what their haste is about is that a session can only be moved for some days.
@@ -49,25 +54,26 @@ from typing import NamedTuple
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from traen.analytics.adherence import DURATION_TOLERANCE_PCT
 from traen.analytics.sync_health import last_sync, watch_reading
 from traen.db.coach_models import PlanSession
 from traen.db.interactions_models import Answer, AthleteInput, Question, SessionComment
 from traen.db.models import ActivityResult, AnchorId, AnchorSport, RawActivity, WellnessObservation
 from traen.db.session_report_models import SessionReport
 from traen.garmin.store import key_status
-from traen.interactions.levels import reaches
+from traen.interactions.levels import reaches, stays_at
 from traen.plan.completion import Completion, completions_between
 from traen.plan.dates import iso_week_of, weekday_name
 from traen.plan.items_read import (
     assessment_holders,
     closed_sports,
     due_items,
-    ill_days,
-    illness_spans,
-    injured_days,
+    explained_days,
     open_goals,
 )
 from traen.plan.session_read import dated_rows, general_info
+from traen.schemas.execution import SessionExecutionReport
+from traen.schemas.interval_adherence import BoutOutcome
 from traen.schemas.plan_vocabulary import is_key_session
 from traen.timezone import athlete_day, athlete_local, athlete_zone, naive_utc
 
@@ -122,8 +128,8 @@ class Told(NamedTuple):
     at: dt.datetime
 
 
-#: Whether nobody has dealt with an event yet: its kind, its ref and the moment it could first be told.
-StillOpen = Callable[[str, str, dt.datetime], bool]
+#: Whether nobody has dealt with an event yet: its kind, its ref, its day and the moment it could first be told.
+StillOpen = Callable[[str, str, dt.date, dt.datetime], bool]
 
 
 class _Planned(NamedTuple):
@@ -155,7 +161,7 @@ def _word_events(s: Session, *, since: dt.datetime, still_open: StillOpen) -> li
         latest[kind, ref] = at
     readers = {"comment": _comment, "answer": _answer, "report": _report}
     found = [event for (kind, ref), at in latest.items() if (event := readers[kind](s, ref, at)) is not None]
-    return [event for event in found if still_open(event.kind, event.ref, event.at)]
+    return [event for event in found if event.at > since and still_open(event.kind, event.ref, event.day, event.at)]
 
 
 def _comment(s: Session, ref: str, at: dt.datetime) -> Event | None:
@@ -173,9 +179,11 @@ def _answer(s: Session, ref: str, at: dt.datetime) -> Event | None:
         Question.id == question_id, Answer.answer_date == day)).one_or_none()
     if row is None:
         return None
+    before = s.execute(select(Answer.value).where(Answer.question_id == question_id, Answer.answer_date < day)
+                       .order_by(Answer.answer_date.desc()).limit(1)).scalar_one_or_none()
     if row.kind == "text":
         kind, said = "answer", f"I answered check-in {question_id} in words"
-    elif reaches(row.look_when, row.value):
+    elif reaches(row.look_when, row.value) and not stays_at(row.look_when, before, row.value):
         kind, said = "level", (f"My answer to check-in {question_id} reached the level set for it "
                                f"(look_when {row.look_when})")
     else:
@@ -185,12 +193,14 @@ def _answer(s: Session, ref: str, at: dt.datetime) -> Event | None:
 
 def _report(s: Session, ref: str, at: dt.datetime) -> Event | None:
     row = s.execute(select(SessionReport.notes, SessionReport.gi_note, SessionReport.fuelling_note,
-                           ActivityResult.planned_session_id, RawActivity.provider_activity_id)
+                           SessionReport.words_at, ActivityResult.planned_session_id,
+                           RawActivity.provider_activity_id)
                     .join(RawActivity, RawActivity.id == SessionReport.raw_activity_id)
                     .join(ActivityResult, ActivityResult.raw_activity_id == RawActivity.id)
                     .where(SessionReport.id == uuid.UUID(ref))).first()
-    if row is None or not any((row.notes, row.gi_note, row.fuelling_note)):
+    if row is None or row.words_at is None or not any((row.notes, row.gi_note, row.fuelling_note)):
         return None
+    at = row.words_at  # not the input's own moment: a rating changed later is no words
     of = f"session {row.planned_session_id}" if row.planned_session_id else f"activity {row.provider_activity_id}"
     return Event("report", ref, athlete_day(at), at,
                  f"I wrote about {of} in its report, {_clock(at)} (list_interactions has it).")
@@ -246,17 +256,11 @@ def _trace(s: Session, *, since: dt.date) -> _Trace:
     return _Trace(True, finished.completed_at if finished else None, readings)
 
 
-def _usually_traced(planned: Sequence[_Planned], done: Collection[str], sport: str, before: dt.date) -> bool:
-    """Whether the athlete usually records ``sport``: from its planned sessions before ``before``."""
+def _usually_traced(telling: Sequence[_Planned], done: Collection[str], sport: str, before: dt.date) -> bool:
+    """Whether the athlete usually records ``sport``: from its planned sessions before ``before`` that tell."""
     need, of = TRACED_OF_LAST
-    last = [p for p in planned if p.sport == sport and p.day < before][-of:]
+    last = [p for p in telling if p.sport == sport and p.day < before][-of:]
     return len(last) == of and sum(p.id in done for p in last) >= need
-
-
-def _explained_days(s: Session, start: dt.date, end: dt.date, today: dt.date) -> set[dt.date]:
-    """The days a recorded illness covers, or an injury while it is active: why nothing is there is known."""
-    ill = ill_days(illness_spans(s, today=today, start=start, end=end), start, end, today=today)
-    return {*ill, *injured_days(s, start, end)}
 
 
 def _record_events(
@@ -270,27 +274,31 @@ def _record_events(
     arrived = _arrivals(s, done)
     recent = [p for p in planned if today - dt.timedelta(days=SESSION_DAYS) <= p.day <= today]
     events = [_test(s, p, arrived[p.id], today) for p in recent
-              if p.test and p.id in done and still_open("test", p.id, arrived[p.id])]
+              if p.test and p.id in done and still_open("test", p.id, p.day, arrived[p.id])]
     if not any(p.day >= today and p.id not in done for p in planned):
         return events
 
     past = [p for p in planned if p.day < today]
     closed = closed_sports(s, first, today)
-    explained = _explained_days(s, today - dt.timedelta(days=WORD_DAYS + GAP_DAYS), today, today)
+    explained = explained_days(s, first, today, today=today)
+    # What tells whether something was trained: a recording, or an empty session nothing explains.
+    telling = [p for p in past if p.id in done or (p.day not in explained and p.sport not in closed.get(p.day, ()))]
     latest = _latest_recorded(s)
     # What was usual is read up to the last recording: the empty days after it are what is asked about.
-    blank = [p for p in past if p.id not in done and p.day not in explained and p.sport not in closed.get(p.day, ())
-             and _usually_traced(past, done, p.sport, min(p.day, latest + dt.timedelta(days=1)))]
+    blank = [p for p in telling if p.id not in done
+             and _usually_traced(telling, done, p.sport, min(p.day, latest + dt.timedelta(days=1)))]
     trace = _trace(s, since=today - dt.timedelta(days=WORD_DAYS + GAP_DAYS))
 
-    gap = _gap(blank, trace, latest, today=today, now=now)
-    if gap is not None and still_open(gap.kind, gap.ref, gap.at):
+    since = max([latest, *(day for day in explained if day < today)])
+    empty = sorted({p.day for p in blank if p.day > since})
+    gap = _gap(empty, trace, today=today, now=now)
+    if gap is not None and still_open(gap.kind, gap.ref, gap.day, gap.at):
         events.append(gap)
     for p in blank:
-        if not p.key or p not in recent or (gap is not None and p.day >= gap.day):
-            continue
+        if not p.key or p not in recent or (len(empty) >= GAP_DAYS and p.day >= empty[0]):
+            continue  # a gap is one event, however long it lasts
         at = trace.known_from(p.day, now)
-        if at is not None and still_open("no_trace", p.id, at):
+        if at is not None and still_open("no_trace", p.id, p.day, at):
             events.append(Event("no_trace", p.id, p.day, at,
                                 f"No recording or log of key session {p.id} ({p.sport}, {_weekday(p.day)})."))
     events += _late(planned, done, arrived, told, still_open)
@@ -312,18 +320,17 @@ def _latest_recorded(s: Session) -> dt.date:
     return athlete_day(latest) if latest is not None else dt.date(2000, 1, 1)
 
 
-def _gap(blank: Sequence[_Planned], trace: _Trace, latest: dt.date, *, today: dt.date,
-         now: dt.datetime) -> Event | None:
-    """The planned days with nothing recorded that run up to today, once there are :data:`GAP_DAYS` of them. Any
-    activity ends it, planned or not. Its ref and day are its first day, so it stays one event as it grows."""
-    days = sorted({p.day for p in blank if p.day > latest})
-    if len(days) < GAP_DAYS or days[GAP_DAYS - 1] < today - dt.timedelta(days=WORD_DAYS):
+def _gap(empty: Sequence[dt.date], trace: _Trace, *, today: dt.date, now: dt.datetime) -> Event | None:
+    """The planned days with nothing recorded that run up to today (``empty``), once there are :data:`GAP_DAYS` of
+    them. Any activity ends it, planned or not, and so does a day an episode explains. Its ref and day are its first
+    day, so it stays one event as it grows; it is no longer raised once its last counted day is a week old."""
+    if len(empty) < GAP_DAYS or empty[GAP_DAYS - 1] < today - dt.timedelta(days=WORD_DAYS):
         return None
-    at = trace.known_from(days[GAP_DAYS - 1], now)
+    at = trace.known_from(empty[GAP_DAYS - 1], now)
     if at is None:
         return None
-    return Event("gap", days[0].isoformat(), days[0], at,
-                 f"Nothing recorded or logged since {_weekday(days[0])}: {len(days)} planned days in a row.")
+    return Event("gap", empty[0].isoformat(), empty[0], at,
+                 f"Nothing recorded or logged since {_weekday(empty[0])}: {len(empty)} planned days in a row.")
 
 
 def _late(planned: Sequence[_Planned], done: Collection[str], arrived: dict[str, dt.datetime], told: Iterable[Told],
@@ -342,8 +349,21 @@ def _late(planned: Sequence[_Planned], done: Collection[str], arrived: dict[str,
               f"A recording or log has arrived for session {ref} ({by_id[ref].sport}, {_weekday(by_id[ref].day)}), "
               "which an earlier look was told had none.")
         for ref, looked in doubted.items()
-        if ref in done and ref in arrived and arrived[ref] > looked and still_open("late", ref, arrived[ref])
+        if ref in done and ref in arrived and arrived[ref] > looked
+        and still_open("late", ref, by_id[ref].day, arrived[ref])
     ]
+
+
+def _work_whole(report: SessionExecutionReport) -> bool:
+    """Whether every planned rep was done at its length, so that the shortfall is in the easy minutes around them: read
+    from the live comparison, rep by rep, since a rep cut to half its length still pairs with its plan."""
+    if not report.adherence_applicable:
+        return False
+    reps = [c for c in (report.comparison or {}).get("bout_comparisons") or ()
+            if c["planned"] is not None and c["outcome"] != BoutOutcome.NOT_REACHED]
+    return bool(reps) and all(
+        c["actual"] is not None
+        and min(c["duration_delta_pct"] or 0, c["distance_delta_pct"] or 0) >= -DURATION_TOLERANCE_PCT for c in reps)
 
 
 def _short(s: Session, sessions: Sequence[_Planned], done: dict[str, Completion], arrived: dict[str, dt.datetime],
@@ -351,7 +371,7 @@ def _short(s: Session, sessions: Sequence[_Planned], done: dict[str, Completion]
     """The key sessions recorded well short, but those with an assessment: a coach has judged them."""
     from traen.analytics.execution import build_activity_execution_report
 
-    waiting = [p for p in sessions if p.id in arrived and still_open("short", p.id, arrived[p.id])]
+    waiting = [p for p in sessions if p.id in arrived and still_open("short", p.id, p.day, arrived[p.id])]
     judged = assessment_holders(s, [p.id for p in waiting])
     events = []
     for p in waiting:
@@ -360,8 +380,8 @@ def _short(s: Session, sessions: Sequence[_Planned], done: dict[str, Completion]
         report = build_activity_execution_report(s, done[p.id].activity, as_of=today, summary_only=True)
         if report is None or report.session_id != p.id or report.status != "partial":
             continue
-        if sum(one.planned_count for one in report.sets) and not any(one.missed_count for one in report.sets):
-            continue  # every planned rep was done: the shortfall is in the easy minutes around them
+        if _work_whole(report):
+            continue
         events.append(Event("short", p.id, p.day, arrived[p.id],
                             f"Key session {p.id} ({p.sport}, {_weekday(p.day)}) was recorded well short of its plan. "
                             f"Judge it by its key part (week_review with detail, week {iso_week_of(p.day)}), not by "
@@ -406,7 +426,7 @@ def _race_events(s: Session, *, today: dt.date, still_open: StillOpen) -> list[E
         came = s.execute(select(func.max(RawActivity.ingested_at)).join(
             ActivityResult, ActivityResult.raw_activity_id == RawActivity.id).where(
             ActivityResult.started_at >= begins, ActivityResult.started_at < ends)).scalar()
-        if came is not None and still_open("race", goal.id, max(came, ends)):
+        if came is not None and still_open("race", goal.id, goal.on, max(came, ends)):
             events.append(Event("race", goal.id, goal.on, max(came, ends),
                                 f"The event of goal {goal.id} was on {_weekday(goal.on)}, and there is a recording or "
                                 "log from that day."))
@@ -420,7 +440,7 @@ def _due_events(s: Session, *, today: dt.date, still_open: StillOpen) -> list[Ev
     events = []
     for item in due_items(s, tuple(says), first=today - dt.timedelta(days=WORD_DAYS), last=today):
         at = _midnight(item.due_on)
-        if item.updated_at < at and still_open("due", item.id, at):
+        if item.updated_at < at and still_open("due", item.id, item.due_on, at):
             events.append(Event("due", item.id, item.due_on, at,
                                 says[item.kind].format(id=item.id, day=_weekday(item.due_on))))
     return events

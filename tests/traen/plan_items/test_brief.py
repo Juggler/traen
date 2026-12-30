@@ -774,7 +774,7 @@ def test_looks_are_listed_newest_first_and_cut_to_their_count_before_the_drift(e
     whole = _brief(engine, PEAK)
     head, *lines = _section(whole.text, "looks between reviews").splitlines()
     assert head == ("6 in the last 8 days by the coach in the app, 1 changed the plan; "
-                    "what is named here has been dealt with")
+                    "what is named here has been looked at, and one that asked waits for the athlete's answer")
     assert len(lines) == LOOK_LINES and all(len(line) <= LINE_MAX for line in lines)
     assert lines[0].endswith(" · changed 2") and lines[1].endswith(" · no change")
     assert lines[0].startswith(f"{PEAK.isoformat()} · no_trace s_madeup000, no_trace s_madeup010, ")

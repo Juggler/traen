@@ -602,23 +602,6 @@ def profile_episodes(session: Session) -> list[EpisodeView]:
     ]
 
 
-def injured_days(session: Session, start: dt.date, end: dt.date) -> set[dt.date]:
-    """The days of ``start`` … ``end`` an injury that is active covers: from its onset, or every one where the onset
-    is words. An injury being monitored covers none: training goes on with it."""
-    days: set[dt.date] = set()
-    for episode in profile_episodes(session):
-        if episode.episode_type == "illness" or episode.status != "active":
-            continue
-        try:
-            day = max(dt.date.fromisoformat(episode.onset), start)
-        except ValueError:
-            day = start
-        while day <= end:
-            days.add(day)
-            day += dt.timedelta(days=1)
-    return days
-
-
 # ── illness: the one reader of which days an illness covers (WORKLOG D221) ──
 
 
@@ -745,6 +728,33 @@ def ill_days(spans: list[IllnessSpan], start: dt.date, end: dt.date, *, today: d
             out[day] = span.id
             day += dt.timedelta(days=1)
     return dict(sorted(out.items()))
+
+
+def explained_days(session: Session, start: dt.date, end: dt.date, *, today: dt.date) -> set[dt.date]:
+    """The days of ``start`` … ``end`` on which a recorded illness or injury says why nothing was trained, for the
+    reader that asks about an empty day (``traen.coach.events``); never a count of days ill or injured.
+
+    An active illness explains every day from its onset. Any other episode explains the days up to the one it was
+    last written, when a coach knew of them, and never past a dated ``closed_on``: most overuse problems do not stop
+    training (E-S341), so a session still planned after that is meant to be done. An onset in words explains from
+    ``start`` on. A withdrawn episode explains nothing."""
+    rows = session.execute(
+        select(PlanItem).where(PlanItem.kind == "episode", PlanItem.status != "withdrawn").order_by(PlanItem.id)
+    ).scalars().all()
+    written = {row.id: athlete_day(row.updated_at) for row in rows}
+    days: set[dt.date] = set()
+    for episode in _parsed(rows):
+        if not isinstance(episode, EpisodeFormat):
+            continue
+        ill_now = episode.episode_type == "illness" and episode.status == "active"
+        last = min(end, today if ill_now else written[episode.id or ""])
+        if isinstance(episode.closed_on, dt.date):
+            last = min(last, episode.closed_on)
+        day = max(episode.onset, start) if isinstance(episode.onset, dt.date) else start
+        while day <= last:
+            days.add(day)
+            day += dt.timedelta(days=1)
+    return days
 
 
 @dataclass(frozen=True, slots=True)

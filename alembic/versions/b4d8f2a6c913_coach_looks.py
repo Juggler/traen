@@ -1,7 +1,7 @@
-"""coach_looks, coach_threads.between_reviews, questions.look_when; coach_messages.kind takes ``look``
+"""coach_looks; coach_threads.between_reviews, questions.look_when, session_reports.words_at; the kind ``look``
 
-What the coach looks at between two weekly reviews (``traen/chat/looks.py``). A new table, empty; two new columns and
-one value more in a closed list. Nothing stored changes but the new switch: ``between_reviews`` starts where the weekly
+What the coach looks at between two weekly reviews (``traen/chat/looks.py``). A new table, empty; three new columns and
+one value more in a closed list (``coach_messages.kind``). Nothing stored changes but the new switch: ``between_reviews`` starts where the weekly
 review is on, since it is that review's work brought forward, and is off for every other thread and every one made
 after, until ``traen chat looks --on``. FORCE hides every row from the owner role a migration runs as, so it is lifted
 for that one update in this transaction. The release before this one runs on the new schema as it is.
@@ -14,7 +14,7 @@ The first statement bounds every lock this takes: after five seconds the upgrade
 readers behind it, and the deploy can be run again.
 
 **Downgrade** refuses while a look's message is held (it would have no kind below this revision) or a check-in carries
-the answer its coach looks at.
+the answer its coach looks at. ``words_at`` goes with it: it repeats when a record's words were written.
 
 Revision ID: b4d8f2a6c913
 Revises: a9c3e6f1b742
@@ -83,6 +83,7 @@ def upgrade() -> None:
     op.drop_constraint("ck_coach_message_kind", "coach_messages", type_="check")
     op.create_check_constraint("ck_coach_message_kind", "coach_messages", _NEW)
     op.add_column("questions", sa.Column("look_when", sa.Text(), nullable=True))
+    op.add_column("session_reports", sa.Column("words_at", traen.db.base.UTCDateTime(), nullable=True))
     op.add_column("coach_threads", sa.Column("between_reviews", sa.Boolean(), nullable=False,
                                              server_default=sa.text("false")))
     op.execute("ALTER TABLE coach_threads NO FORCE ROW LEVEL SECURITY")
@@ -97,6 +98,7 @@ def downgrade() -> None:
         raise RuntimeError(f"questions holds {held} check-ins with a look_when: it has nowhere to go")
     op.drop_column("coach_threads", "between_reviews")
     op.drop_column("questions", "look_when")
+    op.drop_column("session_reports", "words_at")
     op.drop_constraint("ck_coach_message_kind", "coach_messages", type_="check")
     op.create_check_constraint("ck_coach_message_kind", "coach_messages", _OLD)
     op.drop_table(_TABLE)

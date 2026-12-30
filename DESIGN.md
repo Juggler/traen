@@ -291,8 +291,8 @@ reads like the chat apps the athlete already knows (the owner asked for Claude's
   When a check of it found something, the coach's answer to that stands under a row of the same kind, "Review
   check" and its time, in the same conversation; a check that found nothing shows nothing.
 - **A look between two reviews.** When something happened and the coach checked the days ahead, the same
-  quiet row, a magnifier, says what it looked at and when: "Looked at your comment and a key session cut
-  short". One that changed the plan or asks something stands open and waits for the athlete like the
+  quiet row, a magnifier, says what it looked at and when: "Looked at your comment and a key session
+  recorded short". One that changed the plan or asks something stands open and waits for the athlete like the
   review, and is the only kind that sends a push, one, between 7 and 22. One that did neither ends on
   "no change" and folds its answer under the row, which opens it, unless it answers something the athlete
   wrote. A look that failed shows nothing: it is made again.

@@ -46,7 +46,7 @@ LOOKED_AT = {
     "due": "a follow-up your coach had set",
     "no_trace": "a key session with no recording",
     "gap": "days with nothing recorded",
-    "short": "a key session cut short",
+    "short": "a key session recorded short",
     "late": "a recording that came in late",
     "test": "your test",
     "race": "your race",
@@ -170,7 +170,8 @@ def page(s: Session, thread: CoachThread, *, before: int | None = None, limit: i
          after: int | None = None) -> tuple[list[dict[str, Any]], bool]:
     """Up to ``limit`` opening messages before seq ``before`` (the latest when None), each with its answer,
     oldest first, and whether older ones exist. With ``after``, only what changed past that seq: every
-    opening message and every finished answer whose seq is greater (a reconnect's replay)."""
+    opening message and every finished answer whose seq is greater (a reconnect's replay), and the opening row of a
+    look whose turn wrote anything past it."""
     query = select(CoachMessage).where(CoachMessage.thread_id == thread.id, CoachMessage.kind.in_(TURN_START_KINDS))
     if before is not None:
         query = query.where(CoachMessage.seq < before)
@@ -197,7 +198,7 @@ def page(s: Session, thread: CoachThread, *, before: int | None = None, limit: i
         look = looked.get(turn.id) if turn is not None else None
         if hidden(look):
             continue
-        if after is None or athlete.seq > after:
+        if after is None or athlete.seq > after or look is not None:  # a look's row changes as it ends
             messages.append(opening_message(athlete, turn.id if turn else None, look=look))
         if turn is not None:
             answer = coach_message(turn, rows[turn.id], look=look)

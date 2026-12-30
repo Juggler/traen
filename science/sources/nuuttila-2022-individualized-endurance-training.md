@@ -21,7 +21,7 @@
   ± 0.5 SD (Methods; 0.5 × CV in the Fig. 5 caption). The 3-night mean is the sport-science reviewer's reading; the
   Methods' text names "3-d HRV" among the markers without defining it.
 - 55 % of decisions kept the load, 35 % raised it, 10 % lowered it. They fell on recovery days and set the next block
-  of three or four days; the authors give feasibility as the reason.
+  of three or four days; the authors give feasibility among the reasons for a 3- to 4-day period.
 - Figure 1: 3/3 markers in range: +5 % volume or +1 HIT; 2/3: maintain; 0-1/3: −25 %, no HIT. The predefined arm
   eased 25 % every third week; the individualised arm had no set taper.
 

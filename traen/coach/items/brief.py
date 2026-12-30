@@ -663,7 +663,7 @@ def look_lines(ctx: _Context) -> list[str]:
         return []
     changed = sum(bool(one.changes) for one in looked)
     head = (f"{len(looked)} in the last {looks.SHOWN_FOR.days} days by the coach in the app, {changed} changed the "
-            "plan; what is named here has been dealt with")
+            "plan; what is named here has been looked at, and one that asked waits for the athlete's answer")
     return [head, *(_clip(
         f"{one.day.isoformat()} · {', '.join(f'{kind} {ref}' for kind, ref in one.events)} · "
         + (f"changed {one.changes}" if one.changes else _CAME_OF_IT.get(one.outcome, "no change")))

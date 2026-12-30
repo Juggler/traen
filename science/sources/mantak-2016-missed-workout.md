@@ -5,11 +5,14 @@
 - **Type:** practitioner
 - **Population:** age-group triathletes
 - **Access:** web page; **File:** none
-- **Read:** 2026-12-30, sport-science-reviewer, the passages on catching up and on one or two missed workouts
+- **Read:** 2026-12-30, sport-science-reviewer, the passages on catching up and on one or two missed workouts;
+  2026-12-30 (post), the passages on one to five and on more than six missed days
 
 ## Key findings
 Do not play catch up over a few days. One or two missed workouts can usually go. After a missed key one, ease the
-following week and don't restart with a hard session.
+following week and don't restart with a hard session. One to five days off: the first one to three days easy, with one
+day of short intensity. More than six: three to four days, up to one to two weeks, mostly aerobic. 10 to 14 days off
+costs about 3 to 4 % (no source given).
 
 ## Limits
 Opinion.

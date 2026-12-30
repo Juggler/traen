@@ -14,9 +14,12 @@ import datetime as dt
 from typing import Annotated, Literal
 
 from pydantic import Field
+from sqlalchemy import select
 
 from traen.app.surface import write_channel
 from traen.app.tools.entry import athlete_scope, scoped_session, tool_entry
+from traen.config import get_settings
+from traen.db.coach_chat_models import CoachThread
 from traen.interactions import schedule, store
 from traen.interactions.levels import parse_level
 from traen.notifications.dispatch import notify_check_in, notify_check_in_changed, notify_later
@@ -80,6 +83,15 @@ def _each_question_once(view: dict) -> dict:
     return view
 
 
+#: What a check-in with a ``look_when`` says while nobody looks: a new thread's looks are off, and the coach must not
+#: rely on them.
+LOOKS_OFF = "looks between reviews are off: an answer at look_when waits for whoever reads it next"
+
+
+def _looks_off(s) -> bool:
+    return not (get_settings().coach_looks and s.execute(select(CoachThread.between_reviews)).scalar_one_or_none())
+
+
 def _check_in_view(s, row, *, today: dt.date, asked_today: bool) -> dict:
     """The check-in as create_check_in and update_check_in return it; ``asked_today`` is
     ``schedule.asked_today`` for it, which the caller reads once for the push too."""
@@ -90,6 +102,8 @@ def _check_in_view(s, row, *, today: dt.date, asked_today: bool) -> dict:
         out["why"] = row.why
     if row.look_when:
         out["look_when"] = row.look_when
+        if _looks_off(s):
+            out["look_when_note"] = LOOKS_OFF
     if schedule.asked_on(row) == "sessions" and out["status"] != "ended":
         upcoming = schedule.schedule(s, row, today, today=today, answered=set())
         if not asked_today and upcoming.next_asked is None:

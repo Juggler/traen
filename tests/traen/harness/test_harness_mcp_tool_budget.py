@@ -54,8 +54,9 @@ def test_the_registry_is_within_its_budget_and_the_report_carries_the_total():
     # say what an AI estimate is where two reads serve it) measure 33,444. The facts of a session's key part and
     # which key sessions nobody has assessed, said in the three reads that serve them, take it to 33,642. The core 35
     # with the second opinion's two (roadmap idea 22, +2,982: six fields only their descriptions keep apart, and
-    # what a point is and is not) measure 36,624.
-    assert len(sizes) == 35 and total <= 36_630 <= budget.HARD_CAP_CHARS
+    # what a point is and is not) measure 36,624. The answer a check-in's coach wants looked at before the weekly
+    # review (roadmap idea 24, +240: look_when on the two verbs that write one) takes them to 36,864.
+    assert len(sizes) == 35 and total <= 36_870 <= budget.HARD_CAP_CHARS
 
 
 def test_a_published_set_over_the_hard_cap_fails_though_every_tool_fits():

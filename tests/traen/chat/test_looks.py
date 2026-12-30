@@ -55,7 +55,8 @@ def happened(monkeypatch):
     listed: list[Event] = []
 
     def found(_s, *, now, until, told, still_open):
-        return sorted((e for e in listed if still_open(e.kind, e.ref, e.at)), key=lambda e: EVENT_KINDS.index(e.kind))
+        return sorted((e for e in listed if still_open(e.kind, e.ref, e.day, e.at)),
+                      key=lambda e: EVENT_KINDS.index(e.kind))
 
     monkeypatch.setattr(events, "open_events", found)
     return listed
@@ -217,6 +218,47 @@ async def test_a_change_made_before_seven_is_told_after_it_unless_they_have_writ
     assert told == [("notify_coach_look", {"changed": True, "asks": False})]
 
 
+async def test_looks_that_waited_for_the_morning_are_told_of_as_one(athlete, looking, clock, told):
+    """Neither the change nor the question is lost behind the other."""
+    clock["now"] = _next(2, 7, 10)
+    for hours, outcome, changes, asks in ((3, "changed", 1, False), (2, "asked", 0, True), (1, "no_change", 0, False)):
+        _look(athlete, clock["now"] - hours * HOUR, ("comment", f"c{hours}"), outcome=outcome)
+        with use_athlete(athlete), open_session() as s:
+            s.execute(update(CoachLook).where(CoachLook.created_at == _naive(clock["now"] - hours * HOUR))
+                      .values(changes=changes, asks=asks))
+    await looking.sweep_once()
+    assert told == [("notify_coach_look", {"changed": True, "asks": True})]
+    assert all(one.told_at is not None for one in _looked(athlete) if one.changes or one.asks)
+
+
+async def test_a_reverted_item_is_a_change(athlete, fake, looking, clock, happened, told, monkeypatch):
+    """plan_revert of one item answers without its kind: never told as "no change"."""
+    async def call(self, name, arguments, _real=CoachTools.call):
+        if name == "plan_revert":
+            return ToolOutcome(text=json.dumps({"item_id": "i_frame0000001", "to_revision": 2, "changed": True}))
+        return await _real(self, name, arguments)
+
+    monkeypatch.setattr(CoachTools, "call", call)
+    happened.append(_event("comment", "81", clock["now"] - HOUR))
+    fake.add(tool_call("plan_revert", {}), text("Put it back."))
+    await looking.sweep_once()
+    await settle(looking)
+    [look] = _looked(athlete)
+    assert (look.outcome, look.changes) == ("changed", 1)
+
+
+async def test_a_screen_that_reconnects_learns_how_a_look_ended(athlete, fake, looking, clock, happened):
+    """Its row is stored before it ends: a replay from any point in it sends the row again."""
+    happened.append(_event("short", "s_madeup001", clock["now"] - HOUR))
+    fake.add(text("The days stand."))
+    await looking.sweep_once()
+    await settle(looking)
+    with use_athlete(athlete), open_session() as s:
+        opened = s.scalars(select(CoachMessage.seq).where(CoachMessage.kind == "look")).one()
+    replay = [event["message"] for name, event, _seq in await looking.replay(athlete, opened) if name == "message"]
+    assert [(m["role"], m.get("quiet")) for m in replay] == [("look", True), ("coach", None)]
+
+
 async def test_the_athlete_on_the_screen_needs_no_push(athlete, fake, looking, clock, happened, told, wrote):
     happened.append(_event("no_trace", "s_madeup001", clock["now"] - HOUR))
     looking.hub.subscribe(athlete)
@@ -344,6 +386,21 @@ async def test_what_a_coach_has_seen_is_not_raised_again(athlete, looking, clock
     assert _due(athlete, now) == ([] if closed else ["81"])
 
 
+@pytest.mark.parametrize(("kind", "week", "tool", "closed"), [
+    ("short", 0, "week_review", True), ("short", 1, "week_review", False), ("race", 1, "week_review", False),
+    ("test", 0, "week_review", False), ("test", 0, "thresholds", False), ("test", 0, "test_review", True),
+    ("due", 1, "plan_brief", True),
+])
+async def test_a_read_closes_only_what_it_shows(athlete, looking, clock, happened, kind, week, tool, closed):
+    """The week it was made in for week_review, which shows that one when no other is asked for: on Wednesday it says
+    nothing of last Sunday."""
+    now = clock["now"]
+    day = now.date() - dt.timedelta(days=3 * week)
+    happened.append(Event(kind, "ref", day, _naive(now - 5 * HOUR), "Something."))
+    _add(athlete, _call(tool, "mcp", now - 4 * HOUR))
+    assert _due(athlete, now) == ([] if closed else ["ref"])
+
+
 async def test_what_they_write_is_never_held_back_and_the_rest_is_capped(athlete, looking, clock, happened):
     """One look a day and three in seven days for what is measured; words at any time, and what waited goes along."""
     now = clock["now"]
@@ -440,7 +497,7 @@ def test_status_counts_the_looks_by_what_came_of_them_and_the_switch_shows(athle
 # ── what the coach is told ────────────────────────────────────────────────────────────────────────────────────
 def test_the_message_names_no_symptom_and_never_says_that_a_session_was_missed():
     at = dt.datetime(2026, 10, 14, 8, tzinfo=dt.UTC)
-    said = looks.message([_event(kind, f"ref{n}", at) for n, kind in enumerate(EVENT_KINDS)])
+    said = looks.message([_event(kind, f"ref{n}", at) for n, kind in enumerate(EVENT_KINDS)], reviewed=True)
     assert "1. Something about ref0." in said and f"{len(EVENT_KINDS)}. " in said
     assert "only means that nothing was matched" in said
     assert "What I tell you about how I feel, pain or illness is not such a reading" in said
@@ -448,8 +505,26 @@ def test_the_message_names_no_symptom_and_never_says_that_a_session_was_missed()
     for word in ("chest", "fever", "0-10", "out of 10", "injury risk", "HRV"):
         assert word not in said
 
-    short = looks.message([_event("comment", "81", at)])
-    assert "matched" not in short and "lengthening" not in short
+    short = looks.message([_event("comment", "81", at)], reviewed=True)
+    assert "matched" not in short and "lengthening" not in short and "own error" not in short
+
+
+@pytest.mark.parametrize("kind", EVENT_KINDS)
+def test_the_message_says_what_each_kind_calls_for(kind):
+    said = looks.message([_event(kind, "ref", dt.datetime(2026, 10, 14, 8, tzinfo=dt.UTC))], reviewed=True)
+    assert "One ordinary session" in said and "Between two weekly reviews" in said
+    assert ("read it with its own error" in said) == (kind in ("test", "race"))
+    assert ("not squeezed into these days" in said) == (kind in ("no_trace", "gap", "short"))
+    assert ("over later weeks" in said) == (kind == "gap") == ("easy days before the next hard session" in said)
+    assert ("split over two recordings" in said) == (kind == "short")
+    assert ("a day late" in said) == (kind in ("no_trace", "gap"))
+    assert not any(brace in said for brace in "{}")
+
+
+def test_without_a_weekly_review_the_message_promises_none():
+    at = dt.datetime(2026, 10, 14, 8, tzinfo=dt.UTC)
+    said = looks.message([_event(kind, f"ref{n}", at) for n, kind in enumerate(EVENT_KINDS)], reviewed=False)
+    assert "weekly review" not in said.lower() and "over the next seven days" in said
 
 
 def test_every_kind_of_event_can_be_closed_and_named():

@@ -1,7 +1,8 @@
-# Concurrent validity and reliability of the session RPE scale among high-trained rowers
+# Concurrent validity and reliability of the session rating of perceived exertion scale among high-trained rower during training sessions
 
-- **Citation:** Dai X, Yan J, Bi X, 2025. Concurrent validity and reliability of the session RPE scale among
-  high-trained rowers. BMC Sports Sci Med Rehabil 17:196. doi:10.1186/s13102-025-01247-7. PMID 40646576, PMC12247353.
+- **Citation:** Dai X, Yan J, Bi X, 2025. Concurrent validity and reliability of the session rating of perceived
+  exertion scale among high-trained rower during training sessions. BMC Sports Sci Med Rehabil 17:196.
+  doi:10.1186/s13102-025-01247-7. PMID 40646576, PMC12247353.
 - **Type:** cohort (its test-retest part)
 - **Population:** 30 professional rowers
 - **Access:** open; **File:** none

@@ -11,7 +11,7 @@
 ## Key findings
 - 665 alerts from sleeping heart rate, breathing rate and HRV; 512 were tested and 63 confirmed: 9 % of all alerts,
   with the untested counted negative. About 2 % false positives a day; 63 of 80 known infections were caught.
-- Surveys after the alerts named stress (16 %), poor sleep (14 %), hard exercise (10 %) and alcohol (4 %).
+- Of 569 completed surveys after an alert, some named stress (16 %), poor sleep (14 %), hard exercise (10 %) and alcohol (4 %).
 
 ## Limits
 Not athletes; several authors work for the maker; the share confirmed depends on how common infection was.
