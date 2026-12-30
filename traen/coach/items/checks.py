@@ -16,10 +16,10 @@ read them. What each code means is the specification's table; here, which check 
   any other, so it passes every required text (science must 8).
 - ``PHASE_WEEKS``: :func:`phase_bounds`. ``PHASE_OVERLAP``: :func:`phase_overlap`, over the state
   after the whole call.
-- ``FORMAT`` beside the format's own: :func:`closing_order` and :func:`born_before_today`, rules a
-  stored item must keep parsing without.
+- ``FORMAT`` beside the format's own: :func:`closing_order`, :func:`born_before_today` and
+  :func:`reached_by_today`, rules a stored item must keep parsing without.
 - ``UNKNOWN_ID``: :func:`refs_exist` (inside the athlete's scope: another athlete's id is unknown).
-- ``EPISODE_NO_FACT``: :func:`episode_fact`.
+- ``EPISODE_NO_FACT``: :func:`episode_fact`. A goal's fact (``VERDICT_NO_EVIDENCE``): :func:`goal_fact`.
 - ``SEALED``: :func:`sealed` and :func:`closing_dated`. ``VERDICT_REWRITTEN``: :func:`verdict_rewritten`.
   All run before the frozen guard (``traen.coach.items.frozen``), whose refusal is ``FROZEN_PAST``.
 
@@ -58,6 +58,7 @@ from traen.schemas.plan_items import (
     measure_faults,
     missing_texts,
     text_faults,
+    verdict_text,
 )
 from traen.schemas.plan_vocabulary import is_session_id, session_ids_in
 
@@ -126,14 +127,14 @@ def raw_faults(raw: dict) -> Fault | None:
 
 
 def required_texts(item: ItemFormat) -> Fault | None:
-    """The texts the item must state, and every text's cap. A verdict's ``outcome`` left out or blank
-    is ``VERDICT_NO_EVIDENCE``; any other required text left out or blank (a restriction's own texts,
-    an answered ask's answer, a required text sent empty) is ``REQUIRED_TEXT``; a text over its cap is
-    ``TEXT_CAP``."""
+    """The texts the item must state, and every text's cap. The text a verdict or a done ongoing goal rests on
+    (``verdict_text``) left out or blank is ``VERDICT_NO_EVIDENCE``; any other required text left out or blank
+    (a restriction's own texts, an answered ask's answer, a required text sent empty) is ``REQUIRED_TEXT``; a
+    text over its cap is ``TEXT_CAP``."""
     faults = text_faults(item)
     blank = [fault.path for fault in faults if fault.fault == "empty"]
     missing = missing_texts(item)
-    verdict = VERDICT_TEXTS.get(item.kind) if item.status in VERDICT_STATUSES.get(item.kind, ()) else None
+    verdict = verdict_text(item)
     if verdict is not None and (verdict in missing or verdict in blank):
         return Fault(code="VERDICT_NO_EVIDENCE", message=(
             f"a {item.kind} that is {item.status} states its {verdict}"))
@@ -294,6 +295,15 @@ def born_before_today(item: ItemFormat, *, today: date) -> Fault | None:
     return None
 
 
+def reached_by_today(item: ItemFormat, *, today: date) -> Fault | None:
+    """An ongoing goal is done on a day that has come (``FORMAT``). Here, not in the format, as
+    :func:`born_before_today`."""
+    if item.kind == "goal" and item.ongoing and item.status == "done" and item.on > today:
+        return Fault(code="FORMAT", message=(
+            f"on {item.on.isoformat()} has not come: it is the day the goal was reached or last held"))
+    return None
+
+
 def episode_fact(session: Session, item: ItemFormat) -> Fault | None:
     """An episode's ``rests_on`` names a fact (``EPISODE_NO_FACT``); an unknown id is
     :func:`refs_exist`'s."""
@@ -302,6 +312,30 @@ def episode_fact(session: Session, item: ItemFormat) -> Fault | None:
     kind = known_items(session, [item.rests_on]).get(item.rests_on)
     if kind is not None and kind != "fact":
         return Fault(code="EPISODE_NO_FACT", message=f"rests_on {item.rests_on} is a {kind}, not a fact")
+    return None
+
+
+def goal_fact(session: Session, item: ItemFormat) -> Fault | None:
+    """A goal's ``rests_on`` names a fact, and a skill is done only on a fact the athlete said
+    (``VERDICT_NO_EVIDENCE``): no recording shows a skill, and what one session went like is not yet a skill
+    (E-S324). An unknown id is :func:`refs_exist`'s."""
+    if item.kind != "goal":
+        return None
+    needs_word = item.goal_type == "skill" and item.status == "done"
+    if item.rests_on is None:
+        return None if not needs_word else Fault(code="VERDICT_NO_EVIDENCE", message=(
+            "a skill is done when the athlete says so: rests_on names the fact with their words"))
+    row = session.execute(
+        select(PlanItem.kind, PlanItem.status, PlanItem.content).where(PlanItem.id == item.rests_on)).first()
+    if row is None:
+        return None
+    if row.kind != "fact":
+        return Fault(code="VERDICT_NO_EVIDENCE", message=f"rests_on {item.rests_on} is a {row.kind}, not a fact")
+    if needs_word and row.status != "standing":
+        return Fault(code="VERDICT_NO_EVIDENCE", message=f"rests_on {item.rests_on} is a fact that is {row.status}")
+    if needs_word and row.content.get("said_by") != "athlete":
+        return Fault(code="VERDICT_NO_EVIDENCE", message=(
+            f"rests_on {item.rests_on} is not the athlete's own word (said_by); a skill is done when they say so"))
     return None
 
 

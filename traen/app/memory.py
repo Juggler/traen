@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import Any, NamedTuple
 
 from sqlalchemy import select
@@ -43,7 +43,7 @@ from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE, author_label, day
 from traen.pages.dashboard.cited import ID_TOKEN, cited_ids, cited_names, in_words, item_handle, week_name
 from traen.pages.dashboard.item_measures import Thresholds, a_day, hours_range, measure_views
 from traen.plan.dates import monday_of, week_monday
-from traen.plan.items_read import RevisionRow, StoredItem, every_item, latest_stamps, recent_revisions
+from traen.plan.items_read import RevisionRow, StoredItem, every_item, goal_stamps, latest_stamps, recent_revisions
 from traen.schemas.key_part import KeyPartFacts
 from traen.schemas.memory import (
     MemoryAnswer,
@@ -107,7 +107,7 @@ FIELD_LABELS = {
     "episode": "Injury or illness", "current_state": "State", "what_happened": "What happened",
     "waits_on": "Waits on", "official_time_s": "Official time", "after_the_fact": "Written afterwards",
     "hypotheses": "Tests", "facts": "What you said", "lessons": "Learned", "deviations": "Went otherwise",
-    "next": "Next time", "next_note": "How",
+    "next": "Next time", "next_note": "How", "goal_type": "Type", "supports": "Your coach builds",
 }
 #: Fields never listed by name: the envelope, and what the entry carries in a place of its own.
 QUIET_FIELDS = frozenset({"id", "kind", "measures", "activity_key"})
@@ -211,6 +211,8 @@ class _Words:
             return f"{label}: {self.value('', value.get('value'))}{unit}"
         if name == "lessons" and isinstance(value.get("text"), str):
             return self.prose(value["text"])
+        if name == "supports":
+            return self.prose(f"{_capital(str(value.get('capability') or ''))}: {value.get('why') or ''}")
         return "; ".join(f"{_capital(k.replace('_', ' '))}: {self.value(k, v)}"
                          for k, v in value.items() if not _says_nothing(v))
 
@@ -254,7 +256,8 @@ def _in_use(item: StoredItem, today: dt.date) -> bool:
 
 
 def _state(item: StoredItem, in_use: bool, today: dt.date) -> str | None:
-    """The one word that tells the entry apart: a week's role, a goal's priority, the phase that runs now, who
+    """The one word that tells the entry apart: a week's role, an event's priority or an ongoing goal's type, the
+    phase that runs now, who
     said what the athlete did not, an episode's state, and why an entry no longer counts."""
     if item.status in PLAIN_STATUSES:
         if item.kind == "week":
@@ -262,7 +265,8 @@ def _state(item: StoredItem, in_use: bool, today: dt.date) -> str | None:
         if not in_use:
             return "Past" if item.kind not in RETIRED_KINDS else "Retired"
         if item.kind == "goal":
-            return f"Priority {item.content.get('priority')}"
+            priority = item.content.get("priority")
+            return f"Priority {priority}" if priority else _capital(str(item.content.get("goal_type") or "")) or None
         if item.kind == "phase":
             return "Now" if (a_day(item.content.get("starts_on")) or dt.date.max) <= today else None
         if item.kind == "fact" and item.content.get("said_by") != "athlete":
@@ -271,7 +275,8 @@ def _state(item: StoredItem, in_use: bool, today: dt.date) -> str | None:
     return _capital(item.status.replace("_", " "))
 
 
-def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thresholds) -> MemoryEntry:
+def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thresholds,
+           since_start: Sequence[dict] = ()) -> MemoryEntry:
     content, shape = item.content, SHAPES.get(item.kind, Shape("title"))
     in_use = _in_use(item, words.today)
     used = {"status"}
@@ -291,6 +296,8 @@ def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thre
         used |= {"week", "role"}
         on = _monday(content)
         until = on + dt.timedelta(days=6) if on else None
+    if item.kind == "goal" and content.get("goal_type") == "event":
+        used.add("goal_type")
     if item.kind == "review" and not _ITEM_ID.fullmatch(str(content.get("about"))):
         used.add("about")
     judged = (stamp or {}).get("assessment") if item.kind == "assessment" else None
@@ -310,7 +317,8 @@ def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thre
         title=_capital(words.prose(str(title))) if title else words.handles[item.id],
         body=words.prose(str(body)) if body else None,
         state=_state(item, in_use, words.today), in_use=in_use, on=on, until=until, fields=list(fields.values()),
-        measures=measure_views(refs, stamp, thresholds, after_the_fact=bool(content.get("after_the_fact"))),
+        measures=measure_views(refs, stamp, thresholds, after_the_fact=bool(content.get("after_the_fact")),
+                               since_start=since_start),
         activity=content.get("activity_key") or None,
         changed=MemoryTouch(on=athlete_day(item.ts), author=author_label(item.author),
                             reason=words.prose(item.reason or ""), version=item.revision) if item.ts else None,
@@ -457,7 +465,9 @@ def build_memory(s: Session, *, as_of: dt.date, generated_at: dt.datetime) -> Me
     stamps = latest_stamps(s, [i.id for i in items if i.content.get("measures") or i.kind == "assessment"])
     thresholds = Thresholds(s, as_of)
     answers = _answers(s, questions)
-    entries = [_entry(i, words, stamps.get(i.id), thresholds) for i in items]
+    # An ongoing goal's every stamp: its measures say where they began too.
+    begun = goal_stamps(s, [i.id for i in items if i.content.get("goal_type", "event") != "event"])
+    entries = [_entry(i, words, stamps.get(i.id), thresholds, begun.get(i.id, ())) for i in items]
     entries += [_check_in(q, answers.get(q.id, []), words) for q in questions]
     if conversation:
         text, day = conversation

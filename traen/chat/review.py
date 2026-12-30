@@ -63,8 +63,9 @@ tell, say that; it isn't a failure.
 - What was the block meant to build, did I get that work done, and did I absorb it? Where I don't usually record \
 or log a kind of session, a planned one with no trace may still have been done: ask me rather than count it as missed.
 - Am I getting fitter, and closer to my goals? Judge the trend over several weeks from tests and comparable key \
-sessions, or, for a skill or strength goal, from the sets I logged; read load, wellness and my reports over days, \
-not one-off readings. Say when it's inconclusive.
+sessions, or, for a goal that is no race, from its measures since it began and from what I tell you, with the \
+verdict on its review day; read load, wellness and my reports over days, not one-off readings. Say when it's \
+inconclusive.
 - What worked, what didn't, and what should we learn, your coaching included?
 - Settle what's due where the evidence allows, and name what this week should tell us.
 If the week closes a block, judge the block against its goal too.

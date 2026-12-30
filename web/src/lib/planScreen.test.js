@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dueState, measureLine, seasonGlance, timeline, untilParts, weekFacts } from "./planScreen.js";
+import { dueState, dueText, goalWhen, hasLine, measureLine, seasonGlance, timeline, timelineLabel, untilParts, weekFacts } from "./planScreen.js";
 
 describe("the Plan screen's words", () => {
   test("a stamped value with no plain figure is said, not dashed", () => {
@@ -7,6 +7,15 @@ describe("the Plan screen's words", () => {
       .toBe("Test result when written: not shown here");
     expect(measureLine({ label: "CSS", then: "1:22 /100 m", today: "1:21 /100 m" }))
       .toBe("CSS when written: 1:22 /100 m, today: 1:21 /100 m");
+  });
+
+  test("an ongoing goal's measure says where it began and what came after; its due day is a review", () => {
+    expect(measureLine({ label: "Best logged set, pull up", began: "4 reps", then: "6 reps", today: null }))
+      .toBe("Best logged set, pull up: 4 reps at the start, 6 reps since");
+    expect(measureLine({ label: "CSS", began: "1:26 /100 m", then: "1:22 /100 m", today: "1:21 /100 m" }))
+      .toBe("CSS: 1:26 /100 m at the start, 1:22 /100 m since, 1:21 /100 m today");
+    expect(dueText({ kind: "goal_review", label: "Ten pull-ups" })).toBe("Review: Ten pull-ups");
+    expect(dueText({ kind: "goal", label: "Club race" })).toBe("Club race");
   });
 
   test("a due state counts its days in words", () => {
@@ -41,6 +50,15 @@ describe("the season's line", () => {
     expect(line.today).toBeGreaterThan(a.left);
     expect(line.today).toBeLessThan(a.left + a.width);
     for (const g of line.goals) expect(g.left).toBeLessThanOrEqual(100);
+  });
+
+  test("an ongoing goal has no day, so it stands on no line and is not counted there", () => {
+    const habit = { id: "g3", on: null, priority: null, goal_type: "habit", review_on: "2027-01-27" };
+    const both = { ...season, goals: [...season.goals, habit] };
+    expect(timeline(both, "2026-11-25")).toEqual(timeline(season, "2026-11-25"));
+    expect(timelineLabel(both, "2026-11-25")).toBe(timelineLabel(season, "2026-11-25"));
+    expect([hasLine(both), hasLine({ phases: [], goals: [habit] }), hasLine(null)]).toEqual([true, false, false]);
+    expect([goalWhen(season.goals[0]), goalWhen(habit)]).toEqual(["A · Sun 13 Jun", "Review Wed 27 Jan"]);
   });
 
   test("a long season labels fewer months, so no two touch", () => {
@@ -79,6 +97,15 @@ describe("the season at a glance (a wide Today's Season card)", () => {
     expect([glance.phase.title, glance.phase.week, glance.phase.weeks]).toEqual(["Base", 6, 7]);
     expect(glance.next.title).toBe("Camp");
     expect(glance.goals.map((g) => g.title)).toEqual(["Sprint", "Club race"]);
+  });
+
+  test("ongoing goals stand apart: never the race it counts down to, at most three", () => {
+    const habit = (id) => ({ id, title: id, on: null, priority: null, goal_type: "habit", review_on: "2027-01-27" });
+    const season = { starts_on: "2026-12-01", ends_on: "2026-12-31", phases: [], goals: ["a", "b", "c", "d"].map(habit) };
+    const alone = seasonGlance(season, "2026-12-13");
+    expect([alone.race, alone.goals, alone.ongoing.map((g) => g.id)]).toEqual([null, [], ["a", "b", "c"]]);
+    const raced = seasonGlance({ ...season, goals: [goal("Sprint", "2027-05-02", "B"), habit("a")] }, "2026-12-13");
+    expect([raced.race.title, raced.goals, raced.ongoing.map((g) => g.id)]).toEqual(["Sprint", [], ["a"]]);
   });
 
   test("with no A race the nearest goal leads; a phase's week never passes its count; no phase, none", () => {

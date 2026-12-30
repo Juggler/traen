@@ -19,8 +19,8 @@ export function fullPlan() {
         { id: "i_p2", title: "Build 1", starts_on: "2026-12-28", ends_on: "2027-02-14", weeks: 7, current: false, purpose: null },
       ],
       goals: [
-        { id: "i_b", title: "10 km road race", on: "2026-12-06", priority: "B", target: "A pace check.", measures: [], after_the_fact: false },
-        { id: "i_a", title: "Half-distance triathlon", on: "2027-06-13", priority: "A", target: "Bike at 78 to 80 % of FTP.",
+        { id: "i_b", title: "10 km road race", goal_type: "event", on: "2026-12-06", priority: "B", target: "A pace check.", measures: [], after_the_fact: false },
+        { id: "i_a", title: "Half-distance triathlon", goal_type: "event", on: "2027-06-13", priority: "A", target: "Bike at 78 to 80 % of FTP.",
           measures: [{ label: "FTP", then: "268 W", then_on: "2026-10-12", today: "272 W", today_on: "2026-11-09" }], after_the_fact: false },
       ],
     },
@@ -40,6 +40,25 @@ export function fullPlan() {
     ],
     unreadable: 0,
   };
+}
+
+/** The same plan with two goals no race stands behind: a set of pull-ups, written again since it began, and a habit. */
+export function ongoingPlan() {
+  const plan = fullPlan();
+  const ongoing = { on: null, priority: null, after_the_fact: false };
+  plan.season.goals.push(
+    { ...ongoing, id: "i_pull", title: "Ten pull-ups in one set", goal_type: "performance", review_on: "2027-01-27",
+      target: "From a dead hang, chin over the bar.",
+      measures: [{ label: "Best logged set, pull up", began: "4 reps", began_on: "2026-10-12", then: "6 reps",
+                   then_on: "2026-11-18", today: null, today_on: null }] },
+    { ...ongoing, id: "i_habit", title: "Train three days a week", goal_type: "habit", review_on: "2027-02-03",
+      target: "Three days with a session in most weeks, whatever the sport.",
+      measures: [{ label: "Weeks trained, at least 3 days", began: null, then: "5 of 8 weeks", then_on: "2026-11-18",
+                   today: null, today_on: null }] },
+  );
+  plan.due.splice(3, 0, { kind: "goal_review", state: "soon", label: "Learn to breathe on both sides", item_id: "i_skill",
+                          due_on: "2026-12-01", days: 6 });
+  return plan;
 }
 
 export const emptyPlan = () => ({ generated_at: "2026-11-25T09:00:00Z", today: "2026-11-25", has_plan: false, current_phase: null,

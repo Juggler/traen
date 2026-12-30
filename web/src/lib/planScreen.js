@@ -10,7 +10,7 @@ import { count } from "./words.js";
 export function dueText(row) {
   switch (row.kind) {
     case "hypothesis": return `Check: ${row.label}`;
-    case "rule": return `Review: ${row.label}`;
+    case "rule": case "goal_review": return `Review: ${row.label}`;
     case "episode": return `${row.label} check`;
     case "week": return `${row.label} has no role yet`;
     case "uncovered": return `${row.label}: no phase covers it`;
@@ -38,12 +38,28 @@ export function weekFacts(week) {
   return [hours ? `Aimed for ${hours}` : null, drafted].filter(Boolean);
 }
 
-/** A measure on one line: "CSS when written: 1:22 /100 m, today: 1:21 /100 m". */
+/** A measure on one line: "CSS when written: 1:22 /100 m, today: 1:21 /100 m"; an ongoing goal's, written again
+ *  since it began, "Best logged set, pull up: 4 reps at the start, 6 reps since". */
 export function measureLine(m) {
   const then = m.then ?? m.then_note;
+  if (m.began) {
+    return `${m.label}: ${[`${m.began} at the start`, then ? `${then} since` : null, m.today ? `${m.today} today` : null]
+      .filter(Boolean).join(", ")}`;
+  }
   const parts = [then ? `when written: ${then}` : null, m.today ? `today: ${m.today}` : null].filter(Boolean);
   return parts.length ? `${m.label} ${parts.join(", ")}` : m.label;
 }
+
+/** A season's goals as its screens list them: the events, each with its day, and the ongoing goals, which have
+ *  none (a performance, a skill, a habit, a level kept) and are judged at a review. */
+export const eventGoals = (season) => (season?.goals ?? []).filter((g) => g.on);
+export const ongoingGoals = (season) => (season?.goals ?? []).filter((g) => !g.on);
+
+/** A goal's quiet word at its row's end: "A · Sun 13 Jun", or an ongoing goal's "Review Wed 27 Jan". */
+export const goalWhen = (g) => (g.on ? `${g.priority} · ${fmtDate(g.on)}` : `Review ${fmtDate(g.review_on)}`);
+
+/** Whether the season has a line to draw: a phase, or a day to aim at. */
+export const hasLine = (season) => !!season && season.phases.length + eventGoals(season).length > 0;
 
 // ── the timeline ────────────────────────────────────────────────────────────
 
@@ -53,7 +69,7 @@ const monthStart = (y, m) => Date.UTC(y, m, 1) / 86_400_000;
 // month. Five leave a phone's 300 px line room for a whole year ("Jan 2027") beside the next month.
 const MAX_TICKS = 5;
 
-/** Where each phase, goal and today sit on the season's line, as percentages of its width: the
+/** Where each phase, each goal with a day and today sit on the season's line, as percentages of its width: the
  *  span runs from the first of the month that holds the earliest day to the end of the month that
  *  holds the latest. Month labels are spaced so no two touch. */
 export function timeline(season, today) {
@@ -81,7 +97,7 @@ export function timeline(season, today) {
     phases: season.phases.map((p) => ({
       id: p.id, current: p.current, left: at(p.starts_on), width: Math.max(0.5, at(p.ends_on) - at(p.starts_on) + 100 / span),
     })),
-    goals: season.goals.map((g) => ({ id: g.id, priority: g.priority, left: at(g.on) + 50 / span })),
+    goals: eventGoals(season).map((g) => ({ id: g.id, priority: g.priority, left: at(g.on) + 50 / span })),
   };
 }
 
@@ -92,7 +108,7 @@ export function timelineLabel(season, today) {
   const current = season.phases.find((p) => p.current);
   const now = current ? `today in ${current.title}` : `today, ${fmtDate(today)}, in no phase`;
   return `Season from ${MON[from[1] - 1]} ${from[0]} to ${MON[to[1] - 1]} ${to[0]}: `
-    + `${count(season.phases.length, "phase")}, ${count(season.goals.length, "goal")}; ${now}.`;
+    + `${count(season.phases.length, "phase")}, ${count(eventGoals(season).length, "goal")}; ${now}.`;
 }
 
 // ── the season at a glance (a wide Today's Season card) ─────────────────────
@@ -113,11 +129,11 @@ const GLANCE_GOALS = 3;
 /**
  * The season as a wide Today shows it (SeasonCard.svelte): the race it counts down to (the nearest A goal
  * ahead, else the nearest goal ahead), the phase today is in with its week ("Week 7 of 7"), the phase after
- * it, and the other goals ahead, nearest first, at most three. Each part is null or empty where the plan
- * has none. Goals and phases come as the Plan page serves them (`PlanSeasonView`), in date order.
+ * it, the other goals ahead, nearest first, at most three, and as many of the ongoing ones, by review. Each
+ * part is null or empty where the plan has none. Goals and phases come as the Plan page serves them (`PlanSeasonView`), in date order.
  */
 export function seasonGlance(season, today) {
-  const ahead = (season?.goals ?? []).filter((g) => g.on >= today)
+  const ahead = eventGoals(season).filter((g) => g.on >= today)
     .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0));
   const race = ahead.find((g) => g.priority === "A") ?? ahead[0] ?? null;
   const phases = season?.phases ?? [];
@@ -130,5 +146,6 @@ export function seasonGlance(season, today) {
     phase: now ? { ...now, week } : null,
     next,
     goals: ahead.filter((g) => g !== race).slice(0, GLANCE_GOALS).map((g) => ({ ...g, until: untilParts(today, g.on) })),
+    ongoing: ongoingGoals(season).slice(0, GLANCE_GOALS),
   };
 }

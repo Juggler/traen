@@ -37,6 +37,7 @@ from traen.schemas.plan_items import (
     WeekFormat,
     parse_item,
 )
+from traen.timezone import athlete_day
 
 
 def item_token_for(session: Session, item_id: str) -> str:
@@ -160,10 +161,31 @@ def phase_holding(phases: Iterable[PhaseFormat], day: dt.date) -> PhaseFormat | 
 
 
 def open_goals(session: Session) -> list[GoalFormat]:
-    """The open goals (planned, whatever their day), by day (``on``) then id: the session write's
-    answer names the next one and the next A goal (``traen.coach.dose``)."""
+    """The open goals (planned, whatever their day), the events by day (``on``), then the ongoing ones by the
+    day they are next judged (``review_on``), then by id: the session write's answer names the next one and
+    the next A goal (``traen.coach.dose``)."""
     rows = session.execute(select(PlanItem).where(PlanItem.kind == "goal", PlanItem.is_open.is_(True))).scalars()
-    return sorted((g for g in _parsed(rows) if isinstance(g, GoalFormat)), key=lambda g: (g.on, g.id or ""))
+    return sorted((g for g in _parsed(rows) if isinstance(g, GoalFormat)), key=goal_order)
+
+
+def goal_order(goal: GoalFormat) -> tuple[bool, dt.date, str]:
+    """Where an open goal stands among the others: the events by day, then the ongoing ones by review."""
+    return goal.ongoing, (goal.review_on if goal.ongoing else goal.on) or dt.date.max, goal.id or ""
+
+
+def goal_stamps(session: Session, goal_ids: list[str]) -> dict[str, list[dict]]:
+    """Every measures stamp of each of ``goal_ids``, oldest first: what a goal's measures stood at when it began
+    (``traen.plan.goal_progress.began``) and at each write since."""
+    if not goal_ids:
+        return {}
+    out: dict[str, list[dict]] = {}
+    for item_id, stamp in session.execute(
+        select(PlanItemRevision.item_id, PlanItemRevision.measures)
+        .where(PlanItemRevision.item_id.in_(sorted(set(goal_ids))), PlanItemRevision.measures.is_not(None))
+        .order_by(PlanItemRevision.item_id, PlanItemRevision.revision)):
+        if isinstance(stamp, dict):
+            out.setdefault(item_id, []).append(stamp)
+    return out
 
 
 def reviews_between(session: Session, start: dt.date, end: dt.date) -> list[ReviewFormat]:
@@ -241,6 +263,18 @@ class StoredItems:
         except (ValidationError, TypeError):
             self.skipped += 1
             return None
+
+    def unreviewed_from(self, goal_id: str, *, before: dt.date) -> dt.date | None:
+        """The first day no review of ``goal_id`` has looked at, as a review dated ``before`` finds it: the day
+        after the last written one, else the day the goal was set; None when this athlete has no such item."""
+        on = PlanItem.content["on"].astext
+        last = self._session.execute(select(func.max(on)).where(
+            PlanItem.kind == "review", PlanItem.status == "written", PlanItem.content["about"].astext == goal_id,
+            on < before.isoformat())).scalar_one_or_none()
+        if last is not None:
+            return dt.date.fromisoformat(last) + dt.timedelta(days=1)
+        created = self._session.execute(select(PlanItem.created_at).where(PlanItem.id == goal_id)).scalar_one_or_none()
+        return athlete_day(created) if created is not None else None
 
     def due_between(self, start: dt.date, end: dt.date) -> list[DueVerdict]:
         """The hypotheses whose ``check_on``, when a date, lies in ``start`` … ``end``, whatever their

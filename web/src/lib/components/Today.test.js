@@ -558,6 +558,20 @@ describe("Today, mounted", () => {
       expect(card.querySelector(".tl").getAttribute("role")).toBe("img");
     });
 
+    it("the season: a goal without a race is listed by its type and review; with nothing else, the card is the goals'", async () => {
+      windowFor(3);
+      const habit = { id: "i_h", title: "Train three days a week", goal_type: "habit", on: null, priority: null,
+                      review_on: "2027-01-27", target: "most weeks", measures: [] };
+      planPage.season = { starts_on: "2026-11-19", ends_on: "2026-11-19", phases: [], goals: [habit] };
+      await mounted(thursday(), readiness, { snap });
+      await vi.waitFor(() => expect(target.querySelector("#season-h")).toBeTruthy());
+      const card = target.querySelector("[aria-labelledby=season-h]");
+      expect(card.querySelector("#season-h").textContent).toBe("Goals");
+      expect([...card.querySelectorAll(".rows > li")].map((li) => li.textContent.replace(/\s+/g, " ").trim())).toEqual([
+        "Train three days a week Habit · review Wed 27 Jan"]);
+      expect([card.querySelector(".tl"), card.querySelector(".fig")]).toEqual([null, null]);
+    });
+
     it("charts hold their place until Stats' read lands, then draw; a failed read leaves them out", async () => {
       windowFor(4);
       await mounted(thursday());

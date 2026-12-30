@@ -418,7 +418,7 @@ def test_the_closed_list_of_measures():
     assert pi.MEASURE_NAMES == (
         "threshold", "test_result", "load_model", "week_volume", "done_of_planned", "session_rpe",
         "efficiency_factor", "hrv_7d", "resting_hr", "checkin_answers", "race_time", "best_effort",
-        "longest_session", "body_weight", "w_per_kg",
+        "longest_session", "body_weight", "w_per_kg", "weekly_sessions", "exercise_best",
     )
     assert not set(pi.MEASURE_NAMES) & set(pi.EXCLUDED_MEASURES)
     assert set(pi.EXCLUDED_MEASURES) == {
@@ -456,6 +456,8 @@ def test_each_measure_parses_with_its_ref_fields():
         {"measure": "longest_session", "sport": "swim"},
         {"measure": "body_weight"},
         {"measure": "w_per_kg", "anchor": "critical_power"},
+        {"measure": "weekly_sessions", "sport": "all", "at_least": 3},
+        {"measure": "exercise_best", "exercise": "pull_up"},
     ]
     assert {c["measure"] for c in cases} == set(pi.MEASURE_NAMES)
     for case in cases:
@@ -565,7 +567,7 @@ def _all_models() -> list[type[BaseModel]]:
 def test_the_walk_reaches_the_nested_models():
     names = {m.__name__ for m in _all_models()}
     assert {"HoursRange", "FactWindow", "Deviation", "Lesson", "WPerKgMeasure", "BestEffortMeasure"} <= names
-    assert len(names) == 11 + 4 + 15 + 6  # the six declared values (D167)
+    assert len(names) == 11 + 5 + 17 + 6  # the kinds, the nested models, the measures, the declared values (D167)
 
 
 def test_no_field_has_a_banned_name():

@@ -6,11 +6,13 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
+from sqlalchemy import select
 
-from tests.traen.plan_items.examples import MINIMAL
+from tests.traen.plan_items.examples import MINIMAL, ONGOING_GOAL
 from tests.traen.plan_items.seed import seed_item
 from traen.analytics.threshold_state.declare import declare_threshold_value
-from traen.db.plan_item_models import PlanItemRevision
+from traen.db.coach_models import new_write_id
+from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.session import session_scope
 from traen.pages.dashboard.plan_page import build_plan_page
 
@@ -177,3 +179,63 @@ def test_a_w_per_kg_reads_as_the_profile_prints_it():
 
     assert value_text({"available": True, "measure": "w_per_kg", "w_per_kg": 4.07}) == "4.07 W/kg"
     assert value_text({"available": True, "measure": "w_per_kg", "w_per_kg": 3.8}) == "3.80 W/kg"
+
+
+# ── an ongoing goal: where it began, and what has happened since ─────────────
+
+PULL_UP = {"measure": "exercise_best", "exercise": "pull_up"}
+WEEKLY = ONGOING_GOAL["measures"][0]
+
+
+def _weeks(on: str, days: list[int]) -> dict:
+    """A stamp of three training days a week, ``days`` in the whole weeks up to the one before ``on``."""
+    day = dt.date.fromisoformat(on)
+    first = day - dt.timedelta(days=day.weekday() + 7 * len(days))
+    whole = []
+    for n, count in enumerate(days):
+        year, week, _ = (first + dt.timedelta(weeks=n)).isocalendar()
+        whole.append({"iso_week": f"{year}-W{week:02d}", "days": count, "sessions": count, "minutes": 40 * count,
+                      "reads": "kept" if count >= 3 else "short"})
+    ref = {**WEEKLY, "per": "day", "weeks": 8}
+    return {"athlete_today": on, "values": [
+        {"ref": ref, "value": {**ref, "available": True, "whole": whole, "store_read": True}}]}
+
+
+def _bests(on: str, sets: list[tuple[str, int]]) -> dict:
+    sessions = [{"day": day, "bests": [{"form": "body_weight", "side": "both", "reps": reps}]} for day, reps in sets]
+    return {"athlete_today": on, "values": [
+        {"ref": PULL_UP, "value": {**PULL_UP, "available": True, "sessions": sessions}}]}
+
+
+def _seed_ongoing(session, measure: dict, stamps: list[dict]) -> None:
+    """An ongoing goal written once for each of ``stamps``, oldest first."""
+    content = {**ONGOING_GOAL, "measures": [measure]}
+    seed_item(session, GOAL, content, revision=len(stamps))
+    stored = session.get(PlanItem, (session.scalars(select(PlanItem.athlete_id)).one(), GOAL)).content
+    for revision, stamp in enumerate(stamps, start=1):
+        if revision < len(stamps):
+            session.add(PlanItemRevision(item_id=GOAL, revision=revision, content=stored, author="mcp",
+                                         reason="made up", write_id=new_write_id(), ts=NOW))
+            session.flush()
+        session.execute(PlanItemRevision.__table__.update().where(
+            PlanItemRevision.item_id == GOAL, PlanItemRevision.revision == revision).values(measures=stamp))
+
+
+@pytest.mark.parametrize(("measure", "stamps", "label", "said"), [
+    (WEEKLY, [_weeks("2026-10-07", [1, 3, 2, 3])], "Weeks trained, at least 3 days", (None, "2 of 4 weeks")),
+    # Four of the later stamp's weeks were over before the goal began, so they count for nothing since.
+    (WEEKLY, [_weeks("2026-10-07", [1, 3, 2, 3]), _weeks("2026-11-18", [1, 3, 2, 3, 0, 3, 3, 1, 3, 3])],
+     "Weeks trained, at least 3 days", ("2 of 4 weeks", "4 of 5 weeks")),
+    (WEEKLY, [_weeks("2026-10-07", [3]), _weeks("2026-10-09", [3])], "Weeks trained, at least 3 days",
+     ("1 of 1 week", "no full week")),
+    (PULL_UP, [_bests("2026-10-07", [("2026-10-05", 4)]), _bests("2026-11-18", [("2026-10-05", 4), ("2026-11-16", 6)])],
+     "Best logged set, pull up", ("4 reps", "6 reps")),
+    (PULL_UP, [_bests("2026-10-07", [("2026-10-05", 4)]), _bests("2026-11-18", [("2026-10-05", 4)])],
+     "Best logged set, pull up", ("4 reps", "nothing logged")),
+])
+def test_an_ongoing_goals_measure_says_where_it_began_and_only_what_came_after(engine, measure, stamps, label, said):
+    with session_scope(engine) as s:
+        _seed_ongoing(s, measure, stamps)
+    (shown,) = _page(engine).season.goals[0].measures
+    assert (shown.label, (shown.began, shown.then)) == (label, said)
+    assert (shown.began_on is None) == (shown.began is None)

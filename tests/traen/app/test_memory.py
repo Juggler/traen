@@ -37,6 +37,7 @@ FULL: dict[str, dict] = {
              "hours": {"min": 8, "max": 9.5}, "intent": "SAYS week intent"},
     "goal": {"kind": "goal", "status": "done", "after_the_fact": True, "title": "SAYS goal title", "on": "2026-10-04",
              "priority": "A", "activity_key": "12345", "official_time_s": 4 * 3600 + 36 * 60 + 12, "measures": [CSS],
+             "goal_type": "event", "supports": [{"capability": "SAYS goal capability", "why": "SAYS goal why"}],
              "target": "SAYS goal target", "role": "SAYS goal role", "course": "SAYS goal course",
              "sources": "SAYS goal sources"},
     "phase": {"kind": "phase", "status": "set", "after_the_fact": True, "title": "SAYS phase title",
@@ -71,6 +72,13 @@ FULL: dict[str, dict] = {
     "assessment": {"kind": "assessment", "status": "written", "after_the_fact": True, "session": "s_ride000001",
                    "outcome": "partly", "next": "repeat",
                    "why": "SAYS assessment why", "next_note": "SAYS assessment next"},
+}
+
+#: A goal with no event: the fields an event has none of (no goal has both).
+FULL_ONGOING: dict = {
+    "kind": "goal", "status": "done", "title": "Swim 400 m without a stop", "goal_type": "skill", "on": "2026-11-20",
+    "review_on": "2026-12-01", "target": "in the lake, twice", "role": "SAYS ongoing role", "rests_on": IDS["fact"],
+    "outcome": "SAYS ongoing outcome",
 }
 
 
@@ -116,7 +124,8 @@ def full(mine):
 @pytest.mark.parametrize("kind", list(ITEM_FORMATS))
 def test_every_field_of_every_kind_reaches_the_screen(full, kind):
     content, entry = FULL[kind], _entry(full, IDS[kind])
-    assert set(content) == set(ITEM_FORMATS[kind].model_fields) - {"id"}, "a new field: fill it in FULL"
+    filled = set(content) | (set(FULL_ONGOING) if kind == "goal" else set())
+    assert filled == set(ITEM_FORMATS[kind].model_fields) - {"id"}, "a new field: fill it in FULL"
     shown = entry.model_dump_json()
     for text in re.findall(r"SAYS [a-z ]+", json.dumps(content)):
         assert text in shown, text
@@ -124,7 +133,8 @@ def test_every_field_of_every_kind_reaches_the_screen(full, kind):
     # The words of the fields that are no text: none reads as it is stored.
     assert _fields(entry).items() >= {
         "week": {"Hours": "8–9:30 h", "Written afterwards": "Yes"},
-        "goal": {"Priority": "A", "Official time": "4:36:12", "Written afterwards": "Yes"},
+        "goal": {"Priority": "A", "Official time": "4:36:12", "Written afterwards": "Yes",
+                 "Your coach builds": "SAYS goal capability: SAYS goal why"},
         "phase": {"Method (run)": "SAYS phase method run", "Method (all sports)": "SAYS phase method all"},
         "rule": {"Type": "Restriction", "Set by": "Clinician", "Sports": "Run, bike", "Review": "Tue 1 Dec",
                  "Injury or illness": [IDS["episode"]], "Phase": [IDS["phase"]]},
@@ -140,6 +150,24 @@ def test_every_field_of_every_kind_reaches_the_screen(full, kind):
         "assessment": {"Outcome": "Partly achieved", "Next time": "Repeat", "Written afterwards": "Yes"},
     }[kind].items()
     assert not ID_TOKEN.search(" ".join(filter(None, [entry.title, entry.body, *(f.text for f in entry.fields)])))
+
+
+def test_an_ongoing_goal_says_its_type_its_review_and_its_outcome(mine):
+    """An event says its priority; a goal with no event says how it is judged. An event's own type goes without
+    saying."""
+    open_goal = {**FULL_ONGOING, "status": "planned", "on": None, "outcome": None, "rests_on": None}
+    with session_scope(mine) as s:
+        seed_item(s, IDS["fact"], FULL["fact"])
+        seed_item(s, "i_goalswim0001", FULL_ONGOING)
+        seed_item(s, "i_goalswim0002", {k: v for k, v in open_goal.items() if v is not None})
+        seed_item(s, "i_goalrace0001", MINIMAL["goal"])
+    page = _read(mine)
+    done, planned = _entry(page, "i_goalswim0001"), _entry(page, "i_goalswim0002")
+    assert (done.state, str(done.on), done.in_use) == ("Done", "2026-11-20", False)
+    assert _fields(done) == {"Type": "Skill", "Review": "Tue 1 Dec", "Role": "SAYS ongoing role",
+                             "Rests on": [IDS["fact"]], "Outcome": "SAYS ongoing outcome"}
+    assert (planned.state, planned.on, planned.in_use) == ("Skill", None, True)
+    assert "Type" not in _fields(_entry(page, "i_goalrace0001"))
 
 
 def test_a_kinds_own_day_state_and_recording(full):

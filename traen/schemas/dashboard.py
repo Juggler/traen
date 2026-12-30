@@ -37,6 +37,7 @@ from traen.enums import SportName, SportWord
 from traen.schemas.activity_detail import ActivityDetailPayload
 from traen.schemas.fuelling import FuellingPlan
 from traen.schemas.key_part import KeyPartFacts
+from traen.schemas.plan_items import GoalType
 from traen.schemas.plan_vocabulary import KEY_SESSION_RULE
 from traen.schemas.shoes import PlannedShoe, ShoesCard
 from traen.schemas.strength import StrengthExecutionSummary, StrengthSetComparison, StrengthSetStart
@@ -1508,13 +1509,14 @@ class ProfilePayload(BaseModel):
 
 class PlanDueRow(BaseModel):
     """One line of "Due and open". ``kind`` says what it is: an item's own day (a hypothesis's check,
-    a rule's review, a goal's day, an episode's next check, labelled by its type only), or a gap
+    a rule's review, a goal's day (``goal_review``: an ongoing goal's next look), an episode's next check,
+    labelled by its type only), or a gap
     (``week``: a coming week of the current phase without a role; ``uncovered``: a goal no phase
     covers; ``phase_gap``: days between two phases). ``state`` is ``overdue``, ``today``, ``soon`` or
     ``gap``; ``days`` is ``due_on`` less today."""
 
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["hypothesis", "rule", "goal", "episode", "week", "uncovered", "phase_gap"]
+    kind: Literal["hypothesis", "rule", "goal", "goal_review", "episode", "week", "uncovered", "phase_gap"]
     state: Literal["overdue", "today", "soon", "gap"]
     label: str
     item_id: str | None = None
@@ -1528,10 +1530,13 @@ class PlanDueRow(BaseModel):
 class PlanMeasureView(BaseModel):
     """A measure an item names: what it stood at in the item's latest stamp (``then``, on
     ``then_on``) and, for a threshold only, what the pipeline selects today (``today``, from
-    ``today_on``). A value that cannot be printed here is None."""
+    ``today_on``). An ongoing goal written more than once also has what it began at (``began``, on
+    ``began_on``), and its ``then`` counts from there. A value that cannot be printed here is None."""
 
     model_config = ConfigDict(extra="forbid")
     label: str
+    began: str | None = None
+    began_on: date | None = None
     then: str | None = None
     #: Why ``then`` is empty when the stamp holds a value: "not shown here" (no plain figure).
     then_note: str | None = None
@@ -1552,19 +1557,23 @@ class PlanPhaseView(BaseModel):
 
 
 class PlanGoalView(BaseModel):
+    """A planned goal: an ``event`` has its day and priority, an ongoing goal the day of its next look."""
+
     model_config = ConfigDict(extra="forbid")
     id: str
     title: str
-    on: date
-    priority: Literal["A", "B", "C"]
+    goal_type: GoalType
+    on: date | None = None
+    priority: Literal["A", "B", "C"] | None = None
+    review_on: date | None = None
     target: str
     measures: list[PlanMeasureView] = Field(default_factory=list)
     after_the_fact: bool = False
 
 
 class PlanSeasonView(BaseModel):
-    """The timeline's span (``starts_on`` … ``ends_on``, today inside it), the set phases in date
-    order and the planned goals by day."""
+    """The timeline's span (``starts_on`` … ``ends_on``, today inside it, an ongoing goal's review never
+    counted), the set phases in date order and the planned goals: the events by day, then the ongoing ones."""
 
     model_config = ConfigDict(extra="forbid")
     starts_on: date

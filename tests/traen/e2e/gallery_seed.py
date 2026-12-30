@@ -990,7 +990,8 @@ def _seed_declared(aid, today: dt.date) -> None:
 def _seed_plan_items(aid, today: dt.date) -> None:
     """The plan above the sessions (``plan_items=True``), dated from the athlete's today: a current
     phase of five weeks (this week its second), a phase after a gap of a week, three week items
-    (last, this and next week), two goals (one inside the phase, one no phase covers), an overdue
+    (last, this and next week), two events (one inside the phase, one no phase covers) and two ongoing
+    goals (a set of pull-ups written again since it began, a habit), an overdue
     gate with a stamped threshold and a stamped longest ride, a restriction due for review, a
     standing plan rule, a hypothesis past its check and one to come, and this week's role changed
     in a second revision by the athlete's Claude. Made-up words only."""
@@ -1037,6 +1038,27 @@ def _seed_plan_items(aid, today: dt.date) -> None:
                                         "target": "The bike at 78 to 80 % of FTP; the run off feel.",
                                         "role": "the season's A race",
                                         "measures": [{"measure": "threshold", "anchor": "ftp"}]})
+        pull_up = {"measure": "exercise_best", "exercise": "pull_up"}
+        pulls = {"kind": "goal", "status": "planned", "goal_type": "performance", "title": "Ten pull-ups in one set",
+                 "review_on": day(today + dt.timedelta(days=9)), "target": "From a dead hang, chin over the bar.",
+                 "role": "kept beside the bike", "measures": [pull_up],
+                 "supports": [{"capability": "Pulling strength near failure", "why": "The last reps are missing."},
+                              {"capability": "A shoulder that tolerates hanging", "why": "The hang gives out first."}]}
+        seed_item(s, "i_galgoalpull1", pulls, revision=2, reason="A better set logged.")
+        s.add(PlanItemRevision(item_id="i_galgoalpull1", revision=1, author="mcp", reason="A new goal.", content=pulls,
+                               write_id=new_write_id(), ts=dt.datetime.now(dt.UTC) - dt.timedelta(days=40)))
+        s.flush()
+        for revision, back, sets in ((1, 40, [(42, 4)]), (2, 4, [(42, 4), (18, 5), (5, 6)])):
+            logged = [{"day": day(today - dt.timedelta(days=n)),
+                       "bests": [{"form": "body_weight", "side": "both", "reps": reps}]} for n, reps in sets]
+            s.execute(update(PlanItemRevision).where(
+                PlanItemRevision.item_id == "i_galgoalpull1", PlanItemRevision.revision == revision).values(measures={
+                    "athlete_today": day(today - dt.timedelta(days=back)),
+                    "values": [{"ref": pull_up, "value": {**pull_up, "available": True, "sessions": logged}}]}))
+        seed_item(s, "i_galgoalhabt1", {"kind": "goal", "status": "planned", "goal_type": "habit",
+                                        "title": "Train three days a week through the winter",
+                                        "review_on": day(today + dt.timedelta(days=37)), "role": "the floor under all",
+                                        "target": "Three days with a session in most weeks, whatever the sport."})
         seed_item(s, "i_galhypexit01", {"kind": "hypothesis", "status": "open",
                                         "claim": "Base 2 ends with CSS at 1:20 /100 m or faster on the test, and a "
                                                  "2:30 h ride with less than 5 % drift.",

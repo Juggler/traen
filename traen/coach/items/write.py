@@ -122,9 +122,9 @@ def envelope_for(item: ItemFormat) -> Envelope:
     """The derived columns of one item.
 
     ``is_open``: the status is one of the kind's open statuses (``OPEN_STATUSES``). ``due_on``, while
-    open: a goal's ``on``; an ask's ``due_on``; a rule's ``review_on``, a hypothesis's
-    ``check_on`` and an episode's ``next_check_on`` when each is a date. NULL for every other kind
-    and whenever the item is closed. ``week_key``: a week item's ``week``.
+    open: an event's ``on`` and any other goal's ``review_on``; an ask's ``due_on``; a rule's
+    ``review_on``, a hypothesis's ``check_on`` and an episode's ``next_check_on`` when each is a date.
+    NULL for every other kind and whenever the item is closed. ``week_key``: a week item's ``week``.
     """
     kind, status = item.kind, item.status
     is_open = status in OPEN_STATUSES[kind]
@@ -133,7 +133,7 @@ def envelope_for(item: ItemFormat) -> Envelope:
     if kind == "week":
         week_key = item.week
     elif kind == "goal":
-        due_on = item.on
+        due_on = item.review_on if item.ongoing else item.on
     elif kind == "ask":
         due_on = item.due_on
     elif kind == "rule":
@@ -173,8 +173,9 @@ REPAIRS: dict[str, str] = {
     "SEALED": "Write a new fact and set superseded_by on the old fact to it (an undated closing's day, learned "
               "later, is a new fact alone), write a new hypothesis and link the old one, or write another session's "
               "assessment as an item of its own.",
-    "VERDICT_NO_EVIDENCE": 'Add the evidence (a hypothesis: its outcome); it may say "not stated". An assessment of '
-                           "a session nobody recorded or described says cannot_tell.",
+    "VERDICT_NO_EVIDENCE": 'Add the evidence (a hypothesis or a goal: its outcome); it may say "not stated". A skill '
+                           "also names the athlete's own word: write it as a fact first, then its id in rests_on. An "
+                           "assessment of a session nobody recorded or described says cannot_tell.",
     "VERDICT_REWRITTEN": "Write a new hypothesis.",
     "EPISODE_NO_FACT": "Write the fact first, then name its id in rests_on.",
     "REQUIRED_TEXT": 'State the text; it may say "not stated".',
@@ -557,8 +558,12 @@ def _canonical_key(content: dict) -> str:
     return json.dumps(content, sort_keys=True, separators=(",", ":"))
 
 
-def _span(content: dict, kind: str) -> tuple[date, date]:
+def _span(content: dict, kind: str) -> tuple[date, date] | None:
+    """The days a goal or phase puts on the plan; None for a goal that is no event (its ``on`` is when it was
+    reached, which no week was written for)."""
     if kind == "goal":
+        if content.get("goal_type", "event") != "event":
+            return None
         day = date.fromisoformat(content["on"])
         return day, day
     return date.fromisoformat(content["starts_on"]), date.fromisoformat(content["ends_on"])
@@ -573,10 +578,9 @@ def _dependants(session: Session, prepared: Sequence[_Prepared], today: date) ->
     for p in prepared:
         if p.before is None or p.state != "updated" or p.item.kind not in ("goal", "phase"):
             continue
-        after = canonical(p.item)
-        fields = ("on",) if p.item.kind == "goal" else ("starts_on", "ends_on")
-        if any(p.before.get(name) != after.get(name) for name in fields):
-            moved.append((p, [_span(p.before, p.item.kind), _span(after, p.item.kind)]))
+        before, after = _span(p.before, p.item.kind), _span(canonical(p.item), p.item.kind)
+        if before != after:
+            moved.append((p, [span for span in (before, after) if span is not None]))
     if not moved:
         return []
     weeks = [(week_id, *week_span(week_key)) for week_key, week_id in session.execute(
@@ -829,7 +833,9 @@ def put_items(
                 raise refuse(Fault(code="UNKNOWN_ID", message=(
                     f"{', '.join(unknown)} {'names' if len(unknown) == 1 else 'name'} nothing of this plan")),
                              index=p.index, item_id=p.item.id)
-            fault = checks.episode_fact(s, p.item) or checks.born_before_today(p.item, today=today)
+            fault = (checks.episode_fact(s, p.item) or checks.goal_fact(s, p.item)
+                     or checks.reached_by_today(p.item, today=today)
+                     or checks.born_before_today(p.item, today=today))
             if fault is None and p.before is not None:
                 after = canonical(p.item)
                 fault = (checks.sealed(p.before, after, kind=p.item.kind)

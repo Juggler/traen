@@ -530,8 +530,8 @@ def test_the_plugin_holds_its_manifest_its_server_and_its_two_skills():
         "skills/training-evidence/SKILL.md",
         *(f"skills/training-evidence/references/{theme}.md" for theme in (
             "block-design", "durability-multisport", "environment", "fuelling", "illness", "injury", "intensity-zones",
-            "interruptions", "interval-formats", "motivation", "recovery-readiness", "strength", "swimming",
-            "taper-racing")),
+            "interruptions", "interval-formats", "motivation", "ongoing-goals", "recovery-readiness", "strength",
+            "swimming", "taper-racing")),
     )
 
 

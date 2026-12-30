@@ -212,6 +212,8 @@ age, spread; body mass, tendon, bone; pull-ups; tested and not shown to work; un
 - **Weak.** In 29 strength-trained men who could do about 16, stopping sets at 25 % loss of speed for 8 weeks worked
   at least as well as going to 50 % (Sánchez-Moreno 2020, PMID 32213783). In 34 active male students 8 weeks of lat
   pull-downs raised pull-up repetitions (Li 2025, PMID 39716392).
+- **Weak.** College women who learned one were stronger for their mass (Flanagan 2003, PMID 12659476). Gains
+  and test error: `references/ongoing-goals.md`.
 
 ## Tested and not shown to work
 
@@ -228,7 +230,7 @@ age, spread; body mass, tendon, bone; pull-ups; tested and not shown to work; un
   lifting replaces endurance hours.
 - **Untested.** How much three sports at 5-12 hours a week cost a lifter over 40 whose goal is strength.
 - **Untested.** Which day of the week, or gap in hours, serves an endurance athlete best over weeks.
-- **Untested.** Getting from no pull-up to the first, in women or in endurance athletes.
+- **Untested.** How long a first pull-up takes.
 
 ## Where the evidence stops
 

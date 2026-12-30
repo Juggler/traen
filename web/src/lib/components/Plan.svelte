@@ -9,12 +9,12 @@
   // Due and open leads with the one thing the athlete does here, the check-ins that wait, and folds
   // the plan's gaps into one line: they are the athlete's Claude's to fill, and the weeks below say
   // which have no role (the design audit of 2026-12-03 found Plan opening on bookkeeping).
-  import { dueState, dueText, measureLine, weekFacts } from "../planScreen.js";
+  import { dueState, dueText, goalWhen, hasLine, measureLine, weekFacts } from "../planScreen.js";
   import { routeHash } from "../routes.js";
   import SeasonLine from "./SeasonLine.svelte";
   import { weekTitle } from "../weekView.js";
   import { dayRange, fmtDate, weekDates } from "../dates.js";
-  import { asLine, count, roleLabel } from "../words.js";
+  import { asLine, capitalised, count, roleLabel } from "../words.js";
 
   let { plan, waiting = 0, ontoday = () => {}, onweek = () => {} } = $props();
 
@@ -85,8 +85,9 @@
 
         {#if season}<div class="grp">
           <section class="card" aria-labelledby="plan-season-h">
-            <h2 id="plan-season-h">Season</h2>
-            <SeasonLine {season} today={plan.today} />
+            <!-- A plan of ongoing goals alone has no day to draw: its card is the goals'. -->
+            <h2 id="plan-season-h">{hasLine(season) ? "Season" : "Goals"}</h2>
+            {#if hasLine(season)}<SeasonLine {season} today={plan.today} />{/if}
             {#if season.phases.length}
               <ul class="rows">
                 {#each season.phases as p (p.id)}
@@ -107,15 +108,16 @@
             {#if season.goals.length}
               <!-- Named, so the goals read as their own list, not as phases out of date order (a December race
                    under January's phase, the critic of round 27). -->
-              <h3 class="subh" id="plan-goals-h">Goals</h3>
-              <ul class="rows goals-list" aria-labelledby="plan-goals-h">
+              {#if hasLine(season)}<h3 class="subh" id="plan-goals-h">Goals</h3>{/if}
+              <ul class="rows goals-list" aria-labelledby={hasLine(season) ? "plan-goals-h" : "plan-season-h"}>
                 {#each season.goals as g (g.id)}
                   <li>
                     <a class="to" href={memory(g.id)}>
-                      <span class="ititle"><svg class="gmark" class:a={g.priority === "A"} viewBox="0 0 12 10" aria-hidden="true"><path d="M6 1 11 9H1z" /></svg>{g.title}</span>
-                      <span class="state tnum">{g.priority} · {fmtDate(g.on)}</span>{@render chevron()}
+                      <!-- The line's mark beside an event alone: an ongoing goal stands on no day of it. -->
+                      <span class="ititle">{#if g.on}<svg class="gmark" class:a={g.priority === "A"} viewBox="0 0 12 10" aria-hidden="true"><path d="M6 1 11 9H1z" /></svg>{/if}{g.title}</span>
+                      <span class="state tnum">{goalWhen(g)}</span>{@render chevron()}
                     </a>
-                    <p class="sub">Target: {g.target}</p>
+                    <p class="sub">{g.on ? "" : `${capitalised(g.goal_type)} · `}Target: {g.target}</p>
                     {#each g.measures as m, i (i)}<p class="sub tnum">{measureLine(m)}</p>{/each}
                     {#if g.measures.length && plan.thresholds_note}<p class="sub">{plan.thresholds_note}</p>{/if}
                   </li>

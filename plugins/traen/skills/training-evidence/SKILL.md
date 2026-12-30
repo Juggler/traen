@@ -1,6 +1,6 @@
 ---
 name: training-evidence
-description: "Graded sports science, cited by PMID, for endurance training and racing. Read the theme a decision or answer rests on: blocks, intervals, intensity, durability, bricks, swimming, strength; taper, pacing, fuelling, heat, altitude; missed weeks, motivation; recovery (HRV, sleep), illness, injury."
+description: "Graded sports science, cited by PMID, for endurance training. Read the theme a decision or answer rests on: blocks, intervals, intensity, durability, bricks, swimming, strength; non-race goals; taper, pacing, fuelling, heat, altitude; missed weeks, motivation; recovery (HRV, sleep), illness, injury."
 ---
 
 These notes condense literature reviews done for traen, one theme per file. They serve the plan's question,
@@ -49,6 +49,8 @@ Designing the training:
   sport in place of another, bricks and the run off the bike.
 - references/swimming.md: what pool time is for, technique against fitness, sets, kit, open water, and whether a
   faster repeat is real.
+- references/ongoing-goals.md: goals without a race (a set of pull-ups, a skill, a regular week, a level kept): how far
+  a test repeats, when a skill is learned, what a short week or a gap in the log means.
 - references/strength.md: which kind and how much, where in the week, how a lift progresses, what it does for
   running and cycling, what it costs the next session, maintenance.
 

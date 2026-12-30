@@ -355,6 +355,8 @@ CONTRACT_ITEMS_SECTION = "## Plan items"
 #: The day its examples are judged on (an ISO date): they carry fixed dates, and the write's
 #: frozen-past guard needs a today that does not move.
 CONTRACT_ITEMS_DAY = "2027-03-01"
+#: How many examples a kind serves, where not one: a goal is an event or ongoing, and the fields of the two differ.
+CONTRACT_ITEM_EXAMPLES = {"goal": 2}
 #: A placeholder id in those examples says its kind: `i_examplephase`, `i_examplefact2`.
 _PLACEHOLDER_ID = re.compile(r"i_example([a-z]+?)\d*")
 
@@ -543,12 +545,16 @@ def _plan_item_example_problems(text: str, fences: list[tuple[str, int, str]]) -
     problems: list[str] = []
     today = dt.date.fromisoformat(CONTRACT_ITEMS_DAY)
     kinds = get_args(ItemKind)
+    examples: list[tuple[str, int, str]] = []
     for kind in kinds:
-        found = [fence for fence in fences if fence[0] == f"### {kind}"]
-        if len(found) != 1:
-            problems.append(f"### {kind} serves {len(found)} yaml examples, expected exactly 1 for the kind {kind}")
+        found = [(kind, line, body) for heading, line, body in fences if heading == f"### {kind}"]
+        expected = CONTRACT_ITEM_EXAMPLES.get(kind, 1)
+        if len(found) != expected:
+            problems.append(f"### {kind} serves {len(found)} yaml examples, expected exactly {expected} for the kind "
+                            f"{kind}")
             continue
-        _, line, body = found[0]
+        examples += found
+    for kind, line, body in examples:
         where = f"'### {kind}' (line {line})"
         try:
             raw = load_item_yaml(body)
@@ -591,8 +597,9 @@ def check_authoring_contract_examples() -> CheckResult:
 
     Reads `docs/mcp/authoring-contract.md` itself. Every `yaml` fence parses through the plan's strict loader
     (a duplicate key fails).
-    In the part "Plan items" (`CONTRACT_ITEMS_SECTION`) each kind of `ItemKind` serves exactly one example,
-    which runs through the item write's checks (`_plan_item_example_problems`).
+    In the part "Plan items" (`CONTRACT_ITEMS_SECTION`) each kind of `ItemKind` serves exactly one example
+    (`CONTRACT_ITEM_EXAMPLES` names the kind with two shapes), which runs through the item write's checks
+    (`_plan_item_example_problems`).
     `CONTRACT_ENVELOPE_SECTION` serves exactly one example, and each `CONTRACT_PRESCRIPTION_SECTIONS` heading
     exactly one complete prescription, which is pasted into the envelope, validated as a `PlannedSession` of
     its sport, run through `submission_blockers` (the put gates) and then, as the only session of its week,
@@ -621,7 +628,7 @@ def check_authoring_contract_examples() -> CheckResult:
         f"strict loader, and its {len(CONTRACT_PRESCRIPTION_SECTIONS)} complete "
         "prescription examples validate against their real sport models, pass the "
         "fail-closed put gates and meet every error check a write runs; the plan items' "
-        "eleven examples pass the item write's checks.",
+        "examples pass the item write's checks.",
     )
 
 
@@ -706,6 +713,7 @@ PLUGIN_FILES = (
     "skills/training-evidence/references/interruptions.md",
     "skills/training-evidence/references/interval-formats.md",
     "skills/training-evidence/references/motivation.md",
+    "skills/training-evidence/references/ongoing-goals.md",
     "skills/training-evidence/references/recovery-readiness.md",
     "skills/training-evidence/references/strength.md",
     "skills/training-evidence/references/swimming.md",
