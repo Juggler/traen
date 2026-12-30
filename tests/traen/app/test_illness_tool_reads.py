@@ -23,7 +23,7 @@ from traen.db.session import open_session
 from traen.db.tenancy import provision_user
 from traen.enums import SportType
 from traen.plan import items_read
-from traen.plan.items_read import ILLNESS_NOT_READ
+from traen.plan.items_read import STORE_NOT_READ
 
 SUBJECT = "illness-days@example.invalid"
 
@@ -48,7 +48,7 @@ def test_the_tools_on_a_role_that_cannot_read_the_store_leave_illness_out_and_sa
         seed_item(s, "i_illopen00003", _illness("active", _day(1)))
     monkeypatch.setattr(items_read, "items_readable", lambda session: False)
     out = mcp_call(SUBJECT, tool, {}, clock=CLOCK)
-    assert out["illnesses"] == [] and out["illnesses_note"] == ILLNESS_NOT_READ
+    assert out["illnesses"] == [] and out["illnesses_note"] == STORE_NOT_READ
 
 
 @pytest.mark.parametrize("tool", ["wellness", "week_review"])

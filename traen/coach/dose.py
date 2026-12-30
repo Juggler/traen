@@ -1085,10 +1085,10 @@ def _illness_text(spans: Sequence[IllnessSpan] | None, since: Mapping[str, Since
     """The open illnesses by id and first day and the closed ones by id and days (``IllnessSpan.agent_view``),
     each closed on a dated day with the days since and the activities recorded after it (``latest_readings.Since``:
     ``4d ago, 2 activities since``), or that illness was not read."""
-    from traen.plan.items_read import ILLNESS_NOT_READ
+    from traen.plan.items_read import STORE_NOT_READ
 
     if spans is None:
-        return f"illness {ILLNESS_NOT_READ}"
+        return f"illness {STORE_NOT_READ}"
     if not spans:
         return f"no illness in {STATE_DAYS}d"
 

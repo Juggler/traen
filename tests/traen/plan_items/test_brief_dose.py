@@ -21,6 +21,7 @@ from tests.traen.plan_items.examples import MINIMAL
 from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_seed import seed_week
 from traen.analytics import plan_measures as pm
+from traen.coach.assessments import brief_key_sessions
 from traen.coach.block import brief_block
 from traen.coach.dose import brief_dose
 from traen.coach.items.brief import (
@@ -30,6 +31,7 @@ from traen.coach.items.brief import (
     LEFT_OUT,
     LEFT_OUT_UNREAD,
     MIN_CHARS,
+    STANDING_HEADING,
     WEEKS_HEADING,
     build_brief,
 )
@@ -55,7 +57,7 @@ def _weeks() -> None:
 def _brief(engine, *, max_chars: int = DEFAULT_CHARS, dose_reader=brief_dose, block_reader=brief_block):
     with session_scope(engine) as s:
         return build_brief(s, max_chars=max_chars, today=TODAY, measure_reader=pm.print_measure,
-                           dose_reader=dose_reader, block_reader=block_reader)
+                           dose_reader=dose_reader, block_reader=block_reader, key_reader=brief_key_sessions)
 
 
 def _section(brief, title: str) -> str:
@@ -148,7 +150,7 @@ def test_a_part_read_that_raises_leaves_the_brief_with_one_line_logged_by_type(e
     # The rest of the brief stands: the same parts, read on after the failure.
     assert [line for line in brief.text.splitlines() if line.startswith("== ")] == [
         line for line in whole.text.splitlines() if line.startswith("== ")]
-    assert "i_doserule0001" in _section(brief, "rules in force and episodes")
+    assert "i_doserule0001" in _section(brief, STANDING_HEADING)
     assert _section(brief, "index") == _section(whole, "index")
     (logged,) = [entry for entry in logs if entry["event"] == "plan_brief part read failed"]
     assert logged["error_type"] in ("ValueError", "ProgrammingError") and logged["part"] == part

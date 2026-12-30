@@ -203,18 +203,20 @@ def week_review(
     """A week, totals first: per sport planned and done minutes, load, time in zone
     (planned-easy apart), execution_flags, efficiency, wellness flags; each planned session
     once (intensity, status, adherence); each day's activities by activity_key, a run, ride
-    or swim with its time in zone, RPE, feel, HR caveats. detail=true adds deltas, zones,
-    sets, the athlete's report. activity_detail reads one."""
+    or swim with its time in zone, RPE, feel, HR caveats. detail=true adds, for each done
+    session, the facts of its key part (key_part) and its assessment, deltas, zones, sets
+    and the athlete's report. activity_detail reads one."""
     from traen.analytics.execution import athlete_words, with_execution_detail
     from traen.analytics.execution_flags import build_execution_flags, flags_first_day, illness_reach_start
     from traen.analytics.load_basis import anchorless_note, load_notes_paragraph, provisional_anchor_note
     from traen.analytics.week import activity_keys, current_iso_week, get_week_summary, last_complete_iso_week
     from traen.analytics.wellness_view import METRIC_CFG
     from traen.analytics.zones_view import load_anchor_state, scoring_horizon
+    from traen.coach.assessments import assessments_for
     from traen.coach.week_sports import LEGEND as WEEK_SPORTS_LEGEND
     from traen.coach.week_sports import session_facts, week_sports
     from traen.plan.dates import week_span
-    from traen.plan.items_read import illness_window
+    from traen.plan.items_read import STORE_NOT_READ, illness_window
     from traen.timezone import athlete_today
 
     with tool_entry(memo="bounded") as session:
@@ -255,7 +257,13 @@ def week_review(
         payload["totals"] = {"by_sport": week_sports(session, summary, today=today, facts=facts),
                              "by_sport_legend": WEEK_SPORTS_LEGEND, **payload["totals"]}
         if detail:
-            payload = with_execution_detail(payload, report, keys, words=athlete_words(session, report))
+            judged = assessments_for(session, {
+                r.session_id: keys.get(r.matched_activity_id) for r in report.sessions if r.key_part is not None
+            })
+            payload = with_execution_detail(payload, report, keys, words=athlete_words(session, report),
+                                            assessments={ref: a.view() for ref, a in (judged or {}).items()})
+            if judged is None:
+                payload["planned"]["assessments_note"] = STORE_NOT_READ
         # Chronic roll-up over the trailing window ending with this week, or today while
         # the week is still running: the builder reads a later day as the athlete's today
         # (BH-22). Tool-layer assembly: the builder reads memoized week summaries.
@@ -343,6 +351,7 @@ def _execution_report(session, iso_week: str, *, today: dt.date, detail: bool):
     dashboard's too."""
     from traen.analytics.execution import build_week_execution_report, week_summary_report
     from traen.analytics.zones_view import build_threshold_dict, get_current_training_zones, to_resolver_dict
+    from traen.interactions.store import latest_comments
 
     if not detail:
         # The summary report: the live adherence of each matched session, nothing read for the
@@ -354,6 +363,7 @@ def _execution_report(session, iso_week: str, *, today: dt.date, detail: bool):
         as_of=today,
         metrics=build_threshold_dict(session, as_of=today),
         zone_sets=to_resolver_dict(get_current_training_zones(session, as_of=today)),
+        comments=latest_comments,
     )
 
 
@@ -540,10 +550,10 @@ def _illnesses(
     that cannot read the plan store it is empty and ``illnesses_note`` says illness was not read,
     never that there was none."""
     from traen.analytics.wellness_view import reference_reach
-    from traen.plan.items_read import ILLNESS_NOT_READ
+    from traen.plan.items_read import STORE_NOT_READ
 
     if illness is None:
-        return {"illnesses": [], "illnesses_note": ILLNESS_NOT_READ}
+        return {"illnesses": [], "illnesses_note": STORE_NOT_READ}
     return {"illnesses": illness.listed(reference_reach(first, metrics, illness.days.keys()), end, today)}
 
 
@@ -713,17 +723,28 @@ def activity_detail(
     ],
 ) -> dict:
     """What was measured in one activity. Start here for a question about how one session went: zones,
-    intervals and adherence to its planned session (`planned_session`), efficiency (EF, heart-rate drift as
+    intervals and adherence to its planned session (`planned_session`, with the facts of its key part and
+    its assessment), efficiency (EF, heart-rate drift as
     decoupling, rpe_delta), load and its basis, Garmin's summary stats, laps (`splits`), pool lengths, a
     run's shoe, the athlete's RPE and notes, and stream channels (`stream`: not_carried means no sensor). An
     absent field was not observed or not derived."""
     from traen.analytics.session_analysis.builtin_reads import activity_detail as read_detail
+    from traen.coach.assessments import assessments_for
+    from traen.plan.items_read import STORE_NOT_READ
 
     # Under one memo, its reads bounded: the adherence reads the week's matching and the day's anchors.
     with tool_entry(memo="bounded") as session:
         # The CLI keeps an explicit-null, fixed-shape contract, while this surface
         # serves presence = observed / derived.
-        return read_detail(session, activity_key=activity_key)
+        detail = read_detail(session, activity_key=activity_key)
+        planned = detail.get("planned_session")
+        if planned is not None:
+            judged = assessments_for(session, {planned["session_id"]: detail["activity_key"]})
+            if judged is None:
+                planned["assessment_note"] = STORE_NOT_READ
+            elif planned["session_id"] in judged:
+                planned["assessment"] = judged[planned["session_id"]].view()
+    return detail
 
 
 def thresholds(

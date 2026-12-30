@@ -17,7 +17,8 @@ what it never prints. The thresholds are read only through the selection pipelin
 first.
 
 **The stamp** (:func:`stamp`) is what the item write stores in ``plan_item_revisions.measures``: every
-measure the item names, printed for the athlete's day of the write, and a review's computed numbers.
+measure the item names, printed for the athlete's day of the write, a review's computed numbers, and the
+session an assessment judges with the facts of its key part.
 It is never recomputed (there is no as-of read): "then" is what the stamp holds, "now" is the same
 printer called again at read. An item recorded after the fact gets none.
 
@@ -1197,13 +1198,53 @@ def review_span(about: str, items: ItemSource | None) -> ReviewSpan | None:
     return None
 
 
+class AssessedSession(BaseModel):
+    """What a written assessment's stamp keeps of the session it judges, as it stood at the write: a later edit
+    of the plan, a new recording or a changed rule here cannot change what was judged. ``status`` is the
+    session's status then and ``key_part`` its facts (``traen.schemas.key_part``), None on a session not done,
+    which the write refuses (``traen.coach.items.checks.assessment_fault``)."""
+
+    model_config = _CFG
+
+    title: str
+    purpose: str
+    day: dt.date
+    sport: str
+    status: str
+    activity_key: str | None = None
+    key_part: dict | None = None
+
+
+def assessed_session(session: Session, session_id: str, *, today: dt.date) -> AssessedSession | None:
+    """The session an assessment judges, read off its execution report on its own day's anchors, as
+    ``week_review`` and the session page read it; None when the plan no longer holds it."""
+    from traen.analytics.execution import build_session_report
+    from traen.interactions.store import latest_comments
+    from traen.plan.loader import session_week
+
+    iso_week = session_week(session, session_id)
+    report = build_session_report(
+        session, iso_week, session_id, as_of=today, comments=latest_comments,
+    ) if iso_week is not None else None
+    if report is None:
+        return None
+    key = _keys(session, [report.matched_activity_id]).get(report.matched_activity_id) if (
+        report.matched_activity_id) else None
+    return AssessedSession(
+        title=report.title, purpose=report.purpose, day=report.date, sport=report.sport,
+        status=report.status.value, activity_key=key,
+        key_part=report.key_part.view() if report.key_part is not None else None,
+    )
+
+
 def stamp(session: Session, item: ItemFormat, *, today: dt.date, items: ItemSource | None = None) -> dict | None:
     """The measures stamp of one revision of ``item``, as ``plan_item_revisions.measures`` stores
     it: ``{"stamped_at", "athlete_today", "values": [{"ref", "value"}, …]}``, every measure the item
     names printed for ``today`` (the athlete's day of the write, which the write reads itself), and
-    for a review its computed numbers under ``"review"``. None when the item names no measure and
-    is no review, and always for an item recorded after the fact (it carries no stamp). JSON
-    throughout, so the stamp the write returns equals the one it stored."""
+    for a review its computed numbers under ``"review"`` and for a written assessment the session it judges
+    under ``"assessment"`` (:class:`AssessedSession`). None when the item names no measure and is neither,
+    and always for an item recorded after the fact (it carries no stamp). JSON throughout, so the stamp the
+    write returns equals the one it stored."""
     if item.after_the_fact:
         return None
     refs = list(getattr(item, "measures", None) or [])
@@ -1214,7 +1255,9 @@ def stamp(session: Session, item: ItemFormat, *, today: dt.date, items: ItemSour
             by_sport, _ = done_of_planned_between(session, span.starts_on, span.ends_on, as_of=today, light=True)
             due = items.due_between(span.starts_on, span.ends_on) if items is not None else []
             review = ReviewNumbers(span=span, done_of_planned=by_sport, due=due)
-    if not refs and review is None:
+    judged = assessed_session(session, item.session, today=today) if (
+        item.kind == "assessment" and item.status == "written") else None
+    if not refs and review is None and judged is None:
         return None
     out: dict = {
         "stamped_at": utc_stamp(),
@@ -1227,4 +1270,6 @@ def stamp(session: Session, item: ItemFormat, *, today: dt.date, items: ItemSour
     }
     if review is not None:
         out["review"] = review.model_dump(mode="json")
+    if judged is not None:
+        out["assessment"] = judged.model_dump(mode="json")
     return out

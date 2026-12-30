@@ -8,6 +8,7 @@ read them. What each code means is the specification's table; here, which check 
 - ``MEASURE_NOT_ON_LIST``, a missing ``rests_on`` (``EPISODE_NO_FACT``) and a retired kind
   (``FORMAT``, with what replaces it): :func:`raw_faults`, on the raw content BEFORE the format parses
   it (the format would answer each with a bare ``FORMAT``).
+- ``VERDICT_NO_EVIDENCE``: :func:`assessment_fault` too, for a session nobody recorded or described.
 - ``VERDICT_NO_EVIDENCE``, ``REQUIRED_TEXT``, ``TEXT_CAP``: :func:`required_texts`, from the formats'
   ``missing_texts`` and ``text_faults``. A verdict text that is missing or blank is
   ``VERDICT_NO_EVIDENCE`` (the more specific code wins over ``REQUIRED_TEXT``); a text over its cap is
@@ -304,18 +305,43 @@ def episode_fact(session: Session, item: ItemFormat) -> Fault | None:
     return None
 
 
+def assessment_fault(item: ItemFormat, stamp: dict | None) -> Fault | None:
+    """What a written assessment may not say, read off its own ``stamp`` (``traen.analytics.plan_measures.stamp``,
+    computed in the write that lands it, so the facts judged and the facts stored are one read):
+
+    - a session that is not done has nothing to judge (``FORMAT``): one missed is missed, never "not achieved";
+    - a session with no recording and no word on how it went (``evidence`` ``none``: a tick, or a rating alone)
+      takes ``cannot_tell`` only (``VERDICT_NO_EVIDENCE``, E-S314): missing data is no failure and no success."""
+    if item.kind != "assessment" or item.status != "written":
+        return None
+    judged = (stamp or {}).get("assessment") or {}
+    facts = judged.get("key_part")
+    if facts is None:
+        status = judged.get("status")
+        return Fault(code="FORMAT", message=(
+            f"session {item.session} is {status}; an assessment judges a session that was done" if status
+            else f"session {item.session} is no longer in the plan"))
+    if facts["evidence"] == "none" and item.outcome != "cannot_tell":
+        return Fault(code="VERDICT_NO_EVIDENCE", message=(
+            f"session {item.session} has no recording and no word from the athlete on how it went, so its outcome "
+            "is cannot_tell"))
+    return None
+
+
 # ── two contents of one item: before and after ──────────────────────────────
 
-#: A fact's words and who said them when; a hypothesis's claim. Sealed from creation.
+#: A fact's words and who said them when; a hypothesis's claim; the session an assessment judges. Sealed from
+#: creation.
 SEALED_FIELDS: Mapping[str, tuple[str, ...]] = {
     "fact": ("quote", "said_on", "said_by", "relayed"),
     "hypothesis": ("claim",),
+    "assessment": ("session",),
 }
 
 
 def sealed(before: dict, after: dict, *, kind: str) -> Fault | None:
     """``SEALED`` when a sealed field changed. The repair is a new item: a new fact with
-    ``superseded_by`` on the old one, a new hypothesis that links the old."""
+    ``superseded_by`` on the old one, a new hypothesis that links the old, an assessment of the other session."""
     changed = [name for name in SEALED_FIELDS.get(kind, ()) if before.get(name) != after.get(name)]
     if changed:
         return Fault(code="SEALED", message=f"a {kind}'s {', '.join(changed)} is sealed from its creation")

@@ -61,7 +61,8 @@ pool. Calm, dense where density helps, never decorated.
    structure, kit, purpose. Once done, one screen says all of it with nothing left to open (D305): the
    card says what was done (each figure over the plan's where they differ), then how it went (the
    trace with the plan drawn on it, each effort against its target, time in zone), what the athlete
-   adds, every other figure, and the plan it answered. An answer already given is one line with
+   adds, every other figure, and the plan it answered, with what the coach made of it and the facts of its key part
+   under its purpose. An answer already given is one line with
    "Change", a swim's logged sets one fold to write again after them, and there is one place to write.
    An activity no session planned is the same screen without the plan; a recording of a planned session
    opens the session. A long list (laps, changes, shoes) shows its first items and folds the rest.

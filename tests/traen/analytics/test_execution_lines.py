@@ -1,18 +1,15 @@
-"""A strength session's sets and a swim's reps as one line each (WORKLOG D249, ``analytics.execution_lines``).
+"""A strength session's sets as one line (WORKLOG D249, ``analytics.execution_lines``).
 
-- **Strength:** the planned sets done, their outcomes (a skipped set counted, a set not logged not), and each
+- The planned sets done, their outcomes (a skipped set counted, a set not logged not), and each
   exercise's top counted load beside the range of its top planned set, the delta to the nearer bound only when
   outside it; an exercise with no counted set (body weight) has no load.
-- **Reps:** the reps done of those planned, their outcomes, the mean of each delta the comparator measured
-  (distance only when nothing else was), and the fade over the reps of the most common planned distance.
 
-Invented sets and reps.
+Invented sets.
 """
 
 from __future__ import annotations
 
-from traen.analytics.execution_lines import reps_line, strength_line
-from traen.schemas.execution import BoutView, SetView
+from traen.analytics.execution_lines import strength_line
 from traen.schemas.strength import (
     StrengthExecutionSummary,
     StrengthExerciseExecution,
@@ -92,25 +89,3 @@ def test_required_and_optional_sets_are_counted_apart_and_a_required_exercise_le
     assert strength_line(summary) == (
         "2/3 required sets done, 0/1 optional: 2 on target; top load Squat 82.5 kg (plan 80-85); "
         "no set done of Pull-up")
-
-
-def _rep(order: int, distance: float | None, seconds: float, outcome: str = "on_target", **deltas) -> BoutView:
-    return BoutView(order=order, set_id=1, outcome=outcome, planned_distance_m=distance,
-                    actual_duration_s=seconds, actual_distance_m=distance,
-                    actual_avg_speed_ms=(distance or 0) / seconds or None, **deltas)
-
-
-def test_every_delta_measured_is_named_and_distance_only_when_nothing_else_was():
-    reps = [_rep(1, 100.0, 90, target_delta_pct=1.0, duration_delta_pct=-2.0, distance_delta_pct=0.0),
-            _rep(2, 100.0, 92, outcome="under", target_delta_pct=-3.0, duration_delta_pct=0.0, distance_delta_pct=0.0)]
-    sets = [SetView(set_id=1, planned_count=3, actual_count=2)]
-    assert reps_line(reps, sets) == ("2/3 reps: 1 on target, 1 under; mean delta target -1.0 %, duration -1.0 %; "
-                                     "fade 1:30 to 1:32 /100m, first to last 100 m rep (speed -2.2 %)")
-
-
-def test_the_fade_reads_the_reps_of_the_most_common_planned_distance_and_needs_two():
-    mixed = [_rep(1, 200.0, 180), _rep(2, 200.0, 184), _rep(3, 50.0, 40), _rep(4, 50.0, 41), _rep(5, 50.0, 44)]
-    assert reps_line(mixed, []).endswith("fade 1:20 to 1:28 /100m, first to last 50 m rep (speed -9.1 %)")
-    assert "fade" not in reps_line([_rep(1, 100.0, 90), _rep(2, None, 60, outcome="missed")], [])
-    assert reps_line([_rep(1, 100.0, 90), _rep(2, None, 60, outcome="missed")], []).startswith(
-        "1/2 reps: 1 on target, 1 missed")

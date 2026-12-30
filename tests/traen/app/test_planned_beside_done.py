@@ -285,6 +285,7 @@ def test_a_matched_activity_names_its_planned_session_status_and_adherence(athle
 
     review = _mcp("week_review", iso_week="2026-W41", detail=True)
     [run] = [s for s in review["planned"]["sessions"] if s["session_id"] == RUN]
+    assert detail["planned_session"].pop("key_part") == run["key_part"]
     assert detail["planned_session"] == {
         "session_id": RUN,
         "date": "2026-10-11",

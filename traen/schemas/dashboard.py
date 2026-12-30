@@ -36,6 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from traen.enums import SportName, SportWord
 from traen.schemas.activity_detail import ActivityDetailPayload
 from traen.schemas.fuelling import FuellingPlan
+from traen.schemas.key_part import KeyPartFacts
 from traen.schemas.plan_vocabulary import KEY_SESSION_RULE
 from traen.schemas.shoes import PlannedShoe, ShoesCard
 from traen.schemas.strength import StrengthExecutionSummary, StrengthSetComparison, StrengthSetStart
@@ -1055,6 +1056,28 @@ class SessionView(BaseModel):
     changes: list[SessionChange] | None = Field(
         default=None,
         description="The session's changes, newest first, on the session page only; else None.")
+
+
+class SessionAssessmentView(BaseModel):
+    """The coach's assessment of a done session, in the screen's words (``traen.app.session_assessment``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    outcome: str = Field(description="'Achieved', 'Partly achieved', 'Not achieved' or 'Can't tell'.")
+    why: str
+    next: str = Field(description="'Progress', 'Repeat', 'Change' or 'As planned'.")
+    next_note: str | None = None
+    on: date = Field(description="The athlete's day it was last written or confirmed.")
+    came_in_since: list[str] = Field(
+        default_factory=list, description="What came in after that ('a comment'), which it does not rest on.")
+
+
+class SessionAssessmentPayload(BaseModel):
+    """``GET /api/plan/sessions/{id}/assessment``: beside the session page's stored document, never in it."""
+
+    model_config = ConfigDict(extra="forbid")
+    assessment: SessionAssessmentView | None = None
+    key_part: KeyPartFacts | None = Field(
+        default=None, description="What was measured of the key part of a session that is done; else None.")
 
 
 class CommitmentDayView(BaseModel):

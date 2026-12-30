@@ -13,6 +13,7 @@ export const GROUPS = [
   { id: "facts", label: "What you told your coach", kinds: ["fact"] },
   { id: "notes", label: "Notes", kinds: ["note"] },
   { id: "reviews", label: "Reviews", kinds: ["review"] },
+  { id: "assessments", label: "Sessions your coach assessed", kinds: ["assessment"] },
   { id: "questions", label: "Tests and questions", kinds: ["hypothesis", "ask"] },
   { id: "phases", label: "Phases and weeks", kinds: ["phase", "week"] },
   { id: "checkins", label: "Check-ins", kinds: ["check_in"] },

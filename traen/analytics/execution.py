@@ -70,6 +70,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+from collections.abc import Callable, Collection, Mapping
 from typing import Any, NamedTuple
 
 from pydantic import ValidationError
@@ -94,10 +95,10 @@ from traen.analytics.adherence import (
 )
 from traen.analytics.commitment_match import attribute_activities
 from traen.analytics.efficiency import effort_beyond_record, intensity_ratio_basis, resolve_effort
-from traen.analytics.execution_lines import reps_line, strength_line
 from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, estimate_session_tss
 from traen.analytics.forecast.models import SWIM_FLAT_RATE
 from traen.analytics.hr_findings import findings_by_raw
+from traen.analytics.key_part import KeyPartInputs, ZoneMinutes, key_part_facts
 from traen.analytics.prediction.models import BoutHr, PredictionRecord
 from traen.analytics.prediction.record import PREDICTED_SPORTS, bout_key
 from traen.analytics.prediction.scoring import (
@@ -110,7 +111,7 @@ from traen.analytics.prediction.scoring import (
 )
 from traen.analytics.response.expected import score_hr, summarise
 from traen.analytics.response.own_hr import why_not_compared
-from traen.analytics.streams import read_stream
+from traen.analytics.streams import activity_stream
 from traen.analytics.strength_execution import build_strength_execution
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.threshold_state.horizon import ScoringHorizon
@@ -125,9 +126,10 @@ from traen.analytics.zones_view import (
     get_current_training_zones,
     scoring_horizon,
     to_resolver_dict,
+    transform_anchors,
 )
 from traen.db.errors import loggable_traceback
-from traen.db.models import ActivityResult, ActivitySplit, ActivityStream
+from traen.db.models import ActivityResult, ActivitySplit
 from traen.enums import HrSource, LoadBasis, SportType
 from traen.intensity_domains import DOMAIN_TABLE, base_zone_name
 from traen.intensity_resolver import anchor_value, anchor_zone_key
@@ -154,6 +156,7 @@ from traen.schemas.fuelling import FuellingComparison
 from traen.schemas.interval_adherence import PlannedBout
 from traen.schemas.plan_vocabulary import is_key_session
 from traen.schemas.strap_hr import measured_in_part
+from traen.schemas.streams import StreamPayload
 from traen.schemas.strength import StrengthExecutionSummary
 from traen.timezone import athlete_day, athlete_today, athlete_zone
 from traen.transformers.domain_classifier import RATIO_BASIS_NP
@@ -342,13 +345,16 @@ class HrStream(NamedTuple):
         return any(start < end_s and end > start_s for start, end in self.faults)
 
 
+def _stream_payload(db: Session, activity: ActivityResult) -> StreamPayload | None:
+    read = activity_stream(db, activity)
+    return read.payload if read is not None else None
+
+
 def _hr_stream(db: Session, activity: ActivityResult) -> HrStream | None:
     """The activity's HR as stored, or None (no stream, no HR)."""
-    query = select(ActivityStream).where(ActivityStream.activity_result_id == activity.id)
-    row = db.execute(query).scalar_one_or_none()
-    if row is None:
+    payload = _stream_payload(db, activity)
+    if payload is None:
         return None
-    payload = read_stream(row, hr_source=activity.hr_source).payload
     hr = payload.channels.get("hr")
     if not hr or all(v is None for v in hr):
         return None
@@ -937,12 +943,15 @@ def _planned_zone_minutes(
     Bouts without a resolvable zone or a time duration are skipped (a
     distance-only bout contributes no minutes here).
     """
-    all_minutes: dict[ZoneKey, float] = {}
-    work_minutes: dict[ZoneKey, float] = {}
-    try:
-        bouts = flatten_plan(SportType(sport), session_structure)
-    except Exception:
-        return {}, {}
+    bouts = _flat_plan(sport, session_structure)
+    work = [b for b in bouts if b.intent == "work"]
+    return _zone_minutes_of(bouts, metrics, zone_sets), _zone_minutes_of(work, metrics, zone_sets)
+
+
+def _zone_minutes_of(
+    bouts: list[PlannedBout], metrics: dict[str, float | None], zone_sets: dict
+) -> dict[ZoneKey, float]:
+    minutes: dict[ZoneKey, float] = {}
     for b in bouts:
         if not b.duration_seconds:
             continue
@@ -951,11 +960,8 @@ def _planned_zone_minutes(
         if system is None or label is None:
             continue
         key = (*system, label)
-        minutes = b.duration_seconds / 60.0
-        all_minutes[key] = round(all_minutes.get(key, 0.0) + minutes, 1)
-        if b.intent == "work":
-            work_minutes[key] = round(work_minutes.get(key, 0.0) + minutes, 1)
-    return all_minutes, work_minutes
+        minutes[key] = round(minutes.get(key, 0.0) + b.duration_seconds / 60.0, 1)
+    return minutes
 
 
 def _pace_zone_minutes(
@@ -1045,6 +1051,32 @@ def _actual_zone_minutes(
     return actual, unreadable
 
 
+def _steady_zone_minutes(
+    steps: list[PlannedBout], activity: ActivityResult, metrics: dict[str, float | None], zone_sets: dict
+) -> ZoneMinutes | None:
+    """The recording's minutes in, above and below the zone most of ``steps``' time was planned in, read as
+    :func:`_steady_intensity_score` reads a steady session's; None when no step names a zone with a time, or the
+    recording cannot be read in its system."""
+    planned = _zone_minutes_of(steps, metrics, zone_sets)
+    if not planned:
+        return None
+    sport, metric, zone = max(planned, key=lambda key: planned[key])
+    executed = _executed_zone_minutes(activity, (sport, metric), metrics, zone_sets)
+    if executed is None:
+        return None
+    order = _zone_order((sport, metric))
+    inside = [name for name in executed if name.startswith(zone)]
+    covered = [i for i, name in enumerate(order) if name.startswith(zone)]
+    rank = {name: i for i, name in enumerate(order)}
+    known = bool(covered) and all(name in rank for name in executed)
+    return ZoneMinutes(
+        metric=metric, zone=zone, planned=planned[sport, metric, zone],
+        inside=sum(executed[name] for name in inside),
+        above=sum(m for name, m in executed.items() if rank[name] > max(covered)) if known else None,
+        below=sum(m for name, m in executed.items() if rank[name] < min(covered)) if known else None,
+    )
+
+
 def _zone_comparisons(planned: dict[ZoneKey, float], actual: dict[ZoneKey, float]) -> list[ZoneComparison]:
     rows: list[ZoneComparison] = []
     for key in sorted(set(planned) | set(actual)):
@@ -1129,6 +1161,38 @@ def _steady_intensity_score(planned_work: dict[ZoneKey, float], actual: dict[Zon
 # ---------------------------------------------------------------------------
 
 
+#: When the athlete last commented on each of these planned sessions (``interactions.store.latest_comments``).
+#: A caller hands it in to ask for the key-part facts, and only a caller no stored page imports: a comment is on
+#: ``pages.cache.UNREAD_TABLES``, so a page that read one would stay stale.
+CommentRead = Callable[[Session, Collection[str]], Mapping[str, str]]
+
+
+class KeyPartReads(NamedTuple):
+    """What a session's key part needs beyond its report: handed in where the facts are asked for."""
+
+    #: The activity's stored stream, read only when a long steady part asks for it.
+    stream: Callable[[], StreamPayload | None]
+    #: Whether the athlete commented on the planned session once it had begun (:func:`_commented_since`).
+    commented: bool
+    #: The anchors the reps are compared on that were admitted stale or provisional, by resolver field.
+    anchor_status: dict[str, str]
+
+
+def _commented_since(activity: ActivityResult, commented_at: str | None, zone) -> bool:
+    """Whether the athlete's last comment on a session is about how it went: written after its recording began. A
+    session with no recording has no clock of its own (a tick stands at noon), so there it is any time from the
+    start of its day: "3 of 4, then the calf" is often written before the tick. A question asked days before is
+    no word on how it went."""
+    if commented_at is None:
+        return False
+    started = activity.started_at if activity.started_at.tzinfo else activity.started_at.replace(
+        tzinfo=datetime.timezone.utc)
+    said = datetime.datetime.fromisoformat(commented_at)
+    if activity.data_tier in ("manual", "volume_only"):
+        return athlete_day(said, zone) >= athlete_day(started, zone)
+    return said >= started
+
+
 def _session_report(
     entry: PlannedSessionEntry,
     planned_session: PlannedSession | None,
@@ -1145,6 +1209,7 @@ def _session_report(
     in_force: RecordInForce | None = None,
     anchors_then: Any = None,
     summary_only: bool = False,
+    key_part: KeyPartReads | None = None,
 ) -> SessionExecutionReport:
     # ``adherence_metrics`` is the set the comparator scores the match on: the stale-inclusive
     # set the sync stored its adherence on (`_session_execution_reports`), where ``metrics``
@@ -1302,6 +1367,22 @@ def _session_report(
             actual_load=_comparable_load(entry.sport, activity),
         )
 
+    facts = None
+    if key_part is not None and planned_session is not None and activity is not None:
+        compared_on = metrics if adherence_metrics is None else adherence_metrics
+        facts = key_part_facts(KeyPartInputs(
+            sport=entry.sport, plan=flat, declared_test=declares_test(general_info),
+            planned_minutes=entry.duration_minutes, activity=activity, adherence=adherence,
+            reps_as_one_effort=one_effort, strength=strength, effort=effort or resolve_effort(activity, session_report),
+            report=session_report, commented=key_part.commented,
+            profile={k: v for k, v in compared_on.items() if v is not None},
+            anchor_status=key_part.anchor_status, zone_sets=zone_sets,
+            size=lambda step: (_step_minutes(step, entry.sport, profile, zone_sets),
+                               bout_if(step, profile, zone_sets, entry.sport)[0]),
+            zone_minutes=lambda steps: _steady_zone_minutes(steps, activity, metrics, zone_sets),
+            stream=key_part.stream,
+        ))
+
     if summary_only:
         # The opening screen needs the canonical status ladder (including live
         # adherence and the strength set log), provenance and duration, and the week review and
@@ -1316,6 +1397,7 @@ def _session_report(
             adherence_score=(adherence or {}).get("adherence_score") if applicable else None,
             adherence_verdict=_enum_value((adherence or {}).get("verdict")) if applicable else None,
             adherence_applicable=applicable, comparison=adherence, reps_as_one_effort=one_effort, strength=strength,
+            key_part=facts,
         )
 
     # Time-in-zone is a detail read; completion classification above does not use it.
@@ -1420,6 +1502,7 @@ def _session_report(
         sets=sets,
         bouts=bouts,
         strength=strength,
+        key_part=facts,
         fuelling=fuelling_cmp,
         # Carried whether or not the comparator applied: a NOT-applicable result
         # states the basis it was refused on (a continuous prescription has no
@@ -1544,11 +1627,15 @@ def _session_execution_reports(
     as_of: datetime.date, metrics: dict[str, float | None], zone_sets: dict,
     analyst_reads: bool, own_day_anchors: bool,
     revisions: dict[str, list[RevisionStamp]] | None, summary_only: bool = False,
+    comments: CommentRead | None = None,
 ) -> list[SessionExecutionReport]:
     """Enrich selected entries AFTER the canonical whole-week matching has run.
 
     Both the full week and a single detail use this assembler. Selection changes only
     which reports are enriched: siblings still participate in matching and claims.
+    ``comments`` adds each done session's key-part facts (``analytics.key_part``): one read of the
+    athlete's comments, and a stored stream for each long steady session. Only a read of one session or
+    one week asks for them; the dashboard's stored pages never do (:data:`CommentRead`).
     """
     # Post-session records for every matched activity, joined on raw_activity_id.
     from traen.interactions.session_report import reports_by_raw_id
@@ -1621,6 +1708,12 @@ def _session_execution_reports(
             zone_sets_by_day[day] = to_resolver_dict(get_current_training_zones(db, as_of=scoring_horizon(day)))
         return zone_sets_by_day[day]
 
+    commented = comments(db, [entry.id for entry in entries]) if comments is not None and matched else {}
+
+    def _anchor_status_on(day: datetime.date) -> dict[str, str]:
+        anchors = transform_anchors(db, as_of=scoring_horizon(day))
+        return {field: anchor.status for field, anchor in anchors.items() if anchor.status != "fresh"}
+
     reports: list[SessionExecutionReport] = []
     for entry in entries:
         activity = act_by_id.get(entry.matched_activity_id) if entry.matched_activity_id else None
@@ -1635,7 +1728,7 @@ def _session_execution_reports(
         day = _own_day(activity, as_of, zone) if activity is not None else None
         own_day = own_day_anchors and day is not None
         comparator_reads, ends_read = _anchor_reads(entry, planned_session) if own_day else (False, False)
-        if own_day and (not summary_only or comparator_reads or ends_read):
+        if own_day and (not summary_only or comparator_reads or ends_read or comments is not None):
             session_metrics, session_zone_sets = _metrics_on(day), _zone_sets_on(day)
             session_profile: dict[str, Any] = {k: v for k, v in session_metrics.items() if v is not None}
             adherence_metrics = _adherence_metrics_on(day) if comparator_reads else session_metrics
@@ -1660,6 +1753,11 @@ def _session_execution_reports(
                 in_force=in_force,
                 anchors_then=(lambda d=day: _metrics_on(d)) if analyst_reads and day is not None else None,
                 summary_only=summary_only,
+                key_part=KeyPartReads(
+                    stream=lambda a=activity: _stream_payload(db, a),
+                    commented=_commented_since(activity, commented.get(entry.id), zone),
+                    anchor_status=_anchor_status_on(day),
+                ) if comments is not None and activity is not None and day is not None else None,
             )
         )
 
@@ -1699,9 +1797,10 @@ def _sessions_by_id(db: Session, iso_week: str) -> dict[str, PlannedSession]:
 def build_matched_session_report(
     db: Session, iso_week: str, session_id: str, *, as_of: datetime.date,
     metrics: dict[str, float | None], zone_sets: dict, own_day_anchors: bool,
-    revisions: dict[str, list[RevisionStamp]],
+    revisions: dict[str, list[RevisionStamp]] | None, comments: CommentRead | None = None,
 ) -> SessionExecutionReport | None:
-    """One full report, with activity ownership decided by the entire containing week."""
+    """One full report, activity ownership decided by the entire containing week; ``comments`` adds its
+    key-part facts."""
     summary = get_week_execution_summary(db, iso_week=iso_week)
     entries = [entry for entry in summary.planned.sessions if entry.id == session_id] if summary.planned else []
     if not entries:
@@ -1711,13 +1810,27 @@ def build_matched_session_report(
     reports = _session_execution_reports(
         db, entries, planned, {str(a.id): a for a in activities},
         as_of=as_of, metrics=metrics, zone_sets=zone_sets, analyst_reads=False,
-        own_day_anchors=own_day_anchors, revisions=revisions,
+        own_day_anchors=own_day_anchors, revisions=revisions, comments=comments,
     )
     return reports[0]
 
 
+def build_session_report(
+    db: Session, iso_week: str, session_id: str, *, as_of: datetime.date, comments: CommentRead,
+) -> SessionExecutionReport | None:
+    """One planned session's report with its key-part facts, on the anchors of the day it was done: what an
+    assessment is stamped with and the session page prints (``analytics.plan_measures.assessed_session``). A
+    session not done has no day of its own and nothing to judge, so no threshold is read for it. None when
+    ``iso_week`` holds no such session."""
+    return build_matched_session_report(
+        db, iso_week, session_id, as_of=as_of, metrics={}, zone_sets={}, own_day_anchors=True, revisions=None,
+        comments=comments,
+    )
+
+
 def build_activity_execution_report(
     db: Session, activity: ActivityResult, *, as_of: datetime.date, summary_only: bool = False,
+    comments: CommentRead | None = None,
 ) -> SessionExecutionReport | None:
     """Enrich the first canonical week match for one activity, on its own-day anchors.
 
@@ -1725,7 +1838,7 @@ def build_activity_execution_report(
     week. An unplanned activity needs no session enrichment, revisions or thresholds.
     Unlike a dashboard plan window, historical activity detail always uses its own day.
     ``summary_only`` builds the summary report (the status, its comparison), as
-    :func:`build_week_execution_report` does.
+    :func:`build_week_execution_report` does; ``comments`` adds the key-part facts to either.
     """
     from traen.analytics.threshold_state.candidates import prime_threshold_reads
     from traen.plan.dates import iso_week_of
@@ -1743,7 +1856,7 @@ def build_activity_execution_report(
         db, [entry], planned, {str(activity.id): activity}, as_of=as_of,
         metrics={}, zone_sets={}, analyst_reads=False, own_day_anchors=True,
         # None loads only the selected session's revisions; {} would discard its prediction.
-        revisions=None, summary_only=summary_only,
+        revisions=None, summary_only=summary_only, comments=comments,
     )[0]
 
 
@@ -1797,6 +1910,7 @@ def build_week_execution_report(
     own_day_anchors: bool = True,
     revisions: dict[str, list[RevisionStamp]] | None = None,
     summary_only: bool = False,
+    comments: CommentRead | None = None,
 ) -> WeekExecutionReport:
     """Assemble the completed-vs-planned report for one ISO week.
 
@@ -1827,6 +1941,7 @@ def build_week_execution_report(
     phase-4 review, P4-01).
     ``revisions`` accepts the sessions' revisions read once (``session_revisions``) by a
     multi-week caller; it must cover every session of the week, and None reads the week's.
+    ``comments`` (default none) adds each done session's key-part facts: ``week_review(detail)``.
     Manually-logged sessions are ordinary
     ``ActivityResult`` rows and flow through the same matching.
     """
@@ -1854,7 +1969,7 @@ def build_week_execution_report(
     reports = _session_execution_reports(
         db, planned.sessions if planned else [], session_by_id, act_by_id,
         as_of=as_of, metrics=metrics, zone_sets=zone_sets, analyst_reads=analyst_reads,
-        own_day_anchors=own_day_anchors, revisions=revisions, summary_only=summary_only,
+        own_day_anchors=own_day_anchors, revisions=revisions, summary_only=summary_only, comments=comments,
     )
 
     # Standing commitments (gap 22). Attribution is COMPUTED here, never stored:
@@ -2080,10 +2195,12 @@ def athlete_words(db: Session, report: WeekExecutionReport) -> dict[str, dict]:
 
 def with_execution_detail(
     review: dict, report: WeekExecutionReport, keys: dict[str, str], *, words: dict[str, dict] | None = None,
+    assessments: dict[str, dict] | None = None,
 ) -> dict:
     """``week_review(detail=true)``: the review payload (``WeekSummary.review_view``) with
     this week's execution report laid over it. ``keys`` maps analytics ids to activity
-    keys (``traen.analytics.week.activity_keys``); ``words`` is :func:`athlete_words`.
+    keys (``traen.analytics.week.activity_keys``); ``words`` is :func:`athlete_words`; ``assessments`` the
+    coach's assessment of each session that has one, by session id, as ``traen.coach.assessments`` serves it.
 
     - Each planned session gains its report: the deltas, scores, zones, sets and bouts,
       the strength and fuelling comparisons, the prediction and ``hr_vs_expected``, and
@@ -2091,11 +2208,9 @@ def with_execution_detail(
       and where the record carries no rating, the watch's or the log's with its source;
       :func:`athlete_words`). Its status, the counts and the mean adherence are the
       review's, already off this report (:meth:`traen.analytics.week.PlannedSummary.review_view`).
-    - A strength session's sets and a swim's reps are one line each (WORKLOG D249,
-      :mod:`traen.analytics.execution_lines`): ``strength.summary``, beside the record's
-      duration, rating, feel and notes, and ``reps`` in place of a swim's ``sets`` and
-      ``bouts``. Every set stays in ``activity_detail`` and on the dashboard, which reads
-      the report itself.
+    - ``key_part`` is each done session's key-part facts (:mod:`traen.analytics.key_part`). A
+      strength session's sets and a swim's reps are read there alone (WORKLOG D249): every set
+      stays in ``activity_detail`` and on the dashboard, which reads the report itself.
     - ``planned.rollup`` carries the week's planned-vs-actual totals.
     - The report's separate unplanned list is not repeated: the days flag each unplanned
       activity, and a standing commitment's leg is labelled there (``commitment``) so it
@@ -2116,13 +2231,15 @@ def with_execution_detail(
                 k: v for k, v in r.model_dump(mode="json", exclude_none=True, exclude=_REVIEW_ENTRY_OMITS).items()
                 if v not in ([], {})
             }
+            if r.key_part is not None:
+                detail["key_part"] = r.key_part.view()
+            if assessments and r.session_id in assessments:
+                detail["assessment"] = assessments[r.session_id]
             if r.strength is not None:
-                detail["strength"] = {"summary": strength_line(r.strength)} | r.strength.model_dump(
-                    mode="json", exclude_none=True, include=_STRENGTH_WORDS)
-            if r.sport == SportType.SWIM.value and r.bouts:
+                detail["strength"] = r.strength.model_dump(mode="json", exclude_none=True, include=_STRENGTH_WORDS)
+            if r.sport == SportType.SWIM.value:
                 detail.pop("sets", None)
-                detail["reps"] = reps_line(r.bouts, r.sets)
-                del detail["bouts"]
+                detail.pop("bouts", None)
             if r.matched_activity_id in words:
                 detail["report"] = words[r.matched_activity_id]
             merged = {k: v for k, v in entry.items() if k not in ("adherence_score", "adherence_verdict")}

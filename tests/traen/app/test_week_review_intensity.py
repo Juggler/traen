@@ -10,7 +10,7 @@
   many of those prescribe reps, carry an HR finding or were on a wrist sensor (the science pre-review's test:
   an easy run with 6 strides (100 m, about 20 s), a run tempo and a swim race_pace; only the easy run enters, as 1 with
   strides). Facts only (E-S187, E-S240).
-- **With detail, one line each** (D249): a strength session's sets and a swim's reps.
+- **With detail** (D249): a strength session's sets and a swim's reps are read in their key-part facts alone.
 
 The week is invented, seeded with the clock before it and read the Monday after.
 """
@@ -317,32 +317,33 @@ def _planned(view: dict, session_id: str) -> dict:
     return next(s for s in view["planned"]["sessions"] if s["session_id"] == session_id)
 
 
-def test_with_detail_a_strength_session_s_sets_are_one_line_beside_its_words(week):
-    """D249: the sets done of those planned, their outcomes and each exercise's top load beside its plan; the
-    record's rating, feel and notes kept. The split squat's last set, 19.5 kg against 20-24, is the one under."""
+def test_with_detail_a_strength_session_s_sets_are_one_line_in_its_key_part(week):
+    """D249: the sets done of those planned, their outcomes and each exercise's top load beside its plan, said
+    once; the record's rating, feel and notes kept beside it. The split squat's last set, 19.5 kg against
+    20-24, is the one under."""
     with use_athlete(week), open_session() as s:
         put_session_report(s, STRENGTH_KEY, SessionReportPatch(session_rpe=6, feel=3, notes="made-up note"),
                            source="mcp")
         s.commit()
-    strength = _planned(_review(detail=True), STRENGTH)["strength"]
-    assert strength == {
-        "summary": "13/13 sets done: 12 on target, 1 under; top load Back squat 82.5 kg (plan 80-85), Romanian "
-                   "deadlift 72.5 kg (plan 70-75), Split squat 22 kg (plan 20-24), Hip thrust 65 kg (plan 60-70)",
-        "duration_minutes": 40, "session_rpe": 6, "feel": 3, "notes": "made-up note",
-    }
-    assert "strength" not in _planned(_review(), STRENGTH)
+    entry = _planned(_review(detail=True), STRENGTH)
+    assert entry["strength"] == {"duration_minutes": 40, "session_rpe": 6, "feel": 3, "notes": "made-up note"}
+    assert entry["key_part"]["strength"][0] == (
+        "13/13 sets done: 12 on target, 1 under; top load Back squat 82.5 kg (plan 80-85), Romanian "
+        "deadlift 72.5 kg (plan 70-75), Split squat 22 kg (plan 20-24), Hip thrust 65 kg (plan 60-70).")
+    assert not {"strength", "key_part"} & set(_planned(_review(), STRENGTH))
 
 
-def test_with_detail_a_swim_s_reps_are_one_line_in_place_of_its_sets_and_bouts(week):
-    """D249: the reps done of those planned, their outcomes, the mean delta measured and the fade, first rep to
-    last; the run's and the ride's comparisons are left whole."""
+def test_with_detail_a_swim_s_reps_are_its_key_part_in_place_of_its_sets_and_bouts(week):
+    """D249: the reps found of those planned and how they held, half against half (E-S310). The plan gave them an
+    effort and no pace, so none is counted on target; the length each had says nothing of that."""
     view = _review(detail=True)
     swim = _planned(view, SWIM)
     assert not {"sets", "bouts"} & set(swim)
-    assert swim["reps"] == ("16/16 reps: 16 on target; mean delta distance +0.0 %; "
-                            "fade 1:28 to 1:43 /100m, first to last 100 m rep (speed -14.6 %)")
+    facts = swim["key_part"]
+    assert facts["work"][0] == "16 of 16 planned reps found." and "on target" not in json.dumps(facts)
+    assert facts["held"][0].startswith("Pace of 16 like reps of 100 m, in order: 1:28,")
+    assert "to the second speed fell" in facts["held"][1]
     assert swim["notes"] == ["Completed 16/16 planned reps"] and swim["report"] == {"session_rpe": 7}
-    assert "reps" not in _planned(view, EASY) and "reps" not in _planned(view, RIDE)
 
 
 def test_the_sizes_of_the_week(week):

@@ -322,7 +322,7 @@ def test_on_a_role_that_cannot_read_the_plan_store_the_illnesses_are_not_read(at
     monkeypatch.setattr(items_read, "items_readable", lambda session: False)
     wellness = _mcp("session_context", CLOCK, activity_key=RUN_KEY)["wellness"]
     assert wellness["illnesses"] == []
-    assert wellness["illnesses_note"] == items_read.ILLNESS_NOT_READ
+    assert wellness["illnesses_note"] == items_read.STORE_NOT_READ
 
 
 def _self_report(s, key: str, started: dt.datetime, *, clock: str | None) -> None:

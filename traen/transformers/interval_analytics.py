@@ -115,7 +115,6 @@ class RecoveryAnalysis:
 class SetAggregates:
     rep_count: int
     dominant_band: str
-    fade_pct: float | None = None
     time_above_90_hrmax_sec: int | None = None
 
 
@@ -701,16 +700,6 @@ def most_common_band(bands: list[str]) -> str:
     return Counter(bands).most_common(1)[0][0]
 
 
-def _compute_set_aggregates(bouts: list[BoutAnalysis], dominant_band: str) -> SetAggregates:
-    """A set's figures over its bouts; ``time_above_90_hrmax_sec`` is the caller's, who holds the stream."""
-    outputs = [
-        float(value) for bout in bouts
-        if (value := {"power": bout.avg_power, "speed": bout.avg_speed}.get(bout.quality.output_source)) is not None
-    ]
-    fade_pct = round(100 * (outputs[-1] - outputs[0]) / outputs[0], 1) if len(outputs) >= 2 and outputs[0] else None
-    return SetAggregates(rep_count=len(bouts), dominant_band=dominant_band, fade_pct=fade_pct)
-
-
 # ---------------------------------------------------------------------------
 # Top-level orchestrator
 # ---------------------------------------------------------------------------
@@ -787,7 +776,9 @@ def compute_interval_analytics(
             )
             for order, (wb, following) in enumerate(pairwise(group), start=1)
         ]
-        aggregates = _compute_set_aggregates(bouts, most_common_band([wb.dominant_band for wb in group]))
+        aggregates = SetAggregates(
+            rep_count=len(bouts), dominant_band=most_common_band([wb.dominant_band for wb in group])
+        )
         if hrmax:
             line = int(hrmax * 0.90)
             above = sum(hr is not None and hr >= line for wb in group for hr in streams.hr[wb.start_sec : wb.end_sec])

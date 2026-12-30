@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 I1, I2, I3 = "i_aaaaaaaaaaa1", "i_bbbbbbbbbbb2", "i_ccccccccccc3"
+#: A planned session's id: an assessment's session, which a test that writes one seeds done.
+S1 = "s_assessed01"
 
 MINIMAL: dict[str, dict] = {
     "week": {"kind": "week", "status": "set", "week": "2026-W48", "role": "hold", "intent": "keep the long run"},
@@ -33,6 +35,8 @@ MINIMAL: dict[str, dict] = {
     },
     "review": {"kind": "review", "status": "written", "about": "2026-W47", "on": "2026-11-23",
                "what_happened": "a quiet week"},
+    "assessment": {"kind": "assessment", "status": "written", "session": S1, "outcome": "partly", "next": "repeat",
+                   "why": "the last two reps faded"},
     "note": {"kind": "note", "status": "open", "title": "Shoes", "text": "made-up note"},
     "ask": {"kind": "ask", "status": "open", "question": "how is the calf?", "waits_on": "athlete"},
 }
@@ -66,6 +70,8 @@ YAML_EXAMPLES: dict[str, str] = {
         f"next_check_on: 2026-11-30\nrests_on: {I2}\ncurrent_state: sore\n"
     ),
     "review": "kind: review\nstatus: written\nabout: 2026-W47\non: 2026-11-23\nwhat_happened: a quiet week\n",
+    "assessment": (f"kind: assessment\nstatus: written\nsession: {S1}\noutcome: partly\nnext: repeat\n"
+                   "why: the last two reps faded\n"),
     "note": "kind: note\nstatus: open\ntitle: Shoes\ntext: made-up note\n",
     "ask": "kind: ask\nstatus: open\nquestion: how is the calf?\nwaits_on: athlete\n",
 }

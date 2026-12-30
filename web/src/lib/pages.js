@@ -36,6 +36,11 @@ export function loadSession(id, signal) {
   return fetchJson(`/api/plan/sessions/${encodeURIComponent(id)}`, { cache: "no-store", timeout: 60000, signal });
 }
 
+/** What the coach made of a done session, and the facts of its key part (SessionAssessment). */
+export function loadAssessment(id, signal) {
+  return fetchJson(`/api/plan/sessions/${encodeURIComponent(id)}/assessment`, { cache: "no-store", timeout: 60000, signal });
+}
+
 /** Today's question about a hard session, if there is one (EffortAsk): `/api/effort-ask`. */
 export function loadEffortAsk(signal) {
   return fetchJson("/api/effort-ask", { cache: "no-store", timeout: 60000, signal });

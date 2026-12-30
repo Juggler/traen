@@ -18,6 +18,7 @@ from tests.traen.plan_items.examples import MINIMAL
 from tests.traen.plan_items.item_writes import CLOCK, TODAY, create, item_row, new, put, refused, revisions
 from tests.traen.plan_items.seed import seed_item
 from traen.analytics import plan_measures as pm
+from traen.coach.assessments import brief_key_sessions
 from traen.coach.block import brief_block
 from traen.coach.dose import brief_dose
 from traen.coach.items.brief import build_brief
@@ -32,7 +33,7 @@ MEASURES = [{"measure": "w_per_kg", "anchor": "ftp"}]
 def _brief(engine) -> str:
     with time_machine.travel(CLOCK, tick=False), session_scope(engine) as s:
         return build_brief(s, today=TODAY, measure_reader=pm.print_measure, dose_reader=brief_dose,
-                           block_reader=brief_block).text
+                           block_reader=brief_block, key_reader=brief_key_sessions).text
 
 
 def _revert(engine, item_id: str, revision: int):
@@ -150,7 +151,8 @@ def test_a_rule_reviewed_on_an_event_round_trips_with_the_event_in_its_reason(en
     assert (stored["reason"], stored["review_on"], stored["lifts_when"]) == (
         content["reason"], NOT_STATED, content["lifts_when"])
     assert put(engine, ({**content, "id": rule}, token)).items[0].status == "unchanged"
-    in_full = _brief(engine).split("== rules in force and episodes ==")[1].split("\n\n")[0]
+    rules = "== rules in force (review standing unless said) and episodes =="
+    in_full = _brief(engine).split(rules)[1].split("\n\n")[0]
     assert f"why: {content['reason']}" in in_full
 
 

@@ -24,6 +24,8 @@
    injuries resolved in the year with the running since, the earlier ones on one line
    (:func:`closed_injuries`, D242): after the goals and the phase, so what the plan is for is read
    before what limits it (D225);
+   **the key sessions done** follow (``key_reader``, :data:`KEY_HEADING`): how many in the last two weeks,
+   each with no assessment, and what its coach judged of the others;
 8. **this ISO week and the next** (:func:`weeks_now_and_next`): each week item's intent and the fact
    windows over them (:func:`facts_in_window`); their role, hours and numbers are parts 2's and 3's;
 9. **the rest**: open hypotheses (:func:`open_hypotheses`), what falls due in the next 14 days, the
@@ -37,38 +39,40 @@
     store (``OPEN_STATUSES``); the index gives them no line and counts them by kind (:func:`_history`), on
     no line when there is none; the weeks back are part 3's.
 
-**Parts 1 to 4 and part 7 are never cut** (the marks on the peak day: at most 18,000 characters besides
-parts 2 and 3, WORKLOG D138, and ``DOSE_MARK_CHARS`` for those two, D200, D225), but for part 7's resolved
-injuries, cut to their ids before the phase's method (:data:`CLOSED_CUT`), and part 4's check-ins: the
-fallback cuts them to one line (:data:`CHECK_INS_CUT`) only when, with them whole, the brief passes
-``max_chars`` even with the goals and the phase left out, and then keeps the goals and the phase where they
-fit (the athlete's answers before what the plan is for: part 4 comes before part 5); ``fixed_chars`` is
+**Parts 1 to 4 and part 7 are never cut**, nor the key sessions' first line (the marks on the peak day: at most
+18,000 characters besides parts 2 and 3, WORKLOG D138, and ``DOSE_MARK_CHARS`` for those two, D200, D225), but
+for part 7's resolved injuries, cut to their ids before the phase's method (:data:`CLOSED_CUT`), and part 4's
+check-ins: the fallback cuts them to one line (:data:`CHECK_INS_CUT`) only when, with them whole, the brief
+passes ``max_chars`` even with the goals and the phase left out, and then keeps the goals and the phase where
+they fit (the athlete's answers before what the plan is for: part 4 comes before part 5); ``fixed_chars`` is
 their size as printed. When they alone pass ``max_chars`` they print whole, the check-ins cut to one line,
 ``over_budget`` is true and part 1 says so. **Over the budget the rest is cut from the end inward**
 (:data:`CUT_ORDER`), each cut named in ``cut``, and in part 1 where it changed the text (:func:`cut_note`), so a
 shortened goal, hypothesis or index never reads as the whole of it. A goal, a phase, a hypothesis or a resolved
 injury cut down keeps its id. **The index cut and the fallback keep one line, id and label, for every rule in
-force and every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
-and count the rest on one line, the reviews included, naming ``plan_items``; the cuts are settled with the
-history counted among the rest (:func:`_index_counts`). A cut index is never longer than the whole index, which
-prints in its place where it is no longer (:func:`_index_cut`), and the index's cut is made only where it shortens
-the brief, its name in part 1 counted. **The last step then spends the room left under ``max_chars`` on the index**
-(WORKLOG D280): the history counted apart, then the counted items' lines back, newest first (``updated_at``, then
-id), as many as the brief fits (each number of them weighed), printed in the index's order, the older ones still
-counted; the brief never passes ``max_chars`` for it. Part 1 names the index's cut by what the index printed:
-:data:`INDEX_NEWEST` once a line came back, not at all once it printed whole (the cut note without it, none when no
-other cut is named; the fallback's note without its index clause, :func:`_left_out_said`). The fallback prints
-parts 1 to 4, the goals one line each and the current phase without its method where they fit (the owner's 24,000
-is there so the dose does not push goals and phase out, D200), part 7 (its resolved injuries cut), what falls due in the
-next 14 days and the index counts; part 1 then says what it left out (:data:`LEFT_OUT_KEPT_AIMS`, else
-:data:`LEFT_OUT`; the ``_UNREAD`` forms when neither the dose part nor the block was read, since the week
-items' role and hours then went too), so a cut brief never reads as an empty plan.
+force and every standing fact whose window lies over this week or the next** (:func:`_always_listed`), and count
+the rest on one line, the reviews included, naming ``plan_items``; the cuts are settled with the history counted
+among the rest (:func:`_index_counts`). A cut index is never longer than the whole index, which prints in its
+place where it is no longer (:func:`_index_cut`), and the index's cut is made only where it shortens the brief,
+its name in part 1 counted. **The last step then spends the room left under ``max_chars`` on the index**
+(WORKLOG D280): the history counted apart, then the counted items' lines back, newest first (``updated_at``,
+then id), as many as the brief fits (each number of them weighed), printed in the index's order, the older ones
+still counted; the brief never passes ``max_chars`` for it. Part 1 names the index's cut by what the index
+printed: :data:`INDEX_NEWEST` once a line came back, not at all once it printed whole (the cut note without it,
+none when no other cut is named; the fallback's note without its index clause, :func:`_left_out_said`). The
+fallback prints parts 1 to 4, the goals one line each and the current phase without its method where they fit
+(the owner's 24,000 is there so the dose does not push goals and phase out, D200), part 7 (its resolved injuries
+cut), what falls due in the next 14 days and the index counts; part 1 then says what it left out
+(:data:`LEFT_OUT_KEPT_AIMS`, else :data:`LEFT_OUT`; the ``_UNREAD`` forms when neither the dose part nor the
+block was read, since the week items' role and hours then went too), so a cut brief never reads as an empty
+plan.
 
 It states facts and gives no instructions. **Injected, never imported:** ``measure_reader`` is
 ``traen.analytics.plan_measures.print_measure``, ``dose_reader`` is ``traen.coach.dose.brief_dose``
-and ``block_reader`` is ``traen.coach.block.brief_block`` (the module docstring of ``write.py`` says
-why: they reach the commitments). A dose or block read that raises leaves the brief standing with
-one line in its place (:data:`DOSE_UNREAD`, :data:`BLOCK_UNREAD`; :func:`read_part`), logged by the
+and ``block_reader`` is ``traen.coach.block.brief_block`` and ``key_reader`` is
+``traen.coach.assessments.brief_key_sessions`` (the module docstring of ``write.py`` says why: they reach the
+commitments). A read of one that raises leaves the brief standing with one line in its place
+(:data:`DOSE_UNREAD`, :data:`BLOCK_UNREAD`, :data:`KEY_UNREAD`; :func:`read_part`), logged by the
 exception's type alone. The session is the caller's, scoped to the athlete (row-level security);
 ``today`` is the athlete's day, read by the caller.
 """
@@ -189,6 +193,8 @@ WEEKS_AHEAD = 4
 #: counted items their lines back (the module docstring).
 INDEX_CUT = "index to its counts"
 INDEX_NEWEST = "index to its newest lines"
+#: The key sessions' cut: their first line alone, which counts them and names each with no assessment.
+KEY_CUT = "key sessions to their count"
 #: The cuts, in the order they are made over the budget: from the end inward, the index (part 10) first,
 #: since plan_items lists it again by kind, while the goals, the phase's method and the weeks are what
 #: a plan is written from. What holds now keeps its line through that cut (:func:`_always_listed`;
@@ -198,6 +204,7 @@ CUT_ORDER = (
     "changes to one line",
     "drift list to its first findings",
     "hypotheses to one line each",
+    KEY_CUT,
     "weeks to their item ids",
     "closed injuries to their ids",
     "phase method to the index",
@@ -245,7 +252,7 @@ LEFT_OUT_KEPT_AIMS_UNREAD = LEFT_OUT_UNREAD.replace("goals, current phase", _KEP
 #: The dose part's one line when its read raised: the rest of the brief stands.
 DOSE_UNREAD = "the training dose could not be read here; plan_audit reads these weeks"
 #: Part 7's heading: the rules in force, the open episodes, and the injuries closed (:func:`closed_injuries`).
-STANDING_HEADING = "rules in force and episodes"
+STANDING_HEADING = "rules in force (review standing unless said) and episodes"
 #: How many days a resolved injury stays in part 7 line by line after ``closed_on``, its last day with symptoms
 #: (included): the year most running-injury studies ask about as "previous injury"; a convention, since no study
 #: tested the cut-off (E-S228; WORKLOG D242).
@@ -256,6 +263,10 @@ CLOSED_SHOWN = 3
 WEEKS_HEADING = "weeks back and ahead"
 #: Part 3's one line when its read raised.
 BLOCK_UNREAD = "the weeks back and ahead could not be read here; plan_week and query_training_data read them"
+#: The heading of the key sessions done and their assessments.
+KEY_HEADING = "key sessions done"
+#: That part's one line when its read raised.
+KEY_UNREAD = "could not be read here; week_review reads them"
 
 
 class MeasureReader(Protocol):
@@ -272,12 +283,12 @@ class PartReader(Protocol):
 
 
 class Brief(BaseModel):
-    """The brief as plain text. ``fixed_chars`` is the never-cut part's size as printed (parts 1 to 4
-    and 7, with the blank line between); ``cut`` names each cut made to fit ``max_chars``, in order, one with
-    nothing to shorten too, where part 1 names those that changed the text (:func:`cut_note`) or what the fallback
-    left out (:data:`LEFT_OUT`); ``stamp`` is the athlete's item revision count and ``inputs`` their input mark
-    (``traen.interactions.input_log.input_mark``), both read in the same transaction before any part:
-    what the brief token signs."""
+    """The brief as plain text. ``fixed_chars`` is the never-cut part's size as printed (parts 1 to 4 and 7 and
+    the key sessions' first line, with the blank lines between); ``cut`` names each cut made to fit
+    ``max_chars``, in order, one with nothing to shorten too, where part 1 names those that changed the text
+    (:func:`cut_note`) or what the fallback left out (:data:`LEFT_OUT`); ``stamp`` is the athlete's item
+    revision count and ``inputs`` their input mark (``traen.interactions.input_log.input_mark``), both read in
+    the same transaction before any part: what the brief token signs."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -638,16 +649,18 @@ def _rule_in_full(ctx: _Context, rule) -> bool:
 
 
 def rules_in_force(ctx: _Context) -> list[str]:
-    """Every rule in force, whole: a header (id, ``rule_class``, ``set_by``, ``sports``, review day,
-    title, its ``episode`` and ``phase`` when set), then each text on its own line. A rule tied to a
-    ``phase`` that is not current is left to the index, never because of its class."""
+    """Every rule in force, whole: a header (id, ``rule_class``, ``set_by``, ``sports``, its review day unless
+    that is "standing", which the part's heading says once, title, its ``episode`` and ``phase`` when set),
+    then each text on its own line. A rule tied to a ``phase`` that is not current is left to the index, never
+    because of its class."""
     lines: list[str] = []
     for entry in sorted(ctx.of_kind("rule", open_only=True), key=lambda e: e.id):
         rule = entry.item
         if not _rule_in_full(ctx, rule):
             continue
-        header = (f"{entry.id} {rule.rule_class} · {rule.set_by} · {_sports(rule.sports)} · "
-                  f"review {_day(rule.review_on)} · {_one_line(rule.title)}")
+        review = "" if rule.review_on == "standing" else f"review {_day(rule.review_on)} · "
+        header = (f"{entry.id} {rule.rule_class} · {rule.set_by} · {_sports(rule.sports)} · {review}"
+                  f"{_one_line(rule.title)}")
         if rule.episode is not None:
             header += f" · episode {rule.episode}"
         if rule.phase is not None:
@@ -1328,7 +1341,7 @@ def drift_list(drift: list[tuple[str, str]], *, cut: bool = False) -> list[str]:
 
 def build_brief(
     session: Session, *, max_chars: int = DEFAULT_CHARS, today: dt.date, measure_reader: MeasureReader,
-    dose_reader: PartReader, block_reader: PartReader, caller: str | None = None,
+    dose_reader: PartReader, block_reader: PartReader, key_reader: PartReader, caller: str | None = None,
 ) -> Brief:
     """The brief for the athlete the session is scoped to, on ``today``, cut to ``max_chars``
     (the module docstring). ``max_chars`` lies in ``MIN_CHARS`` … ``MAX_CHARS``. ``caller`` is the
@@ -1346,6 +1359,8 @@ def build_brief(
 
     dose = read_part(session, today, dose_reader, name="dose", unread=DOSE_UNREAD)
     block = read_part(session, today, block_reader, name="block", unread=BLOCK_UNREAD)
+    key = read_part(session, today, key_reader, name="key sessions", unread=KEY_UNREAD)
+    key_line = _section(KEY_HEADING, key[:1])
     unread = dose == [DOSE_UNREAD] and block == [BLOCK_UNREAD]
     left_out = LEFT_OUT_UNREAD if unread else LEFT_OUT
     left_out_kept = LEFT_OUT_KEPT_AIMS_UNREAD if unread else LEFT_OUT_KEPT_AIMS
@@ -1366,8 +1381,9 @@ def build_brief(
         return "\n".join(about + ([note] if note else [])) + "\n\n" + parts_2_and_3 + _section("due and waiting", lines)
 
     def never_cut(note: str | None, whole: bool = True, short: bool = True) -> int:
-        """The never-cut part's size: part 7's resolved injuries cut (``short``) unless printed whole."""
-        return len(head(note, whole)) + 2 + len(standing[short])
+        """The never-cut part's size: part 7's resolved injuries cut (``short``) unless printed whole, and the key
+        sessions their first line."""
+        return len(head(note, whole)) + 2 + len(standing[short]) + 2 + len(key_line)
 
     builders: dict[str, Callable[[set[str]], list[str]]] = {
         "goals": lambda cuts: goals(ctx, short="goals to one line each" in cuts),
@@ -1410,6 +1426,7 @@ def build_brief(
             _section("goals", part("goals", cuts)),
             _section("current phase", part("phase", cuts)),
             standing[CLOSED_CUT in cuts],
+            key_line if KEY_CUT in cuts else _section(KEY_HEADING, key),
             _section("this week and next", part("weeks", cuts)),
             _section("open hypotheses", part("hypotheses", cuts)),
             _section(f"due in the next {COMING_DAYS} days",
@@ -1443,7 +1460,7 @@ def build_brief(
         coming = _coming_lines(coming_rows, whole=shown_never_cut, in_full=set())
         rest, uncut = _index_cut(ctx, newest)
         said = _left_out_said(note, uncut=uncut, newest=newest)
-        return (head(said, whole) + "\n\n" + kept + standing[True] + "\n\n"
+        return (head(said, whole) + "\n\n" + kept + standing[True] + "\n\n" + key_line + "\n\n"
                 + _section(f"due in the next {COMING_DAYS} days", coming)
                 + "\n\n" + _section("index", rest)), said
 

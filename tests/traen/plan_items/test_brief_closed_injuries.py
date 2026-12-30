@@ -33,7 +33,7 @@ def _none(session, *, today):
 def _part_7(engine) -> list[str]:
     with session_scope(engine) as s:
         text = build_brief(s, today=TODAY, measure_reader=pm.print_measure, dose_reader=_none,
-                           block_reader=_none).text
+                           block_reader=_none, key_reader=_none).text
     return text.split(f"== {STANDING_HEADING} ==\n")[1].split("\n\n")[0].splitlines()
 
 

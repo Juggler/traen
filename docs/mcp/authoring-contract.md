@@ -348,10 +348,10 @@ One object per set the athlete reports, only when `sport` is
 
 ## Plan items
 
-Everything above a session is a plan item, one of ten kinds: `week`, `goal`,
-`phase`, `rule`, `fact`, `hypothesis`, `episode`, `review`, `note`, `ask`. A
-step that waits on a check is a line in a week's `intent` or a phase's
-`method`; a claim to test is a hypothesis.
+Everything about the plan but its sessions is a plan item, one of eleven kinds:
+`week`, `goal`, `phase`, `rule`, `fact`, `hypothesis`, `episode`, `review`,
+`assessment`, `note`, `ask`. A step that waits on a check is a line in a week's
+`intent` or a phase's `method`; a claim to test is a hypothesis.
 
 Examples are invented and teach format only; their values recommend nothing.
 
@@ -371,7 +371,8 @@ Examples are invented and teach format only; their values recommend nothing.
   until the call returns: a fact is written before the episode that rests on it,
   in two calls, and so is any other parent.
 - There is no delete: close by `status` (`withdrawn` for one written in error).
-  `confirm` names items kept as they are after their parent's dates changed.
+  `confirm` names items kept as they are after their parent's dates changed, or
+  after a second look at an assessment.
 - `reason` is kept with every revision. An item or session id in it must exist
   and is kept as a link.
 - `plan_history` lists an item's or a week's revisions; `plan_revert` restores
@@ -572,6 +573,22 @@ what_happened: Work travel took two of the days.
 # fatigue | life | choice | plan_changed; lessons: [{text, changed (an item id)}]
 ```
 
+### assessment
+
+Whether the key part of one completed session did what the session was for. The
+write stamps it with the purpose and the facts (`key_part`) as they stand. One
+per session; a second look updates it. `status`: written | withdrawn.
+
+```yaml
+kind: assessment
+status: written
+session: s_a1b2c3d4e5    # done; a missed one is not assessed
+outcome: partly          # achieved | partly | not_achieved | cannot_tell
+next: repeat             # progress | repeat | change | as_planned
+why: Four of the five efforts held; traffic cut the last one short.
+# optional: next_note (what to change next time)
+```
+
 ### note
 
 `status`: open | closed | withdrawn.
@@ -622,15 +639,18 @@ stores what each stood at, and the brief prints then and now.
 One fault refuses the whole call, named with its repair; nothing is written.
 
 - `NO_BRIEF`: no token sent. `STALE_BRIEF`: not a current one. Read `plan_brief`.
-- `STALE_ITEM`: the item moved, or the week has its item. Read `plan_items`.
+- `STALE_ITEM`: the item moved, or the week or session has its item. Read
+  `plan_items`.
 - `FORMAT`: a field or value outside the format, or YAML with an anchor, alias
   or merge key. `TEXT_CAP`: a text too long.
 - `REQUIRED_TEXT`: a required text left out. `UNKNOWN_ID`: an id names nothing.
 - `MEASURE_NOT_ON_LIST`: a measure off the list above.
 - `PHASE_WEEKS`, `PHASE_OVERLAP`: a phase's days. `FROZEN_PAST`: the past.
-- `SEALED`: a fact's words or day, a claim, an undated closing.
-- `VERDICT_NO_EVIDENCE`, `VERDICT_REWRITTEN`: a verdict without its text, or
-  changed. `EPISODE_NO_FACT`: no fact under an episode.
+- `SEALED`: a fact's words or day, a claim, an undated closing, an assessment's
+  session.
+- `VERDICT_NO_EVIDENCE`: a verdict without its text, or any but `cannot_tell` on
+  a session with no recording and no word from the athlete.
+- `VERDICT_REWRITTEN`: a verdict changed. `EPISODE_NO_FACT`: no fact under one.
 - `UNDO_CHAIN`: too many undos of undos; restore one item at a time.
 - `BUSY`: another write is still running. Send the same call again.
 

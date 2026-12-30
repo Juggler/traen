@@ -113,13 +113,19 @@ def _effort_target(effort: dict[str, Any]) -> StrengthSetEffort | None:
         return None
 
 
-def _reps_left_target(effort: dict[str, Any]) -> float | None:
-    """The middle of a planned effort range, as reps left; one bound alone stands for itself."""
+def _reps_left_range(effort: dict[str, Any]) -> tuple[float, float] | None:
+    """A planned effort's bounds as reps left, low then high; one bound alone stands for both."""
     bounds = [float(b) for b in (effort.get("min"), effort.get("max")) if b is not None]
     if not bounds:
         return None
-    middle = sum(bounds) / len(bounds)
-    return max(0.0, 10 - middle) if effort["mode"] == "rpe" else max(0.0, middle)
+    left = sorted(max(0.0, 10 - b) if effort["mode"] == "rpe" else max(0.0, b) for b in bounds)
+    return left[0], left[-1]
+
+
+def _reps_left_target(effort: dict[str, Any]) -> float | None:
+    """The middle of :func:`_reps_left_range`."""
+    bounds = _reps_left_range(effort)
+    return sum(bounds) / 2 if bounds is not None else None
 
 
 def build_planned_strength_rows(session: PlannedSession) -> list[StrengthSetComparison]:
@@ -152,6 +158,7 @@ def build_planned_strength_rows(session: PlannedSession) -> list[StrengthSetComp
                     required=item.get("priority") != "nice_to_have",
                     target_effort=_effort_target(item.get("effort_target") or {}),
                     target_reps_left=_reps_left_target(item.get("effort_target") or {}),
+                    target_reps_left_range=_reps_left_range(item.get("effort_target") or {}),
                 ))
     return rows
 

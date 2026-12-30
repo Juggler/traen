@@ -57,6 +57,9 @@ connected, go on without it, from what I logged or ticked, my session reports, m
 answers. If sync_now fails in any other way, or one of the reads fails, change nothing and tell me what failed.
 
 2. The week that ended at midnight (in traen now "last week"):
+- Did each key session I did do what it was for? Judge its key part by the facts in traen and what I said, and \
+write it down as an assessment, with what follows for the next one like it. Where nothing recorded or said can \
+tell, say that; it isn't a failure.
 - What was the block meant to build, did I get that work done, and did I absorb it? Where I don't usually record \
 or log a kind of session, a planned one with no trace may still have been done: ask me rather than count it as missed.
 - Am I getting fitter, and closer to my goals? Judge the trend over several weeks from tests and comparable key \

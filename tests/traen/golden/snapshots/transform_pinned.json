@@ -91,7 +91,6 @@
      {
       "aggregates": {
        "dominant_band": "above_threshold",
-       "fade_pct": "0.0",
        "rep_count": 5,
        "time_above_90_hrmax_sec": null
       },
@@ -1274,7 +1273,6 @@
      {
       "aggregates": {
        "dominant_band": "above_threshold",
-       "fade_pct": "0.0",
        "rep_count": 4,
        "time_above_90_hrmax_sec": null
       },
@@ -2139,7 +2137,6 @@
      {
       "aggregates": {
        "dominant_band": "near_threshold",
-       "fade_pct": "0.0",
        "rep_count": 10,
        "time_above_90_hrmax_sec": null
       },

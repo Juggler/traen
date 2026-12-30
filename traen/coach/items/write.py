@@ -67,7 +67,7 @@ from traen.db.session import session_scope
 from traen.interactions.input_log import InputMoved, input_mark, input_news
 from traen.memo import analytics_memo, carry_in, carry_out, memo_active
 from traen.plan.dates import iso_week_of, session_date, week_span
-from traen.plan.items_read import StoredItems, revision_count, set_phases
+from traen.plan.items_read import StoredItems, assessment_holders, revision_count, set_phases
 from traen.plan.revision import NEW, item_token, normalize, stale_reason
 from traen.refusal import CodedRefused
 from traen.schemas.anchor_names import AnchorName
@@ -171,8 +171,10 @@ REPAIRS: dict[str, str] = {
     "PHASE_WEEKS": f"Start the phase on a Monday and end it on a Sunday, at most {PHASE_MAX_DAYS} days in all.",
     "PHASE_OVERLAP": "Move this phase's dates, or end or withdraw the other phase first.",
     "SEALED": "Write a new fact and set superseded_by on the old fact to it (an undated closing's day, learned "
-              "later, is a new fact alone), or write a new hypothesis and link the old one.",
-    "VERDICT_NO_EVIDENCE": 'Add the evidence (a hypothesis: its outcome); it may say "not stated".',
+              "later, is a new fact alone), write a new hypothesis and link the old one, or write another session's "
+              "assessment as an item of its own.",
+    "VERDICT_NO_EVIDENCE": 'Add the evidence (a hypothesis: its outcome); it may say "not stated". An assessment of '
+                           "a session nobody recorded or described says cannot_tell.",
     "VERDICT_REWRITTEN": "Write a new hypothesis.",
     "EPISODE_NO_FACT": "Write the fact first, then name its id in rests_on.",
     "REQUIRED_TEXT": 'State the text; it may say "not stated".',
@@ -334,23 +336,27 @@ def reason_links(session: Session, reason: str) -> list[dict] | None:
 
 
 class Landing(BaseModel):
-    """One item revision to cut: its id, its parsed content, and whether its row exists."""
+    """One item revision to cut: its id, its parsed content, whether its row exists, and its index in the call
+    (None for an undo's or a revert's, and for an item the call only confirms)."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True, frozen=True)
 
     item_id: str
     item: ItemFormat
     exists: bool
+    index: int | None = None
 
 
 def land(
     session: Session, landings: Sequence[Landing], *, author: str, reason: str, links: list[dict] | None,
     stamp_measures: MeasureStamp, today: date, reverts_write_id: str | None = None,
 ) -> tuple[str, dict[str, tuple[int, dict | None]]]:
-    """Write each landing's row and one revision of it, under one fresh write id; no checks (every
-    caller has made its own). The rows first, flushed, so the stamp reads the write's own state
-    (``StoredItems`` over this session); then each revision with its stamp. ``ts`` and ``updated_at``
-    are one read of the database's clock. Returns the write id and, per item, its new revision and stamp."""
+    """Write each landing's row and one revision of it, under one fresh write id. Every caller has made its
+    own checks but one: what an assessment may say of its session rests on the facts its stamp reads, so it is
+    checked here, on the stamp stored (``checks.assessment_fault``), and refuses the write whole, whichever
+    path it came by. The rows first, flushed, so the stamp reads the write's own state (``StoredItems`` over
+    this session); then each revision with its stamp. ``ts`` and ``updated_at`` are one read of the
+    database's clock. Returns the write id and, per item, its new revision and stamp."""
     write_id = new_write_id()
     # One read of the database's clock, after the lock: the writes of one athlete are serialised by
     # the lock, so their times order as they landed (the undo's "newest undo" reads them).
@@ -375,6 +381,9 @@ def land(
     out: dict[str, tuple[int, dict | None]] = {}
     for landing in landings:
         measures = stamp_measures(session, landing.item, today=today, items=source)
+        fault = checks.assessment_fault(landing.item, measures)
+        if fault is not None:
+            raise refuse(fault, index=landing.index, item_id=landing.item_id if landing.exists else None)
         session.add(PlanItemRevision(
             item_id=landing.item_id, revision=revisions[landing.item_id], content=canonical(landing.item),
             author=author, reason=reason, write_id=write_id, reverts_write_id=reverts_write_id,
@@ -406,8 +415,9 @@ def after_call_fault(session: Session, placed: Sequence[Placed]) -> tuple[Fault,
     """The first fault of the state after every item in ``placed`` lands, with its item: one week item
     per ISO week (``STALE_ITEM``, a withdrawn week keeps its key), no week that another item of the
     same call frees (``FORMAT``: the rows land one by one under the week's unique key, so an exchange
-    cannot) and no two set phases sharing a day (``PHASE_OVERLAP``). Read under the athlete's lock, so
-    the stored state cannot move in between."""
+    cannot), no two set phases sharing a day (``PHASE_OVERLAP``) and one written assessment per session
+    (``STALE_ITEM``; a withdrawn one frees it). Read under the athlete's lock, so the stored state cannot
+    move in between."""
     weeks = week_holders(session)
     moving = {p.item_id for p in placed if p.item.kind == "week"}
     for p in placed:
@@ -438,6 +448,14 @@ def after_call_fault(session: Session, placed: Sequence[Placed]) -> tuple[Fault,
             fault = checks.phase_overlap(phases[p.item_id], phases.values())
             if fault is not None:
                 return fault, p
+    judging = [p for p in placed if p.item.kind == "assessment" and p.item.status == "written"]
+    judged = assessment_holders(session, [p.item.session for p in judging])
+    for p in judging:
+        holder = judged.setdefault(p.item.session, p.item_id)
+        if holder != p.item_id:
+            return Fault(code="STALE_ITEM", message=(
+                f"session {p.item.session} already has assessment {holder}; read it with "
+                f"plan_items(ids=[\"{holder}\"]) and write that item with its base_revision")), p
     return None
 
 
@@ -731,6 +749,11 @@ def put_items(
     if twice:
         raise refuse(Fault(code="FORMAT", message=(
             f"two week items for {', '.join(twice)} in one call; one week item per ISO week")))
+    judged = [p.item.session for p in prepared if p.item.kind == "assessment" and p.item.status == "written"]
+    twice = sorted({ref for ref in judged if judged.count(ref) > 1})
+    if twice:
+        raise refuse(Fault(code="FORMAT", message=(
+            f"two assessments of {', '.join(twice)} in one call; one per session")))
 
     ahead = _stamps_ahead(engine, prepared, confirm, stamp_measures) if memo_active() else None
     with session_scope(engine) as s:
@@ -840,7 +863,8 @@ def put_items(
         dependants = _dependants(s, prepared, today)
         warnings = _warnings(s, writing, print_measure, today)
         confirming = [item_id for item_id in confirmed if item_id not in {p.item_id for p in writing}]
-        landings = [Landing(item_id=p.item_id, item=p.item, exists=p.state == "updated") for p in writing]
+        landings = [Landing(item_id=p.item_id, item=p.item, exists=p.state == "updated", index=p.index)
+                    for p in writing]
         landings += [Landing(item_id=item_id, exists=True, item=parsed_row(confirm_rows[item_id]))
                      for item_id in confirming]
         write_id: str | None = None

@@ -31,7 +31,7 @@
   <LoadError what="this session" error={page.error} onretry={page.retry} retrying={page.loading} />
 {/if}
 {#if page.loaded}
-  <SessionDetail {session} {embedded} {oncloselog} />
+  <SessionDetail {session} {embedded} {oncloselog} {refreshVersion} />
 {:else if !page.error}
   <Skeleton kind="session" />
 {/if}

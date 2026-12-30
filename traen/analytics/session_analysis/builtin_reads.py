@@ -40,6 +40,7 @@ def activity_detail(session: Session, *, activity_key: str) -> dict[str, Any]:
     key, the one handle the tools publish.
     """
     from traen.analytics.activity_view import activity_detail_view, published_detail, resolve_activity
+    from traen.interactions.store import latest_comments
     from traen.plan.session_read import CoachReadError
 
     activity = resolve_activity(session, activity_key)
@@ -48,7 +49,7 @@ def activity_detail(session: Session, *, activity_key: str) -> dict[str, Any]:
             f"activity {activity_key!r} not found (or ambiguous) — pass the "
             "`activity_key` from recent_activities or week_review"
         )
-    detail = published_detail(activity_detail_view(activity, session))
+    detail = published_detail(activity_detail_view(activity, session, comments=latest_comments))
     return {key: value for key, value in detail.items() if value not in (None, [], {})}
 
 

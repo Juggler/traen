@@ -277,6 +277,9 @@ class StrengthSetComparison(BaseModel):
     #: The middle of the planned effort as reps left (RPE as 10 less them): the rep max reads it
     #: (``analytics.strength_max.reps_left``), no screen does.
     target_reps_left: float | None = Field(default=None, exclude=True)
+    #: The planned effort's own bounds as reps left, low then high: what the reps left stated are set beside
+    #: (``analytics.key_part``), since the middle of 1-3 would make every honest 3 read as easy.
+    target_reps_left_range: tuple[float, float] | None = Field(default=None, exclude=True)
     outcome: StrengthSetOutcome = "pending"
     actual: StrengthSetActual | None = None
 

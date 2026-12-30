@@ -1,9 +1,10 @@
 """The plan store's item formats: one Pydantic model per kind (package 2, PR 3).
 
 An item is one stored piece of the planner's thinking: a week, a goal, a phase, a rule, a fact, a
-hypothesis, an episode, a review, a note or an ask. A kind leaves by :data:`RETIRED_KINDS`. The tables (``plan_items``,
-``plan_item_revisions``) check shape only (a snake_case ``kind`` and ``status``, a ``week_key`` on a
-week); what each kind holds is said here, so a kind added later is code (WORKLOG D131).
+hypothesis, an episode, a review, an assessment, a note or an ask. A kind leaves by
+:data:`RETIRED_KINDS`. The tables (``plan_items``, ``plan_item_revisions``) check shape only (a
+snake_case ``kind`` and ``status``, a ``week_key`` on a week); what each kind holds is said here, so a
+kind added later is code (WORKLOG D131).
 
 What this module owns, and what it leaves to the write checks:
 
@@ -736,6 +737,38 @@ class ReviewFormat(ItemFormat):
     what_happened: Annotated[str, Prose(3_000)]
 
 
+#: Whether the key part of a session did what the session was for, as its coach judges it. No published rule
+#: decides it (E-S314), so it is stored as a judgement and never computed.
+AssessedOutcome = Literal["achieved", "partly", "not_achieved", "cannot_tell"]
+#: What the coach means to do with the next session of its kind.
+AssessedNext = Literal["progress", "repeat", "change", "as_planned"]
+
+
+class AssessmentFormat(ItemFormat):
+    """The coach's judgement of one completed session: whether its key part did what the session was for, why,
+    and what follows for the next one like it. Its stamp keeps the session's purpose and the facts judged
+    (``traen.schemas.key_part``) as they stood at the write. Never open; one written per session, and a second
+    look updates it (its earlier versions stay in its history).
+
+    ``cannot_tell`` never progresses: a step up rests on a session its coach could judge, and one that missed its
+    purpose because it was too easy is judged too. What the session's evidence allows is the write's check
+    (``checks.assessment_fault``), since only the stamp knows it."""
+
+    kind: Annotated[Literal["assessment"], _w("envelope_for")]
+    status: Annotated[Literal["written", "withdrawn"], _w("envelope_for")]
+    session: Annotated[SessionRef, _c("refs_exist"), _m("stamp"), _r("assessments_of")]
+    outcome: Annotated[AssessedOutcome, _c("assessment_fault"), Reader("traen.coach.assessments:brief_key_sessions")]
+    next: Annotated[AssessedNext, Reader("traen.coach.assessments:brief_key_sessions")]
+    why: Text600
+    next_note: OptionalText600 = None
+
+    @model_validator(mode="after")
+    def _progress_rests_on_an_outcome(self) -> AssessmentFormat:
+        if self.outcome == "cannot_tell" and self.next == "progress":
+            raise ValueError("next progress rests on a session that could be judged, not on cannot_tell")
+        return self
+
+
 class NoteFormat(ItemFormat):
     """A free note, optionally about an item and a day."""
 
@@ -775,10 +808,12 @@ ITEM_FORMATS: Mapping[str, type[ItemFormat]] = MappingProxyType({
     get_args(model.model_fields["kind"].annotation)[0]: model
     for model in (
         WeekFormat, GoalFormat, PhaseFormat, RuleFormat, FactFormat, HypothesisFormat,
-        EpisodeFormat, ReviewFormat, NoteFormat, AskFormat,
+        EpisodeFormat, ReviewFormat, AssessmentFormat, NoteFormat, AskFormat,
     )
 })
-ItemKind = Literal["week", "goal", "phase", "rule", "fact", "hypothesis", "episode", "review", "note", "ask"]
+ItemKind = Literal[
+    "week", "goal", "phase", "rule", "fact", "hypothesis", "episode", "review", "assessment", "note", "ask",
+]
 #: A kind that has left the formats, with what replaces it: its stored rows stay as history (read by
 #: id with ``plan_items`` and ``plan_history``), the readers pass them over, and a write that names
 #: the kind is refused ``FORMAT`` with this text. ``gate``: WORKLOG D260, whose migration withdrew
@@ -803,6 +838,7 @@ OPEN_STATUSES: Mapping[str, frozenset[str]] = MappingProxyType({
     "hypothesis": frozenset({"open"}),
     "episode": frozenset({"active", "monitoring"}),
     "review": frozenset(),
+    "assessment": frozenset(),
     "note": frozenset({"open"}),
     "ask": frozenset({"open"}),
 })

@@ -25,6 +25,7 @@
   import Recording, { recordingShows } from "./activity/Recording.svelte";
   import RecordingMore from "./activity/RecordingMore.svelte";
   import Parts from "./Parts.svelte";
+  import SessionAssessment from "./SessionAssessment.svelte";
   import SessionChanges from "./SessionChanges.svelte";
   import SessionHero from "./SessionHero.svelte";
   import SessionReportCard from "./SessionReportCard.svelte";
@@ -47,7 +48,7 @@
   import { asLine, athleteNotes, noteParagraphs, SPORT_LABEL } from "../words.js";
   import { amountOf, keyFigures, mainSet, planDistance, sessionActions, splitAmount, strengthCounts, targetParts } from "../sessionView.js";
 
-  let { session = null, embedded = false, oncloselog = () => {} } = $props();
+  let { session = null, embedded = false, oncloselog = () => {}, refreshVersion = 0 } = $props();
   const uid = $props.id();
 
   // The athlete's note: its box opens from the record card's row, and takes the focus as it opens.
@@ -56,6 +57,8 @@
   let noteBox = $state(null);
   let askedForNote = $state(false); // Add pressed with the box empty
   const comments = $derived(session ? interactions.comments[session.id] ?? [] : []);
+  /** The notes the server holds: one still on its way is drawn already, and a read now would miss it. */
+  const savedNotes = $derived(comments.filter((c) => !String(c.id).startsWith("tmp-")).length);
   function openNote() {
     noteOpen = !noteOpen;
     if (noteOpen) { flushSync(); noteBox?.focus(); }
@@ -377,7 +380,7 @@
 {#snippet about()}
   <!-- The explanation (UX-008): the purpose, and the plan's why folded under it, one section under the
        sheet's one heading (the design audit of 2026-12-03: a heading, a grey label and glyph rows read as
-       three systems). With no purpose, the why heads its own section. -->
+       three systems). With no purpose, the why heads its own section. Once done, whether the session did it. -->
   {#if purpose || notes.length}
     <section class="card" aria-labelledby="{uid}-about">
       {#if purpose}
@@ -396,6 +399,7 @@
           {#each notes as para, i (i)}<p>{para}</p>{/each}
         </div>
       {/if}
+      {#if executed && !logging}<SessionAssessment id={session.id} notes={savedNotes} {refreshVersion} />{/if}
     </section>
   {/if}
 {/snippet}
