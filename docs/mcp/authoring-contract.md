@@ -531,11 +531,11 @@ What the athlete or a clinician said. `quote`, `said_on`, `said_by` and
 `relayed` are sealed: a correction is a new fact, named in the old one's
 `superseded_by`. `status`: standing | superseded | withdrawn.
 
-A profile value the athlete states goes in `declares`, one per fact; the Profile
-shows the latest said: `descriptor` (text, 80), `born_on` (a past day),
-`height_cm` (100-250), `weight_kg` (25-250), `resting_hr` (whole bpm, 31-119),
-`hrv_ms` (1-300). A new value is a new fact. A maximum heart rate is not
-declared here: use `declare_threshold`.
+A profile value the athlete states goes in `declares`, one per fact; the latest
+said counts: `descriptor` (text, 80), `born_on` (a past day), `height_cm`
+(100-250), `weight_kg` (25-250), `resting_hr` (whole bpm, 31-119), `hrv_ms`
+(1-300). A Garmin value of that day or later replaces it on the Profile. A
+maximum HR goes in `declare_threshold`.
 
 ```yaml
 kind: fact

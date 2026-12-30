@@ -91,11 +91,11 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     expect(html).toMatch(/<a class="to rule[^"]*" href="#\/profile\/memory\/i_r">/);
   });
 
-  test("a goal without a race says its type and its review, with no mark of the season's line", () => {
+  // What the athlete aims at and where its measures stand are on the Profile: each goal is one line here.
+  test("a goal is its name and its day; one without a race says its review, with no mark of the season's line", () => {
     const html = text(markup(Plan, { plan: ongoingPlan() }));
-    expect(html).toContain("Ten pull-ups in one set Review Wed 27 Jan");
-    expect(html).toContain("Performance · Target: From a dead hang, chin over the bar.");
-    expect(html).toContain("Best logged set, pull up: 4 reps at the start, 6 reps since");
+    expect(html).toContain("Goals 10 km road race B · Sun 6 Dec Half-distance triathlon A · Sun 13 Jun "
+      + "Ten pull-ups in one set Review Wed 27 Jan Train three days a week Review Wed 3 Feb");
     expect(html).toContain("Review: Learn to breathe on both sides In 6 days");
     // The line and its sentence are the events' alone, and so are the triangles.
     const body = bare(markup(Plan, { plan: ongoingPlan() }));
@@ -185,23 +185,6 @@ describe("the Plan screen, mounted", () => {
     target?.remove();
     app = null;
     target = null;
-  });
-
-  it("draws two measures of one name (two test results on one goal)", () => {
-    const plan = fullPlan();
-    const twice = { label: "Test result", then: null, then_on: null, today: null, today_on: null };
-    plan.season.goals[1].measures = [twice, { ...twice }];
-    expect([...show(plan).querySelectorAll(".goals-list .sub.tnum")].length).toBe(2);
-  });
-
-  it("says when a value is not shown, and that thresholds could not be read", () => {
-    const plan = fullPlan();
-    plan.season.goals[1].measures = [{ label: "Test result", then: null, then_note: "not shown here", then_on: null,
-                                       today: null, today_on: null }];
-    plan.thresholds_note = "Your thresholds couldn't be read when this page was built.";
-    const goals = show(plan).querySelector(".goals-list");
-    expect(goals.querySelector(".sub.tnum").textContent).toBe("Test result when written: not shown here");
-    expect(goals.textContent).toContain("Your thresholds couldn't be read");
   });
 
   it("sets its sections in two stacks, in the phone's order: what is due and the season, then the rest", () => {

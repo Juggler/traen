@@ -175,7 +175,7 @@ The owner's mockups of 2026-12-11 (Today, Calendar and Stats on a PC) set the de
 quiet side navigation, a header band over a hairline, and each screen's cards in columns that use the
 width; on 12-13 he asked for the whole width, and for a Today that shows more the bigger the screen. They are a template, not a specification: the screens keep their own data, words and rules, and
 nothing the app does not have is drawn (no search, "log workout", export, month view or photo panel).
-A phone is unchanged, and below 1280 px every screen but Memory keeps its one column.
+A phone is unchanged, and below 1280 px a screen keeps its one column unless its entry here says where a second begins.
 
 - **The frame.** From 721 px the side navigation replaces the tab bar: the wordmark, then each page as
   its glyph (the tab bar's) and its name; the page you are on a pill in bold, its glyph in the
@@ -215,12 +215,21 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
   rather than five stretched, and on glance cards.
 - **The Plan**: what to act on, and what lies ahead: due and open, the season, the weeks, each rule as one
   line. A line opens its entry in Memory, which holds the rest (D314). Two columns from an 880 px page: what
-  is due and the season; the weeks and the rules. A goal with no race (a performance, a skill, a habit, a level
-  kept) follows the races in the season's goals with its type and review day: no triangle, no place on the line,
-  no countdown, and no word on whether it is on track. From 1500 px three (the rules stand alone), from 2100 four,
-  so no column is narrower than about 480 px. An entry opened from here keeps the Plan's tab, and Back returns to
-  its line. A plan with only one of the two halves keeps the phone's
-  centred column.
+  is due and the season; the weeks and the rules. A goal is one line here too, its title and its day: what the
+  athlete aims at is on the Profile. A goal with no race (a performance, a skill, a habit, a level kept) follows the
+  races with its review day: no triangle, no place on the line, no countdown, and no word on whether it is on
+  track. From 1500 px three (the rules stand alone), from 2100 four, so no column is narrower than about 480 px. An
+  entry opened from here keeps the Plan's tab, and Back returns to its line. A plan with only one of the two halves
+  keeps the phone's centred column.
+- **The Profile**: what the athlete trains for and their body as it stands today, then their shoes, injuries and
+  illnesses, a card each; two columns from an 880 px page, in the phone's order. A goal says its name, its day, how
+  far off it is, and the target in the athlete's words, or what the goal is for while they have set none; then where
+  its measures stand, the newest figure first. An A race leads with its weeks as a key figure; the others say theirs
+  in the text. Body holds one figure a measure, the newest there is, with its day: Garmin's, the number its Stats card
+  leads with, or the athlete's own where nothing newer was measured. Whose they are is said once at the card's head,
+  and a row that differs says so. The Profile keeps no copy of a measured value (the owner, 12-30: a stated weight
+  went stale while Garmin had the data). A threshold stands on Zones alone, over the table it sets, with its day, its
+  W/kg and the sport's maximum heart rate.
 - **Memory** (Profile; D314): everything the coach keeps about the athlete, as stored and read-only. One card
   a kind, the kinds in the order an athlete asks about them (goals, rules, injuries, their own words) and the
   changes last; a card shows its first three and links to the rest, what no longer counts folded under it. A

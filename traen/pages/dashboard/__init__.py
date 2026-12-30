@@ -55,7 +55,7 @@ def build_dashboard_snapshot(
     # The recorded illnesses, read once for the body cards and Consistency; None where this role
     # cannot read the plan store (`items_readable`), so neither shows illness and nothing fails.
     illnesses = illness_spans(session, today=as_of) if items_readable(session) else None
-    wellness = build_wellness_views(session, as_of=as_of, illnesses=illnesses)
+    body = build_wellness_views(session, as_of=as_of, illnesses=illnesses)
     years = build_years_views(acts, ctx)
     return DashboardSnapshot(
         generated_at=generated_at,
@@ -77,18 +77,18 @@ def build_dashboard_snapshot(
             "tbl.bests": build_bests(session, acts, as_of=as_of),
             "tbl.strength": build_strength_view(session, as_of=as_of),
             # Body
-            "well.hrv": wellness["well.hrv"],
-            "well.rhr": wellness["well.rhr"],
-            "well.sleep": wellness["well.sleep"],
-            "well.weight": wellness["well.weight"],
-            **({"well.illness": wellness["well.illness"]} if "well.illness" in wellness else {}),
+            "well.hrv": body.views["well.hrv"],
+            "well.rhr": body.views["well.rhr"],
+            "well.sleep": body.views["well.sleep"],
+            "well.weight": body.views["well.weight"],
+            **({"well.illness": body.views["well.illness"]} if "well.illness" in body.views else {}),
             # Years
             "vol.year_over_year": build_year_over_year(acts, ctx),
             "load.ctl_year_over_year": build_ctl_year_over_year(ctx),
             "vol.year_by_year": years["vol.year_by_year"],
             "vol.months_by_year": years["vol.months_by_year"],
         },
-        profile=build_profile_payload(session, as_of=as_of),
+        profile=build_profile_payload(session, as_of=as_of, figures=body.figures),
     )
 
 

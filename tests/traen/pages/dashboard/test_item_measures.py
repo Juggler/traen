@@ -1,5 +1,5 @@
 """An item's measures as the screens print them (``traen.pages.dashboard.item_measures``): the stamp's value and,
-for a threshold, today's, on one goal of the Plan. Made-up values only."""
+for a threshold, today's, on one goal of the Profile. Made-up values only."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from traen.analytics.threshold_state.declare import declare_threshold_value
 from traen.db.coach_models import new_write_id
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.session import session_scope
-from traen.pages.dashboard.plan_page import build_plan_page
+from traen.pages.dashboard.goals import build_goals
 
 TODAY = dt.date(2026, 11, 25)
 NOW = dt.datetime(2026, 11, 25, 9, 0, tzinfo=dt.UTC)
@@ -41,19 +41,19 @@ def seed_goal(session) -> None:
                     .values(measures=_stamp("2026-11-12")))
 
 
-def _page(engine):
+def _goals(engine):
     with session_scope(engine) as s:
-        return build_plan_page(s, as_of=TODAY, generated_at=NOW)
+        return build_goals(s, as_of=TODAY)
 
 
 def _css(engine):
-    return _page(engine).season.goals[0].measures[0]
+    return _goals(engine).rows[0].measures[0]
 
 
 def test_a_measure_reads_as_stamped_and_a_threshold_today_too(engine):
     with session_scope(engine) as s:
         seed_goal(s)
-    css, longest = _page(engine).season.goals[0].measures
+    css, longest = _goals(engine).rows[0].measures
     assert (css.label, css.then, css.then_on, css.today) == ("CSS", "1:22 /100 m", dt.date(2026, 11, 12), None)
     assert (longest.label, longest.then, longest.today) == ("Longest session, bike", "2:05 h", None)
 
@@ -103,17 +103,17 @@ def test_a_failed_threshold_read_leaves_today_empty_and_a_database_failure_surfa
         raise RuntimeError("made-up pipeline failure")
 
     monkeypatch.setattr(status, "anchor_statuses", broken)
-    page = _page(engine)
-    css = page.season.goals[0].measures[0]
+    goals = _goals(engine)
+    css = goals.rows[0].measures[0]
     assert (css.then, css.today) == ("1:22 /100 m", None)
-    assert page.thresholds_note == THRESHOLDS_UNREADABLE
+    assert goals.thresholds_note == THRESHOLDS_UNREADABLE
 
     def db_down(*_, **__):
         raise OperationalError("select 1", {}, Exception("made up"))
 
     monkeypatch.setattr(status, "anchor_statuses", db_down)
     with pytest.raises(OperationalError):
-        _page(engine)
+        _goals(engine)
 
 
 def test_hours_round_a_half_minute_up_as_the_client_does():
@@ -172,8 +172,8 @@ def test_a_stamped_value_prints_where_it_is_one_plain_figure(value, shown):
     assert value_text(value) == shown
 
 
-def test_a_w_per_kg_reads_as_the_profile_prints_it():
-    """F-11: one wording for a W/kg, two decimals, on the Plan page and the Profile
+def test_a_w_per_kg_reads_as_the_zone_tables_print_it():
+    """F-11: one wording for a W/kg, two decimals, on a goal and on the bike's power zones
     (``test_profile.py::test_the_ftp_ratio_is_over_the_measured_week_to_the_test_when_there_is_one``)."""
     from traen.pages.dashboard.item_measures import value_text
 
@@ -275,7 +275,7 @@ def _seed_ongoing(session, measure: dict, stamps: list[dict]) -> None:
 def test_an_ongoing_goals_measure_says_where_it_began_and_only_what_came_after(engine, measure, stamps, label, said):
     with session_scope(engine) as s:
         _seed_ongoing(s, measure, stamps)
-    (shown,) = _page(engine).season.goals[0].measures
+    (shown,) = _goals(engine).rows[0].measures
     assert (shown.label, (shown.began, shown.then)) == (label, said)
     assert (shown.began_on is None) == (shown.began is None)
 
@@ -287,10 +287,10 @@ def test_todays_threshold_is_left_out_where_it_is_older_than_the_goal(engine):
         _seed_ongoing(s, CSS, stamps)
         declare_threshold_value(s, sport="swim", anchor="css", value="1:26/100m", declared_date=dt.date(2026, 9, 20),
                                 via="test")
-    (shown,) = _page(engine).season.goals[0].measures
+    (shown,) = _goals(engine).rows[0].measures
     assert (shown.began, shown.then, shown.today) == ("1:26 /100 m", "nothing new since", None)
     with session_scope(engine) as s:
         declare_threshold_value(s, sport="swim", anchor="css", value="1:21/100m", declared_date=dt.date(2026, 11, 20),
                                 via="test")
-    (shown,) = _page(engine).season.goals[0].measures
+    (shown,) = _goals(engine).rows[0].measures
     assert (shown.then, shown.today) == ("nothing new since", "1:21 /100 m")

@@ -112,8 +112,8 @@ def test_every_page_reads_the_same_with_and_without_the_request_memo(seed_coach_
         plain, _ = _build(page, memo=False)
     assert primed == plain
     if page == "stats":
-        # The Profile reads its own horizon, and the history replays the FTP on several days.
-        assert primed["profile"]["core_stats"]
+        # The zone tables read their own horizon, and the history replays the FTP on several days.
+        assert any(scale["zones"] for scale in primed["profile"]["zones"])
         (ftp,) = (o for o in primed["views"]["perf.threshold_history"]["options"] if o["key"] == "ftp")
         assert len(ftp["plot"]["steps"]) >= 3
 
@@ -186,9 +186,11 @@ def test_each_protocol_test_stream_is_read_once_per_request(seed_coach_db, page)
 #: the transaction, then the illness episodes). Today 29 since D284: Coming up reads the next ISO week
 #: too, and each week's activities are one read (``_week_views``). Stats 43 since D317: the Rep max card
 #: reads the maxes the athlete typed (the strength logs were read already). Stats 44 since D318: the
-#: AI agents' estimates; the all-out efforts beside them are read only where there are some.
+#: AI agents' estimates; the all-out efforts beside them are read only where there are some. Stats 45
+#: since the Profile shows the goals: one read of the goal items (their stamps and today's thresholds only
+#: where a goal names a measure; this fixture has none).
 CEILINGS = {"today": 29, "week": 28, "session_run_test": 24, "session_w26": 24,
-            "activity_run_test": 30, "activity_ftp": 26, "stats": 44}
+            "activity_run_test": 30, "activity_ftp": 26, "stats": 45}
 
 
 def test_pages_stay_under_their_statement_ceilings(seed_coach_db):

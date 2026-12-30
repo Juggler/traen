@@ -2,8 +2,12 @@
   // The Zones sub-tab: every sport's training zones, in the metric it is
   // prescribed in AND in heart rate. The payload ships one card per
   // (sport × metric) whether or not an anchor exists, so a missing surface
-  // shows what would fill it instead of quietly not being there.
+  // shows what would fill it instead of quietly not being there. It is the one
+  // place the thresholds are read (the Profile's overview links here), so a card
+  // also says what its threshold rests on.
+  import Parts from "./Parts.svelte";
   import SportGlyph from "./SportGlyph.svelte";
+  import { spanLabel } from "../dates.js";
 
   let { profile } = $props();
 
@@ -20,6 +24,15 @@
       (s) => s.cards.length,
     ),
   );
+
+  const day = (iso) => spanLabel(iso, iso, profile.today);
+  // What a card's threshold rests on: the day it holds from, the FTP over body weight (over the weight the athlete
+  // gave where none was measured by then, and said so), and the sport's maximum heart rate on its heart-rate card.
+  function basis(z) {
+    const kg = z.per_kg;
+    const given = kg?.stated ? ` with the weight you gave${kg.stated_on ? ` on ${day(kg.stated_on)}` : ""}` : "";
+    return [z.on && `Since ${day(z.on)}`, kg && `${kg.text}${given}`, z.max_hr && `Max HR ${z.max_hr}`].filter(Boolean);
+  }
 </script>
 
 <div class="page">
@@ -44,14 +57,17 @@
             <div class="card" class:blank={!!z.unavailable}>
               <div class="caprow">
                 <span class="cap">{z.metric_label}</span>
-                <span class="right">
+                {#if z.anchor_label}<span class="anchor tnum">{z.anchor_label}</span>{/if}
+              </div>
+              {#if basis(z).length || z.flags?.length}
+                <div class="basis tnum">
+                  {#if basis(z).length}<Parts parts={basis(z)} />{/if}
                   <!-- One chip per independent caveat. Age and trust are separate
                        facts: an anchor declared yesterday is fresh AND untrusted,
                        and only one of those means "go retest it". -->
                   {#each z.flags ?? [] as f (f.label)}<span class="flag">{f.label}</span>{/each}
-                  {#if z.anchor_label}<span class="anchor tnum">{z.anchor_label}</span>{/if}
-                </span>
-              </div>
+                </div>
+              {/if}
 
               {#if z.unavailable}
                 <p class="hint serif">{z.unavailable}</p>
@@ -101,20 +117,21 @@
   /* A zone that cannot be drawn yet: a recessed panel, not a raised card. */
   .card.blank { background: var(--surface-2); box-shadow: none; }
 
-  /* The caveats and the anchor wrap under the caption on a narrow card, never past its edge. */
-  .caprow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 11px; }
-  .right { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px; min-width: 0; }
-  .anchor { font: 700 12px var(--font-ui); color: var(--ink-1); }
+  /* The threshold leads the card, beside the metric's name; what it rests on and its caveats stand under it. */
+  .caprow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); }
+  .anchor { font: 700 var(--fs-ui)/1.4 var(--font-ui); color: var(--ink-0); }
+  .basis { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin-top: 2px;
+           font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   /* Amber, never oxblood: a caveat is "keep an eye on it", not a training mark. */
   .flag { font: 600 var(--fs-meta)/1.4 var(--font-ui); white-space: nowrap;
           color: var(--warn); background: var(--warn-soft); border-radius: var(--r-chip); padding: 2px var(--space-2); }
   .hint { margin: 10px 0 0; font-size: 12px; color: var(--ink-3); }
   /* A caveat outranks the how-to-read note — it is the one the athlete must act on. */
   .caveat { color: var(--ink-2); }
-  .card.blank .hint { margin: 0; color: var(--ink-2); max-width: 52ch; }
+  .card.blank .hint { margin: var(--space-2) 0 0; color: var(--ink-2); max-width: 52ch; }
 
   /* zone scale bar */
-  .scale { display: flex; gap: 3px; height: 10px; margin-bottom: 12px; }
+  .scale { display: flex; gap: 3px; height: 10px; margin: var(--space-3) 0; }
   .seg { flex: 1; border-radius: 2px; background: var(--zc); }
 
   /* One grid for the whole table so the chip column self-sizes to the longest

@@ -529,23 +529,18 @@ _CARD_OVERLAPS = """() => {
 
 
 def test_the_profile_without_a_season_profile_is_the_athletes_own(page_factory, dashboard_url):
-    """Plan-store package 3: an athlete with no season-plan profile sees their Profile, not "not
-    set up": their own name, the three thresholds with the zones link, Injuries and illnesses saying none are on
-    record, all on one sheet, at 390 x 844 within the floor (no horizontal scroll, no two cards
-    overlapping, every control named and 44 px)."""
+    """An athlete with nothing written yet sees their Profile, not "not set up": the Goals and the Injuries and
+    illnesses cards say whom to tell, the Shoes card takes one, and Body, with nothing to show, is not drawn; at
+    390 x 844 within the floor (no horizontal scroll, no two cards overlapping, every control named and 44 px)."""
     from traen.db.tenancy import provision_user
 
     provision_user(SMOKE_EMAIL, name="Ada Okafor")
     page = page_factory(viewport={"width": 390, "height": 844})
     sign_in(page, dashboard_url, "#/profile")
-    expect(page.locator(".head .name")).to_have_text("Ada Okafor", timeout=TIMEOUT)
-    expect(page.locator(".head .avatar")).to_have_text("AO")
+    expect(page.get_by_text("No goals yet. Tell your coach what you are training for.")).to_be_visible(timeout=TIMEOUT)
     expect(page.get_by_text("not set up yet")).to_have_count(0)
-    thresholds = page.locator(".athlete .part", has=page.get_by_role("heading", name="Thresholds"))
-    expect(thresholds.locator(".sl")).to_have_text(["FTP", "Threshold pace", "Swim CSS"])
-    expect(page.get_by_role("heading", name="Physiology")).to_have_count(0)  # no sex recorded, no season rows
-    expect(page.get_by_text("No injuries or illnesses on record.")).to_be_visible()
-    expect(page.get_by_role("button", name="Training zones")).to_be_visible()
+    assert page.locator("main.content h2").all_inner_texts() == ["Goals", "Shoes", "Injuries and illnesses"]
+    expect(page.get_by_text("None on record. Tell your coach when something hurts or you are ill.")).to_be_visible()
     page.wait_for_load_state("networkidle")
 
     assert_floor(page, "the bare Profile at 390 px")
@@ -677,6 +672,33 @@ def test_memory_meets_the_floor_and_keeps_its_place(page_factory, dashboard_url,
 
     foreign = _foreign_hosts(requests, dashboard_url)
     assert not foreign, f"Memory made requests to other hosts: {foreign}"
+
+
+@pytest.mark.parametrize("width", [pytest.param(375, id="phone"), pytest.param(1280, id="desktop")])
+def test_a_goal_on_the_profile_opens_its_entry_and_back_returns(page_factory, dashboard_url, shared_seed, width):
+    """The Profile's cards filled, on a phone and in a desktop's two columns: within the floor, no two cards
+    overlapping, the goals and the body before the shoes and the injuries. A goal's row opens its entry in Memory,
+    open and focused, and Back is the Profile it was opened from, not Memory's overview."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, plan_items=True, memory=True)
+    page = page_factory(viewport={"width": width, "height": 812})
+    sign_in(page, dashboard_url, "#/profile")
+    goals = page.get_by_role("region", name="Goals")
+    expect(goals.get_by_role("link").first).to_be_visible(timeout=TIMEOUT)
+    page.wait_for_load_state("networkidle")
+    assert page.locator("main.content h2").all_inner_texts() == ["Goals", "Body", "Shoes", "Injuries and illnesses"]
+    assert_floor(page, f"the filled Profile at {width} px")
+    assert not page.evaluate(_CARD_OVERLAPS), f"two of the Profile's cards overlap at {width} px"
+    small = page.evaluate(_ALL_SMALL_TARGETS)
+    assert not small, f"targets on the Profile at {width} px under 44 x 44 px:\n" + "\n".join(
+        f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
+
+    goals.get_by_role("link", name="Half-distance triathlon").click()
+    expect(page).to_have_url(re.compile(r"#/profile/memory/i_galgoal"), timeout=TIMEOUT)
+    page.wait_for_function("() => document.activeElement?.closest('li.entry')", timeout=TIMEOUT)
+    assert page.evaluate("() => document.activeElement.getAttribute('aria-expanded')") == "true"
+    page.get_by_role("button", name="Back to Profile").click()
+    expect(page).to_have_url(re.compile(r"#/profile$"), timeout=TIMEOUT)
+    expect(goals).to_be_visible(timeout=TIMEOUT)
 
 
 #: Each day of the shown week, and the bottom navigation's top edge, in viewport pixels.

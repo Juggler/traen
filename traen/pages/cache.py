@@ -12,10 +12,8 @@ on every committed write to a table a page reads (``page_tables()``: every table
 ``athlete_id`` but those in ``UNREAD_TABLES``), and when ``athletes.timezone`` or ``athletes.sex``
 changes: a deferred constraint trigger, ``bump_athlete_data_version`` (migration ``e3b7c5a9d2f4``),
 adds one at commit, once per transaction and athlete, whoever wrote and however (a tool, the
-dashboard, a Job, the CLI, raw SQL). A stale page is therefore never served, with one accepted
-exception (WORKLOG D141): the Profile always reads ``athletes.name`` (since plan-store package 5),
-which the trigger does not watch, so a later name change shows at the athlete's next data write or
-next day (today only provisioning sets the name). A write to a table in
+dashboard, a Job, the CLI, raw SQL). A stale page is therefore never served. No page shows
+``athletes.name``, which the trigger does not watch. A write to a table in
 ``UNREAD_TABLES`` moves nothing, because no page reads it: the harness's ``page-cache-reads``
 check fails a module the pages import that names one of them. A new table with ``athlete_id``
 counts as read until shown otherwise, and ``tests/traen/pages/test_page_cache_schema.py`` fails
@@ -115,9 +113,8 @@ def page_tables() -> frozenset[str]:
     ``UNREAD_TABLES``. Each carries the ``bump_athlete_data_version`` trigger.
 
     Read by default, so a new table is stale-safe until someone shows no page reads it. The
-    ``athletes`` registry is not here: its own trigger fires on ``timezone`` and ``sex`` only. A
-    page also reads its ``name`` (the Profile, always), which the trigger
-    does not watch: a name change waits for the next data write or day (WORKLOG D141).
+    ``athletes`` registry is not here: its own trigger fires on ``timezone`` and ``sex`` only, the
+    two of its columns a page reads.
     """
     from traen.db.base import Base
     from traen.db.session import register_models

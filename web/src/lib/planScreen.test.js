@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { dueState, dueText, goalWhen, hasLine, measureLine, seasonGlance, timeline, timelineLabel, untilParts, weekFacts } from "./planScreen.js";
+import { dueState, dueText, goalLine, goalWhen, hasLine, measureLine, measureParts, seasonGlance, timeline, timelineLabel,
+         untilParts, weekFacts } from "./planScreen.js";
+import { shortDate } from "./dates.js";
 
 describe("the Plan screen's words", () => {
   test("a stamped value with no plain figure is said, not dashed", () => {
@@ -16,6 +18,33 @@ describe("the Plan screen's words", () => {
       .toBe("CSS: 1:26 /100 m at the start, 1:22 /100 m since, 1:21 /100 m today");
     expect(dueText({ kind: "goal_review", label: "Ten pull-ups" })).toBe("Review: Ten pull-ups");
     expect(dueText({ kind: "goal", label: "Club race" })).toBe("Club race");
+  });
+
+  test("a measure on the Profile leads with its newest figure, and says beside it what that is read against", () => {
+    const parts = (m) => Object.values(measureParts({ label: "FTP", then: null, then_on: null, today: null, ...m }, shortDate))
+      .map((part) => part?.replaceAll("\u00a0", " ") ?? null);
+    const stamp = { then: "268 W", then_on: "2026-10-12" };
+    expect(parts({ ...stamp, today: "272 W" })).toEqual(["FTP", "272 W", ", was 268 W on 12 Oct"]);
+    // Nothing moved since the goal was written, or nothing was stamped then: the figure alone.
+    expect(parts({ ...stamp, today: "268 W" })).toEqual(["FTP", "268 W", ""]);
+    expect(parts({ today: "272 W", then_note: "not shown here" })).toEqual(["FTP", "272 W", ""]);
+    // A measure no pipeline selects today has its stamp's figure, with its day.
+    expect(parts({ label: "Weeks trained", then: "5 of 8 weeks", then_on: "2026-11-18" }))
+      .toEqual(["Weeks trained", "5 of 8 weeks", " on 18 Nov"]);
+    // An ongoing goal's, written again: what came after leads, and where it began stands beside it.
+    expect(parts({ label: "Best set", began: "4 reps", then: "6 reps since", then_on: "2026-11-18" }))
+      .toEqual(["Best set", "6 reps since", ", 4 reps at the start"]);
+    expect(parts({ began: "250 W", then: "268 W since", then_on: "2026-10-12", today: "272 W" }))
+      .toEqual(["FTP", "272 W", ", 250 W at the start, 268 W since"]);
+    expect(parts({ began: "250 W" })).toEqual(["FTP", "250 W at the start", ""]);
+    // Words are never the figure: the newest number leads, and they stand beside it, or alone in the quiet ink.
+    expect(parts({ label: "Best set", began: "4 reps", then: "nothing new since", then_on: "2026-11-18" }))
+      .toEqual(["Best set", "4 reps at the start", ", nothing new since"]);
+    expect(parts({ label: "Weeks trained", then: "no full week", then_on: "2026-11-18" }))
+      .toEqual(["Weeks trained", null, " no full week on 18 Nov"]);
+    // Held but no plain figure, and not held at all: said in the quiet ink, never a bare label.
+    expect(parts({ then_note: "not shown here" })).toEqual(["FTP", null, " not shown here"]);
+    expect(parts({})).toEqual(["FTP", null, " no figure yet"]);
   });
 
   test("a due state counts its days in words", () => {
@@ -59,6 +88,7 @@ describe("the season's line", () => {
     expect(timelineLabel(both, "2026-11-25")).toBe(timelineLabel(season, "2026-11-25"));
     expect([hasLine(both), hasLine({ phases: [], goals: [habit] }), hasLine(null)]).toEqual([true, false, false]);
     expect([goalWhen(season.goals[0]), goalWhen(habit)]).toEqual(["A · Sun 13 Jun", "Review Wed 27 Jan"]);
+    expect([goalLine(season.goals[0]), goalLine(habit)]).toEqual([["Sun 13 Jun", "A race"], ["Habit", "review Wed 27 Jan"]]);
   });
 
   test("a long season labels fewer months, so no two touch", () => {
@@ -74,7 +104,7 @@ describe("the season's line", () => {
 
 describe("the season at a glance (a wide Today's Season card)", () => {
   const phase = (id, starts_on, ends_on, weeks, current = false) => ({ id, title: id, starts_on, ends_on, weeks, current });
-  const goal = (id, on, priority) => ({ id, title: id, on, priority, target: "not stated", measures: [] });
+  const goal = (id, on, priority) => ({ id, title: id, on, priority });
 
   test("how long until a day: days under two weeks, whole weeks after, nothing for a day gone", () => {
     expect(untilParts("2026-12-13", "2026-12-13")).toEqual({ value: "0", unit: "days" });

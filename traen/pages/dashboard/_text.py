@@ -25,7 +25,7 @@ from traen.clock_text import clock_text
 _MINUS = "−"
 
 #: What a threshold view says when the threshold read failed (m003 ARCH-005): the threshold
-#: history card and the Profile's rows and zone tables. A degraded page is stored until the
+#: history card, the zone tables and a goal measured by a threshold. A degraded page is stored until the
 #: athlete's data version moves or the day turns, so it states what happened and promises no time.
 THRESHOLDS_UNREADABLE = "Your thresholds couldn't be read when this page was built."
 

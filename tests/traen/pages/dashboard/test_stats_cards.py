@@ -261,7 +261,7 @@ def test_a_plot_says_nothing_about_blocks_races_targets_or_exit_criteria(full):
 def test_the_snapshot_round_trips_through_its_own_json(full):
     again = DashboardSnapshot.model_validate_json(full.model_dump_json())
     assert again == full
-    assert full.schema_version == 7
+    assert full.schema_version == 8
 
 
 def test_a_monday_reads_the_same_shape():

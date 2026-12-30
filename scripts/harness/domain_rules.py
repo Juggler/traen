@@ -312,7 +312,7 @@ def check_commitment_authorship() -> CheckResult:
 #: declares the column, which the matcher does not see, so it needs no entry. A new writer,
 #: display site or formula input is a scope decision for gap 14's spec, not an entry here.
 SEX_FIELD_FILES = {
-    "traen/pages/dashboard/profile.py": "renders the Profile's Sex row when one is stored",
+    "traen/pages/dashboard/profile.py": "renders it on the Profile's line about the athlete when one is stored",
     "traen/coach/athlete.py": "set_athlete_sex / read_athlete_sex, the one writer (the MCP pivot's D2)",
     "traen/commands/athlete.py": "`traen athlete set-sex` / `traen athlete sex`, the operator's CLI",
     "traen/sync/service.py": "puts it into the transform's inputs for the HR load",

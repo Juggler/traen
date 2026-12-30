@@ -2,10 +2,11 @@
 
 Sections, in the screen's order: what is due and open (an open item's own day overdue, today or within
 ``plan_due.COMING_DAYS``, and the gaps: a coming week of the current phase without a role, a goal no phase
-covers, a gap between phases); the season (the set phases and the planned goals, the current phase with its
-purpose); the weeks of the current phase (role, intent, the hours aimed for, how many sessions are drafted);
-and the rules in force, each by its limit. Everything else the store holds, every other field of these items
-among it, is Memory's (``traen.app.memory``), where each row here opens its item.
+covers, a gap between phases); the season (the set phases, the current one with its purpose, and the planned
+goals, each by its name and day); the weeks of the current phase (role, intent, the hours aimed for, how many
+sessions are drafted); and the rules in force, each by its limit. What a goal aims at and where its measures stand
+is the Profile's (``goals``). Everything else the store holds, every other field of these items among it, is
+Memory's (``traen.app.memory``), where each row here opens its item.
 
 **What it reads.** Items only through ``traen.plan.items_read``, and only of the kinds the screen shows
 (``SHOWN_KINDS``; a hypothesis for its due line) and an episode's due day, never its text: facts, reviews, notes
@@ -21,9 +22,7 @@ import datetime as dt
 
 from sqlalchemy.orm import Session
 
-from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE
 from traen.pages.dashboard.cited import cited_ids, cited_names, in_words, item_handle
-from traen.pages.dashboard.item_measures import Thresholds, measure_views
 from traen.pages.dashboard.plan_due import (
     current_phase,
     due_state,
@@ -37,15 +36,13 @@ from traen.plan.items_read import (
     ItemRow,
     episode_dues,
     goal_order,
-    goal_stamps,
     has_plan_items,
     items_of_kinds,
 )
 from traen.plan.loader import session_counts
 from traen.schemas.dashboard import (
+    GoalView,
     PlanDueRow,
-    PlanGoalView,
-    PlanMeasureView,
     PlanPhaseView,
     PlanRuleView,
     PlanScreenPayload,
@@ -103,8 +100,8 @@ def _due(rows: list[ItemRow], episodes: list[EpisodeDue], phases: list[tuple[dt.
     return dated + gaps
 
 
-def _season(rows: list[ItemRow], today: dt.date, phase_now: ItemRow | None, stamps: dict[str, list[dict]],
-            thresholds: Thresholds, names: dict[str, str]) -> PlanSeasonView | None:
+def _season(rows: list[ItemRow], today: dt.date, phase_now: ItemRow | None,
+            names: dict[str, str]) -> PlanSeasonView | None:
     phases = sorted((r for r in rows if r.kind == "phase" and r.is_open), key=lambda r: (r.item.starts_on, r.id))
     goals = sorted((r for r in rows if r.kind == "goal" and r.is_open), key=lambda r: goal_order(r.item))
     if not phases and not goals:
@@ -118,18 +115,9 @@ def _season(rows: list[ItemRow], today: dt.date, phase_now: ItemRow | None, stam
             weeks=len(iso_weeks_between(p.item.starts_on, p.item.ends_on)), current=p is phase_now,
             purpose=in_words(p.item.purpose, names) if p is phase_now else None,
         ) for p in phases],
-        goals=[PlanGoalView(
-            id=g.id, title=g.item.title, goal_type=g.item.goal_type, on=g.item.on, priority=g.item.priority,
-            review_on=g.item.review_on, target=in_words(g.item.target, names), after_the_fact=g.item.after_the_fact,
-            measures=_measures(g, stamps.get(g.id, []), thresholds),
-        ) for g in goals],
+        goals=[GoalView(id=g.id, title=g.item.title, goal_type=g.item.goal_type, on=g.item.on,
+                        priority=g.item.priority, review_on=g.item.review_on) for g in goals],
     )
-
-
-def _measures(goal: ItemRow, stamps: list[dict], thresholds: Thresholds) -> list[PlanMeasureView]:
-    return measure_views([m.model_dump(mode="json") for m in goal.item.measures], stamps[-1] if stamps else None,
-                         thresholds, after_the_fact=goal.item.after_the_fact,
-                         since_start=stamps if goal.item.ongoing else ())
 
 
 def _weeks(session: Session, phase_now: ItemRow | None, weeks: dict[str, ItemRow],
@@ -162,7 +150,7 @@ def _rules(rows: list[ItemRow], names: dict[str, str]) -> list[PlanRuleView]:
 
 
 #: The text of each shown kind that the screen sets, which may cite ids (``cited``).
-SHOWN_TEXT = {"phase": "purpose", "goal": "target", "week": "intent", "rule": "limit"}
+SHOWN_TEXT = {"phase": "purpose", "week": "intent", "rule": "limit"}
 
 
 # ── the page ─────────────────────────────────────────────────────────────────
@@ -178,18 +166,15 @@ def build_plan_page(session: Session, *, as_of: dt.date, generated_at: dt.dateti
     now_id = current_phase(phases, as_of)
     phase_now = next((r for r in phase_rows if r.id == now_id), None)
     weeks = {r.item.week: r for r in rows if r.kind == "week" and r.is_open}
-    stamps = goal_stamps(session, [r.id for r in rows if r.kind == "goal" and r.is_open and r.item.measures])
-    thresholds = Thresholds(session, as_of)
     cited = cited_ids(getattr(r.item, SHOWN_TEXT[r.kind]) for r in rows if r.kind in SHOWN_TEXT and r.is_open)
     # A retired kind's item (a gate, D260) was shown, so a text that cites it still names it by title.
     names = cited_names(session, cited, shown=(*SHOWN_KINDS, *RETIRED_KINDS))
     return PlanScreenPayload(
         generated_at=generated_at, today=as_of, has_plan=has_plan_items(session),
         due=_due(rows, episodes, phases, as_of, phase_now, set(weeks)),
-        season=_season(rows, as_of, phase_now, stamps, thresholds, names),
+        season=_season(rows, as_of, phase_now, names),
         current_phase=phase_now.item.title if phase_now is not None else None,
         weeks=_weeks(session, phase_now, weeks, as_of, names),
         rules=_rules(rows, names),
         unreadable=read.unreadable,
-        thresholds_note=THRESHOLDS_UNREADABLE if thresholds.unreadable else None,
     )

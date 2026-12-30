@@ -1,18 +1,27 @@
-"""The Profile payload (``traen.pages.dashboard.profile``): the athlete's own records, the values
-they declared and their episodes from the plan store, the thresholds and the zones. Since plan-store
-package 5 no season row is read (C2, flipped here). Made-up values only."""
+"""The Profile payload (``traen.pages.dashboard.profile``): the body as measured or as the athlete stated
+it, who they are, their episodes from the plan store and the zone tables. The goals are ``test_goals``'s.
+Since plan-store package 5 no season row is read (C2, flipped here). Made-up values only."""
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from tests.traen.analytics.threshold_state.evidence_fixtures import protocol_activity
 from tests.traen.plan_items.measure_rows import seed_weights
 from tests.traen.plan_items.seed import seed_item
+from traen.db.models import WellnessMetric
 from traen.db.session import get_engine, open_session, session_scope
 from traen.pages.dashboard import profile as pf
+from traen.pages.dashboard.wellness import BodyFigure, build_wellness_views
+from traen.plan.items_read import DeclaredValue
 from traen.zone_defaults import ZONE_RANKS
+
+
+def _payload(session, as_of: date):
+    """The Profile as the snapshot builds it: over the body cards' own read."""
+    figures = build_wellness_views(session, as_of=as_of, illnesses=None).figures
+    return pf.build_profile_payload(session, as_of=as_of, figures=figures)
 
 
 def _fact(said_on: str, name: str | None = None, value=None, **extra) -> dict:
@@ -29,13 +38,9 @@ def _episode(rests_on: str, site: str, status: str, onset: str) -> dict:
             **({"closed_on": "not stated"} if status == "resolved" else {})}
 
 
-def _declared_profile(name: str = "Lucia Dahl") -> None:
-    """The athlete's name, declared values and two episodes, as the plan store holds them."""
-    from traen.db.context import DEFAULT_ATHLETE_ID
-    from traen.db.identity import Athlete
-
+def _declared_profile() -> None:
+    """The athlete's declared values and two episodes, as the plan store holds them."""
     with session_scope(get_engine()) as s:
-        s.get(Athlete, DEFAULT_ATHLETE_ID).name = name
         for item_id, content in (
             ("i_descriptor01", _fact("2026-02-01", "descriptor", "Triathlete · 70.3 focus")),
             ("i_bornon000001", _fact("2026-02-01", "born_on", "1988-08-15")),
@@ -59,48 +64,41 @@ def _empty_db(tmp_path):
 
 
 def test_formatting_helpers():
-    assert pf._initials("Lucia Dahl") == "LD"
-    assert pf._initials("Lucia") == "LU"
-    assert pf._initials("") == "?"
     # 1988-08-15 as of 2026-07-01 → hasn't had 2026 birthday yet → 37
     assert pf._age(date(1988, 8, 15), date(2026, 7, 1)) == 37
     # after the birthday → 38
     assert pf._age(date(1988, 8, 15), date(2026, 11, 1)) == 38
-    assert pf._age(None, date(2026, 7, 1)) is None
     # 3.92 m/s ≈ 4:15 /km ; 0.8230 m/s (81 s/100m via css) ≈ 1:21 /100 m
     assert pf._fmt_pace_per_km(3.92) == "4:15 /km"
     assert pf._fmt_pace_per_100m(100.0 / 81.0) == "1:21 /100 m"
+
+
+def _rows(payload) -> list[tuple]:
+    return [(r.label, r.value, r.unit, r.on, r.stated) for r in payload.body]
 
 
 def test_profile_payload_without_threshold_data(tmp_path):
     _declared_profile()
     engine = _empty_db(tmp_path)
     with session_scope(engine) as session:
-        payload = pf.build_profile_payload(session, as_of=date(2026, 7, 1))
+        payload = _payload(session, date(2026, 7, 1))
 
-    assert payload is not None
-    assert payload.name == "Lucia Dahl"
-    assert payload.initials == "LD"
-    assert payload.descriptor == "Triathlete · 70.3 focus"
+    # Nothing measured: the body is what the athlete stated, each on the day they said it.
+    said = date(2026, 6, 1)
+    assert _rows(payload) == [
+        ("Weight", "72", "kg", said, True), ("Resting HR", "48", "bpm", said, True), ("HRV", "60", "ms", said, True)]
+    assert all(row.usual is None for row in payload.body)
+    assert payload.you == "37 years, 180 cm"
+    assert (payload.today, payload.goals, payload.goals_unreadable) == (date(2026, 7, 1), [], 0)
 
-    bio = {s.label: s for s in payload.bio}
-    # A declared row's day is a field the screen sets once, under "Declared"; an age is today's, undated.
-    assert (bio["Age"].value, bio["Age"].sub, bio["Age"].on) == ("37", None, None)
-    assert (bio["Weight"].value, bio["Weight"].sub, bio["Weight"].on) == ("72 kg", None, date(2026, 6, 1))
-    assert (bio["Height"].value, bio["Height"].sub, bio["Height"].on) == ("180 cm", "declared, date not stated", None)
-    assert "Max HR" not in bio  # no HR-max anchor: a max HR is the pipeline's, never declared
-
-    # No anchors in the DB → thresholds render as "not tested". The zone grid
-    # still ships every surface, each carrying what would fill it.
-    core = {s.label: s for s in payload.core_stats}
-    assert (core["FTP"].value, core["FTP"].sub, core["FTP"].on) == ("Not tested", None, None)
-    assert core["FTP"].stale is True
+    # No anchors in the DB: the zone grid still ships every surface, each carrying what would fill it.
     assert [(z.sport, z.metric) for z in payload.zones] == [
         ("swim", "pace"), ("swim", "heart_rate"),
         ("bike", "power"), ("bike", "heart_rate"),
         ("run", "pace"), ("run", "heart_rate"),
     ]
     assert all(z.unavailable and not z.zones for z in payload.zones)
+    assert all((z.on, z.per_kg, z.max_hr) == (None, None, None) for z in payload.zones)
     assert "ftp_20min" in next(z for z in payload.zones if z.metric == "power").unavailable
 
     # The episodes: active/monitoring ahead of resolved; the onset as written.
@@ -108,6 +106,70 @@ def test_profile_payload_without_threshold_data(tmp_path):
         ("Left knee / patellar tendon", "monitoring", "Sep 2025", "injury", "made-up state"),
         ("Right ankle / lateral ligament", "resolved", "2024-03", "injury", "made-up state"),
     ]
+
+
+# ── the body: measured or stated ─────────────────────────────────────────────
+
+DAY = date(2026, 6, 28)
+WEIGHT = WellnessMetric.WEIGHT
+
+
+def _said(name: str, value, said_on: date | None) -> dict[str, DeclaredValue]:
+    return {name: DeclaredValue(name=name, value=value, said_on=said_on, fact_id="i_madeupfact01")}
+
+
+@pytest.mark.parametrize(("measured_on", "said_on", "shown"), [
+    (DAY, DAY - timedelta(days=150), ("71.3", DAY, False)),
+    (DAY, DAY, ("71.3", DAY, False)),                                        # a tie is the measurement's
+    (DAY, DAY + timedelta(days=1), ("74", DAY + timedelta(days=1), True)),   # said since the last weigh-in
+    (DAY - timedelta(days=700), None, ("71.3", DAY - timedelta(days=700), False)),  # a statement with no day
+    (None, DAY, ("74", DAY, True)),
+    (None, None, ("74", None, True)),
+], ids=["measured-since", "the-same-day", "said-since", "said-undated", "never-measured", "never-measured-undated"])
+def test_the_later_of_a_measured_and_a_stated_value_is_shown(measured_on, said_on, shown):
+    """The Profile showed the weight the athlete once stated long after the scale had newer
+    ones. One rule for every measure: the later day wins, so neither an old statement nor an old
+    weigh-in outlives the other."""
+    figures = {WEIGHT: BodyFigure(value=71.26, on=measured_on, measured_on=measured_on)} if measured_on else {}
+    (row,) = pf.body_rows(figures, _said("weight_kg", 74, said_on))
+    assert (row.label, row.unit) == ("Weight", "kg") and (row.value, row.on, row.stated) == shown
+
+
+def test_a_statement_from_before_the_newest_night_never_stands_over_it():
+    """After a gap the 7-night figure is an earlier night's (too few to the newest), and an HRV stated in the
+    gap is later than that figure, yet older than what was measured since."""
+    figure = BodyFigure(value=72.4, on=DAY - timedelta(days=5), measured_on=DAY, seven_day=True)
+    for back, stated in ((3, False), (-1, True)):
+        (row,) = pf.body_rows({WellnessMetric.OVERNIGHT_HRV: figure},
+                              _said("hrv_ms", 90, DAY - timedelta(days=back)))
+        assert row.stated is stated
+
+
+def test_a_7_night_figure_carries_the_usual_it_is_read_against_and_a_lone_night_says_no_7_nights():
+    rows = pf.body_rows({
+        WellnessMetric.OVERNIGHT_HRV: BodyFigure(value=72.4, on=DAY, measured_on=DAY, seven_day=True, usual=66.6),
+        WellnessMetric.RESTING_HR: BodyFigure(value=44.0, on=DAY, measured_on=DAY),
+        # Sleep has a figure too: Stats', not the Profile's.
+        WellnessMetric.SLEEP_DURATION: BodyFigure(value=7.4, on=DAY, measured_on=DAY, seven_day=True),
+    }, {})
+    assert [(r.label, r.value, r.unit, r.usual, r.stated) for r in rows] == [
+        ("Resting HR", "44", "bpm", None, False), ("HRV, 7 nights", "72", "ms", "67 ms", False)]
+
+
+def test_the_profile_and_stats_show_one_figure():
+    """One home per quantity: the row is the number the Stats card leads with, on the same day."""
+    from traen.pages.dashboard import build_dashboard_snapshot
+
+    today = date(2026, 6, 30)
+    with open_session() as session:
+        seed_weights(session, {date(2026, 6, 20): 71.24, DAY: 70.96})
+        seed_item(session, "i_weight000001", _fact("2026-06-01", "weight_kg", 74))
+    with open_session() as session:
+        snap = build_dashboard_snapshot(session, as_of=today, generated_at=datetime(2026, 6, 30, 9, tzinfo=UTC))
+    (row,) = snap.profile.body
+    (card,) = snap.views["well.weight"].options
+    assert (row.value, row.unit) == (card.value, card.unit) == ("71.0", "kg")
+    assert row.on == DAY and card.caption == "Latest reading, Sun 28 Jun"
 
 
 def test_two_episodes_at_one_site_are_two_rows_by_their_ids(tmp_path):
@@ -119,16 +181,16 @@ def test_two_episodes_at_one_site_are_two_rows_by_their_ids(tmp_path):
         seed_item(s, "i_calf00000001", _episode("i_calffact0001", "Left calf", "resolved", "2024-03"))
         seed_item(s, "i_calf00000002", _episode("i_calffact0001", "Left calf", "resolved", "2025-05"))
     with session_scope(engine) as session:
-        payload = pf.build_profile_payload(session, as_of=date(2026, 7, 1))
+        payload = _payload(session, date(2026, 7, 1))
     assert [(i.id, i.location) for i in payload.injuries] == [
         ("i_calf00000001", "Left calf"), ("i_calf00000002", "Left calf"),
     ]
 
 
-def test_a_test_done_today_shows_on_profile_today(tmp_path):
-    """F34: Profile reads thresholds at the instant that ends the athlete's day, as Zones and the
+def test_a_test_done_today_sets_its_zones_today(tmp_path):
+    """F34: the zone tables read thresholds at the instant that ends the athlete's day, as the
     tools do (``zones_view.normalise_as_of``), not at 00:00 UTC of it: an FTP test ridden this
-    morning is on Profile today, not tomorrow."""
+    morning is on Zones today, not tomorrow."""
     from traen.enums import SportType
     from traen.timezone import use_athlete_zone
 
@@ -140,61 +202,35 @@ def test_a_test_done_today_shows_on_profile_today(tmp_path):
             channel="power", main_value=300, started_at=datetime(2026, 4, 1, 8, 0),
         )
         session.flush()
-        payload = pf.build_profile_payload(session, as_of=date(2026, 4, 1))
-    core = {s.label: s for s in payload.core_stats}
-    assert core["FTP"].value.startswith("285"), core["FTP"]
+        payload = _payload(session, date(2026, 4, 1))
+    bike = _scale(payload.zones, "bike", "power")
+    assert (bike.anchor_label, bike.on) == ("FTP 285 W", date(2026, 4, 1))
 
 
-def test_the_sex_row_is_the_athletes_own_record(tmp_path):
+def test_the_sex_is_the_athletes_own_record(tmp_path):
     """The MCP pivot's D2: the Profile shows the value the HR load is weighted by —
-    ``athletes.sex`` — and no row while none is recorded; sex is never a declared value."""
+    ``athletes.sex`` — and no word of it while none is recorded; sex is never a declared value."""
     from traen.db.context import DEFAULT_ATHLETE_ID
     from traen.db.identity import Athlete
 
     _declared_profile()
     engine = _empty_db(tmp_path)
     with session_scope(engine) as session:
-        payload = pf.build_profile_payload(session, as_of=date(2026, 7, 1))
-    assert payload is not None and "Sex" not in {s.label for s in payload.bio}
+        assert _payload(session, date(2026, 7, 1)).you == "37 years, 180 cm"
     with session_scope(engine) as session:
         session.get(Athlete, DEFAULT_ATHLETE_ID).sex = "Female"
     with session_scope(engine) as session:
-        payload = pf.build_profile_payload(session, as_of=date(2026, 7, 1))
-    assert {s.label: s.value for s in payload.bio}["Sex"] == "Female"
-    assert [s.label for s in payload.bio][:2] == ["Sex", "Age"]  # where the row always sat
+        assert _payload(session, date(2026, 7, 1)).you == "Female, 37 years, 180 cm"
 
 
 def test_build_profile_payload_with_nothing_declared_is_the_athletes_own(tmp_path):
-    """Without a declared value or an episode the Profile is still there, its declared fields
-    empty, its name the athlete's own record (``athletes.name``), and its thresholds and zones
-    the pipeline's."""
+    """Without a goal, a reading, a declared value or an episode the Profile is still there, each part
+    empty, and its zones the pipeline's."""
     engine = _empty_db(tmp_path)
     with session_scope(engine) as session:
-        payload = pf.build_profile_payload(session, as_of=date(2026, 7, 1))
-    assert payload is not None
-    assert (payload.descriptor, payload.bio, payload.injuries) == (None, [], [])
-    assert [s.label for s in payload.core_stats] == ["FTP", "Threshold pace", "Swim CSS"]
+        payload = _payload(session, date(2026, 7, 1))
+    assert (payload.goals, payload.body, payload.you, payload.injuries) == ([], [], None, [])
     assert len(payload.zones) == 6
-
-
-@pytest.mark.parametrize(
-    ("stored", "name", "initials"),
-    [("Ada Okafor", "Ada Okafor", "AO"), ("  Ada  ", "Ada", "AD"), (None, "Athlete", "?"),
-     ("   ", "Athlete", "?"), ("default", "Athlete", "?")],
-    ids=["named", "padded", "null", "blank", "the-seed-placeholder"],
-)
-def test_the_name_is_athletes_name_else_a_neutral_placeholder(stored, name, initials):
-    """The name is ``athletes.name``; with none recorded (null, blank, or the placeholder
-    ``seed_athlete`` writes), the header reads a neutral word over a "?" avatar rather than a
-    made-up person."""
-    from traen.db.context import DEFAULT_ATHLETE_ID
-    from traen.db.identity import Athlete
-
-    with open_session() as session:
-        session.get(Athlete, DEFAULT_ATHLETE_ID).name = stored
-    with open_session() as session:
-        payload = pf.build_profile_payload(session, as_of=date(2026, 7, 1))
-    assert (payload.name, payload.initials) == (name, initials)
 
 
 #: C2's old season profile, as ``seed_macro`` stores it: a sex and name that differ from the
@@ -205,12 +241,12 @@ _C2_PROFILE = (
     "  descriptor: Triathlete, made-up seed\n"
     "  sex: Male\n"
     "  dob: 1990-05-20\n"
-    "  height_cm: 178\n"
+    "  height_cm: 171\n"
     "  weight_kg: 75\n"
     "  resting_hr: 50\n"
     "  max_hr_run: 190\n"
     "  max_hr_bike: 182\n"
-    "  hrv_ms: 58\n"
+    "  hrv_ms: 52\n"
     "  injuries:\n"
     "    - {location: Right ankle, status: resolved, onset: '2024-03'}\n"
     "    - {location: Left knee, status: active, onset: '2026-02'}\n"
@@ -229,11 +265,11 @@ def _ftp_test_on_april_first(session) -> None:
 
 
 def test_the_profile_is_the_plan_stores_facts_and_never_the_season_row():
-    """C2 (D166, D167): the Profile is the plan store's facts, every declared row with the day it was
-    said; the name and sex are the athlete's own records; the injuries are the episodes, ordered
-    active, monitoring, resolved; the Max HR is the threshold pipeline's (none here), not a fact's
-    nor the old row's; and the W/kg is the measured FTP over the declared weight, both dated. The old
-    season row is on record beside them, and a later change to it changes nothing: it is not read."""
+    """C2 (D166, D167): with nothing measured the Profile is the plan store's facts, every body row with
+    the day it was said; the sex is the athlete's own record; the injuries are the episodes, ordered
+    active, monitoring, resolved; the maximum heart rate is the threshold pipeline's (none here), not a
+    fact's nor the old row's; and the W/kg is the measured FTP over the declared weight, both dated. The
+    old season row is on record beside them, and a later change to it changes nothing: it is not read."""
     import time_machine
     from sqlalchemy import select
 
@@ -249,10 +285,10 @@ def test_the_profile_is_the_plan_stores_facts_and_never_the_season_row():
         for item_id, content in (
             ("i_descriptor01", _fact("2026-03-01", "descriptor", "Triathlete, made-up seed")),
             ("i_bornon000001", _fact("2026-03-01", "born_on", "1990-05-20")),
-            ("i_height000001", _fact("2026-03-01", "height_cm", 178)),
+            ("i_height000001", _fact("2026-03-01", "height_cm", 171)),
             ("i_weight000001", _fact("2026-03-01", "weight_kg", 75)),
             ("i_resthr000001", _fact("2026-03-01", "resting_hr", 50)),
-            ("i_hrv000000001", _fact("2026-03-01", "hrv_ms", 58)),
+            ("i_hrv000000001", _fact("2026-03-01", "hrv_ms", 52)),
             ("i_maxhrfact001", _fact("2026-03-01", quote="Max HR running: 190 bpm")),
             ("i_anklefact001", _fact("2026-03-01")),
             ("i_kneefact0001", _fact("2026-03-01")),
@@ -266,23 +302,23 @@ def test_the_profile_is_the_plan_stores_facts_and_never_the_season_row():
                                                                      tick=False):
         with open_session() as session:
             _ftp_test_on_april_first(session)
-            athlete = session.get(Athlete, DEFAULT_ATHLETE_ID)
-            athlete.sex, athlete.name = "Female", "Ada Okafor"
+            session.get(Athlete, DEFAULT_ATHLETE_ID).sex = "Female"
             row = session.execute(select(PlanMacro)).scalar_one()  # the old row moves on: unread
             row.athlete_profile = {**row.athlete_profile, "weight_kg": 99, "descriptor": "changed"}
         with open_session() as session:
-            payload = pf.build_profile_payload(session, as_of=as_of)
+            payload = _payload(session, as_of)
 
-    assert payload.name == "Ada Okafor" and payload.descriptor == "Triathlete, made-up seed"
     said = date(2026, 3, 1)
-    assert [(s.label, s.value, s.sub, s.on) for s in payload.bio] == [
-        ("Sex", "Female", None, None), ("Age", "35", None, None), ("Height", "178 cm", None, said),
-        ("Weight", "75 kg", None, said), ("Resting HR", "50 bpm", None, said), ("HRV", "58 ms", None, said),
-    ]
-    # The ratio over the declared weight says so (E-S126); its day is the Weight row's, the FTP's its own.
-    ftp = {s.label: s for s in payload.core_stats}["FTP"]
-    assert (ftp.value, ftp.sub, ftp.on) == ("285 W", "3.80 W/kg over the declared weight", as_of)
-    assert _scale(payload.zones, "bike", "power").zones
+    assert _rows(payload) == [
+        ("Weight", "75", "kg", said, True), ("Resting HR", "50", "bpm", said, True), ("HRV", "52", "ms", said, True)]
+    assert payload.you == "Female, 35 years, 171 cm"
+    # The descriptor is Memory's: no field of the Profile holds it.
+    assert "made-up seed" not in payload.model_dump_json()
+    # The ratio over the declared weight says so, with the day it was said (E-S126); the table's day is the FTP's.
+    bike = _scale(payload.zones, "bike", "power")
+    assert (bike.anchor_label, bike.on) == ("FTP 285 W", as_of) and bike.zones
+    assert bike.per_kg.model_dump() == {"text": "3.80 W/kg", "stated": True, "stated_on": said}
+    assert all(z.max_hr is None for z in payload.zones)
     assert [(i.location, i.status, i.onset) for i in payload.injuries] == [
         ("Left knee", "active", "2026-02"), ("Lower back", "monitoring", "Nov 2025"),
         ("Right ankle", "resolved", "2024-03"),
@@ -306,17 +342,19 @@ def test_the_ftp_ratio_is_over_the_measured_week_to_the_test_when_there_is_one(t
             seed_item(session, "i_weight000001", _fact("2026-01-10", "weight_kg", 80))
             seed_weights(session, {dt.date(2026, 3, 29): 70.0, dt.date(2026, 3, 30): 70.0})
         with session_scope(engine) as session:
-            payload = pf.build_profile_payload(session, as_of=date(2026, 4, 1))
-    ftp = {s.label: s for s in payload.core_stats}["FTP"]
-    # Two decimals, as the Plan page prints the same measure (F-11; it read "4.1" here). The week ends on
-    # the FTP's own day, the row's: one date, said once (it read "2 readings to 2026-04-01 · FTP 2026-04-01").
-    assert (ftp.sub, ftp.on) == ("4.07 W/kg", date(2026, 4, 1))
-    assert {s.label: s.on for s in payload.bio}["Weight"] == date(2026, 1, 10)
+            payload = _payload(session, date(2026, 4, 1))
+    bike = _scale(payload.zones, "bike", "power")
+    # Two decimals, as a goal prints the same measure (F-11; it read "4.1" here). The week ends on
+    # the FTP's own day, the table's: one date, said once (it read "2 readings to 2026-04-01 · FTP 2026-04-01").
+    assert (bike.per_kg.model_dump(), bike.on) == (
+        {"text": "4.07 W/kg", "stated": False, "stated_on": None}, date(2026, 4, 1))
+    assert [z.per_kg for z in payload.zones if z is not bike] == [None] * 5
+    assert _rows(payload) == [("Weight", "70.0", "kg", date(2026, 3, 30), False)]
 
 
 def test_max_hr_is_the_selected_anchor_and_a_carried_max_hr_fact_alone_gives_none(tmp_path):
-    """Science pre-review, Must 2: the Max HR row is the pipeline's selected HR maxima; a plain fact
-    that says a max HR fills nothing."""
+    """Science pre-review, Must 2: the maximum heart rate on a sport's heart-rate table is the pipeline's
+    selected one, there with no LTHR to draw zones from too; a plain fact that says one fills nothing."""
     from traen.analytics.threshold_state.declare import record_declared_candidate
     from traen.analytics.threshold_state.models import AnchorId, AnchorSport
 
@@ -324,14 +362,15 @@ def test_max_hr_is_the_selected_anchor_and_a_carried_max_hr_fact_alone_gives_non
     with session_scope(engine) as session:
         seed_item(session, "i_maxhrfact001", _fact("2026-02-01", quote="Max HR running: 189 bpm"))
     with session_scope(engine) as session:
-        payload = pf.build_profile_payload(session, as_of=date(2026, 7, 1))
-    assert "Max HR" not in {s.label for s in payload.bio}
+        assert [z.max_hr for z in _payload(session, date(2026, 7, 1)).zones] == [None] * 6
     with session_scope(engine) as session:
         record_declared_candidate(session, AnchorSport.RUNNING, AnchorId.HR_MAX_RUNNING, 189.0, date(2026, 6, 1),
                                   protocol_id=None, via="test_fixture")
     with session_scope(engine) as session:
-        payload = pf.build_profile_payload(session, as_of=date(2026, 7, 1))
-    assert {s.label: s.value for s in payload.bio}["Max HR"] == "189 bpm"
+        payload = _payload(session, date(2026, 7, 1))
+    assert {(z.sport, z.metric): z.max_hr for z in payload.zones if z.max_hr} == {("run", "heart_rate"): "189 bpm"}
+    run = _scale(payload.zones, "run", "heart_rate")
+    assert run.unavailable and not run.zones
 
 
 def _anchors(**kw):
@@ -500,26 +539,6 @@ def test_a_fresh_declared_anchor_is_never_called_stale():
     assert _labels(both) == ["Stale", "Reference only"]
 
 
-def test_threshold_rows_separate_age_from_trust():
-    # A fresh untrusted anchor is NOT muted (muting means stale); it says the
-    # true thing in its sub-line instead.
-    rows = {
-        s.label: s
-        for s in pf._threshold_stats(
-            _anchors(
-                ftp=(315.0, True),                                        # old, trusted
-                css=(100 / 86.0, False, False, ["best source is manual_entry"]),  # fresh, untrusted
-            ),
-            w_per_kg="4.10 W/kg over the declared weight",
-        )
-    }
-    assert rows["FTP"].stale is True
-    assert rows["FTP"].sub == "4.10 W/kg over the declared weight"
-    assert rows["Swim CSS"].stale is False
-    assert rows["Swim CSS"].sub == "not setting targets"
-    assert (rows["Threshold pace"].value, rows["Threshold pace"].sub) == ("Not tested", None)  # absent entirely
-
-
 def test_every_band_has_a_label_and_a_tone():
     # zone_defaults owns the boundaries and the ranks, this module owns the copy: a band added
     # or renamed there would otherwise render blank with a silently wrong colour.
@@ -542,8 +561,8 @@ def test_swim_hr_is_never_prescribed():
 
 def test_a_failed_threshold_read_propagates_rather_than_reading_as_not_tested(monkeypatch):
     """Issue 829: a non-database error in the threshold read was swallowed into an empty anchor
-    map, which renders every threshold row "not tested". The read's error now surfaces; "not
-    tested" is kept for a pipeline that selects no anchor."""
+    map, which reads as an athlete who never tested. The read's error now surfaces; an empty map is
+    kept for a pipeline that selects no anchor."""
     from traen.analytics.threshold_state import service
 
     def _broken(**_kwargs):
@@ -556,8 +575,8 @@ def test_a_failed_threshold_read_propagates_rather_than_reading_as_not_tested(mo
 
 def test_a_failed_threshold_read_says_so_on_the_profile_and_a_database_failure_surfaces(monkeypatch):
     """The Profile, now built for every athlete, holds both rules: a failed threshold read is
-    never a 500 on the snapshot (m003 ARCH-005) and never "not tested" (issue 829), so each row
-    and anchored table says the thresholds could not be read; a database failure still raises."""
+    never a 500 on the snapshot (m003 ARCH-005) and never "not tested" (issue 829), so each
+    anchored table says the thresholds could not be read; a database failure still raises."""
     from sqlalchemy.exc import OperationalError
 
     from traen.analytics.threshold_state import service
@@ -568,12 +587,9 @@ def test_a_failed_threshold_read_says_so_on_the_profile_and_a_database_failure_s
 
     monkeypatch.setattr(service, "get_threshold_state", _broken)
     with session_scope(get_engine()) as session:
-        payload = pf.build_profile_payload(session, as_of=date(2026, 4, 1))
+        payload = _payload(session, date(2026, 4, 1))
     from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE
 
-    assert {(s.value, s.sub) for s in payload.core_stats} == {("Couldn't be read", None)}
-    max_hr = {s.label: s for s in payload.bio}["Max HR"]  # says so too, never just gone
-    assert (max_hr.value, max_hr.sub) == ("Couldn't be read", None)
     anchored = [z for z in payload.zones if (z.sport, z.metric) != ("swim", "heart_rate")]
     assert len(anchored) == 5 and all(z.unavailable == THRESHOLDS_UNREADABLE for z in anchored)
     assert "not prescribed by heart rate" in _scale(payload.zones, "swim", "heart_rate").unavailable
@@ -583,4 +599,4 @@ def test_a_failed_threshold_read_says_so_on_the_profile_and_a_database_failure_s
 
     monkeypatch.setattr(service, "get_threshold_state", _db_down)
     with session_scope(get_engine()) as session, pytest.raises(OperationalError):
-        pf.build_profile_payload(session, as_of=date(2026, 4, 1))
+        _payload(session, date(2026, 4, 1))

@@ -1,9 +1,9 @@
 """HRV, resting heart rate, sleep and weight, on Tue 2026-09-29.
 
-Each night is a point; the bold line is a 7-day figure (the watch's own for HRV, the wellness
-read's rolling mean for the other two), and the baseline is the reference a 7-day figure is read
-against, the read's median of the 28 nights before the seven. Weight is readings only, with no line
-bridging them (``DESIGN.md``'s chart rule 8).
+Each night is a point; the bold line is a 7-day figure, the wellness read's rolling mean, and the
+baseline is the reference a 7-day figure is read against, the read's median of the 28 nights before
+the seven. Weight is readings only, with no line bridging them (``DESIGN.md``'s chart rule 8). The
+number a card leads with is the Profile's too (``BodyFigure``).
 """
 from __future__ import annotations
 
@@ -46,9 +46,12 @@ def _along(plot, series) -> dict[dt.date, float | None]:
 # ── well.hrv ─────────────────────────────────────────────────────────────────
 
 
-def test_hrv_is_each_night_the_watchs_7_day_average_and_the_baseline():
+def test_hrv_is_each_night_traens_own_7_day_mean_and_the_baseline():
+    """The bold line is the mean of the athlete's own nights, the figure the coach reads. The watch's own
+    7-day average stands beside them in the mirror, its method not disclosed, and is never read (WORKLOG
+    D130, E-S86)."""
     _seed_nights(WellnessMetric.OVERNIGHT_HRV, lambda back: 50.0 + back % 3)
-    _seed_nights(WellnessMetric.HRV_7DAY_AVG, lambda back: 51.0, days=30)
+    _seed_nights(WellnessMetric.HRV_7DAY_AVG, lambda back: 90.0)
     card = option(snapshot(), "well.hrv")
     plot = card.plot
     assert plot.kind == "trend" and plot.unit == "ms" and not plot.sparse
@@ -57,14 +60,35 @@ def test_hrv_is_each_night_the_watchs_7_day_average_and_the_baseline():
     nights = _by_day(trend_points(plot))
     assert nights[TODAY] == 50.0
     assert nights[TODAY - dt.timedelta(days=61)] is None  # before the first night: a gap
-    assert _along(plot, plot.averages)[TODAY] == 51.0
-    assert _along(plot, plot.averages)[TODAY - dt.timedelta(days=40)] is None
+    averages = _along(plot, plot.averages)
+    assert averages[TODAY] == 50.9  # of 50, 51, 52, 50, 51, 52 and 50, to one decimal as the read gives it
+    # Five nights of the seven, the read's floor: the fifth night has a mean, the fourth none.
+    assert averages[TODAY - dt.timedelta(days=55)] is not None and averages[TODAY - dt.timedelta(days=56)] is None
     assert plot.baselines is not None and _along(plot, plot.baselines)[TODAY] == pytest.approx(51.0, abs=0.5)
-    assert (card.value, card.unit, card.caption) == ("51", "ms", "7-day average")
+    assert (card.value, card.unit, card.caption) == ("51", "ms", "7-day mean")
     assert card.takeaway == "Last night 50 ms, baseline 51 ms."
 
 
-def test_without_the_watchs_average_the_number_is_the_latest_night():
+@pytest.mark.parametrize(("nights", "value", "caption", "row"), [
+    # The watch lay off last night: the week to the newest night, dated by it.
+    ([(1, 14, 60.0)], "60", "7-day mean, Mon 28 Sep", ("HRV, 7 nights", dt.date(2026, 9, 28))),
+    # Four nights of last night's seven are too few for a mean; one of that week's earlier nights has it.
+    ([(0, 1, 90.0), (4, 7, 60.0)], "60", "7-day mean, Fri 25 Sep", ("HRV, 7 nights", dt.date(2026, 9, 25))),
+    # Back after a break: a mean from before it never stands for the night after it.
+    ([(0, 1, 90.0), (10, 14, 60.0)], "90", "Last night", ("HRV", TODAY)),
+], ids=["last-night-missing", "too-few-to-last-night", "after-a-break"])
+def test_the_number_is_the_newest_7_day_mean_of_the_week_and_the_profile_shows_the_same(nights, value, caption, row):
+    """``nights``: (nights back to the newest, how many, their value)."""
+    for first_back, days, hrv in nights:
+        _seed_nights(WellnessMetric.OVERNIGHT_HRV, lambda back, hrv=hrv: hrv, days=days, first_back=first_back)
+    snap = snapshot()
+    card = option(snap, "well.hrv")
+    assert (card.value, card.caption) == (value, caption)
+    (shown,) = snap.profile.body
+    assert (shown.value, shown.unit, (shown.label, shown.on)) == (value, "ms", row)
+
+
+def test_with_too_few_nights_for_a_mean_the_number_is_the_latest_night():
     _seed_nights(WellnessMetric.OVERNIGHT_HRV, lambda back: 48.0, days=3, first_back=2)
     card = option(snapshot(), "well.hrv")
     assert card.plot.averages is None and card.plot.baselines is None

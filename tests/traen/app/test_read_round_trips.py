@@ -122,7 +122,10 @@ EMAIL = "dev@example.com"
 #
 # Snapshot re-measured 2026-12-27 at 29, one ABOVE (D318): the AI estimate cards read the estimates, one SELECT; an
 # athlete who has some adds their all-out efforts, read once per sport. The seeded shape here has none.
-SNAPSHOT_CEILING = 29
+#
+# Snapshot re-measured 2026-12-30 at 30, one ABOVE: the Profile shows the goals, one SELECT of the goal items. A goal
+# with a measure adds one read of the goals' stamps, however many there are. The seeded shape here has no goal.
+SNAPSHOT_CEILING = 30
 
 # Answer reads are batched by cadence. Once a cadence is represented, more
 # due questions must add ZERO statements (daily by date, others latest-created).

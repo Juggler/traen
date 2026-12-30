@@ -474,8 +474,8 @@ describe("Today, mounted", () => {
         { id: "i_camp", title: "Winter camp", starts_on: "2026-12-21", ends_on: "2027-01-03", weeks: 2, current: false, purpose: null },
       ],
       goals: [
-        { id: "i_b", title: "Spring sprint", on: "2027-05-02", priority: "B", target: "not stated", measures: [] },
-        { id: "i_a", title: "Summer middle distance", on: "2027-06-13", priority: "A", target: "fast", measures: [] },
+        { id: "i_b", title: "Spring sprint", goal_type: "event", on: "2027-05-02", priority: "B", review_on: null },
+        { id: "i_a", title: "Summer middle distance", goal_type: "event", on: "2027-06-13", priority: "A", review_on: null },
       ],
     };
     let planPage;
@@ -561,7 +561,7 @@ describe("Today, mounted", () => {
     it("the season: a goal without a race is listed by its type and review; with nothing else, the card is the goals'", async () => {
       windowFor(3);
       const habit = { id: "i_h", title: "Train three days a week", goal_type: "habit", on: null, priority: null,
-                      review_on: "2027-01-27", target: "most weeks", measures: [] };
+                      review_on: "2027-01-27" };
       planPage.season = { starts_on: "2026-11-19", ends_on: "2026-11-19", phases: [], goals: [habit] };
       await mounted(thursday(), readiness, { snap });
       await vi.waitFor(() => expect(target.querySelector("#season-h")).toBeTruthy());

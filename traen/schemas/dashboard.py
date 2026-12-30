@@ -681,8 +681,9 @@ class DashboardSnapshot(BaseModel):
     model_config = ConfigDict(extra="forbid")
     #: 4: one card shape, the options a view's chips choose between. 5: no headline tiles (WP24).
     #: 6: chip rows and ranges, and series as columns (WP24). 7: a year line's ``values`` (was
-    #: ``cumulative``), which CTL year over year shares.
-    schema_version: int = 7
+    #: ``cumulative``), which CTL year over year shares. 8: the Profile's goals and body rows, and each
+    #: zone table's day (its name header and threshold rows went).
+    schema_version: int = 8
     generated_at: datetime
     views: dict[str, ViewPayload] = Field(default_factory=dict)
     profile: "ProfilePayload | None" = None
@@ -1410,19 +1411,76 @@ class CalendarGridPayload(BaseModel):
     weeks: list[CalendarGridWeek] = Field(default_factory=list)
 
 
-# ─── Profile view (Maintain / Profile screen) ────────────────────────────────
+# ─── a goal and a measure, on the Plan, the Profile and Memory ───────────────
 
-class ProfileStat(BaseModel):
-    """One label↔value row in an athlete stats card (Weight, Resting HR, FTP, …)."""
+
+class MeasureView(BaseModel):
+    """A measure an item names: what it stood at in the item's latest stamp (``then``, on
+    ``then_on``) and, for a threshold only, what the pipeline selects today (``today``, from
+    ``today_on``). An ongoing goal written more than once also has what it began at (``began``, on
+    ``began_on``); its ``then`` counts from there and says so ("6 reps since", "nothing new since"), and its
+    ``today`` is left out where it rests on nothing newer. A value that cannot be printed here is None."""
 
     model_config = ConfigDict(extra="forbid")
     label: str
-    value: str
-    sub: str | None = None       # secondary context under the value: the FTP's W/kg, "not setting targets"
-    #: The day the value holds from: a declared value's day said, a threshold's source day. None for a
-    #: row with no day (sex, age, max HR, a threshold not tested) or a declared value said undated.
+    began: str | None = None
+    began_on: date | None = None
+    then: str | None = None
+    #: Why ``then`` is empty when the stamp holds a value: "not shown here" (no plain figure).
+    then_note: str | None = None
+    then_on: date | None = None
+    today: str | None = None
+    today_on: date | None = None
+
+
+class GoalView(BaseModel):
+    """An open goal as the Plan's season draws it: an ``event`` has its day and priority, an ongoing goal the
+    day of its next look. What it aims at is on the Profile (:class:`ProfileGoal`)."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    title: str
+    goal_type: GoalType
     on: date | None = None
-    stale: bool = False          # render muted / flagged (e.g. thresholds reflect old fitness)
+    priority: Literal["A", "B", "C"] | None = None
+    review_on: date | None = None
+
+
+class ProfileGoal(GoalView):
+    """An open goal on the Profile: what the athlete aims at, what it is for, and where its measures stand."""
+
+    #: In the plan's words; None while the athlete has stated none.
+    target: str | None = None
+    #: What the goal is for in the season; None where the plan states nothing.
+    role: str | None = None
+    measures: list[MeasureView] = Field(default_factory=list)
+
+
+# ─── Profile view (the Overview and Zones tabs) ──────────────────────────────
+
+
+class ProfileBodyRow(BaseModel):
+    """One body value: the newest there is of it, measured, or as the athlete stated it."""
+
+    model_config = ConfigDict(extra="forbid")
+    label: str                   # "Weight" · "HRV, 7 nights"
+    value: str                   # "72.4"
+    unit: str                    # "kg"
+    #: The day it holds for: the weigh-in's, a 7-night figure's last night, or the day the athlete said
+    #: it. None for a value said with no day.
+    on: date | None = None
+    usual: str | None = None     # "66 ms": the athlete's own usual, which the figure is read against
+    stated: bool = False         # the athlete's own word, not a measurement (E-S126)
+
+
+class ProfilePerKg(BaseModel):
+    """The FTP over body weight (``weight_measures.print_w_per_kg``): over the weigh-ins of the week to the
+    FTP's own day, else over the weight the athlete stated, which the screen says (E-S126)."""
+
+    model_config = ConfigDict(extra="forbid")
+    text: str                    # "3.87 W/kg"
+    stated: bool = False
+    stated_on: date | None = None
 
 
 class ProfileZone(BaseModel):
@@ -1466,6 +1524,12 @@ class ProfileZoneScale(BaseModel):
     metric: str                  # "power" | "pace" | "heart_rate"
     metric_label: str            # "Power" | "Pace" | "Heart rate"
     anchor_label: str            # "FTP 315 W" — empty when unavailable
+    #: The day the anchor holds from: the test, the session or the statement it rests on.
+    on: date | None = None
+    per_kg: ProfilePerKg | None = None  # bike power alone
+    #: "187 bpm": the sport's maximum heart rate as the pipeline selects it, on its heart-rate table. No
+    #: zone is drawn from it, so it stands there with or without an LTHR.
+    max_hr: str | None = None
     note: str | None = None      # how to read the table (basis, pace direction)
     flags: list[ProfileFlag] = Field(default_factory=list)  # age / trust caveats
     unavailable: str | None = None  # why there are no zones, and what would fix it
@@ -1487,19 +1551,19 @@ class ProfileInjury(BaseModel):
 
 
 class ProfilePayload(BaseModel):
-    """Read-only athlete profile: identity, core stats, zones, injuries.
-
-    Assembled from the athlete's own record (``athletes.name``), the profile values the plan
-    store's standing facts declare, the live threshold anchors and the zones computed from them
-    (``traen.pages.dashboard.profile``).
-    """
+    """The athlete's own page (``traen.pages.dashboard.profile``): the goals, the body, the injuries and
+    illnesses, and the Zones tab's tables with the thresholds they are computed from."""
 
     model_config = ConfigDict(extra="forbid")
-    name: str
-    initials: str
-    descriptor: str | None = None
-    bio: list[ProfileStat] = Field(default_factory=list)         # Sex, Age, Height, Weight, RHR, Max HR, HRV
-    core_stats: list[ProfileStat] = Field(default_factory=list)  # FTP, Threshold pace, CSS
+    #: The athlete's day, which "Today" and the weeks to a race are said from.
+    today: date
+    goals: list[ProfileGoal] = Field(default_factory=list)
+    #: Open goals whose content no longer parses, so left out of ``goals``.
+    goals_unreadable: int = 0
+    #: Said when a goal names a threshold and today's could not be read (``_text.THRESHOLDS_UNREADABLE``).
+    thresholds_note: str | None = None
+    body: list[ProfileBodyRow] = Field(default_factory=list)
+    you: str | None = None       # "Female, 37 years, 180 cm"
     zones: list[ProfileZoneScale] = Field(default_factory=list)
     injuries: list[ProfileInjury] = Field(default_factory=list)
 
@@ -1527,25 +1591,6 @@ class PlanDueRow(BaseModel):
     gap_to: date | None = None
 
 
-class PlanMeasureView(BaseModel):
-    """A measure an item names: what it stood at in the item's latest stamp (``then``, on
-    ``then_on``) and, for a threshold only, what the pipeline selects today (``today``, from
-    ``today_on``). An ongoing goal written more than once also has what it began at (``began``, on
-    ``began_on``); its ``then`` counts from there and says so ("6 reps since", "nothing new since"), and its
-    ``today`` is left out where it rests on nothing newer. A value that cannot be printed here is None."""
-
-    model_config = ConfigDict(extra="forbid")
-    label: str
-    began: str | None = None
-    began_on: date | None = None
-    then: str | None = None
-    #: Why ``then`` is empty when the stamp holds a value: "not shown here" (no plain figure).
-    then_note: str | None = None
-    then_on: date | None = None
-    today: str | None = None
-    today_on: date | None = None
-
-
 class PlanPhaseView(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str
@@ -1557,21 +1602,6 @@ class PlanPhaseView(BaseModel):
     purpose: str | None = None
 
 
-class PlanGoalView(BaseModel):
-    """A planned goal: an ``event`` has its day and priority, an ongoing goal the day of its next look."""
-
-    model_config = ConfigDict(extra="forbid")
-    id: str
-    title: str
-    goal_type: GoalType
-    on: date | None = None
-    priority: Literal["A", "B", "C"] | None = None
-    review_on: date | None = None
-    target: str
-    measures: list[PlanMeasureView] = Field(default_factory=list)
-    after_the_fact: bool = False
-
-
 class PlanSeasonView(BaseModel):
     """The timeline's span (``starts_on`` … ``ends_on``, today inside it, an ongoing goal's review never
     counted), the set phases in date order and the planned goals: the events by day, then the ongoing ones."""
@@ -1580,7 +1610,7 @@ class PlanSeasonView(BaseModel):
     starts_on: date
     ends_on: date
     phases: list[PlanPhaseView] = Field(default_factory=list)
-    goals: list[PlanGoalView] = Field(default_factory=list)
+    goals: list[GoalView] = Field(default_factory=list)
 
 
 class PlanWeekView(BaseModel):
@@ -1626,8 +1656,6 @@ class PlanScreenPayload(BaseModel):
     weeks: list[PlanWeekView] = Field(default_factory=list)
     rules: list[PlanRuleView] = Field(default_factory=list)
     unreadable: int = 0
-    #: Said when today's thresholds could not be read (``_text.THRESHOLDS_UNREADABLE``).
-    thresholds_note: str | None = None
 
 
 StepView.model_rebuild()

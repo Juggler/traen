@@ -285,7 +285,7 @@ def test_the_profile_lists_injuries_and_illnesses_each_with_its_end_day():
         i_injury000050=_illness(dt.date(2026, 8, 1), episode_type="injury", site="left calf"),
     )
     with open_session() as s:
-        rows = build_profile_payload(s, as_of=TODAY).injuries
+        rows = build_profile_payload(s, as_of=TODAY, figures={}).injuries
     assert [(r.location, r.kind, r.status, r.onset, r.ended) for r in rows] == [
         ("chest", "illness", "active", "2026-09-27", None),
         ("left calf", "injury", "active", "2026-08-01", None),

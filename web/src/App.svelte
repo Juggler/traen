@@ -476,6 +476,8 @@
   // A phase, a goal or a rule opened from the Plan is read within it: its tab stays the Plan's, and Back returns to
   // the line it was opened from (the phone review of 12-27: it led to Memory's overview, under Profile).
   const inPlan = $derived(mode === "profile" && !!memoryAt && behind?.kind === "mode" && behind.mode === "plan");
+  // A goal opened from the Profile's overview goes back to it, not to Memory's.
+  const fromOverview = $derived(mode === "profile" && !!memoryAt && behind?.kind === "profile" && behind.sub === "overview");
   const beneath = $derived(behind?.kind === "strength" && behind.key ? "Exercise" : titles[mode] ?? "Today");
   const back = $derived(
     activityNav.openKey ? { label: activityMode === "index" ? "Activities" : sessionNav.openId ? "Session" : beneath,
@@ -487,6 +489,7 @@
     : strengthAt === "" ? { label: beneath, onback: backOr(() => (strengthAt = null)) }
     : mode === "profile" && profileSub === "suggest" ? { label: "Settings", onback: () => (profileSub = "settings") }
     : inPlan ? { label: "Plan", onback: () => history.back() }
+    : fromOverview ? { label: "Profile", onback: () => history.back() }
     : mode === "profile" && memoryAt ? { label: "Memory", onback: backToMemory }
     : null
   );

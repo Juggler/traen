@@ -45,7 +45,7 @@ def athlete_id_column(*, primary_key: bool = False) -> Mapped[uuid.UUID]:
 
 
 #: The name ``seed_athlete`` gives an athlete row it creates; ``provision_user`` overwrites it
-#: only when given a name. A reader that shows the name (the Profile) treats it as no name.
+#: only when given a name. A reader of the name (the coach chat) treats it as no name.
 SEED_ATHLETE_NAME = "default"
 
 
@@ -68,7 +68,7 @@ class Athlete(Base):
     timezone: Mapped[str | None] = mapped_column(Text)
     # The athlete's sex, as recorded (the MCP pivot's D2): ONE input of ONE load formula,
     # the weighting of Banister's TRIMP in the HR load, on the sync transform and on the
-    # forecast of an HR-only bout (``traen.transformers.garmin.hr_load_model``), and a row
+    # forecast of an HR-only bout (``traen.transformers.garmin.hr_load_model``), and a word
     # on the dashboard Profile — nothing else (the harness's ``life-stage-boundary`` guard).
     # Migration ``fbecbbc02c79`` copied it verbatim from the season plan's
     # ``athlete_profile.sex``; since then only ``traen athlete set-sex`` writes it. NULL,

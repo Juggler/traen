@@ -6,15 +6,16 @@
   // changes) is that item's entry in Memory, which the line opens.
   // Every text is the plan's own, rendered as text. Orange marks the current phase alone; a state is
   // said in words beside any colour (UX-014), a word, never a chip (DESIGN.md: chips only to choose).
+  // A goal is its name and its day here: what the athlete aims at is on the Profile.
   // Due and open leads with the one thing the athlete does here, the check-ins that wait, and folds
   // the plan's gaps into one line: they are the athlete's Claude's to fill, and the weeks below say
   // which have no role (the design audit of 2026-12-03 found Plan opening on bookkeeping).
-  import { dueState, dueText, goalWhen, hasLine, measureLine, weekFacts } from "../planScreen.js";
+  import { dueState, dueText, goalWhen, hasLine, weekFacts } from "../planScreen.js";
   import { routeHash } from "../routes.js";
   import SeasonLine from "./SeasonLine.svelte";
   import { weekTitle } from "../weekView.js";
   import { dayRange, fmtDate, weekDates } from "../dates.js";
-  import { asLine, capitalised, count, roleLabel } from "../words.js";
+  import { asLine, count, roleLabel } from "../words.js";
 
   let { plan, waiting = 0, ontoday = () => {}, onweek = () => {} } = $props();
 
@@ -117,9 +118,6 @@
                       <span class="ititle">{#if g.on}<svg class="gmark" class:a={g.priority === "A"} viewBox="0 0 12 10" aria-hidden="true"><path d="M6 1 11 9H1z" /></svg>{/if}{g.title}</span>
                       <span class="state tnum">{goalWhen(g)}</span>{@render chevron()}
                     </a>
-                    <p class="sub">{g.on ? "" : `${capitalised(g.goal_type)} · `}Target: {g.target}</p>
-                    {#each g.measures as m, i (i)}<p class="sub tnum">{measureLine(m)}</p>{/each}
-                    {#if g.measures.length && plan.thresholds_note}<p class="sub">{plan.thresholds_note}</p>{/if}
                   </li>
                 {/each}
               </ul>
@@ -216,7 +214,6 @@
   .line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-width: 0; }
   .ititle { font: 600 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; min-width: 0; }
   .body { margin: var(--space-1) 0 0; font: 400 var(--fs-ui)/1.45 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
-  .sub { margin: var(--space-1) 0 0; font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
   .cap { margin: var(--space-2) 0 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .foot { text-align: center; }
   .d, .nums { margin: 0; font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); }

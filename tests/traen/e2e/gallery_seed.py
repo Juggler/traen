@@ -973,8 +973,9 @@ def _seed_stats_evidence(aid, today: dt.date) -> None:
 
 
 def _seed_declared(aid, today: dt.date) -> None:
-    """What the Profile shows above the thresholds since plan-store package 5: the athlete's declared
-    descriptor and weight, standing facts (``FactFormat.declares``), one dated, one undated. Made-up."""
+    """What the athlete said of themselves, standing facts (``FactFormat.declares``): the height and the day of birth
+    the Profile's "You" line reads, a weight with no day, which stands there until one is measured, and a descriptor,
+    which only Memory shows. Made-up."""
     from tests.traen.plan_items.seed import seed_item
 
     said = (today - dt.timedelta(days=40)).isoformat()
@@ -982,6 +983,9 @@ def _seed_declared(aid, today: dt.date) -> None:
     with use_athlete(aid), open_session() as s:
         seed_item(s, "i_galdescr0001", {**fact, "said_on": said, "declares": {
             "name": "descriptor", "value": "Age-group triathlete, an evaluation seed"}})
+        seed_item(s, "i_galheight001", {**fact, "said_on": said, "declares": {"name": "height_cm", "value": 171}})
+        seed_item(s, "i_galborn00001", {**fact, "said_on": said,
+                                        "declares": {"name": "born_on", "value": "1987-03-14"}})
         seed_item(s, "i_galweight001", {**fact, "said_on": "not stated",
                                         "declares": {"name": "weight_kg", "value": 70}})
         s.commit()

@@ -189,7 +189,7 @@ def declared_weight(session: Session) -> DeclaredWeight | None:
 
 def w_per_kg_text(ratio: float) -> str:
     """A W/kg as every reader prints it: two decimals, the precision power-profile tables quote
-    ("3.87 W/kg"), on the Profile, the Plan page and the brief alike."""
+    ("3.87 W/kg"), on the zone tables, the goals and the brief alike."""
     return f"{ratio:.2f} W/kg"
 
 

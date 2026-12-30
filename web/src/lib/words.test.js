@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { asLine, athleteNotes, count, displayTitle, roleLabel, rowTitle, withoutIds } from "./words.js";
+import { asLine, athleteNotes, count, displayTitle, roleLabel, rowTitle, unbroken, withoutIds } from "./words.js";
 
 describe("displayTitle", () => {
   test("strips plan codenames and AM/PM halves", () => {
@@ -46,6 +46,15 @@ describe("count", () => {
     expect(count(1, "session")).toBe("1 session");
     expect(count(3, "session")).toBe("3 sessions");
     expect(count(2, "new activity", "new activities")).toBe("2 new activities");
+  });
+});
+
+describe("unbroken", () => {
+  test("keeps a number with what it counts, and lets the rest break", () => {
+    expect(unbroken("4 reps at the start")).toBe("4\u00a0reps at the start");
+    expect(unbroken(", was 268 W on 12 Nov")).toBe(", was 268\u00a0W on 12\u00a0Nov");
+    expect(unbroken("no figure yet")).toBe("no figure yet");
+    expect(unbroken(null)).toBe("");
   });
 });
 
