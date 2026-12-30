@@ -111,9 +111,10 @@ _HR_FAULTS = frozenset({"hr_spike", "hr_dropout"})
 #: Why a figure is missing or weak, one sentence each. ``{n}`` is the count the caller fills.
 _GAPS: dict[str, str] = {
     "no_recording": "No recording: a ticked session carries the plan's own minutes.",
+    "totals_only": "No recording: only the session's totals are known, as for one typed into Garmin Connect.",
     "recording_flagged": "This recording was flagged as wrong.",
     "no_interval_analysis": "The recording holds no detail to find the planned reps in.",
-    "no_reps_found": "The planned reps could not be found in the recording. That does not show they were skipped.",
+    "no_reps_found": "The planned reps were not told apart in the recording. That does not show they were skipped.",
     "reps_not_found": "{n} of the planned reps could not be found in the recording. That does not show they were "
                       "skipped.",
     "reps_not_run": "The watch stepped through the workout, and {n} of the planned reps are not among its steps.",
@@ -225,7 +226,7 @@ class _KeyPart:
         strength: list[str] = []
         reps: _Reps | None = None
         if not self.recorded and not (i.sport == SportType.STRENGTH.value or i.activity.interval_analysis):
-            self.gap("no_recording")
+            self.gap("totals_only" if i.activity.data_tier == "volume_only" else "no_recording")
         if self.recorded and athlete_flagged(i.activity.anomalies):
             self.gap("recording_flagged")
             self.read_whole = False
@@ -307,7 +308,8 @@ class _KeyPart:
         if not adherence.get("applicable"):
             self.read_whole = False
             if self.recorded:
-                self.gap("no_interval_analysis" if not analysis else "no_reps_found")
+                # A second-by-second recording has no analysis too: of a swim, or where under two efforts stood out.
+                self.gap("no_reps_found" if analysis or i.activity.data_tier == "full" else "no_interval_analysis")
             return None
         try:
             comparisons = [BoutComparison.model_validate(c) for c in adherence.get("bout_comparisons") or []]
