@@ -6,8 +6,9 @@ plugin: ``/mcp`` (``traen.app.mcp``), behind the app's own OAuth sign-in, publis
 tool and nothing else, and runs each call through ``traen.app.mcp.toolspec.build_specs`` as the
 ``mcp`` surface. The in-app coach chat (``traen.chat``, back on the owner's word of 2026-12-19, D298) runs
 in this process: its routes are ``traen.app.coach_api`` and its runtime lives for the app's lifetime. The app
-makes four server-side model calls: the swim parse and the shoe pick (``traen.shoes.pick_job``) as detached
-work, the coach chat's turns, and the check of its weekly review (``traen.chat.check``).
+makes five server-side model calls: the swim parse, the shoe pick (``traen.shoes.pick_job``) and the second opinion
+(``traen.opinion.runner``) as detached work, the coach chat's turns, and the check of its weekly review
+(``traen.chat.check``).
 """
 
 from __future__ import annotations
@@ -284,6 +285,7 @@ def build_app():
     # keeps doing so; at shutdown, hand in-flight parses back as `queued` rows for
     # the next boot to pick up. The shoe pick's sweep: started at boot (it sweeps at once,
     # then every few minutes), stopped at shutdown, handing a job it held back as queued.
+    # The second opinions' runner: likewise, and told of each new one as a tool asks for it.
     import asyncio
     from contextlib import asynccontextmanager
 
@@ -292,6 +294,7 @@ def build_app():
     from traen.app.page_rebuilder import start_page_rebuilder
     from traen.chat.runtime import ChatRuntime
     from traen.interactions import swim_jobs as _swim_jobs
+    from traen.opinion.runner import OpinionRunner
     from traen.shoes.pick_job import SHOE_PICKS
 
     # /mcp's stateless sessions run in a task group for the app's lifetime.
@@ -315,16 +318,19 @@ def build_app():
         chat = ChatRuntime()
         app_.state.chat = chat
         await chat.start()
+        opinions = OpinionRunner()
+        opinions.start()
         try:
             async with mcp_surface.run():
                 yield
         finally:
+            opinions.stop_waiting()  # first: a turn that waits for one holds the chat's close
             await chat.close()
             if rebuilder is not None:
                 rebuilder.stop()
-            # Both queues interrupted at once, then both waited for: each may wait out its timeout
+            # The queues interrupted at once, then all waited for: each may wait out its timeout
             # for a call in flight, and one after the other the second began only when the first ended.
-            await asyncio.gather(SHOE_PICKS.shutdown(), _swim_jobs.JOBS.shutdown())
+            await asyncio.gather(SHOE_PICKS.shutdown(), _swim_jobs.JOBS.shutdown(), opinions.shutdown())
 
     app = FastAPI(title="traen", lifespan=_lifespan)
     app.add_exception_handler(RequestValidationError, invalid_request_response)

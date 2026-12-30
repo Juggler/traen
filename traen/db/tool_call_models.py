@@ -21,8 +21,9 @@ TOOL_NAME_PATTERN = "^[a-z][a-z0-9_]{0,79}$"
 #: read-before-write gate's (``traen.app.tools.plan_gate``; ``traen.app.mcp.calls.outcome_of``).
 TOOL_CALL_OUTCOMES = ("ok", "refused", "refused_no_brief", "refused_stale_brief", "error")
 #: Who called (``ck_tool_call_caller``): the plugin at ``/mcp``, ``traen tool`` on the command line, the in-app
-#: coach (``traen.chat``), or the reader that checks its weekly review (``traen.chat.check``).
-TOOL_CALL_CALLERS = ("mcp", "cli", "coach", "check")
+#: coach (``traen.chat``), the reader that checks its weekly review (``traen.chat.check``), or the reader that gives a
+#: second opinion (``traen.opinion``).
+TOOL_CALL_CALLERS = ("mcp", "cli", "coach", "check", "opinion")
 #: The client, from a closed list derived from its User-Agent (``ck_tool_call_client_family``;
 #: the mapping is ``traen.app.mcp.calls._FAMILY_MARKERS``).
 TOOL_CALL_CLIENT_FAMILIES = ("claude-ai", "claude-code", "chatgpt", "other")

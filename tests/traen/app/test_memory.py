@@ -21,6 +21,7 @@ from traen.db.coach_models import PlanSession, PlanWeek, new_write_id
 from traen.db.context import DEFAULT_ATHLETE_ID, use_athlete
 from traen.db.interactions_models import Answer, Question
 from traen.db.plan_item_models import PlanItemRevision
+from traen.db.second_opinion_models import SecondOpinion
 from traen.db.session import session_scope
 from traen.pages.dashboard.cited import ID_TOKEN
 from traen.schemas.plan_items import ITEM_FORMATS, canonical, parse_item
@@ -420,3 +421,79 @@ def test_the_route_serves_the_athletes_own_memory(engine, monkeypatch):
         monkeypatch.setenv("DEV_SUBJECT", "bob-memory@example.com")
         theirs = client.get("/api/memory")
         assert theirs.json()["entries"] == [] and theirs.json()["changes"] == [] and "Alice" not in theirs.text
+
+
+def _seed_opinion(session, opinion_id: str, *, starts: dt.date, days: int, **values) -> None:
+    row = {"caller": "coach", "decision": "block", "status": "done", "model": "anthropic:claude-opus-5-6",
+           "asked": {"draft": "SAYS draft", "told": "SAYS told", "reasons": "SAYS reasons"}, **values}
+    session.add(SecondOpinion(id=opinion_id, starts_on=starts, ends_on=starts + dt.timedelta(days=days), **row))
+
+
+def test_a_second_opinion_shows_every_point_and_what_the_coach_did(mine):
+    """What was asked, what the reader said and what came of it, nothing left out: every text stored with one reaches
+    the screen, and an id in it reads as what it names."""
+    point = {"stake": "SAYS stake", "smallest_change": "SAYS change", "watch": "SAYS watch.", "watch_by": "2026-12-09",
+             "dose": "SAYS dose", "evidence": "SAYS theme (Strong)", "withdrawn_because": None}
+    report = {"own_view": {"stands": "SAYS stands", "aim": "SAYS aim", "load": "SAYS load", "key_sessions": "SAYS key",
+                           "unknown": ["SAYS unknown"]},
+              "points": [{"n": 1, "weight": "material", "test": "limit", "about": "SAYS first",
+                          "read": "SAYS the rule i_rulenohills0", **point},
+                         {"n": 2, "weight": "choice", "test": None, "about": "SAYS second", "read": "x", **point},
+                         {"n": 3, "weight": "material", "test": "date", "about": "SAYS third", "read": "x", **point,
+                          "withdrawn_because": "fact: SAYS settled"}],
+              "reasons_read": True, "checked": ["SAYS checked"], "not_verified": ["SAYS unverified"]}
+    answers = [{"point": 1, "did": "changed", "why": "SAYS earlier", "at": "2026-11-20T09:00:00+00:00", "by": "coach"},
+               {"point": 1, "did": "kept", "why": "SAYS why", "at": "2026-11-21T09:00:00+00:00", "by": "coach"}]
+    with session_scope(mine) as session:
+        seed_item(session, "i_rulenohills0", {**MINIMAL["rule"], "title": "No hills"})
+        _seed_opinion(session, "o_1", starts=TODAY, days=28, report=report, answers=answers, material=1, choices=1,
+                      withdrawn=1, kept=1)
+    entry = _entry(_read(mine), "o_1")
+    assert (entry.title, entry.body, entry.state, entry.in_use) == (
+        "A training block", "1 problem raised, 1 other way to do it", "1 not answered", True)
+    assert (entry.on, entry.until) == (TODAY, TODAY + dt.timedelta(days=28))
+    point_labels = ["Rests on", "At stake", "Could change", "Watch for", "Your coach"]
+    assert [f.label for f in entry.fields] == [
+        "Problem raised", *point_labels, "Another way", *point_labels, "Settled", "Its own view", "Would ask",
+        "Checked", "Could not check", "Asked by", "The draft", "The reasons", "Passed on", "Read by"]
+    said = [f.text for f in entry.fields]
+    assert said[1].startswith("SAYS the rule “No hills”") and said[4] == "SAYS watch, by Wed 9 Dec"
+    assert (said[5], said[11]) == ("Kept the plan: SAYS why", "No answer yet")
+    shown = "\n".join(f.text for f in entry.fields)
+    for text in re.findall(r"SAYS \w+", json.dumps([report, answers[1], "SAYS draft", "SAYS told", "SAYS reasons"])):
+        assert text in shown, text
+
+
+def _said(**over) -> dict:
+    return {"n": 1, "weight": "choice", "test": None, "about": "x", "read": "x", "stake": "x", **over}
+
+
+NO_POINTS = {"own_view": {"stands": "x", "aim": "", "load": "", "key_sessions": "", "unknown": []}, "points": [],
+             "checked": [], "not_verified": []}
+
+
+@pytest.mark.parametrize(("points", "body", "first"), [
+    ([_said(short_of="it names no test")], "1 weaker point", "Weaker point"),
+    # Settled by the reasons is not the same as nothing raised.
+    ([_said(withdrawn_because="fact: x")], "All it raised was settled by your coach's reasons", "Settled"),
+])
+def test_a_second_opinion_says_no_more_than_was_raised(mine, points, body, first):
+    with session_scope(mine) as session:
+        _seed_opinion(session, "o_1", starts=TODAY, days=20, report={**NO_POINTS, "points": points})
+    entry = _entry(_read(mine), "o_1")
+    assert (entry.body, entry.fields[0].label) == (body, first)
+    assert entry.fields[-1].text.endswith("It can be wrong.")
+
+
+@pytest.mark.parametrize(("values", "body", "labels"), [
+    ({"status": "queued"}, "Waiting to be read", ["Asked by", "The draft", "The reasons", "Passed on", "Read by"]),
+    ({"status": "failed", "error": "internal"},
+     "It could not be finished. Your coach goes on without it.", None),
+    ({"status": "done", "report": NO_POINTS}, "No problem raised", None),
+])
+def test_a_second_opinion_without_points_says_how_it_ended(mine, values, body, labels):
+    with session_scope(mine) as session:
+        _seed_opinion(session, "o_1", starts=TODAY - dt.timedelta(days=30), days=20, **values)
+    entry = _entry(_read(mine), "o_1")
+    assert (entry.body, entry.state, entry.in_use) == (body, None, False)  # its days are over
+    assert labels is None or [f.label for f in entry.fields] == labels

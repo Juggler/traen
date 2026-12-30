@@ -29,8 +29,9 @@
    each with no assessment, and what its coach judged of the others;
 8. **this ISO week and the next** (:func:`weeks_now_and_next`): each week item's intent and the fact
    windows over them (:func:`facts_in_window`); their role, hours and numbers are parts 2's and 3's;
-9. **the rest**: open hypotheses (:func:`open_hypotheses`), what falls due in the next 14 days, the
-   drift list (:func:`drift_list`: one finding a line, its kind first, at most ``DRIFT_SHOWN`` and
+9. **the rest**: open hypotheses (:func:`open_hypotheses`), what falls due in the next 14 days, what a
+   second opinion still asks (:func:`opinion_lines`, only when one does, and never told to the reader that
+   writes one), the drift list (:func:`drift_list`: one finding a line, its kind first, at most ``DRIFT_SHOWN`` and
    the rest counted per kind; what each kind means and what resolves it is the contract's "Drift")
    and the last ten changes (:func:`last_changes`);
 10. **the index**: one line per open item not shown above, the latest reviews, then the history
@@ -93,8 +94,10 @@ from sqlalchemy.orm import Session
 from traen.analytics.weight_measures import w_per_kg_text
 from traen.db.coach_models import PlanRevision, PlanSession
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
+from traen.db.second_opinion_models import OPINION_READER
 from traen.db.tool_call_models import ToolCall
 from traen.interactions.input_log import INPUT_SLACK, input_mark, inputs_since
+from traen.plan import opinions
 from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday, week_span
 from traen.plan.goal_progress import (
     Began,
@@ -206,6 +209,8 @@ INDEX_CUT = "index to its counts"
 INDEX_NEWEST = "index to its newest lines"
 #: The key sessions' cut: their first line alone, which counts them and names each with no assessment.
 KEY_CUT = "key sessions to their count"
+#: The cut that shortens what the second opinions still ask (:func:`opinion_lines`); second_opinion reads each whole.
+OPINIONS_CUT = "second opinions to one line"
 #: The cuts, in the order they are made over the budget: from the end inward, the index (part 10) first,
 #: since plan_items lists it again by kind, while the goals, the phase's method and the weeks are what
 #: a plan is written from. What holds now keeps its line through that cut (:func:`_always_listed`;
@@ -214,6 +219,7 @@ CUT_ORDER = (
     INDEX_CUT,
     "changes to one line",
     "drift list to its first findings",
+    OPINIONS_CUT,
     "hypotheses to one line each",
     KEY_CUT,
     "weeks to their item ids",
@@ -618,6 +624,26 @@ def due_lines(ctx: _Context) -> list[str]:
     lines = [_clip(line) for _, _, line in sorted(dated)]
     lines += [_clip(line) for _, _, line in sorted(undated)]
     return lines
+
+
+#: The most points the second opinions' part lists, a line each.
+OPINION_LINES = 6
+
+
+def opinion_lines(ctx: _Context) -> list[str]:
+    """What a second opinion still asks of the coach (``traen.plan.opinions``): one line that counts it, then the points
+    nobody answered, a line per opinion, and for each point the plan did not take whole, what the reader said to watch
+    for and by when. Nothing when nothing is asked."""
+    unanswered, watches = opinions.still_open(ctx.session, ctx.today)
+    if not unanswered and not watches:
+        return []
+    lines = [f"{o.opinion_id} on the {o.decision} from {o.starts_on.isoformat()} · "
+             f"no answer to point {', '.join(map(str, o.points))}" for o in unanswered]
+    lines += [f"by {w.by.isoformat()} {w.opinion_id} point {w.point}, {w.did} · watch for: {_one_line(w.watch)}"
+              for w in watches]
+    counted = f"{sum(len(o.points) for o in unanswered)} points without an answer, {len(watches)} to watch"
+    return [f"{counted}; second_opinion(id) returns each whole",
+            *(_clip(line, 2 * LINE_MAX) for line in lines[:OPINION_LINES])]
 
 
 #: The days of answers a check-in's line carries: today and the six days before it, as the prior-week item
@@ -1455,8 +1481,12 @@ def build_brief(
     key = read_part(session, today, key_reader, name="key sessions", unread=KEY_UNREAD)
     key_line = _section(KEY_HEADING, key[:1])
     unread = dose == [DOSE_UNREAD] and block == [BLOCK_UNREAD]
+    second = [] if caller == OPINION_READER else opinion_lines(ctx)
     left_out = LEFT_OUT_UNREAD if unread else LEFT_OUT
     left_out_kept = LEFT_OUT_KEPT_AIMS_UNREAD if unread else LEFT_OUT_KEPT_AIMS
+    if second:  # named where there is one to leave out
+        left_out, left_out_kept = (
+            said.replace("drift,", "second opinions, drift,") for said in (left_out, left_out_kept))
     due = due_lines(ctx)
     check_ins = check_in_lines(ctx)
     held = rules_in_force(ctx) + open_episodes(ctx)
@@ -1524,6 +1554,7 @@ def build_brief(
             _section("open hypotheses", part("hypotheses", cuts)),
             _section(f"due in the next {COMING_DAYS} days",
                      _coming_lines(coming_rows, whole=shown_never_cut, in_full=printed_in_full(cuts))),
+            *([_section("second opinions", second[:1] if OPINIONS_CUT in cuts else second)] if second else []),
             _section("drift", drift_list(drift, cut="drift list to its first findings" in cuts) if drift else []),
             _section("last changes", [f"{len(changes)} changes, newest {changes[0].split(' ')[1]}"] if changes and
                      "changes to one line" in cuts else changes),

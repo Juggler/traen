@@ -98,6 +98,7 @@ UNREAD_TABLES = {
     "athlete_inputs": "when the athlete gave input in the app (the brief token's input mark)",
     "push_subscriptions": "the athlete's push devices",
     "questions": "check-ins (/api/state)",
+    "second_opinions": "the second opinions on a block, a taper or a return (/api/memory)",
     "session_comments": "session comments (/api/state)",
     "session_timers": "session clocks (/api/state)",
     "shoe_pick_jobs": "the shoe pick's queue (the pick itself lands in session_shoes)",

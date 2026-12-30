@@ -63,6 +63,8 @@ LABELS = {
     "plan_week": "Reading the plan",
     "plan_session": "Reading a session",
     "plan_audit": "Checking the plan",
+    "ask_second_opinion": "Asking for a second opinion",
+    "second_opinion": "Reading the second opinion",
     "put_sessions": "Updating the plan",
     "plan_history": "Reading the plan's history",
     "plan_revert": "Undoing a plan change",

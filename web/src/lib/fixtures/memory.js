@@ -26,6 +26,11 @@ export const fullMemory = () => ({
     entry("i_new", "of_a_new_kind", "Something new"),
     entry("q_1", "check_in", "How is the calf?", { on: "2026-11-10", until: "2026-11-30", changed: null,
       answers: Array.from({ length: 9 }, (_, i) => ({ on: `2026-11-${20 - i}`, text: String(i) })) }),
+    entry("o_1", "second_opinion", "A training block", { body: "1 problem raised, 1 other way to do it", state: "1 not answered",
+      on: "2026-11-23", until: "2026-12-20", changed: null,
+      fields: [field("Problem raised", "Two hard runs in week 2"), field("Watch for", "Morning stiffness, by Wed 9 Dec"),
+        field("Your coach", "Kept the plan: The rule ended."), field("Another way", "Threshold before VO2max"),
+        field("Your coach", "No answer yet"), field("Read by", "An AI model that had not seen the conversation. It can be wrong.")] }),
   ],
   changes: [
     { on: "2026-11-21", author: "In-app coach", item_id: "i_rule", label: "No downhill run repeats", reason: "The review moved.",

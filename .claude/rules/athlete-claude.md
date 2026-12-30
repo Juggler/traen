@@ -13,7 +13,7 @@ paths:
 The athlete installs the plugin from this repository's marketplace (`.claude-plugin/`) and signs in with
 the app's own OAuth. A release raises `version` there and in `plugins/traen/.claude-plugin/plugin.json`.
 
-- `/mcp` publishes exactly `ALL_TOOLS` (`traen/app/tools/__init__.py`, the core 33) and serves one
+- `/mcp` publishes exactly `ALL_TOOLS` (`traen/app/tools/__init__.py`, the core 35) and serves one
   document, the Structured Authoring Contract (`docs/mcp/authoring-contract.md`, via
   `read_authoring_contract`). `OPTIONAL_TOOLS` (9) are implemented, tested and unpublished; publishing one
   means moving it alone into `ALL_TOOLS`. Registering a tool: that module's docstring.

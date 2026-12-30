@@ -6,10 +6,9 @@ it does not go back over its own words. So once a review is answered, and before
 
 1. **Claim** (:func:`claim`): the review's turn goes from no ``check_status`` to ``running`` in one conditional
    update, so two processes (a deploy's overlap) never both check it.
-2. **Read** (:func:`_read`): a tool loop of its own (consumer ``coach:check``) is sent :data:`SYSTEM`, the review as
-   the athlete reads it and the ids of what the coach wrote to the plan in the same turn. It has traen's read tools,
-   recorded under a caller of their own so they never look like the coach's, and answers with a :class:`Report`. It
-   gets nothing of the chat and can change nothing.
+2. **Read** (:func:`_read`): a reading of its own (``traen.chat.reading``, consumer ``coach:check``) is sent
+   :data:`SYSTEM`, the review as the athlete reads it and the ids of what the coach wrote to the plan in the same
+   turn, and answers with a :class:`Report`.
 3. **Settle** (:func:`settle`): ``clean``; ``failed`` with a code (the monthly cap, which starts no reading, among
    them), the review left as it is; or ``found``: the findings go to the coach as one ``check`` message that starts
    an ordinary turn (:func:`message`), stored in the transaction that settles the row, so the compaction cannot slip
@@ -33,17 +32,14 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal, NamedTuple
 
 import structlog
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select, update
 
-from traen.app import tools as app_tools
-from traen.app.mcp.toolspec import ToolSpec, build_specs
-from traen.chat import cap, display, review, store
-from traen.chat.request import CACHE
+from traen.app.mcp.toolspec import ToolSpec
+from traen.chat import cap, display, reading, review, store
 from traen.config import TraenSettings
 from traen.db.coach_chat_models import SCHEDULED_KINDS, CoachMessage, CoachThread, CoachTurn
 from traen.job_queue import login_of
-from traen.llm.accounting import tracked_chat
 from traen.llm.drivers import ChatCallFailed
 from traen.notifications.dispatch import clip
 from traen.plan.dates import weekday_name
@@ -117,6 +113,9 @@ SCHEMA: dict[str, Any] = {
     "required": ["checked", "findings"],
     "additionalProperties": False,
 }
+
+#: What every request of a check holds beside its messages.
+SHAPE = reading.Shape(CONSUMER, SYSTEM, SCHEMA)
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -247,90 +246,26 @@ def prepare(s, athlete_id: uuid.UUID, turn_id: uuid.UUID, *, now: dt.datetime) -
 
 
 def read_tools(subject: str) -> dict[str, ToolSpec]:
-    """The reader's tools: every published one that changes nothing, less ``read_authoring_contract`` (how to
-    write a plan, and long)."""
-    names = {name for name, fn in app_tools.iter_tools() if app_tools.is_read_only(fn)} - {"read_authoring_contract"}
-    return {spec.name: spec for spec in build_specs(subject, caller=CHECK_CALLER, allow=names)}
+    """The reader's tools (``reading.read_tools``), under this check's own caller."""
+    return reading.read_tools(subject, CHECK_CALLER)
 
 
 def check_request(tools: dict[str, ToolSpec], messages: list[dict[str, Any]], *, effort: str,
                   max_tokens: int) -> dict[str, Any]:
-    """One request of a check, written whole; ``traen chat probe`` sends the same. Generally available fields only,
-    no beta. The cache is the chat's 1-hour one because ``traen.llm.pricing`` prices this model's writes at that
-    rate alone."""
-    return {
-        "max_tokens": max_tokens,
-        "system": [{"type": "text", "text": SYSTEM, "cache_control": CACHE}],
-        "messages": messages,
-        "thinking": {"type": "adaptive"},
-        "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": SCHEMA}},
-        "cache_control": CACHE,
-        "tools": [{"name": t.name, "description": t.description, "input_schema": t.json_schema}
-                  for t in tools.values()],
-    }
-
-
-# ── the reader's rounds ───────────────────────────────────────────────────────────────────────────────────────
-#: The codes of a reply that ended and holds no report: it is discarded, and the same request sent once more.
-SENT_AGAIN = ("schema_enforcement_failed", "empty_reply", "invalid_reply")
+    """One request of a check, written whole; ``traen chat probe`` sends the same."""
+    return reading.request(SHAPE, tools, messages, effort=effort, max_tokens=max_tokens)
 
 
 def read_report(result) -> Report | str:
-    """The report in a reply (its last text block), or the code of why it holds none."""
-    if result.stop_reason != "end_turn":
-        return (result.stop_reason or "empty_reply")[:40]
-    texts = [b["text"] for b in result.content if b["type"] == "text"]
-    if not texts:
-        return "empty_reply"
-    try:
-        return Report.model_validate_json(texts[-1])
-    except ValidationError:
-        return "invalid_reply"
-
-
-async def _answer(tools: dict[str, ToolSpec], call: dict[str, Any]) -> dict[str, Any]:
-    """Run one call of the reader's. A tool it was not given is an error it reads, whatever that name does elsewhere."""
-    tool, arguments = tools.get(call["name"]), call["input"]
-    if tool is None:
-        text, is_error = f"ERROR: there is no tool {call['name']!r} here: this check only reads.", True
-    elif not isinstance(arguments, dict):
-        text, is_error = f"ERROR: {tool.name} takes an object of arguments.", True
-    else:
-        outcome = await tool.handler(arguments)
-        text, is_error = outcome.output, outcome.is_error
-    result = {"type": "tool_result", "tool_use_id": call["id"], "content": text}
-    return {**result, "is_error": True} if is_error else result
+    """The report in a reply, or the code of why it holds none."""
+    return reading.read_answer(result, Report)
 
 
 async def _read(subject: str, asked: str, *, settings: TraenSettings, client: Any, stop: asyncio.Event) -> Report | str:
-    """The reader's rounds: its report, or the code of what kept it from one. ``stop`` is set at the time limit."""
-    tools = read_tools(subject)
-    messages: list[dict[str, Any]] = [{"role": "user", "content": [{"type": "text", "text": asked}]}]
-    sent_again = False
-    for _ in range(MAX_REQUESTS):
-        if stop.is_set():
-            return "time_limit"
-        result = await tracked_chat(
-            consumer=CONSUMER, subject=subject, model_ref=settings.coach_model, effort=settings.coach_effort,
-            request=check_request(tools, messages, effort=settings.coach_effort, max_tokens=settings.coach_max_tokens),
-            on_event=_ignore, stop=stop, client=client)
-        if result.stopped:
-            return "time_limit"
-        if result.stop_reason == "tool_use":
-            calls = [b for b in result.content if b["type"] == "tool_use"]
-            answers = [await _answer(tools, call) for call in calls if not stop.is_set()]
-            messages = [*messages, {"role": "assistant", "content": result.content},
-                        {"role": "user", "content": answers}]
-            continue
-        report = read_report(result)
-        if report not in SENT_AGAIN or sent_again:
-            return report
-        sent_again = True
-    return "too_many_requests"
-
-
-async def _ignore(_event: dict[str, Any]) -> None:
-    return None
+    """The reader's report, or the code of what kept it from one. ``stop`` is set at the time limit."""
+    reader = reading.Reading(subject=subject, shape=SHAPE, tools=read_tools(subject), settings=settings, client=client,
+                             stop=stop, max_requests=MAX_REQUESTS)
+    return await reader.ask(asked, Report)
 
 
 # ── what the coach is told ────────────────────────────────────────────────────────────────────────────────────

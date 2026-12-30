@@ -62,6 +62,11 @@ PER_TOOL_CAPS: dict[str, int] = {
     "record_estimate": 1_600,
     # What a candidate state is and why resting HR does not confirm it, said in full (D315): 1,065.
     "wellness": 1_100,
+    # The second opinion (roadmap idea 22). Asking has six fields that only their descriptions keep apart: the draft
+    # without its reasons, the reasons, and what the athlete said. Reading says what a point's two weights mean and that
+    # the decision stays the coach's, and carries the answers' schema. 1,596 and 1,386 measured.
+    "ask_second_opinion": 1_600,
+    "second_opinion": 1_400,
 }
 
 

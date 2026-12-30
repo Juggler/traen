@@ -43,7 +43,7 @@ class MemoryEntry(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     id: str
-    #: An item's kind as the store spells it, or ``check_in`` or ``conversation``.
+    #: An item's kind as the store spells it, or ``check_in``, ``second_opinion`` or ``conversation``.
     kind: str
     title: str
     body: str | None = None

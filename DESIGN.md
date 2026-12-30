@@ -225,7 +225,8 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
   a kind, the kinds in the order an athlete asks about them (goals, rules, injuries, their own words) and the
   changes last; a card shows its first three and links to the rest, what no longer counts folded under it. A
   row is a title, two lines of its text and its day, and opens in place to every field that says something,
-  whom it was said by, what it names and what names it. The search reads every text and shows where the word
+  whom it was said by, what it names and what names it. A second opinion's row says how many problems it raised and
+  other ways it named, never that the plan is sound, and how many wait for the coach's answer; open, each point is followed by what the coach did. The search reads every text and shows where the word
   stands. Two columns from a 900 px window, each cut where the two are nearest one height, the order down them
   the phone's.
 - **Strength** (Stats' Strength card, a row an exercise: its last sets, and "≈" before a rep max, since that one is

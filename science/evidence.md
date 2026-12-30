@@ -3938,3 +3938,98 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** two trials, abstracts only, in people new to lifting
 - **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
 - **Used in:** `plugins/traen/skills/training-evidence/references/ongoing-goals.md`; **Status:** current
+
+### E-S329: No study measures how far endurance coaches agree when prescribing for one athlete; neighbours differ
+- **Claim:** none was found on 2026-12-30. 53 cardiac-rehabilitation clinicians prescribing for the same five
+  patients: median (IQR) 83 (13) % of peak heart rate, 4 (2) days a week, 45 (18) min, 12 (18) weeks. 464 sports
+  clinicians' return-to-activity advice on five vignettes varied by profession and case. Ten strength coaches rating
+  the same AI plans: Fleiss' kappa -0.051 to 0.001; 32 swim experts rating warm-up and cool-down plans: single-rater
+  ICC 0.77, item-level alpha 0.55. Twelve world-class Norwegian coaches shared principles and differed by sport in
+  volume, frequency and intensity.
+- **Source:** [Hansen 2018](sources/hansen-2018-exercise-prescription-variance.md), [Mazer
+  2010](sources/mazer-2010-return-to-activity-vignettes.md), [Havers
+  2025](sources/havers-2025-ai-strength-plans-coach-ratings.md), [Zhao
+  2026](sources/zhao-2026-ai-swim-plans-expert-ratings.md), [Sandbakk
+  2025](sources/sandbakk-2025-norwegian-world-class-coaches.md)
+- **Strength:** surveys and rating studies in other populations; none for endurance coaches
+- **Checked:** 2026-12-30, by sport-science-reviewer, the second reading of a plan change (pre; post 2026-12-30)
+- **Used in:** `traen/opinion/reader.py` (the rule's split between `material` and `choice`); **Status:** current
+
+### E-S330: A second opinion often differs from the first; whether it is better is mostly unknown
+- **Claim:** patient-initiated second opinions usually confirm the first, and brought a major change in diagnosis,
+  treatment or prognosis in 10-62 % of cases, more often in treatment than in diagnosis; in oncology 12-69 % changed.
+  Accuracy on follow-up is generally unknown and outcome data are missing. None is in coaching.
+- **Source:** [Payne 2014](sources/payne-2014-second-opinions.md), [Ruetters
+  2016](sources/ruetters-2016-second-opinion-oncology.md)
+- **Strength:** two systematic reviews of few, mixed studies (abstracts only)
+- **Checked:** 2026-12-30, by sport-science-reviewer, the second reading of a plan change (pre; post 2026-12-30)
+- **Used in:** `traen/app/tools/opinions.py` and `traen/app/memory.py` (both say the reader can be wrong);
+  **Status:** current
+
+### E-S331: A judge who sees the first answer moves towards it; judging first lowers that, in people with no gain shown
+- **Claim:** in 1,119,191 screened women a second reader who saw the first reader's recall was likelier to recall too;
+  blinded, recall was lower (OR 0.923, 0.864-0.986) with no clear change in cancers found (1.029, 0.970-1.089). 19
+  veterinary radiologists: with the AI shown first, 71 % of its flags were adopted against 65 % when they judged first
+  (P 0.07); accuracy 91 and 90 %; those who judged first revised 5 % of their disagreements. People move 32-48 % of
+  the way towards advice, by how good they think the adviser is. A language model judging school maths passed 71.9 % of
+  wrong answers, and 1.2 % when it answered first itself.
+- **Source:** [Cooper 2022](sources/cooper-2022-blinding-second-reader.md), [Fogliato
+  2022](sources/fogliato-2022-who-goes-first.md), [Bailey 2023](sources/bailey-2023-weight-of-advice.md),
+  [Zhou 2026](sources/zhou-2026-judge-answers-first.md)
+- **Strength:** one large observational cohort and a meta-analysis (abstracts), one small experiment, one preprint on
+  questions with a checkable answer (abstract); none in coaching
+- **Checked:** 2026-12-30, by sport-science-reviewer, the second reading of a plan change (pre; post 2026-12-30)
+- **Used in:** `traen/opinion/reader.py` (the blind first step); **Status:** current
+
+### E-S332: A second model run is not an independent opinion, and a model gives way to a reasoned rebuttal
+- **Claim:** nine frontier models from seven families carried about two independent votes' worth of information. Eight
+  models that had answered correctly switched to a wrong answer 45.2 % of the time on average when the rebuttal
+  carried full reasoning and 16.4 % when it gave the answer alone; most switched more in a follow-up turn than when
+  judging both answers side by side. So the reader is never called independent, and withdraws a point only for a named
+  fact, record or finding.
+- **Source:** [Kohli 2026](sources/kohli-2026-nine-judges-two-votes.md), [Kim & Khashabi
+  2025](sources/kim-2025-llm-sycophancy-rebuttal.md); E-S306
+- **Strength:** two studies on benchmark questions, none on training plans; the withdrawal rule is judgement
+- **Checked:** 2026-12-30, by sport-science-reviewer, the second reading of a plan change (pre; post 2026-12-30)
+- **Used in:** `traen/opinion/reader.py` (the third step's text), `traen/opinion/report.py` (what a withdrawn point
+  states); **Status:** current
+
+### E-S333: What makes a difference between two plans material is traen's own convention
+- **Claim:** no source defines it. What bounds the tests: weekly change did not separate injury rates (E-S20, E-S194),
+  so no percentage is a reason; a run over 10 % beyond the 30-day longest is the one measured load signal, for running
+  (E-S07, E-S230); no taper dose is set by event length, and cuts and lengths are not clearly separated (E-S21); no
+  rate of return is tested; what an athlete tolerates repeats, what a block gains them hardly does (E-S320). So
+  interval format, distribution, block order, easy-week pattern and a taper's exact length are choices.
+- **Source:** E-S07, E-S20, E-S21, E-S194, E-S230, E-S320; [Frandsen
+  2025](sources/frandsen-2025-running-session-spikes.md), [Wang
+  2023](sources/wang-2023-tapering-endurance-meta-analysis.md)
+- **Strength:** none for the tests (convention); the bounds as graded in those entries
+- **Checked:** 2026-12-30, by sport-science-reviewer, the second reading of a plan change (pre; post 2026-12-30)
+- **Used in:** `traen/opinion/reader.py` (the rule for a `material` point), `traen/opinion/report.py` (what code holds
+  of it); **Status:** current
+
+### E-S334: One athlete's block or race cannot show whether a changed plan was better
+- **Claim:** the gain from one block hardly repeats in the same person (ICC 0.19, E-S320). Race times vary 2.6 %
+  between marathons and 2.7-4.2 % between half marathons in the fastest quarter of male runners; the
+  slower half varies 1.0-2.3 times as much as the faster half; a strict three-week taper went with 2.6 % in recreational marathoners. To tell a 2.5 % effect
+  from 2.6 % noise (two-sided 5 %, power 80 %) takes about 17 races on each side, at 4.2 % about 45. The plan not
+  trained is never observed.
+- **Source:** [Odden 2026](sources/odden-2026-repeated-training-response.md), [Hopkins & Hewson
+  2001](sources/hopkins-2001-race-time-variability.md), [Smyth & Lawlor
+  2021](sources/smyth-2021-marathon-taper.md)
+- **Strength:** studies (abstracts); the count is the repository's arithmetic
+- **Checked:** 2026-12-30, by sport-science-reviewer, the second reading of a plan change (pre; post 2026-12-30)
+- **Used in:** `traen/opinion/reader.py` (what to watch for, never who was right); **Status:** current
+
+### E-S335: Which plan changes get a second reading is a convention
+- **Claim:** no source ranks coaching decisions by need of a second look. `return`: previous injury is the most
+  replicated risk factor (E-S228) and return guidance is expert opinion. `taper`: gains are a few percent, and the one
+  priority source describes A and C events, not B (E-S81). A gap of 7 days or more in the weeks before a marathon went
+  with a 5-8 % slower finish in the same runners, one of 7-13 days with 4.25 %, so "about a week" marks a return, a
+  heuristic.
+- **Source:** [Feely 2022](sources/feely-2022-training-disruptions.md), [TrainingPeaks
+  2026](sources/trainingpeaks-2026-annual-training-plan.md); E-S81, E-S228
+- **Strength:** none for the list; one large observational study for the week
+- **Checked:** 2026-12-30, by sport-science-reviewer, the second reading of a plan change (pre; post 2026-12-30)
+- **Used in:** `traen/db/second_opinion_models.py` (the closed list), `traen/opinion/reader.py`,
+  `traen/app/tools/opinions.py` and `plugins/traen/skills/athlete-notes/SKILL.md` (what each is); **Status:** current

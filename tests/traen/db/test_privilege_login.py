@@ -36,6 +36,10 @@ from tests.traen.conftest import TEST_DATABASE_URL
 from traen.chat.admin import status_lines
 from traen.cli import app
 from traen.db import readonly_grants
+from traen.db.context import use_athlete
+from traen.db.second_opinion_models import SecondOpinion
+from traen.db.session import open_session
+from traen.opinion import store as opinions
 
 URL = make_url(TEST_DATABASE_URL)
 ATHLETE_A = uuid.UUID("aaaaaaaa-0000-4000-8000-0000000000a1")
@@ -302,6 +306,30 @@ def test_the_reader_reads_the_chats_status_its_review_checks_included(roles):
     finally:
         engine.dispose()
     assert lines[-1] == "  2026-12-21: found, 24 checked, 2 findings; answer done, 0 writes"
+
+
+def test_the_reader_counts_second_opinions_and_reads_no_word_of_one(roles):
+    """``traen chat status`` again: the counts, on the role that may not read what was asked, said or answered. And the
+    app role can delete no opinion."""
+    with use_athlete(ATHLETE_A), open_session() as s:
+        s.add(SecondOpinion(id="o_1", caller="mcp", decision="taper", starts_on=dt.date(2027, 5, 1),
+                            ends_on=dt.date(2027, 5, 14), asked={"draft": "x", "told": "", "reasons": "x"},
+                            status="done", report={"points": []}, material=1, choices=0, withdrawn=2, kept=1))
+    assert _upgrade().exit_code == 0
+    engine = create_engine(URL.set(username=roles.readonly, password=roles.password), poolclass=NullPool)
+    try:
+        with Session(engine) as s:
+            s.execute(text("SELECT set_config('app.athlete_id', :a, true)"), {"a": str(ATHLETE_A)})
+            lines = opinions.status_lines(s)
+    finally:
+        engine.dispose()
+    assert lines[-1].endswith("taper, asked by mcp, done, 1 material, 0 choice, 2 withdrawn; changed 0, partly 0, "
+                              "kept 1, unanswered 0")
+    with roles.login(roles.readonly) as reader:
+        for column in ("asked", "report", "answers"):
+            assert _sqlstate(reader, f"SELECT {column} FROM second_opinions") == DENIED, column
+    with roles.login(roles.app) as app:
+        assert _sqlstate(app, "DELETE FROM second_opinions") == DENIED
 
 
 def test_the_restore_runbooks_app_grants_land_append_only(roles):

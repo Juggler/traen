@@ -44,6 +44,11 @@ def finish(db, job_id, attempt):
     return job_queue.settle(db, ShoePickJob, job_id, attempt, status="done")
 '''
 
+OPINION = '''
+def _settle(db, opinion_id, token):
+    return job_queue.settle(db, SecondOpinion, opinion_id, token, status="done")
+'''
+
 
 def _scratch(tmp_path: Path, *, swim: str = SWIM, shoe: str = SHOE) -> Path:
     root = tmp_path / "traen"
@@ -51,6 +56,8 @@ def _scratch(tmp_path: Path, *, swim: str = SWIM, shoe: str = SHOE) -> Path:
     (root / "interactions" / "swim_jobs.py").write_text(swim, encoding="utf-8")
     (root / "shoes").mkdir()
     (root / "shoes" / "pick_job.py").write_text(shoe, encoding="utf-8")
+    (root / "opinion").mkdir()
+    (root / "opinion" / "runner.py").write_text(OPINION, encoding="utf-8")
     return root
 
 
