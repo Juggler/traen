@@ -750,8 +750,9 @@ class AssessmentFormat(ItemFormat):
     (``traen.schemas.key_part``) as they stood at the write. Never open; one written per session, and a second
     look updates it (its earlier versions stay in its history).
 
-    ``cannot_tell`` never progresses: a next step up rests on a session seen to work. What the session's
-    evidence allows is the write's check (``checks.assessment_fault``), since only the stamp knows it."""
+    ``cannot_tell`` never progresses: a step up rests on a session its coach could judge, and one that missed its
+    purpose because it was too easy is judged too. What the session's evidence allows is the write's check
+    (``checks.assessment_fault``), since only the stamp knows it."""
 
     kind: Annotated[Literal["assessment"], _w("envelope_for")]
     status: Annotated[Literal["written", "withdrawn"], _w("envelope_for")]
@@ -764,7 +765,7 @@ class AssessmentFormat(ItemFormat):
     @model_validator(mode="after")
     def _progress_rests_on_an_outcome(self) -> AssessmentFormat:
         if self.outcome == "cannot_tell" and self.next == "progress":
-            raise ValueError("next progress rests on a session seen to work, not on cannot_tell")
+            raise ValueError("next progress rests on a session that could be judged, not on cannot_tell")
         return self
 
 

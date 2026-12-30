@@ -68,6 +68,9 @@ FULL: dict[str, dict] = {
     "ask": {"kind": "ask", "status": "answered", "after_the_fact": True, "question": "SAYS ask question",
             "waits_on": "other", "due_on": "2026-11-29", "hypotheses": [IDS["hypothesis"]],
             "answer": "SAYS ask answer"},
+    "assessment": {"kind": "assessment", "status": "written", "after_the_fact": True, "session": "s_ride000001",
+                   "outcome": "partly", "next": "repeat",
+                   "why": "SAYS assessment why", "next_note": "SAYS assessment next"},
 }
 
 
@@ -134,6 +137,7 @@ def test_every_field_of_every_kind_reaches_the_screen(full, kind):
                    "Mentions": [IDS["rule"]]},
         "note": {"About": [IDS["goal"]]},
         "ask": {"Waits on": "Someone else", "Tests": [IDS["hypothesis"]]},
+        "assessment": {"Outcome": "Partly achieved", "Next time": "Repeat", "Written afterwards": "Yes"},
     }[kind].items()
     assert not ID_TOKEN.search(" ".join(filter(None, [entry.title, entry.body, *(f.text for f in entry.fields)])))
 
@@ -151,6 +155,7 @@ def test_a_kinds_own_day_state_and_recording(full):
         "review": ("2026-11-23", None, None, True),
         "note": ("2026-11-22", None, None, True),
         "ask": ("2026-11-29", None, "Answered", False),
+        "assessment": (None, None, None, True),
     }
     assert _entry(full, IDS["goal"]).activity == "12345"
     assert [m.label for m in _entry(full, IDS["goal"]).measures] == ["CSS"]

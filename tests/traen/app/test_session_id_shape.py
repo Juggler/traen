@@ -110,6 +110,7 @@ def test_every_plan_reader_agrees_with_the_plan(candidate):
 #: the request reaches the gate (an invalid body is answered 422 before the handler runs).
 REQUESTS: dict[tuple[str, str], dict | None] = {
     ("GET", "/api/plan/sessions/{session_id}"): None,
+    ("GET", "/api/plan/sessions/{session_id}/assessment"): None,
     ("PUT", "/api/sessions/{session_id}/completion"): {"completed": False},
     ("POST", "/api/sessions/{session_id}/timer/start"): None,
     ("POST", "/api/sessions/{session_id}/timer/stop"): None,

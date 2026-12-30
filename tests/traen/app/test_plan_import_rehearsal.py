@@ -25,6 +25,7 @@ from sqlalchemy import func, select
 
 from tests.traen.mcp_calls import mcp_call, mcp_result
 from traen.analytics.plan_measures import print_measure
+from traen.coach.assessments import brief_key_sessions
 from traen.coach.block import brief_block
 from traen.coach.dose import brief_dose
 from traen.coach.items.brief import FIXED_MARK_CHARS, build_brief
@@ -322,7 +323,7 @@ def test_the_import_works_at_real_size():
 
         with use_athlete(athlete), open_session() as session:
             brief = build_brief(session, today=TODAY, measure_reader=print_measure, dose_reader=brief_dose,
-                                block_reader=brief_block)
+                                block_reader=brief_block, key_reader=brief_key_sessions)
             started = time.perf_counter()
             page = build_plan_page(session, as_of=TODAY, generated_at=CLOCK)
             body = page.model_dump_json()

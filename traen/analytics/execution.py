@@ -1172,10 +1172,25 @@ class KeyPartReads(NamedTuple):
 
     #: The activity's stored stream, read only when a long steady part asks for it.
     stream: Callable[[], StreamPayload | None]
-    #: Whether the athlete commented on the planned session.
+    #: Whether the athlete commented on the planned session once it had begun (:func:`_commented_since`).
     commented: bool
     #: The anchors the reps are compared on that were admitted stale or provisional, by resolver field.
     anchor_status: dict[str, str]
+
+
+def _commented_since(activity: ActivityResult, commented_at: str | None, zone) -> bool:
+    """Whether the athlete's last comment on a session is about how it went: written after its recording began. A
+    session with no recording has no clock of its own (a tick stands at noon), so there it is any time from the
+    start of its day: "3 of 4, then the calf" is often written before the tick. A question asked days before is
+    no word on how it went."""
+    if commented_at is None:
+        return False
+    started = activity.started_at if activity.started_at.tzinfo else activity.started_at.replace(
+        tzinfo=datetime.timezone.utc)
+    said = datetime.datetime.fromisoformat(commented_at)
+    if activity.data_tier in ("manual", "volume_only"):
+        return athlete_day(said, zone) >= athlete_day(started, zone)
+    return said >= started
 
 
 def _session_report(
@@ -1739,8 +1754,9 @@ def _session_execution_reports(
                 anchors_then=(lambda d=day: _metrics_on(d)) if analyst_reads and day is not None else None,
                 summary_only=summary_only,
                 key_part=KeyPartReads(
-                    stream=lambda a=activity: _stream_payload(db, a), commented=entry.id in commented,
-                    anchor_status=_anchor_status_on(day) if comparator_reads else {},
+                    stream=lambda a=activity: _stream_payload(db, a),
+                    commented=_commented_since(activity, commented.get(entry.id), zone),
+                    anchor_status=_anchor_status_on(day),
                 ) if comments is not None and activity is not None and day is not None else None,
             )
         )

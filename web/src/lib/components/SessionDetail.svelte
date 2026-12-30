@@ -57,6 +57,8 @@
   let noteBox = $state(null);
   let askedForNote = $state(false); // Add pressed with the box empty
   const comments = $derived(session ? interactions.comments[session.id] ?? [] : []);
+  /** The notes the server holds: one still on its way is drawn already, and a read now would miss it. */
+  const savedNotes = $derived(comments.filter((c) => !String(c.id).startsWith("tmp-")).length);
   function openNote() {
     noteOpen = !noteOpen;
     if (noteOpen) { flushSync(); noteBox?.focus(); }
@@ -397,7 +399,7 @@
           {#each notes as para, i (i)}<p>{para}</p>{/each}
         </div>
       {/if}
-      {#if executed && !logging}<SessionAssessment id={session.id} notes={comments.length} {refreshVersion} />{/if}
+      {#if executed && !logging}<SessionAssessment id={session.id} notes={savedNotes} {refreshVersion} />{/if}
     </section>
   {/if}
 {/snippet}

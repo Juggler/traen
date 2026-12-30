@@ -18,12 +18,16 @@ import time_machine
 import yaml
 from structlog.testing import capture_logs
 
-from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
+from tests.traen.audit_yaml import endurance_session, week_yaml
+from tests.traen.plan_items.examples import MINIMAL, S1, STORED_GATE
+from tests.traen.plan_items.measure_rows import seed_activity
 from tests.traen.plan_items.seed import seed_gate
+from tests.traen.plan_seed import seed_week
 from traen.app.surface import use_tool_caller
 from traen.app.tools import plan_store as tools
 from traen.db.session import open_session
 from traen.db.tenancy import athlete_context, provision_user, use_subject
+from traen.enums import SportType
 from traen.refusal import CodedRefused
 from traen.schemas.plan_items import OPEN_STATUSES, STATUSES
 
@@ -52,6 +56,18 @@ def _put(subject: str, *items, token: str | None = None) -> dict:
                    for c, b in items], brief=token, reason="made-up reason")
 
 
+def _ridden_session(subject: str) -> str:
+    """A session of this week, recorded the day before: the only kind an assessment may be of."""
+    with as_caller(subject), athlete_context():
+        seed_week(week_yaml("2026-W48", [
+            endurance_session(sport="bike", day="tue", minutes=60, workout_type="threshold", sid=S1)]))
+        with open_session() as session:
+            seed_activity(session, day=dt.date(2026, 11, 24), minutes=60, key="ridden-1", sport=SportType.BIKE,
+                          planned_session_id=S1)
+            session.commit()
+    return S1
+
+
 def test_every_kind_read_and_written_back_as_it_came_is_unchanged(subject):
     first = _put(subject, (MINIMAL["phase"], "new"), ({**MINIMAL["fact"], "relayed": True,
                  "window": {"starts_on": "2026-11-20", "sports_closed": ["run"]}}, "new"))
@@ -66,6 +82,7 @@ def test_every_kind_read_and_written_back_as_it_came_is_unchanged(subject):
         ({**MINIMAL["review"], "deviations": [{"cause": "fatigue", "note": "made up"}]}, "new"),
         ({**MINIMAL["note"], "on": "2026-11-24"}, "new"),
         ({**MINIMAL["ask"], "hypotheses": [hypothesis], "due_on": "2026-11-30"}, "new"),
+        ({**MINIMAL["assessment"], "session": _ridden_session(subject), "next_note": "made up"}, "new"),
     )
     ids = [phase, fact, hypothesis] + [o["id"] for o in second["items"]]
     with as_caller(subject):

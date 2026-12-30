@@ -139,6 +139,14 @@ def test_a_ticked_session_the_athlete_described_may_be_judged(week):
     assert result.measures["assessment"]["key_part"]["evidence"] == "reported"
 
 
+def test_a_question_asked_the_day_before_is_no_word_on_how_it_went(week):
+    """"Can I move this to Friday?" and then a tick: nothing said how the ride went."""
+    _at(week, CLOCK - dt.timedelta(days=2), lambda s: add_comment(s, RIDE, "made-up question"))
+    refused(week, new(_judgement(RIDE, outcome="achieved")), code="VERDICT_NO_EVIDENCE")
+    _at(week, CLOCK - dt.timedelta(days=1), lambda s: add_comment(s, RIDE, "made-up words"))
+    assert put(week, new(_judgement(RIDE, outcome="achieved"))).items[0].status == "created"
+
+
 @pytest.mark.parametrize(("clock", "status"), [(CLOCK, "today"), (CLOCK + dt.timedelta(days=1), "missed")])
 def test_a_session_not_done_is_not_assessed(week, clock, status):
     """One missed is missed, whatever the outcome said of it; "cannot tell" is no way round it."""
