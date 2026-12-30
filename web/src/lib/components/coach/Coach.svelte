@@ -340,6 +340,7 @@
   /* A look with nothing to tell: the same row as a button that opens the coach's answer. */
   .look { display: flex; justify-content: center; margin-top: var(--space-4); }
   .day + .look { margin-top: 0; }
+  .look button { text-align: left; } /* a name that wraps on a phone reads like the row that does not fold */
   .look .chev { transition: transform var(--dur-2) var(--ease-out); }
   .look .chev.open { transform: rotate(180deg); }
   /* The earlier conversation, folded: one quiet row at the top, like the day's names. */
