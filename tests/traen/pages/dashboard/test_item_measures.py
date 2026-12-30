@@ -6,11 +6,13 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
+from sqlalchemy import select
 
-from tests.traen.plan_items.examples import MINIMAL
+from tests.traen.plan_items.examples import MINIMAL, ONGOING_GOAL
 from tests.traen.plan_items.seed import seed_item
 from traen.analytics.threshold_state.declare import declare_threshold_value
-from traen.db.plan_item_models import PlanItemRevision
+from traen.db.coach_models import new_write_id
+from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.session import session_scope
 from traen.pages.dashboard.plan_page import build_plan_page
 
@@ -177,3 +179,118 @@ def test_a_w_per_kg_reads_as_the_profile_prints_it():
 
     assert value_text({"available": True, "measure": "w_per_kg", "w_per_kg": 4.07}) == "4.07 W/kg"
     assert value_text({"available": True, "measure": "w_per_kg", "w_per_kg": 3.8}) == "3.80 W/kg"
+
+
+# ── an ongoing goal: where it began, and what has happened since ─────────────
+
+PULL_UP = {"measure": "exercise_best", "exercise": "pull_up"}
+WEEKLY = ONGOING_GOAL["measures"][0]
+
+
+def _weeks(on: str, days: list[int]) -> dict:
+    """A stamp of three training days a week, ``days`` in the whole weeks up to the one before ``on``."""
+    day = dt.date.fromisoformat(on)
+    first = day - dt.timedelta(days=day.weekday() + 7 * len(days))
+    whole = []
+    for n, count in enumerate(days):
+        year, week, _ = (first + dt.timedelta(weeks=n)).isocalendar()
+        whole.append({"iso_week": f"{year}-W{week:02d}", "days": count, "sessions": count, "minutes": 40 * count,
+                      "reads": "kept" if count >= 3 else "short"})
+    ref = {**WEEKLY, "per": "day", "weeks": 8}
+    return {"athlete_today": on, "values": [
+        {"ref": ref, "value": {**ref, "available": True, "whole": whole, "store_read": True}}]}
+
+
+def _bests(on: str, sets: list[tuple[str, int]]) -> dict:
+    sessions = [{"day": day, "bests": [{"form": "body_weight", "side": "both", "reps": reps}]} for day, reps in sets]
+    starts_on = (dt.date.fromisoformat(on) - dt.timedelta(days=83)).isoformat()
+    return {"athlete_today": on, "values": [
+        {"ref": PULL_UP, "value": {**PULL_UP, "available": True, "sessions": sessions, "starts_on": starts_on,
+                                   "ends_on": on}}]}
+
+
+CSS = {"measure": "threshold", "anchor": "css"}
+EFFORT = {"measure": "best_effort", "sport": "run", "effort": "5km"}
+
+
+def _css_stamp(on: str, value: str, source: str) -> dict:
+    return {"athlete_today": on, "values": [{"ref": CSS, "value": {
+        **CSS, "available": True, "display_value": value, "display_unit": "/100 m", "source_date": source}}]}
+
+
+def _five_km(on: str, best: str, day: str) -> dict:
+    starts_on = (dt.date.fromisoformat(on) - dt.timedelta(days=83)).isoformat()
+    return {"athlete_today": on, "values": [{"ref": EFFORT, "value": {
+        **EFFORT, "available": True, "best": best, "activity_day": day, "starts_on": starts_on, "ends_on": on}}]}
+
+
+def _seed_ongoing(session, measure: dict, stamps: list[dict]) -> None:
+    """An ongoing goal written once for each of ``stamps``, oldest first."""
+    content = {**ONGOING_GOAL, "measures": [measure]}
+    seed_item(session, GOAL, content, revision=len(stamps))
+    stored = session.get(PlanItem, (session.scalars(select(PlanItem.athlete_id)).one(), GOAL)).content
+    for revision, stamp in enumerate(stamps, start=1):
+        if revision < len(stamps):
+            session.add(PlanItemRevision(item_id=GOAL, revision=revision, content=stored, author="mcp",
+                                         reason="made up", write_id=new_write_id(), ts=NOW))
+            session.flush()
+        session.execute(PlanItemRevision.__table__.update().where(
+            PlanItemRevision.item_id == GOAL, PlanItemRevision.revision == revision).values(measures=stamp))
+
+
+@pytest.mark.parametrize(("measure", "stamps", "label", "said"), [
+    (WEEKLY, [_weeks("2026-10-07", [1, 3, 2, 3])], "Weeks trained, at least 3 days", (None, "2 of 4 weeks")),
+    # Four of the later stamp's weeks were over before the goal began, so they count for nothing since.
+    (WEEKLY, [_weeks("2026-10-07", [1, 3, 2, 3]), _weeks("2026-11-18", [1, 3, 2, 3, 0, 3, 3, 1, 3, 3])],
+     "Weeks trained, at least 3 days", ("2 of 4 weeks", "4 of 5 weeks since")),
+    # Set eleven weeks ago, and the stamp holds the last four.
+    (WEEKLY, [_weeks("2026-09-02", [3]), _weeks("2026-11-18", [1, 3, 3, 3])],
+     "Weeks trained, at least 3 days", ("1 of 1 week", "3 of the latest 4 weeks")),
+    (WEEKLY, [_weeks("2026-10-07", [3]), _weeks("2026-10-09", [3])], "Weeks trained, at least 3 days",
+     ("1 of 1 week", "no full week since")),
+    (PULL_UP, [_bests("2026-10-07", [("2026-10-05", 4)]), _bests("2026-11-18", [("2026-10-05", 4), ("2026-11-16", 6)])],
+     "Best logged set, pull up", ("4 reps", "6 reps since")),
+    (PULL_UP, [_bests("2026-10-07", [("2026-10-05", 4)]), _bests("2026-11-18", [("2026-10-05", 4)])],
+     "Best logged set, pull up", ("4 reps", "nothing new since")),
+    # Set on the goal's own day: the first stamp held no set of it, so it came after; one it did hold did not.
+    (PULL_UP, [_bests("2026-10-07", [("2026-10-05", 4)]), _bests("2026-11-18", [("2026-10-05", 4), ("2026-10-07", 5)])],
+     "Best logged set, pull up", ("4 reps", "5 reps since")),
+    (PULL_UP, [_bests("2026-10-07", [("2026-10-07", 4)]), _bests("2026-11-18", [("2026-10-07", 4)])],
+     "Best logged set, pull up", ("4 reps", "nothing new since")),
+    # The window begins after the goal did: what lies between is not in the value.
+    (PULL_UP, [_bests("2026-08-01", [("2026-07-30", 4)]), _bests("2026-11-18", [("2026-11-16", 6)])],
+     "Best logged set, pull up", ("4 reps", "6 reps in the latest 84 days")),
+    # Set with nothing logged: the first value there was is the beginning, and never progress too.
+    (PULL_UP, [{"athlete_today": "2026-10-01", "values": [{"ref": PULL_UP, "value": {**PULL_UP, "available": False}}]},
+               _bests("2026-10-12", [("2026-10-10", 4)]), _bests("2026-11-18", [("2026-10-10", 4)])],
+     "Best logged set, pull up", ("4 reps", "nothing new since")),
+    (CSS, [_css_stamp("2026-10-07", "1:26", "2026-09-20"), _css_stamp("2026-11-18", "1:26", "2026-09-20")],
+     "CSS", ("1:26 /100 m", "nothing new since")),
+    (CSS, [_css_stamp("2026-10-07", "1:26", "2026-09-20"), _css_stamp("2026-11-18", "1:22", "2026-11-10")],
+     "CSS", ("1:26 /100 m", "1:22 /100 m since")),
+    # Newer runs may exist: the best alone is known, and none of them beat it.
+    (EFFORT, [_five_km("2026-10-07", "21:10", "2026-10-03"), _five_km("2026-11-18", "21:10", "2026-10-03")],
+     "Best effort, run 5km", ("21:10", "none better since")),
+])
+def test_an_ongoing_goals_measure_says_where_it_began_and_only_what_came_after(engine, measure, stamps, label, said):
+    with session_scope(engine) as s:
+        _seed_ongoing(s, measure, stamps)
+    (shown,) = _page(engine).season.goals[0].measures
+    assert (shown.label, (shown.began, shown.then)) == (label, said)
+    assert (shown.began_on is None) == (shown.began is None)
+
+
+def test_todays_threshold_is_left_out_where_it_is_older_than_the_goal(engine):
+    """Today's value rests on the evidence the goal began with, so "today" would read as a change that nobody tested."""
+    stamps = [_css_stamp("2026-10-07", "1:26", "2026-09-20"), _css_stamp("2026-11-18", "1:26", "2026-09-20")]
+    with session_scope(engine) as s:
+        _seed_ongoing(s, CSS, stamps)
+        declare_threshold_value(s, sport="swim", anchor="css", value="1:26/100m", declared_date=dt.date(2026, 9, 20),
+                                via="test")
+    (shown,) = _page(engine).season.goals[0].measures
+    assert (shown.began, shown.then, shown.today) == ("1:26 /100 m", "nothing new since", None)
+    with session_scope(engine) as s:
+        declare_threshold_value(s, sport="swim", anchor="css", value="1:21/100m", declared_date=dt.date(2026, 11, 20),
+                                via="test")
+    (shown,) = _page(engine).season.goals[0].measures
+    assert (shown.then, shown.today) == ("nothing new since", "1:21 /100 m")

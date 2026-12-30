@@ -117,7 +117,8 @@ class ReadConversation(BaseModel):
 #: ``test_search_and_clock`` holds this to, so a new theme is named here with its gloss below.
 EvidenceTheme = Literal[
     "block-design", "durability-multisport", "environment", "fuelling", "illness", "injury", "intensity-zones",
-    "interruptions", "interval-formats", "motivation", "recovery-readiness", "strength", "swimming", "taper-racing",
+    "interruptions", "interval-formats", "motivation", "ongoing-goals", "recovery-readiness", "strength", "swimming",
+    "taper-racing",
 ]
 
 
@@ -128,8 +129,9 @@ class ReadTrainingEvidence(BaseModel):
 
     theme: EvidenceTheme = Field(description=(
         "Designing the training: block-design, intensity-zones (distribution, easy days, thresholds), "
-        "interval-formats, durability-multisport (long sessions, sport split, bricks), swimming, strength. Preparing "
-        "for an event: taper-racing (taper, pacing, prediction), fuelling, environment (heat, altitude, cold, hills). "
+        "interval-formats, durability-multisport (long sessions, sport split, bricks), swimming, strength, "
+        "ongoing-goals (goals without a race: tests, skills, habits). Preparing for an event: taper-racing (taper, "
+        "pacing, prediction), fuelling, environment (heat, altitude, cold, hills). "
         "When life or the body interferes: interruptions (short weeks, breaks, comebacks), motivation, "
         "recovery-readiness (HRV, resting HR, sleep, feel), illness, injury."
     ))

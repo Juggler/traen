@@ -123,7 +123,8 @@ def refusal(before: dict | None, after: dict, *, kind: str, today: date) -> str 
             return (f"a closed hypothesis changes in nothing (it is {before.get('status')}; "
                     f"changed: {', '.join(changed)}). {_REPAIR}")
     if kind == "goal" and before.get("after_the_fact"):
-        if after.get("status") == "planned" or _day(after["on"]) >= today:
+        on = after.get("on")  # an ongoing goal dropped or withdrawn states none
+        if after.get("status") == "planned" or (on is not None and _day(on) >= today):
             return f"a goal recorded after the fact never reopens (changed: {', '.join(changed)}). {_REPAIR}"
     if kind == "review":
         if any(name != "status" for name in changed) or after.get("status") != "withdrawn":

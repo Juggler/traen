@@ -205,7 +205,7 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
   card: up to five planned sessions after today, on into the next week (the payload's `upcoming`), daily
   work included, none done or missed. The season is the Plan's, at a glance: how long until the A race
   (else the next goal), the season's line, the phase today is in and its week, the next phase, the other
-  goals ahead, and "Open plan". A chart is Stats' own card from Stats' own read, as a glance: no chips, the
+  goals ahead, the goals no race stands behind, and "Open plan". A chart is Stats' own card from Stats' own read, as a glance: no chips, the
   choice Stats last kept for it, and "Open in Stats" to that card. It and the season load only on a window
   wide enough for them; a card with nothing to show leaves its column, and a column with none is not
   drawn. What the day needs leads, then what comes next and what it is for (the season), then the dose the
@@ -215,7 +215,9 @@ A phone is unchanged, and below 1280 px every screen but Memory keeps its one co
   rather than five stretched, and on glance cards.
 - **The Plan**: what to act on, and what lies ahead: due and open, the season, the weeks, each rule as one
   line. A line opens its entry in Memory, which holds the rest (D314). Two columns from an 880 px page: what
-  is due and the season; the weeks and the rules. From 1500 px three (the rules stand alone), from 2100 four,
+  is due and the season; the weeks and the rules. A goal with no race (a performance, a skill, a habit, a level
+  kept) follows the races in the season's goals with its type and review day: no triangle, no place on the line,
+  no countdown, and no word on whether it is on track. From 1500 px three (the rules stand alone), from 2100 four,
   so no column is narrower than about 480 px. An entry opened from here keeps the Plan's tab, and Back returns to
   its line. A plan with only one of the two halves keeps the phone's
   centred column.

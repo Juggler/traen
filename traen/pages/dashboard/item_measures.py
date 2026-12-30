@@ -1,7 +1,8 @@
 """An item's measures as the screens print them (the Plan's goals, Memory's goals and hypotheses): what each stood
 at in the item's latest stamp and, a threshold only, what the pipeline selects today.
 
-A measure prints what the item's latest stamp stored (a W/kg in ``weight_measures.w_per_kg_text``'s wording); a
+A measure prints what the item's latest stamp stored (a W/kg in ``weight_measures.w_per_kg_text``'s wording), and an
+ongoing goal's also what it stood at when the goal began (``traen.plan.goal_progress``, the brief's own rule); a
 threshold also prints what the pipeline selects today (``get_threshold_state``), and no other measure is
 recomputed. It imports none of the brief's measure printers (``plan_measures``; ``page-cache-reads``).
 """
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+from collections.abc import Sequence
 from typing import Any
 
 import structlog
@@ -18,6 +20,20 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.weight_measures import w_per_kg_text
 from traen.db.errors import log_swallowed
+from traen.plan.goal_progress import (
+    Began,
+    after_began,
+    began,
+    best_alone,
+    bests_since,
+    exercise_name,
+    kept,
+    nothing_newer,
+    set_text,
+    weeks_from,
+    weeks_since,
+    window_from,
+)
 from traen.schemas.dashboard import PlanMeasureView
 
 logger = structlog.get_logger(__name__)
@@ -36,6 +52,7 @@ MEASURE_LABELS = {
     "efficiency_factor": "Efficiency factor", "hrv_7d": "HRV, 7-day average", "resting_hr": "Resting heart rate",
     "checkin_answers": "Check-in answers", "race_time": "Race time", "best_effort": "Best effort",
     "longest_session": "Longest session", "body_weight": "Body weight", "w_per_kg": "W/kg",
+    "weekly_sessions": "Weeks trained", "exercise_best": "Best logged set",
 }
 
 # ── values ───────────────────────────────────────────────────────────────────
@@ -77,6 +94,11 @@ def _measure_label(ref: dict) -> str:
     label = MEASURE_LABELS.get(str(measure), str(measure).replace("_", " ").capitalize())
     if measure == "w_per_kg":
         return f"W/kg ({ANCHOR_LABELS.get(str(ref.get('anchor')), ref.get('anchor'))})"
+    if measure == "weekly_sessions":
+        sport = "" if ref.get("sport") == "all" else f", {ref.get('sport')}"
+        return f"{label}{sport}, at least {_times(ref.get('at_least'), ref.get('per', 'day'))}"
+    if measure == "exercise_best":
+        return f"{label}, {exercise_name(str(ref.get('exercise')))}"
     if measure in ("longest_session", "week_volume", "best_effort", "efficiency_factor") and ref.get("sport"):
         label += f", {ref['sport']}"
     if measure == "best_effort" and ref.get("effort"):
@@ -86,15 +108,20 @@ def _measure_label(ref: dict) -> str:
     return label
 
 
+def _times(n: Any, one: str) -> str:
+    return f"{n} {one}" if n == 1 else f"{n} {one}s"
+
+
 def _threshold_text(value: dict) -> str | None:
     if not value.get("available"):
         return None
     return _shown(value.get("display_value"), value.get("display_unit"))
 
 
-def value_text(value: Any) -> str | None:
+def value_text(value: Any, start: Began | None = None) -> str | None:
     """A stamped value as a short text, for the measures that have one plain number; None for the
-    rest (their values are the brief's to print) and for a value that was not available."""
+    rest (their values are the brief's to print) and for a value that was not available. ``start``: where a
+    goal began, for a measure that counts weeks or logged days, so that it counts those after it."""
     if not isinstance(value, dict) or not value.get("available"):
         return None
     measure = value.get("measure")
@@ -140,9 +167,31 @@ def value_text(value: Any) -> str | None:
     if measure == "session_rpe":
         rpes = [e.get("rpe") for e in value.get("entries") or [] if isinstance(e, dict)]
         return f"RPE {rpes[0]:g}" if len(rpes) == 1 and isinstance(rpes[0], int | float) else None
+    if measure == "weekly_sessions":
+        weeks = weeks_since(value, start)
+        unknown = sum(week["reads"] == "unknown" for week in weeks)
+        latest = "the latest " if weeks_from(value, start) else ""
+        return (f"{kept(weeks)} of {latest}{_times(len(weeks), 'week')}" + (f", {unknown} unknown" if unknown else "")
+                if weeks else "no full week")
+    if measure == "exercise_best":
+        return ", ".join(set_text(found.best) for found in bests_since(value, start)) or "logged without reps"
     if measure == "efficiency_factor" and isinstance(value.get("week_ef_median"), int | float):
         return f"{value['week_ef_median']:.2f}"
     return None
+
+
+def since_text(value: Any, start: Began) -> str | None:
+    """A later stamp's value as what it says of the time since the goal began, in the brief's own rule
+    (``nothing_newer``): "6 reps since", "5 of the latest 8 weeks", "nothing new since"."""
+    if isinstance(value, dict) and nothing_newer(value, start):
+        return "none better since" if best_alone(value) else "nothing new since"
+    shown = value_text(value, start)
+    if shown is None or weeks_from(value, start):
+        return shown
+    first = window_from(value, start)
+    if first is None:
+        return f"{shown} since"
+    return f"{shown} in the latest {(dt.date.fromisoformat(value['ends_on']) - first).days + 1} days"
 
 
 def _whole(value: float) -> str:
@@ -193,9 +242,10 @@ class Thresholds:
 
 
 def measure_views(refs: list[dict], stamp: dict | None, thresholds: Thresholds,
-                  *, after_the_fact: bool = False) -> list[PlanMeasureView]:
+                  *, after_the_fact: bool = False, since_start: Sequence[dict] = ()) -> list[PlanMeasureView]:
     """An item's ``measures`` (each ref as JSON): each as the item's latest ``stamp`` printed it and, a
-    threshold only, today. An item recorded afterwards carries no stamp to show."""
+    threshold only, today. An item recorded afterwards carries no stamp to show. ``since_start``: every stamp of an
+    ongoing goal, oldest first, for where it began; a goal written once has its one stamp alone."""
     stamp = stamp or {}
     stamped_on = a_day(stamp.get("athlete_today"))
     values = {repr(_key(pair.get("ref"))): pair.get("value")
@@ -204,13 +254,20 @@ def measure_views(refs: list[dict], stamp: dict | None, thresholds: Thresholds,
     for ref in refs:
         ref = {k: v for k, v in ref.items() if v is not None}
         stored = values.get(repr(_key(ref)))
-        then = None if after_the_fact else value_text(stored)
+        start = began(since_start, ref)
+        if start is None or start.value is None or start.value_day == stamped_on:
+            start = None  # written once: the one stamp is the beginning
+        at_start = value_text(start.value) if start is not None else None
+        then = None if after_the_fact else value_text(stored) if at_start is None else since_text(stored, start)
         # A stamped value that is there but no plain figure: said, never a bare dash.
         note = NOT_SHOWN if then is None and isinstance(stored, dict) and stored.get("available") else None
         today, today_on = (None, None)
         if ref.get("measure") == "threshold":
             today, today_on = thresholds.get(str(ref.get("anchor")))
-        out.append(PlanMeasureView(label=_measure_label(ref), then=then, then_note=note,
+            if at_start is not None and today_on is not None and not after_began(today_on, start):
+                today, today_on = None, None  # the value the goal began with, or an older one
+        out.append(PlanMeasureView(label=_measure_label(ref), began=at_start,
+                                   began_on=start.value_day if at_start else None, then=then, then_note=note,
                                    then_on=stamped_on if then else None, today=today, today_on=today_on))
     return out
 

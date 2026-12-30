@@ -36,14 +36,16 @@ from traen.plan.items_read import (
     EpisodeDue,
     ItemRow,
     episode_dues,
+    goal_order,
+    goal_stamps,
     has_plan_items,
     items_of_kinds,
-    latest_stamps,
 )
 from traen.plan.loader import session_counts
 from traen.schemas.dashboard import (
     PlanDueRow,
     PlanGoalView,
+    PlanMeasureView,
     PlanPhaseView,
     PlanRuleView,
     PlanScreenPayload,
@@ -60,6 +62,10 @@ SHOWN_KINDS = ("goal", "phase", "week", "rule", "hypothesis")
 # ── the sections ─────────────────────────────────────────────────────────────
 
 
+def _is_ongoing(row: ItemRow) -> bool:
+    return row.kind == "goal" and row.item.ongoing
+
+
 def _due(rows: list[ItemRow], episodes: list[EpisodeDue], phases: list[tuple[dt.date, dt.date, str]],
          today: dt.date, phase_now: ItemRow | None, set_weeks: set[str]) -> list[PlanDueRow]:
     dated: list[PlanDueRow] = []
@@ -69,7 +75,7 @@ def _due(rows: list[ItemRow], episodes: list[EpisodeDue], phases: list[tuple[dt.
         state = due_state(row.due_on, today)
         if state is None:
             continue
-        dated.append(PlanDueRow(kind=row.kind, state=state,
+        dated.append(PlanDueRow(kind="goal_review" if _is_ongoing(row) else row.kind, state=state,
                                 label=item_handle(row.kind, row.item.model_dump(mode="json")),
                                 item_id=row.id, due_on=row.due_on, days=(row.due_on - today).days))
     for episode in episodes:
@@ -86,7 +92,7 @@ def _due(rows: list[ItemRow], episodes: list[EpisodeDue], phases: list[tuple[dt.
         for iso_week in weeks_without_role(coming, set_weeks):
             gaps.append(PlanDueRow(kind="week", state="gap", label=f"Week {int(iso_week[6:])}, {iso_week[:4]}",
                                    iso_week=iso_week, due_on=week_monday(iso_week)))
-    goals = {row.id: row for row in rows if row.kind == "goal" and row.is_open}
+    goals = {row.id: row for row in rows if row.kind == "goal" and row.is_open and not _is_ongoing(row)}
     for goal_id in uncovered_goals([(gid, g.item.on) for gid, g in goals.items()], phases):
         goal = goals[goal_id]
         gaps.append(PlanDueRow(kind="uncovered", state="gap",
@@ -97,13 +103,14 @@ def _due(rows: list[ItemRow], episodes: list[EpisodeDue], phases: list[tuple[dt.
     return dated + gaps
 
 
-def _season(rows: list[ItemRow], today: dt.date, phase_now: ItemRow | None, stamps: dict[str, dict],
+def _season(rows: list[ItemRow], today: dt.date, phase_now: ItemRow | None, stamps: dict[str, list[dict]],
             thresholds: Thresholds, names: dict[str, str]) -> PlanSeasonView | None:
     phases = sorted((r for r in rows if r.kind == "phase" and r.is_open), key=lambda r: (r.item.starts_on, r.id))
-    goals = sorted((r for r in rows if r.kind == "goal" and r.is_open), key=lambda r: (r.item.on, r.id))
+    goals = sorted((r for r in rows if r.kind == "goal" and r.is_open), key=lambda r: goal_order(r.item))
     if not phases and not goals:
         return None
-    days = [today, *(p.item.starts_on for p in phases), *(p.item.ends_on for p in phases), *(g.item.on for g in goals)]
+    days = [today, *(p.item.starts_on for p in phases), *(p.item.ends_on for p in phases),
+            *(g.item.on for g in goals if not g.item.ongoing)]
     return PlanSeasonView(
         starts_on=min(days), ends_on=max(days),
         phases=[PlanPhaseView(
@@ -112,12 +119,17 @@ def _season(rows: list[ItemRow], today: dt.date, phase_now: ItemRow | None, stam
             purpose=in_words(p.item.purpose, names) if p is phase_now else None,
         ) for p in phases],
         goals=[PlanGoalView(
-            id=g.id, title=g.item.title, on=g.item.on, priority=g.item.priority,
-            target=in_words(g.item.target, names), after_the_fact=g.item.after_the_fact,
-            measures=measure_views([m.model_dump(mode="json") for m in g.item.measures], stamps.get(g.id), thresholds,
-                                   after_the_fact=g.item.after_the_fact),
+            id=g.id, title=g.item.title, goal_type=g.item.goal_type, on=g.item.on, priority=g.item.priority,
+            review_on=g.item.review_on, target=in_words(g.item.target, names), after_the_fact=g.item.after_the_fact,
+            measures=_measures(g, stamps.get(g.id, []), thresholds),
         ) for g in goals],
     )
+
+
+def _measures(goal: ItemRow, stamps: list[dict], thresholds: Thresholds) -> list[PlanMeasureView]:
+    return measure_views([m.model_dump(mode="json") for m in goal.item.measures], stamps[-1] if stamps else None,
+                         thresholds, after_the_fact=goal.item.after_the_fact,
+                         since_start=stamps if goal.item.ongoing else ())
 
 
 def _weeks(session: Session, phase_now: ItemRow | None, weeks: dict[str, ItemRow],
@@ -166,7 +178,7 @@ def build_plan_page(session: Session, *, as_of: dt.date, generated_at: dt.dateti
     now_id = current_phase(phases, as_of)
     phase_now = next((r for r in phase_rows if r.id == now_id), None)
     weeks = {r.item.week: r for r in rows if r.kind == "week" and r.is_open}
-    stamps = latest_stamps(session, [r.id for r in rows if r.kind == "goal" and r.is_open and r.item.measures])
+    stamps = goal_stamps(session, [r.id for r in rows if r.kind == "goal" and r.is_open and r.item.measures])
     thresholds = Thresholds(session, as_of)
     cited = cited_ids(getattr(r.item, SHOWN_TEXT[r.kind]) for r in rows if r.kind in SHOWN_TEXT and r.is_open)
     # A retired kind's item (a gate, D260) was shown, so a text that cites it still names it by title.

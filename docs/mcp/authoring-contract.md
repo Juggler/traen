@@ -382,7 +382,7 @@ Examples are invented and teach format only; their values recommend nothing.
 
 The brief lists drift one finding a line, kind first, ten at most.
 
-- `gap`: a goal in no phase, days between phases, or a coming week with no week
+- `gap`: an event in no phase, days between phases, or a coming week with no week
   item: write it.
 - `written before its parent changed`: rewrite the item or name it in `confirm`.
 - `measure moved`: a threshold or test review under it changed: rewrite or
@@ -435,14 +435,25 @@ intent: Keep the usual days around the work calendar.
 
 The roles are traen's own words for the direction of the week's planned load
 against the week before's: `step` above; `hold` about the same, within 10 %;
-`unload` below, to recover (a recovery week is `unload`); `taper` below, before a
-goal; `off` no planned training. The 10 % band describes `hold` and is no
+`unload` below, to recover (a recovery week is `unload`); `taper` below, before an
+event; `off` no planned training. The 10 % band describes `hold` and is no
 progression limit. One role covers all sports: the intent says where they
 differ. A race week or a test week is not a role.
 
 ### goal
 
-`status`: planned | done | did_not_finish | did_not_start | dropped | withdrawn.
+What the athlete wants, in their words. `goal_type` says how its success is
+judged:
+
+- `event`, the default: a day to be ready for, with `on` and `priority`.
+- `performance`, a level to reach; `skill`, something to be able to do; `habit`, a
+  regularity to keep; `maintenance`, a level to hold. These are ongoing: no
+  `priority`, and a `review_on`, the day the goal is next judged, moved on at each
+  review. A day named without an event ("by June") is said in `target`, with
+  `review_on` on it.
+
+`status`: planned | done | did_not_finish | did_not_start | dropped | withdrawn
+(the two `did_not` are an event's).
 
 ```yaml
 kind: goal
@@ -452,8 +463,24 @@ on: 2027-06-20
 priority: B             # A | B | C
 target: Finish it.
 role: A day out with the club.
-# optional: course, sources, measures (the target's basis),
+# optional: course, sources, measures (the target's basis), supports,
 # activity_key (the race's activity), official_time_s (done only)
+```
+
+```yaml
+kind: goal
+status: planned
+goal_type: skill
+title: Row on both sides of the boat
+review_on: 2027-05-10
+target: A whole outing on the other side, without help.
+role: Beside the running, which leads.
+supports:               # what the coach develops for it, at most 6
+  - capability: Balance on the new side
+    why: The boat tips at each stroke.
+# optional: sources, measures; once done: on (the day it was reached or last
+# held), outcome (what showed it; required), rests_on (a fact, required for a
+# skill: the athlete's own word)
 ```
 
 ### phase
@@ -560,8 +587,9 @@ current_state: not stated
 
 ### review
 
-A look back over a week, phase or goal; its numbers are stamped by the write. A
-correction is a new review. `status`: written | withdrawn.
+A look back over a week, phase or goal; its numbers are stamped by the write, an
+ongoing goal's over the days since its last review. A correction is a new review.
+`status`: written | withdrawn.
 
 ```yaml
 kind: review
@@ -617,7 +645,9 @@ waits_on: athlete       # athlete | clinician | other | not stated
 ### Measures: a closed list
 
 A goal or hypothesis names at most 8, each `{measure, …}`; the write
-stores what each stood at, and the brief prints then and now.
+stores what each stood at, and the brief prints then and now, and for an ongoing
+goal where it began. "Nothing newer than the beginning" means no evidence since:
+neither held nor changed.
 
 - `threshold`: `anchor`, as `thresholds` names it: ftp, critical_power, w_prime,
   lthr_bike, hr_max_bike, lt1_power, threshold_pace, critical_speed, d_prime,
@@ -632,6 +662,14 @@ stores what each stood at, and the brief prints then and now.
 - `best_effort`: `sport` bike with `effort` 5s, 30s, 1min, 3min, 5min, 12min,
   20min or 60min; run with 400m, 800m, 1km, 1mile, 3km, 5km or 10km.
 - `longest_session`: `sport`. `w_per_kg`: `anchor` ftp or critical_power.
+- `weekly_sessions`: `sport` (or all), `at_least` 1 to 14, `per` day (a day with a
+  session; the default) or session, `weeks` 4 to 26 (default 8). Each whole week
+  reads kept, short, or unknown where a planned session with no trace could have
+  kept it.
+- `exercise_best`: `exercise` by `program_exercise_id` or name. The best
+  logged sets of 84 days, by body weight, added load, help or hold. Reps at body
+  weight also change with `body_weight`: a note for reading a change, not a
+  reason to lose weight.
 - `load_model`, `hrv_7d`, `resting_hr`, `body_weight`: no argument.
 
 ### Refusals
@@ -648,8 +686,9 @@ One fault refuses the whole call, named with its repair; nothing is written.
 - `PHASE_WEEKS`, `PHASE_OVERLAP`: a phase's days. `FROZEN_PAST`: the past.
 - `SEALED`: a fact's words or day, a claim, an undated closing, an assessment's
   session.
-- `VERDICT_NO_EVIDENCE`: a verdict without its text, or any but `cannot_tell` on
-  a session with no recording and no word from the athlete.
+- `VERDICT_NO_EVIDENCE`: a verdict without its text, any but `cannot_tell` on a
+  session with no recording and no word from the athlete, or a skill done without
+  the athlete's word.
 - `VERDICT_REWRITTEN`: a verdict changed. `EPISODE_NO_FACT`: no fact under one.
 - `UNDO_CHAIN`: too many undos of undos; restore one item at a time.
 - `BUSY`: another write is still running. Send the same call again.

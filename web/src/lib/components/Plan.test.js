@@ -3,7 +3,7 @@ import Plan from "./Plan.svelte";
 import BottomNav from "./BottomNav.svelte";
 import SideNav from "./SideNav.svelte";
 import { parseAppHash } from "../routes.js";
-import { emptyPlan as empty, fullPlan } from "../fixtures/plan.js";
+import { emptyPlan as empty, fullPlan, ongoingPlan } from "../fixtures/plan.js";
 import { bare, markup } from "../testing.js";
 import { flushSync, mount, unmount } from "svelte";
 import { accountDigest, clearPlanTab, planTab, restorePlanTab, setPlanTab } from "../planTab.svelte.js";
@@ -89,6 +89,27 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     const html = bare(markup(Plan, { plan: fullPlan() }));
     expect(text(html)).toContain("Rules No downhill run repeats Flat or uphill repeats only. Friday evenings stay free");
     expect(html).toMatch(/<a class="to rule[^"]*" href="#\/profile\/memory\/i_r">/);
+  });
+
+  test("a goal without a race says its type and its review, with no mark of the season's line", () => {
+    const html = text(markup(Plan, { plan: ongoingPlan() }));
+    expect(html).toContain("Ten pull-ups in one set Review Wed 27 Jan");
+    expect(html).toContain("Performance · Target: From a dead hang, chin over the bar.");
+    expect(html).toContain("Best logged set, pull up: 4 reps at the start, 6 reps since");
+    expect(html).toContain("Review: Learn to breathe on both sides In 6 days");
+    // The line and its sentence are the events' alone, and so are the triangles.
+    const body = bare(markup(Plan, { plan: ongoingPlan() }));
+    expect(body).toContain("2 phases, 2 goals; today in Base 2.");
+    expect(body.match(/class="gmark/g)).toHaveLength(2);
+  });
+
+  test("a plan of ongoing goals alone draws no line, and its card is the goals'", () => {
+    const plan = ongoingPlan();
+    plan.season = { ...plan.season, phases: [], goals: plan.season.goals.filter((g) => !g.on) };
+    const body = bare(markup(Plan, { plan }));
+    expect(body).toMatch(/<h2 id="plan-season-h"[^>]*>Goals<\/h2>/);
+    expect(body).not.toContain('role="img"');
+    expect(body).not.toContain("plan-goals-h");
   });
 
   test("a due line, a phase and a goal each open their entry in Memory; a gap opens none", () => {

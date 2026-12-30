@@ -41,6 +41,13 @@ MINIMAL: dict[str, dict] = {
     "ask": {"kind": "ask", "status": "open", "question": "how is the calf?", "waits_on": "athlete"},
 }
 
+#: A goal without a race: what an ongoing one states while it is planned.
+ONGOING_GOAL: dict = {
+    "kind": "goal", "status": "planned", "goal_type": "habit", "title": "Train three days a week",
+    "review_on": "2027-01-06", "target": "three days with a session in most weeks, whatever the sport",
+    "role": "kept beside the running",
+    "measures": [{"measure": "weekly_sessions", "sport": "all", "at_least": 3}],
+}
 
 
 #: The same items as an author writes them in YAML, by hand: unquoted ``on:`` keys and a week's

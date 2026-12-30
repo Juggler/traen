@@ -17,7 +17,8 @@
 4. **due and waiting**, one line each, oldest first (:func:`due_lines`): every open item due on or
    before today, every open ask; then every active check-in with its answers of the last seven days
    and, when Today asks it today unanswered, ``no answer today`` (:func:`check_in_lines`);
-5. **goals**, each with its measures then (its latest stamp) and now (:func:`goals`);
+5. **goals**, each with its measures then (its latest stamp) and now, an ongoing goal's since it began
+   (:func:`goals`);
 6. **the current phase in full** (:func:`current_phase`);
 7. **every rule in force, in full**, but one tied to a phase that is not current, which the index
    names by id (:func:`rules_in_force`), **every open episode in full** (:func:`open_episodes`) and the
@@ -95,7 +96,17 @@ from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.tool_call_models import ToolCall
 from traen.interactions.input_log import INPUT_SLACK, input_mark, inputs_since
 from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday, week_span
-from traen.plan.items_read import StoredItems, latest_stamps, phase_holding, revision_count
+from traen.plan.goal_progress import (
+    Began,
+    began,
+    best_alone,
+    evidence_day,
+    exercise_text,
+    nothing_newer,
+    weekly_text,
+    window_from,
+)
+from traen.plan.items_read import StoredItems, goal_stamps, latest_stamps, phase_holding, revision_count
 from traen.refusal import Refused
 from traen.schemas.plan_items import (
     NOT_STATED,
@@ -341,6 +352,9 @@ class _Context:
             self.items[row.id] = _Item(row, item)
         #: The open items' latest stamps: only an open item's measures print (the goals, the hypotheses, the drift).
         self.stamps = latest_stamps(session, [i.id for i in self.items.values() if i.is_open])
+        #: Every stamp of the open ongoing goals: where each began.
+        self.goal_stamps = goal_stamps(
+            session, [i.id for i in self.of_kind("goal", open_only=True) if i.item.ongoing and i.item.measures])
         self.shown: set[str] = set()
         self._printed: dict[str, dict] = {}
         phase = phase_holding((i.item for i in self.of_kind("phase", open_only=True)), today)
@@ -406,6 +420,8 @@ def _sports(value: object) -> str:
 
 
 def _measure_name(ref: dict) -> str:
+    if ref["measure"] == "weekly_sessions":
+        return f"weekly_sessions {ref['sport']}, at least {ref['at_least']} {ref['per']}s a week"
     args = [str(v) for k, v in ref.items() if k != "measure"]
     return _one_line(ref["measure"] + (f" {' '.join(args)}" if args else ""))
 
@@ -435,19 +451,44 @@ def _flat(value: object, prefix: str = "") -> list[str]:
     return out
 
 
-def _value_text(value: dict | None) -> str:
+def _value_text(value: dict | None, start: Began | None = None, *, short: bool = False) -> str:
     """One printed measure, short and on one line (a printed prompt or key is stored text): what it
-    stands at, or why it cannot be printed."""
-    return _one_line(_value_words(value))
+    stands at, or why it cannot be printed. ``start``: a measure that counts weeks or logged days, over those
+    since a goal began alone; ``short``, without each week and day."""
+    return _one_line(_value_words(value, start, short=short))
 
 
-def _value_words(value: dict | None) -> str:
+#: The latest answers a check-in measure names.
+ANSWERS_SHOWN = 7
+
+
+def _answers_text(value: dict) -> str:
+    """A check-in measure's latest answers as figures (``store.answer_figure``): the athlete's words never print."""
+    from traen.interactions.store import answer_figure
+
+    answers = value.get("answers") or []
+    said = ", ".join(f"{a['answer_date'][5:]} {answer_figure(value.get('kind') or '', a['value']) or 'text'}"
+                     for a in answers[-ANSWERS_SHOWN:])
+    latest = f", latest {said}" if said else ""
+    parts = [f"{len(answers)} answers {value['first_day']} to {value['last_day']}{latest}"]
+    if value.get("days_without_answer"):
+        parts.append(f"{value['days_without_answer']} asked days without one")
+    return "; ".join(parts)
+
+
+def _value_words(value: dict | None, start: Began | None = None, *, short: bool = False) -> str:
     if value is None:
         return "not stamped"
     if not value.get("available") and value.get("measure") != "w_per_kg":
         return f"not available: {value.get('missing')}"
     if value.get("measure") == "threshold":
         return _threshold_text(value)
+    if value.get("measure") == "weekly_sessions":
+        return weekly_text(value, start, short=short)
+    if value.get("measure") == "exercise_best":
+        return exercise_text(value, start, short=short)
+    if value.get("measure") == "checkin_answers":
+        return _answers_text(value)
     if value.get("measure") == "w_per_kg":
         weight = value.get("weight") or {}
         ratio = w_per_kg_text(value["w_per_kg"]) if value.get("w_per_kg") is not None else "no ratio"
@@ -482,6 +523,39 @@ def _measure_lines(entry: _Item, ctx: _Context, measures: Iterable) -> list[str]
     return lines
 
 
+def _progress_lines(entry: _Item, ctx: _Context, measures: Iterable) -> list[str]:
+    """An ongoing goal's measures: each where the goal began (its first stamp of the same measure and arguments),
+    at its last write and now. What counts weeks or logged days counts those since it began, and a value whose
+    evidence is no newer than that says so instead of standing for a change (E-S322)."""
+    lines: list[str] = []
+    for model in measures:
+        ref = model.model_dump(mode="json", exclude_none=True)
+        start = began(ctx.goal_stamps.get(entry.id, []), ref)
+        if start is None:  # an item no stamp was cut for since the measure was added
+            lines.append(f"  {_measure_name(ref)}: not stamped · now {_value_text(ctx.now(model))}")
+            continue
+        parts = [f"began with nothing to print ({start.day.isoformat()})" if start.value is None else
+                 f"began {_value_text(start.value, short=True)} ({start.value_day.isoformat()})"]
+        then, on = _then(entry, ctx, ref)
+        if then is not None and on != start.since.isoformat():
+            parts.append(f"last write {_since_began(then, start, short=True)} ({on})")
+        parts.append(f"now {_since_began(ctx.now(model), start)}")
+        lines.append(f"  {_measure_name(ref)}: {' · '.join(parts)}")
+    return lines or ["  no measure named"]
+
+
+def _since_began(value: dict, start: Began, *, short: bool = False) -> str:
+    """A value over the time since the goal began. One that rests on evidence from before it says so; a best says that
+    none since was better, since newer efforts may exist."""
+    if nothing_newer(value, start):
+        from_day = evidence_day(value).isoformat()
+        return (f"none better since the beginning (the best is from {from_day})" if best_alone(value) else
+                f"nothing newer than the beginning (its evidence is from {from_day})")
+    said = _value_text(value, start, short=short)
+    first = window_from(value, start) if best_alone(value) and value.get("available") else None
+    return f"the best from {first.isoformat()}, not of the whole time since: {said}" if first else said
+
+
 # ── parts 2 and 3: the training dose and the block ──────────────────────────
 
 
@@ -500,11 +574,15 @@ def read_part(session: Session, today: dt.date, reader: PartReader, *, name: str
 # ── part 4: due and waiting ──────────────────────────────────────────────────
 
 
+def _goal_due(goal: ItemFormat) -> str:
+    return "goal review" if goal.ongoing else "goal"
+
+
 def due_lines(ctx: _Context) -> list[str]:
     """Every open item due on or before today (a rule's ``review_on``, a hypothesis's ``check_on``, an
-    episode's ``next_check_on``, a goal's date) and every open ask (who it ``waits_on``, the
-    ``hypotheses`` it tests): one line each, oldest first, the undated asks last. The check-ins follow
-    them (:func:`check_in_lines`)."""
+    episode's ``next_check_on``, an event's date, an ongoing goal's ``review_on``) and every open ask (who
+    it ``waits_on``, the ``hypotheses`` it tests): one line each, oldest first, the undated asks last. The
+    check-ins follow them (:func:`check_in_lines`)."""
     dated: list[tuple[dt.date, str, str]] = []
     undated: list[tuple[dt.datetime, str, str]] = []
     for entry in ctx.items.values():
@@ -529,6 +607,7 @@ def due_lines(ctx: _Context) -> list[str]:
             "rule": lambda i: (i.review_on, "rule review"),
             "hypothesis": lambda i: (i.check_on, "hypothesis check"),
             "episode": lambda i: (i.next_check_on, "episode next check"),
+            "goal": lambda i: (entry.due_on, _goal_due(i)),
         }.get(entry.kind, lambda i: (entry.due_on, entry.kind))(item)
         line = f"{_day(day)} {entry.id} {what}"
         # A rule or an episode part 7 prints whole is named by its id alone; any other by its title.
@@ -600,20 +679,28 @@ def check_in_lines(ctx: _Context) -> CheckInLines:
 
 
 def goals(ctx: _Context, *, short: bool = False) -> list[str]:
-    """Every planned goal by ``priority`` then day (``on``): its header and texts, then each of its
-    ``measures`` then (its latest stamp) and now. ``short``: one line per goal."""
+    """Every planned goal, the events by ``priority`` then day (``on``), then the ongoing ones by ``review_on``: its
+    header (``goal_type`` for an ongoing one), its texts and what its coach develops for it (``supports``), then each
+    of its ``measures``: an event's then (its latest stamp) and now, an ongoing goal's since it began
+    (:func:`_progress_lines`). ``short``: one line per goal."""
     lines: list[str] = []
-    for entry in sorted(ctx.of_kind("goal", open_only=True), key=lambda e: (e.item.priority, e.item.on, e.id)):
+    planned = ctx.of_kind("goal", open_only=True)
+    events = sorted((e for e in planned if not e.item.ongoing), key=lambda e: (e.item.priority, e.item.on, e.id))
+    ongoing = sorted((e for e in planned if e.item.ongoing), key=lambda e: (e.item.review_on, e.id))
+    for entry in events + ongoing:
         goal = entry.item
-        header = f"{entry.id} goal {goal.priority} · {goal.on.isoformat()} · {_one_line(goal.title)}"
+        header = (f"{entry.id} goal {goal.goal_type} · review {goal.review_on.isoformat()} · {_one_line(goal.title)}"
+                  if goal.ongoing else
+                  f"{entry.id} goal {goal.priority} · {goal.on.isoformat()} · {_one_line(goal.title)}")
         ctx.shown.add(entry.id)
         if short:
             lines.append(_clip(header))
             continue
         lines.append(header)
-        lines += [t for t in (_text("target", goal.target), _text("role", goal.role), _text("course", goal.course),
-                              _text("sources", goal.sources)) if t is not None]
-        lines += _measure_lines(entry, ctx, goal.measures)
+        supports = [_text("supports", f"{_one_line(s.capability)}: {s.why}") for s in goal.supports]
+        lines += [t for t in (_text("target", goal.target), *supports, _text("role", goal.role),
+                              _text("course", goal.course), _text("sources", goal.sources)) if t is not None]
+        lines += (_progress_lines if goal.ongoing else _measure_lines)(entry, ctx, goal.measures)
     return lines
 
 
@@ -876,20 +963,26 @@ def _coming_lines(rows: list[_Item], *, whole: set[str], in_full: set[str]) -> l
     for e in rows:
         if e.id in in_full:
             continue
-        line = f"{e.due_on.isoformat()} {e.id} {_DUE_WHAT.get(e.kind, e.kind)}"
+        what = _goal_due(e.item) if e.kind == "goal" else _DUE_WHAT.get(e.kind, e.kind)
+        line = f"{e.due_on.isoformat()} {e.id} {what}"
         if e.id not in whole or e.kind not in _DUE_WHAT:
             line += f" · {_label(e)}"
         out.append(_clip(line))
     return out
 
 
+def _events(ctx: _Context) -> list[_Item]:
+    """The planned goals that lie on a day, by id; an ongoing goal puts no day on the plan."""
+    return sorted((e for e in ctx.of_kind("goal", open_only=True) if not e.item.ongoing), key=lambda e: e.id)
+
+
 def drift_gaps(ctx: _Context) -> list[str]:
-    """Gaps: a planned goal no set phase covers (its ``on`` outside every ``starts_on`` …
+    """Gaps: a planned event no set phase covers (its ``on`` outside every ``starts_on`` …
     ``ends_on``), a gap between two set phases that has not passed, and each of the coming ISO weeks
     with no ``week`` item."""
     phases = sorted((e.item.starts_on, e.item.ends_on, e.id) for e in ctx.of_kind("phase", open_only=True))
     out: list[str] = []
-    for entry in sorted(ctx.of_kind("goal", open_only=True), key=lambda e: e.id):
+    for entry in _events(ctx):
         if not any(start <= entry.item.on <= end for start, end, _ in phases):
             out.append(f"{entry.id} goal on {entry.item.on.isoformat()} lies in no phase")
     for (_, end, first), (start, _, second) in zip(phases, phases[1:], strict=False):
@@ -935,7 +1028,7 @@ def _written_before_parent(ctx: _Context) -> list[str]:
     """Week items in a parent's span and a phase's sessions from today on, last written before the
     parent's dates changed (a ``confirm`` clears the mark)."""
     out: list[str] = []
-    parents = sorted(ctx.of_kind("goal", open_only=True) + ctx.of_kind("phase", open_only=True), key=lambda e: e.id)
+    parents = sorted(_events(ctx) + ctx.of_kind("phase", open_only=True), key=lambda e: e.id)
     changed_at = _dates_changed_at(ctx, parents)
     weeks = sorted(((e, *week_span(e.item.week)) for e in ctx.of_kind("week", open_only=True)), key=lambda w: w[0].id)
     moved_phase = any(parent.kind == "phase" for parent in parents if parent.id in changed_at)

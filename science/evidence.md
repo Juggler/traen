@@ -3822,3 +3822,119 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** studies and two meta-analyses, abstracts only; the repeat counts are arithmetic
 - **Checked:** 2026-12-30, by sport-science-reviewer, the training-evidence themes (post review)
 - **Used in:** `plugins/traen/skills/training-evidence/SKILL.md` ("Set it beside their own record"); **Status:** current
+
+### E-S321: A body-weight test repeats to several reps, or to most of a minute on a plank
+- **Claim:** maximal chins a week apart: typical error 14.2 % (about 1.4 reps at a mean of 10), smallest real difference
+  4 reps, ICC 0.94 (20 male soldiers). Side bridge: 15 to 18 s at 107 to 116 s, real difference 42 to 50 s. Push-ups in
+  40 s at home: 1.61 reps at a mean of 12.9, real difference 3.8 at 90 % (31 adults). Push-ups and modified pull-ups in
+  15 s: real difference 2 reps (46 adults), which says nothing of a set to failure. A plank to exhaustion: ICC 0.915,
+  mean 145 s (SD 72; 120 adults), by arithmetic a typical error of 21 s and a real difference of 58 s. No error was
+  found for beginners at a few reps. A review rates the pull-up's reliability moderate to high and the plank's moderate.
+- **Source:** [Larsson 2015](sources/larsson-2015-soldier-strength-tests.md), [Lin
+  2021](sources/lin-2021-home-fitness-app-reliability.md), [Negrete 2010](sources/negrete-2010-upper-extremity-mdc.md),
+  [Bohannon 2018](sources/bohannon-2018-prone-bridge.md), [Cuenca-Garcia
+  2022](sources/cuenca-garcia-2022-field-test-reliability.md)
+- **Strength:** small studies, two in full text; a systematic review (abstract); arithmetic for the plank
+- **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
+- **Used in:** `traen/analytics/goal_measures.py` (`print_exercise_best`),
+  `plugins/traen/skills/training-evidence/references/ongoing-goals.md`; **Status:** current
+
+### E-S322: A fall is read at 1.5 typical errors, twice, and like for like
+- **Claim:** an unchanged athlete's later test lies below one start test by 1 typical error 24 % of the time, and two
+  later tests both do 11 %; at 1.5 errors 14 and 5.5 %, at 2 errors 8 and 2 %, at 2.77 errors 2.5 and 0.5 %. Two later
+  tests both lie below the start by any amount 33 % of the time. The best of 4, 8, 12 or 24 equal sessions reads 1.0,
+  1.4, 1.6 or 1.9 errors above the usual one. Against such a start two ordinary later days both lie 1.5 errors below it
+  17, 26, 33 or 45 % of the time, so a best over a window compares with a best over as many sessions, never with one
+  session. A reading whose evidence is no newer than the start's says nothing about change.
+- **Source:** none; arithmetic (independent, normal, equal errors); E-S254
+- **Strength:** none for the choice of 1.5 errors and two days, nor for a first look after four weeks for a habit and
+  four to six for a level kept (judgement)
+- **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
+- **Used in:** `traen/plan/goal_progress.py` (`nothing_newer`, `LATEST_SHOWN`), `traen/coach/items/brief.py`
+  (`_progress_lines`), `traen/pages/dashboard/item_measures.py` (`measure_views`),
+  `plugins/traen/skills/athlete-notes/SKILL.md`, `plugins/traen/skills/training-evidence/references/ongoing-goals.md`;
+  **Status:** current
+
+### E-S323: Eight weeks can add several pull-ups in inactive men; five weeks hardly move strong climbers
+- **Claim:** 30 inactive men (21 years) trained to failure twice a week for 8 weeks and went from 4.3 to 7.0, 4.0 to
+  12.9 and 2.7 to 6.5 reps, with no untrained control and no repeat error reported. Climbers at 21 to 28 reps gained 2.3
+  to 4.3 in 5 weeks against 1.3 in controls, not clearly different. One study was found of women training towards a
+  pull-up; its abstract gives no count of those who got there.
+- **Source:** [Sepehri Rahnama 2025](sources/sepehri-rahnama-2025-pull-up-training.md), [Vigouroux
+  2024](sources/vigouroux-2024-pull-up-climbers.md), [Flanagan 2003](sources/flanagan-2003-women-pull-up.md)
+- **Strength:** small trials; one abstract; eight weeks as the first look is read off one trial's length
+- **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
+- **Used in:** `plugins/traen/skills/training-evidence/references/ongoing-goals.md`,
+  `plugins/traen/skills/training-evidence/references/strength.md` (Pull-ups),
+  `plugins/traen/skills/athlete-notes/SKILL.md` (eight weeks); **Status:** current
+
+### E-S324: A skill is judged on a later day and in its own setting
+- **Claim:** delayed retention or transfer shows learning better than performance at the end of practice, and people
+  often mistake the second for the first. How far practice misleads in sport is disputed: in 61 papers (2,228 people,
+  most studies far too small) reduced feedback frequency had no significant effect at any time point; random practice
+  helped retention in the laboratory and almost not in applied settings, where transfer was SMD 0.34, not significant.
+  87 % of 23 studies teaching children to swim had no retention or transfer test. No study was found that follows adults
+  learning bilateral breathing or a flip turn. 84 % of 3,603 people could swim 25 m and float more than ten years after
+  childhood lessons; the abstract gives no result from the time of the lessons.
+- **Source:** [Kantak 2012](sources/kantak-2012-learning-performance.md), [Soderstrom
+  2015](sources/soderstrom-2015-learning-versus-performance.md), [McKay 2022](sources/mckay-2022-feedback-frequency.md),
+  [Czyż 2024a](sources/czyz-2024-contextual-interference-retention.md), [Czyż
+  2024b](sources/czyz-2024-contextual-interference-transfer.md), [Minkels
+  2025](sources/minkels-2025-learning-to-swim.md), [Rahman 2025](sources/rahman-2025-swim-skill-retention.md)
+- **Strength:** narrative reviews and meta-analyses, abstracts only; "more than once" and "without a cue" are judgement
+- **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
+- **Used in:** `traen/coach/items/checks.py` (`goal_fact`), `plugins/traen/skills/athlete-notes/SKILL.md`,
+  `plugins/traen/skills/training-evidence/references/ongoing-goals.md`; **Status:** current
+
+### E-S325: One missed day did not harm a forming daily habit; a growing gap goes with not coming back
+- **Claim:** over 12 weeks one missed opportunity did not materially affect a forming daily habit, which by fitted
+  curves took 18 to 254 days to reach 95 % of its limit (96 volunteers, 82 analysed). For 76 % of 30,110 gym members a
+  longer time since the last visit went with a lower chance of one. New members needed at least four bouts a week for
+  six weeks in one survey (111). A seven-day step goal with two allowed skips was met on 4.0 days a week, against 3.1
+  with a five-day goal and 2.8 with a strict seven, and on the day after a miss 55 % of the time against 44 and 37 %
+  (273 randomised). No study was found that tests a short week, so nothing shows that a habit survives one or that one
+  harms it.
+- **Source:** [Lally 2010](sources/lally-2010-habit-formation.md), [Buyalskaya
+  2023](sources/buyalskaya-2023-gym-habit.md), [Kaushal 2015](sources/kaushal-2015-gym-habit.md), [Sharif
+  2021](sources/sharif-2021-emergency-reserves.md)
+- **Strength:** one large cohort; small studies, two by their abstracts; not judging one short week is judgement
+- **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
+- **Used in:** `traen/analytics/goal_measures.py` (`print_weekly_sessions`),
+  `plugins/traen/skills/athlete-notes/SKILL.md`, `plugins/traen/skills/training-evidence/references/ongoing-goals.md`;
+  **Status:** current
+
+### E-S326: Regular training is counted in days unless the athlete means sessions
+- **Claim:** both large gym datasets count days with a visit. A session count rises with split recordings, bricks and
+  multisport files, so it errs towards "kept"; a day count misses true doubles. Rehabilitation, mobility and breathwork
+  count apart where the plan or the watch names them so (E-S207 for planned ones; for unplanned ones judgement). Any
+  other recording counts, a walk or yoga too.
+- **Source:** [Milkman 2021](sources/milkman-2021-gym-megastudy.md), [Buyalskaya
+  2023](sources/buyalskaya-2023-gym-habit.md); E-S207
+- **Strength:** none for the choice (a convention)
+- **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
+- **Used in:** `traen/schemas/plan_items.py` (`SessionCount`), `traen/analytics/goal_measures.py`; **Status:** current
+
+### E-S327: Self-logged training is right on average for distance, and uncertain for one session or a strength diary
+- **Claim:** weekly running distance against a watch: ICC 0.88, medians 26.2 and 25.9 km (475 runners). One run: mean
+  difference 1.9 %, limits -28 to +40 % (100). Home strength work over 12 weeks: 220 exercises in the diary against 176
+  on a hidden accelerometer (54 adults with knee pain). Paper pain diaries claimed 90 % against 11 % real, electronic
+  ones reached 94 %. No study was found that measures how completely amateurs log their sets. So a missing log is
+  unknown, neither done nor missed, and is asked about while it is fresh.
+- **Source:** [Bullock 2024](sources/bullock-2024-self-reported-running.md), [Dideriksen
+  2016](sources/dideriksen-2016-self-reported-distance.md), [Nicolson 2018](sources/nicolson-2018-exercise-diaries.md),
+  [Stone 2003](sources/stone-2003-paper-diaries.md); E-S26
+- **Strength:** studies, three by their abstracts and two in patients; the handling is judgement
+- **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
+- **Used in:** `traen/analytics/goal_measures.py` (`unknown`, `without_log`),
+  `plugins/traen/skills/training-evidence/references/ongoing-goals.md`; **Status:** current
+
+### E-S328: Strength holds for months on a small dose; muscle size in older people does not
+- **Claim:** beyond E-S234: older women who dropped from two sessions a week to one after 12 weeks still gained about
+  5 % on the leg press over 24 weeks (8 % at two) and lost the thigh muscle they had gained. After 16 weeks at three a
+  week, a third or a ninth of the dose for 32 weeks kept muscle size in the young and not in the old (70 adults), and
+  strength was largely retained even without training.
+- **Source:** [Walker 2018](sources/walker-2018-reduced-frequency-older-women.md), [Bickel
+  2011](sources/bickel-2011-maintenance-dose.md); E-S234
+- **Strength:** two trials, abstracts only, in people new to lifting
+- **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
+- **Used in:** `plugins/traen/skills/training-evidence/references/ongoing-goals.md`; **Status:** current

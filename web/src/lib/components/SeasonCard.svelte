@@ -1,7 +1,7 @@
 <script>
   // The season, on a Today wide enough for it (DESIGN.md, "Desktop"): how long until the race the season
   // aims at (`seasonGlance`, planScreen.js), the season's line, the phase today is in and its week, the
-  // phase after it, and the other goals ahead; "Open plan" goes to the Plan, where the rest is. It reads the
+  // phase after it, the other goals ahead and the ongoing ones; "Open plan" goes to the Plan, where the rest is. It reads the
   // Plan's own page (`/api/plan`, stored by the server until the plan changes) when it mounts and on each
   // refresh, and tells Today whether the plan has a season (`onseason`), so a column left without a card
   // is not drawn. Nothing here writes.
@@ -9,9 +9,10 @@
   import SeasonLine from "./SeasonLine.svelte";
   import { pagePayload } from "../pageRead.svelte.js";
   import { loadPlan } from "../pages.js";
-  import { seasonGlance } from "../planScreen.js";
+  import { hasLine, seasonGlance } from "../planScreen.js";
   import { dayRange, fmtDate } from "../dates.js";
   import { goTo } from "../routes.js";
+  import { capitalised } from "../words.js";
 
   let { refreshVersion = 0, onseason = () => {} } = $props();
   const page = pagePayload({ load: (_, signal) => loadPlan(signal), refresh: () => refreshVersion, onread: () => {} });
@@ -30,13 +31,13 @@
 {#if glance}
   <section class="card season" aria-labelledby="season-h">
     <div class="head">
-      <h2 class="h" id="season-h">Season</h2>
+      <h2 class="h" id="season-h">{hasLine(season) ? "Season" : "Goals"}</h2>
       <button type="button" class="go" onclick={() => goTo({ kind: "mode", mode: "plan" })}>Open plan</button>
     </div>
     {#if glance.race?.until}
       <FigureBlock value={glance.race.until.value} unit={glance.race.until.unit} caption={raceCaption(glance.race)} size="normal" />
     {/if}
-    <SeasonLine {season} {today} />
+    {#if hasLine(season)}<SeasonLine {season} {today} />{/if}
     <ul class="rows">
       {#if glance.phase}
         <li><span class="ititle">{glance.phase.title}</span>
@@ -49,6 +50,10 @@
       {#each glance.goals as g (g.id)}
         <li><span class="ititle"><svg class="gmark" class:a={g.priority === "A"} viewBox="0 0 12 10" aria-hidden="true"><path d="M6 1 11 9H1z" /></svg>{g.title}</span>
             <span class="d tnum">{[`${g.priority} race`, fmtDate(g.on), g.until ? `${g.until.value} ${g.until.unit}` : null].filter(Boolean).join(" · ")}</span></li>
+      {/each}
+      {#each glance.ongoing as g (g.id)}
+        <li><span class="ititle">{g.title}</span>
+            <span class="d tnum">{capitalised(g.goal_type)} · review {fmtDate(g.review_on)}</span></li>
       {/each}
     </ul>
   </section>

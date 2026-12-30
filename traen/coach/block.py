@@ -153,12 +153,13 @@ def block_rows(
     planned: Mapping[str, Tally], done: Mapping[str, Tally], unread: Collection[str] = (),
 ) -> list[dict[str, str]]:
     """One row per week of ``weeks``: the week item's role and hours, the two sides' figures, and the open
-    goals dated in the week (``on``), by id and priority. A week absent from ``planned`` (nothing stored)
+    events dated in the week (``on``), by id and priority. A week absent from ``planned`` (nothing stored)
     or in ``unread`` (a stored session that no longer reads) prints ``-`` on the planned side."""
     this = iso_week_of(today)
     dated: dict[str, list[GoalFormat]] = {}
     for goal in goals:
-        dated.setdefault(iso_week_of(goal.on), []).append(goal)
+        if not goal.ongoing:  # only an event lies on a day
+            dated.setdefault(iso_week_of(goal.on), []).append(goal)
     rows: list[dict[str, str]] = []
     for iso in weeks:
         when = _when(iso, this)

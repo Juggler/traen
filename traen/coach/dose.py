@@ -1144,17 +1144,29 @@ def _goal_text(goal: GoalFormat, today: dt.date, *, priority: bool = True) -> st
                      f"({_weeks_to(goal.on, today)})"])
 
 
+#: The ongoing goals the dose names; the rest are counted.
+ONGOING_SHOWN = 3
+
+
+def _ongoing_text(goals: Sequence[GoalFormat], *, titles: bool) -> str:
+    """The ongoing goals by id and type, and by title where no event is ahead to plan for."""
+    named = ", ".join(" ".join([g.id or "", g.goal_type, *([" ".join(g.title.split())] if titles else [])])
+                      for g in goals[:ONGOING_SHOWN])
+    return f"ongoing: {named}" + (f" +{len(goals) - ONGOING_SHOWN}" if len(goals) > ONGOING_SHOWN else "")
+
+
 def goal_line(goals: Sequence[GoalFormat], today: dt.date) -> str:
-    """The next open goal on or after today, and the next A goal when it is another one (its priority said by its
-    label, ``next A:``, once)."""
-    ahead = sorted((g for g in goals if g.on >= today), key=lambda g: (g.on, g.id or ""))
+    """The next open event on or after today, and the next A goal when it is another one (its priority said by its
+    label, ``next A:``, once); then the ongoing goals (:func:`_ongoing_text`)."""
+    ongoing = [g for g in goals if g.goal_type != "event"]
+    ahead = sorted((g for g in goals if g.goal_type == "event" and g.on >= today), key=lambda g: (g.on, g.id or ""))
     if not ahead:
-        return "no open goal ahead"
+        return f"no event ahead; {_ongoing_text(ongoing, titles=True)}" if ongoing else "no open goal ahead"
     line = _goal_text(ahead[0], today)
     a_goal = next((g for g in ahead if g.priority == "A"), None)
     if a_goal is not None and a_goal is not ahead[0]:
         line += f"; next A: {_goal_text(a_goal, today, priority=False)}"
-    return line
+    return f"{line}; {_ongoing_text(ongoing, titles=False)}" if ongoing else line
 
 
 def phase_line(phases: Sequence[PhaseFormat], today: dt.date) -> str:

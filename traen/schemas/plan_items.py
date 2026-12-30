@@ -10,15 +10,15 @@ What this module owns, and what it leaves to the write checks:
 
 - **The format.** Every model is ``extra="forbid"`` and frozen. A field or value outside it, a status
   not in the kind's list, an unreal ISO week, and a cross-field rule no named write check owns (a
-  goal's ``official_time_s`` only when done, an episode's ``closed_on`` when resolved, an ask's
-  ``answer`` when answered, a fact's ``superseded_by`` when superseded) is a Pydantic
-  ``ValidationError``: the write's ``FORMAT`` refusal. A plan rule that states a restriction's own
-  texts is ``FORMAT`` too.
+  goal's ``official_time_s`` only when done, the fields each type of goal has, an episode's
+  ``closed_on`` when resolved, an ask's ``answer`` when answered, a fact's ``superseded_by`` when
+  superseded) is a Pydantic ``ValidationError``: the write's ``FORMAT`` refusal. A plan rule that
+  states a restriction's own texts is ``FORMAT`` too.
 - **What a named refusal owns stays out of the model**, so the refusal carries its own code, and a
   pure helper here finds it for the write: a text over its cap or a present text left blank
   (``TEXT_CAP``, ``REQUIRED_TEXT``: :func:`text_faults`); a text the status or class makes required
   and left out or blank (a restriction's ``protects`` and ``missing_report``, ``REQUIRED_TEXT``; a
-  verdict's ``outcome``, ``VERDICT_NO_EVIDENCE``; an answered ask's ``answer``:
+  verdict's or a done ongoing goal's ``outcome``, ``VERDICT_NO_EVIDENCE``; an answered ask's ``answer``:
   :func:`missing_texts`; a text both blank and a required verdict text is reported as
   ``VERDICT_NO_EVIDENCE``, the more specific code); a measure off the closed list or a test
   protocol with no review rule (``MEASURE_NOT_ON_LIST``: :func:`measure_faults`, run on the raw
@@ -144,6 +144,10 @@ def _m(function: str) -> Reader:
     return Reader(f"{_MEASURES}:{function}")
 
 
+def _gm(function: str) -> Reader:
+    return Reader(f"traen.analytics.goal_measures:{function}")
+
+
 def _d(function: str) -> Reader:
     """A reader in the session write's answer, its dose (``traen.coach.dose``)."""
     return Reader(f"traen.coach.dose:{function}")
@@ -203,6 +207,8 @@ SPORTS_MAX: Final = 5
 #: Paper test 1 held 22 facts and 14 hypotheses in all.
 REVIEW_FACTS_MAX: Final = 50
 ASK_HYPOTHESES_MAX: Final = 30
+#: The capabilities a coach develops for one goal.
+SUPPORTS_MAX: Final = 6
 
 
 def _real_iso_week(value: str) -> str:
@@ -387,6 +393,42 @@ class WPerKgMeasure(_Model):
     anchor: Annotated[Literal["ftp", "critical_power"], _wm("print_w_per_kg")]
 
 
+#: What a regular week is counted in: days with a session, or the sessions themselves (E-S326).
+SessionCount = Literal["day", "session"]
+#: The whole weeks one reading looks back over: fewer than four say little of a routine, and half a year is past
+#: any review of one.
+WEEKLY_SESSIONS_WEEKS: Final = (4, 26)
+
+
+class WeeklySessionsMeasure(_Model):
+    """Whether each whole week held at least ``at_least`` days with a session (or sessions, ``per: session``)."""
+
+    measure: Annotated[Literal["weekly_sessions"], _m("stamp")]
+    sport: Annotated[SportName | Literal["all"], _gm("print_weekly_sessions")]
+    at_least: Annotated[int, Field(ge=1, le=14, strict=True), _gm("print_weekly_sessions")]
+    per: Annotated[SessionCount, _gm("print_weekly_sessions")] = "day"
+    weeks: Annotated[
+        int, Field(ge=WEEKLY_SESSIONS_WEEKS[0], le=WEEKLY_SESSIONS_WEEKS[1], strict=True),
+        _gm("print_weekly_sessions"),
+    ] = 8
+
+    @model_validator(mode="after")
+    def _days_of_one_week(self) -> WeeklySessionsMeasure:
+        if self.per == "day" and self.at_least > 7:
+            raise ValueError("a week has 7 days: at_least above 7 counts sessions (per: session)")
+        return self
+
+
+class ExerciseBestMeasure(_Model):
+    """The best logged sets of one exercise, named by its ``program_exercise_id`` or its name."""
+
+    measure: Annotated[Literal["exercise_best"], _m("stamp")]
+    exercise: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\r\n]+$"),
+        _gm("print_exercise_best"),
+    ]
+
+
 #: Every measure variant, keyed by its ``measure`` name: the closed list.
 MEASURE_FORMATS: Mapping[str, type[_Model]] = MappingProxyType({
     get_args(model.model_fields["measure"].annotation)[0]: model
@@ -394,6 +436,7 @@ MEASURE_FORMATS: Mapping[str, type[_Model]] = MappingProxyType({
         ThresholdMeasure, ReviewedTestMeasure, LoadModelMeasure, WeekVolumeMeasure, DoneOfPlannedMeasure,
         SessionRpeMeasure, EfficiencyFactorMeasure, Hrv7dMeasure, RestingHrMeasure, CheckinAnswersMeasure,
         RaceTimeMeasure, BestEffortMeasure, LongestSessionMeasure, BodyWeightMeasure, WPerKgMeasure,
+        WeeklySessionsMeasure, ExerciseBestMeasure,
     )
 })
 MEASURE_NAMES: Final = tuple(MEASURE_FORMATS)
@@ -550,16 +593,42 @@ class WeekFormat(ItemFormat):
     intent: Text600
 
 
+#: How a goal's success is judged. ``event``: a day it is raced or tested on. The rest are ongoing, with no such day:
+#: ``performance``, a level reached; ``skill``, something the athlete can do; ``habit``, something they keep doing;
+#: ``maintenance``, something they keep having.
+GoalType = Literal["event", "performance", "skill", "habit", "maintenance"]
+#: What only an event states, and what only an ongoing goal does.
+EVENT_FIELDS: Final = ("priority", "activity_key", "official_time_s", "course")
+ONGOING_FIELDS: Final = ("review_on", "outcome", "rests_on")
+#: An ongoing goal has no start line, so it is never one of these.
+EVENT_STATUSES: Final = frozenset({"did_not_finish", "did_not_start"})
+
+
+class Support(_Model):
+    """A capability the coach develops for a goal, and why it would serve it: the coach's choice, never the
+    athlete's goal."""
+
+    capability: Annotated[str, Prose(120)]
+    why: Annotated[str, Prose(300)]
+
+
 class GoalFormat(ItemFormat):
-    """A race or target day. Its ``measures`` are its basis: what the brief prints then and now."""
+    """What the athlete wants, in their own terms (``title``, ``target``). An ``event`` lies on a day (``on``) with
+    a ``priority``. An ongoing goal has neither: its coach looks at it on ``review_on``, and ``on`` is the day it
+    was reached, stated once it is done. Its ``measures`` are its basis: what the brief prints then and now."""
 
     kind: Annotated[Literal["goal"], _w("envelope_for")]
     status: Annotated[
         Literal["planned", "done", "did_not_finish", "did_not_start", "dropped", "withdrawn"], _w("envelope_for")
     ]
+    #: A goal stored before the types is an event.
+    goal_type: Annotated[GoalType, _b("goals"), _d("goal_line"), _c("goal_fact")] = "event"
     title: Title
-    on: Annotated[Day, _w("envelope_for"), _b("goals"), _b("drift_gaps"), _d("goal_line"), _k("block_rows")]
-    priority: Annotated[Literal["A", "B", "C"], _b("goals"), _d("goal_line"), _k("_goal_cell")]
+    on: Annotated[Day | None, _w("envelope_for"), _b("goals"), _b("drift_gaps"), _d("goal_line"),
+                  _k("block_rows")] = None
+    priority: Annotated[Literal["A", "B", "C"] | None, _b("goals"), _d("goal_line"), _k("_goal_cell")] = None
+    #: The day the coach next judges how an ongoing goal is going; it moves on at each review.
+    review_on: Annotated[Day | None, _w("envelope_for"), _b("goals")] = None
     #: The race's ``RawActivity.provider_activity_id``.
     activity_key: Annotated[Key | None, _m("print_race_time")] = None
     official_time_s: Annotated[
@@ -567,15 +636,50 @@ class GoalFormat(ItemFormat):
     ] = None
     measures: Annotated[Measures, _m("stamp"), _b("goals")] = []
     target: Text600
+    supports: Annotated[list[Support], Field(max_length=SUPPORTS_MAX), _b("goals")] = []
     role: Text600
     course: OptionalText600 = None
     sources: OptionalText600 = None
+    #: What showed that an ongoing goal is done.
+    outcome: OptionalText600 = None
+    #: The fact that holds the athlete's own word for it.
+    rests_on: Annotated[ItemRef | None, _c("goal_fact"), _c("refs_exist")] = None
+
+    @property
+    def ongoing(self) -> bool:
+        return self.goal_type != "event"
 
     @model_validator(mode="after")
     def _official_time_when_done(self) -> GoalFormat:
         # A withdrawn goal keeps what it stated: an undo withdraws a done goal it created whole.
         if self.official_time_s is not None and self.status not in ("done", "withdrawn"):
             raise ValueError(f"official_time_s is stated only on a goal that is done, not {self.status}")
+        return self
+
+    @model_validator(mode="after")
+    def _fields_of_its_type(self) -> GoalFormat:
+        other = EVENT_FIELDS if self.ongoing else ONGOING_FIELDS
+        stated = [name for name in other if getattr(self, name) is not None]
+        if not self.ongoing:
+            if stated:
+                raise ValueError(f"{', '.join(stated)} belong to an ongoing goal (goal_type performance, skill, habit "
+                                 "or maintenance), not to an event")
+            missing = [name for name in ("on", "priority") if getattr(self, name) is None]
+            if missing:
+                raise ValueError(f"an event states its {' and '.join(missing)}; a goal with no such day is ongoing: "
+                                 "give it a goal_type (performance, skill, habit, maintenance) and review_on")
+            return self
+        if stated:
+            raise ValueError(f"{', '.join(stated)} belong to an event; a {self.goal_type} goal has none")
+        if self.status in EVENT_STATUSES:
+            raise ValueError(f"{self.status} belongs to an event; a {self.goal_type} goal is done or dropped")
+        if self.status == "planned" and self.review_on is None:
+            raise ValueError(f"a planned {self.goal_type} goal states review_on, the day its coach next judges it")
+        if self.status == "planned" and self.on is not None:
+            raise ValueError(f"on is the day a {self.goal_type} goal was reached, stated once it is done; while it is "
+                             "planned its day is review_on")
+        if self.status == "done" and self.on is None:
+            raise ValueError(f"a {self.goal_type} goal that is done states on, the day it was reached or last held")
         return self
 
 
@@ -605,7 +709,7 @@ class RuleFormat(ItemFormat):
     missing report means; a ``plan`` rule does not (both are the write's ``REQUIRED_TEXT`` check).
 
     Its ``set_by`` is the athlete or a clinician, never the planner (WORKLOG D259; what belongs in a rule
-    is the ``athlete-notes`` skill's item 5)."""
+    is the ``athlete-notes`` skill's)."""
 
     kind: Annotated[Literal["rule"], _w("envelope_for")]
     status: Annotated[Literal["in_force", "lifted", "superseded", "withdrawn"], _w("envelope_for")]
@@ -727,7 +831,7 @@ class ReviewFormat(ItemFormat):
 
     kind: Annotated[Literal["review"], _w("envelope_for")]
     status: Annotated[Literal["written", "withdrawn"], _w("envelope_for")]
-    about: Annotated[ItemRef | IsoWeek, _c("refs_exist"), _m("stamp")]
+    about: Annotated[ItemRef | IsoWeek, _c("refs_exist"), _m("review_span")]
     on: Annotated[Day, _b("last_changes"), Reader(f"{_READS}:reviews_between")]
     deviations: Annotated[
         list[Deviation], Field(max_length=20), _c("refs_exist"), _b("index"), _d("deviations_line")
@@ -984,12 +1088,21 @@ VERDICT_STATUSES: Mapping[str, frozenset[str]] = MappingProxyType({
 VERDICT_TEXTS: Mapping[str, str] = MappingProxyType({"hypothesis": "outcome"})
 
 
-def texts_required_by_state(item: ItemFormat) -> tuple[str, ...]:
-    """The optional texts ``item``'s status or class makes required: a verdict's ``outcome``
-    (:data:`VERDICT_STATUSES`), an answered ask's ``answer``, a restriction's
-    ``protects`` and ``missing_report``. Each may say :data:`NOT_STATED`."""
+def verdict_text(item: ItemFormat) -> str | None:
+    """The text that carries the evidence ``item``'s status claims: a concluded hypothesis's
+    (:data:`VERDICT_STATUSES`) and a done ongoing goal's, which no result list settles. None for any other."""
     if item.status in VERDICT_STATUSES.get(item.kind, ()):
-        return (VERDICT_TEXTS[item.kind],)
+        return VERDICT_TEXTS[item.kind]
+    return "outcome" if item.kind == "goal" and item.ongoing and item.status == "done" else None
+
+
+def texts_required_by_state(item: ItemFormat) -> tuple[str, ...]:
+    """The optional texts ``item``'s status or class makes required: the one :func:`verdict_text` names, an
+    answered ask's ``answer``, a restriction's ``protects`` and ``missing_report``. Each may say
+    :data:`NOT_STATED`."""
+    verdict = verdict_text(item)
+    if verdict is not None:
+        return (verdict,)
     if item.kind == "ask" and item.status == "answered":
         return ("answer",)
     if item.kind == "rule" and item.rule_class == "restriction":

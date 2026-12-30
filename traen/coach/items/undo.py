@@ -314,7 +314,8 @@ def revert_item(
             unknown = checks.refs_exist(s, item)
             if unknown:
                 fault = Fault(code="UNKNOWN_ID", message=f"{', '.join(unknown)} names nothing of this plan")
-        fault = (fault or checks.episode_fact(s, item) or checks.sealed(before, after, kind=item.kind)
+        fault = (fault or checks.episode_fact(s, item) or checks.goal_fact(s, item)
+                 or checks.sealed(before, after, kind=item.kind)
                  or checks.closing_dated(before, after, kind=item.kind)
                  or checks.verdict_rewritten(before, after, kind=item.kind))
         if fault is None:

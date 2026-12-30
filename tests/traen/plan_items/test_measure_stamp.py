@@ -16,9 +16,9 @@ from __future__ import annotations
 import datetime as dt
 import json
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 
-from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
+from tests.traen.plan_items.examples import MINIMAL, ONGOING_GOAL, STORED_GATE
 from tests.traen.plan_items.measure_rows import PLANNED_WEEK, run_session, seed_activity
 from traen.analytics import plan_measures as pm
 from traen.analytics.threshold_state.declare import record_declared_candidate
@@ -31,6 +31,7 @@ from traen.db.models import (
     WellnessObservation,
     WellnessStatus,
 )
+from traen.db.plan_item_models import PlanItem
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user
 from traen.plan.items_read import StoredItems, status_counts
@@ -115,11 +116,31 @@ def test_a_review_stamps_done_of_planned_and_the_verdicts_due_in_its_span(db_ses
         "starts_on": "2026-06-08", "ends_on": "2026-06-14"}
 
 
-def test_a_review_of_a_goal_spans_the_goals_day(db_session):
+def _review_span(session, about: str, on: str = "2026-06-22"):
+    span = pm.review_span(parse_item({**MINIMAL["review"], "about": about, "on": on}), StoredItems(session))
+    return span and (span.starts_on.isoformat(), span.ends_on.isoformat())
+
+
+def test_a_review_of_an_event_spans_its_day(db_session):
     _insert(db_session, "i_goal00000001", {**MINIMAL["goal"], "on": "2026-06-14"})
-    span = pm.review_span("i_goal00000001", StoredItems(db_session))
-    assert (span.starts_on, span.ends_on) == (dt.date(2026, 6, 14), dt.date(2026, 6, 14))
-    assert pm.review_span("i_nothing00000", StoredItems(db_session)) is None
+    assert _review_span(db_session, "i_goal00000001") == ("2026-06-14", "2026-06-14")
+    assert _review_span(db_session, "i_nothing00000") is None
+
+
+def test_a_review_of_an_ongoing_goal_spans_the_days_since_the_last_one(db_session):
+    """From the day the goal was set, then from the day after its last review; half a year at most, and the
+    review being stamped is not its own predecessor."""
+    _insert(db_session, "i_goal00000001", ONGOING_GOAL)
+    row = db_session.scalars(select(PlanItem).where(PlanItem.id == "i_goal00000001")).one()
+    row.created_at = dt.datetime(2026, 5, 4, 12, 0)
+    db_session.flush()
+    assert _review_span(db_session, "i_goal00000001", "2026-06-01") == ("2026-05-04", "2026-06-01")
+    _insert(db_session, "i_review000001", {**MINIMAL["review"], "about": "i_goal00000001", "on": "2026-06-01"})
+    assert _review_span(db_session, "i_goal00000001", "2026-06-01") == ("2026-05-04", "2026-06-01")
+    assert _review_span(db_session, "i_goal00000001", "2026-06-22") == ("2026-06-02", "2026-06-22")
+    row.created_at = dt.datetime(2025, 1, 1, 12, 0)
+    db_session.flush()
+    assert _review_span(db_session, "i_goal00000001", "2026-05-31") == ("2025-12-01", "2026-05-31")
 
 
 def test_every_measure_on_the_closed_list_has_one_printer():

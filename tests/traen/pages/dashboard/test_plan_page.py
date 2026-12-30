@@ -13,7 +13,7 @@ import json
 import pytest
 from sqlalchemy import select
 
-from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
+from tests.traen.plan_items.examples import MINIMAL, ONGOING_GOAL, STORED_GATE
 from tests.traen.plan_items.seed import seed_gate, seed_item
 from traen.analytics import plan_measures as pm
 from traen.coach.items import brief
@@ -186,6 +186,32 @@ def test_every_section_on_invented_items(engine):
         (R_RESTRICT, "flat routes"), (R_PLAN, "flat routes"), (R_UNSHAPED, "flat routes")]
 
 
+def test_an_ongoing_goal_follows_the_events_and_never_stands_on_the_seasons_line(engine):
+    """It has a review and no race day: due by its review, after every event, no phase asked to cover it, and the
+    line's span is the events' and the phases' alone."""
+    with session_scope(engine) as s:
+        seed_plan(s)
+        seed_item(s, "i_goalhabit001", {**ONGOING_GOAL, "review_on": "2026-12-01"})
+        seed_item(s, "i_goalhabit002", {**ONGOING_GOAL, "goal_type": "maintenance", "review_on": "2028-01-05"})
+    page = _page(engine)
+    goals = [(g.id, g.goal_type, str(g.on), g.priority, str(g.review_on)) for g in page.season.goals]
+    assert goals == [
+        (G_B, "event", "2026-12-06", "B", "None"), (G_A, "event", "2027-06-13", "A", "None"),
+        ("i_goalhabit001", "habit", "None", None, "2026-12-01"),
+        ("i_goalhabit002", "maintenance", "None", None, "2028-01-05")]
+    assert page.season.ends_on == dt.date(2027, 6, 13)
+    assert [(d.kind, d.state, d.label, d.days) for d in page.due if (d.item_id or "").startswith("i_goalhabit")] == [
+        ("goal_review", "soon", "Train three days a week", 6)]
+
+
+def test_a_plan_of_ongoing_goals_alone_has_no_event_to_draw(engine):
+    with session_scope(engine) as s:
+        seed_item(s, "i_goalhabit001", ONGOING_GOAL)
+    season = _page(engine).season
+    assert (season.starts_on, season.ends_on, season.phases) == (TODAY, TODAY, [])
+    assert [g.goal_type for g in season.goals] == ["habit"]
+
+
 def test_no_text_of_a_kind_the_screen_leaves_out_reaches_the_page(engine):
     """Facts, episodes' text, reviews, notes and asks are never read, and a closed or withdrawn item is not
     shown: Memory is where those are."""
@@ -332,6 +358,7 @@ def test_the_due_and_gap_rules_equal_the_briefs(engine, today):
         seed_item(s, "i_phaseend0001", {**MINIMAL["phase"], "title": "One-day gap", "starts_on": "2027-02-16",
                                         "ends_on": "2027-02-28"})  # a gap of one day after Build 1 (15 Feb)
         seed_item(s, "i_goalphase001", {**MINIMAL["goal"], "title": "On a phase's last day", "on": "2026-12-20"})
+        seed_item(s, "i_goalhabit001", {**ONGOING_GOAL, "review_on": "2026-12-01"})  # no phase covers it, no gap
     page = _page(engine, today)
     with session_scope(engine) as s:
         ctx = _brief_context(s, today)

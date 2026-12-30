@@ -2,9 +2,10 @@
 
 An item (a goal, a hypothesis) names the numbers it rests on as ``MeasureRef``\\ s, from the
 closed list in ``traen.schemas.plan_items`` (``MEASURE_FORMATS``; ``EXCLUDED_MEASURES`` are refused at
-the write). Each name has one printer, ``print_<measure>(session, ref, *, on)``, here or (the
-threshold, body weight and W/kg, which a page may import) in ``traen.analytics.weight_measures``, which reads the
-number through the existing pipeline function that owns it and returns that measure's
+the write). Each name has one printer, ``print_<measure>(session, ref, *, on)``, here, in
+``traen.analytics.goal_measures`` (sessions a week, an exercise's best) or, where a page may import it (the
+threshold, body weight and W/kg), in ``traen.analytics.weight_measures``. It reads the number through the
+existing pipeline function that owns it and returns that measure's
 :class:`MeasureValue` model: ``available``, ``missing`` (why not, in words) and the measure's own
 named fields. Every value model is ``extra="forbid"`` and built field by field from its source, never
 from a dump of an upstream model, so a field added upstream later (a trend label, a band) can never
@@ -42,6 +43,7 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.activity_history import activities_on_days
 from traen.analytics.estimate_labels import ATL_LABEL, CTL_LABEL, TSB_LABEL
+from traen.analytics.goal_measures import print_exercise_best, print_weekly_sessions
 from traen.analytics.weight_measures import (
     DatedReading,
     MeasureValue,
@@ -67,6 +69,7 @@ from traen.schemas.plan_items import (
     RaceTimeMeasure,
     RestingHrMeasure,
     ReviewedTestMeasure,
+    ReviewFormat,
     SessionRpeMeasure,
     WeekVolumeMeasure,
 )
@@ -82,9 +85,11 @@ class ItemSource(Protocol):
     """What a printer reads from the item store, handed in by the caller
     (``traen.plan.items_read.StoredItems``): one item's current content, and the hypotheses whose
     own check date (from the content, not the ``due_on`` column, which a closed item clears) falls in
-    a span."""
+    a span, and the first day a goal's next review looks at."""
 
     def item(self, item_id: str) -> ItemFormat | None: ...
+
+    def unreviewed_from(self, goal_id: str, *, before: dt.date) -> dt.date | None: ...
 
     def due_between(self, start: dt.date, end: dt.date) -> list[DueVerdict]: ...
 
@@ -1146,6 +1151,8 @@ PRINTERS: dict[str, Callable[..., MeasureValue]] = {
     "longest_session": print_longest_session,
     "body_weight": print_body_weight,
     "w_per_kg": print_w_per_kg,
+    "weekly_sessions": print_weekly_sessions,
+    "exercise_best": print_exercise_best,
 }
 
 
@@ -1179,9 +1186,16 @@ class ReviewNumbers(BaseModel):
     due: list[DueVerdict]
 
 
-def review_span(about: str, items: ItemSource | None) -> ReviewSpan | None:
+#: The longest span a review of an ongoing goal reads back over: half a year, as the longest
+#: ``weekly_sessions``. A convention, which no source sets.
+GOAL_REVIEW_DAYS = 182
+
+
+def review_span(review: ReviewFormat, items: ItemSource | None) -> ReviewSpan | None:
     """The days a review's ``about`` covers: a bare ISO week's seven days, a week item's, a phase's
-    dates, a goal's day. None when the item is none of these."""
+    dates, an event's day; for an ongoing goal, the days since its last review, or since it was set, to this
+    review's own (``on``), at most :data:`GOAL_REVIEW_DAYS`. None when the item is none of these."""
+    about = review.about
     if not about.startswith("i_"):
         monday, sunday = week_span(about)
         return ReviewSpan(starts_on=monday, ends_on=sunday)
@@ -1193,8 +1207,12 @@ def review_span(about: str, items: ItemSource | None) -> ReviewSpan | None:
         return ReviewSpan(starts_on=monday, ends_on=sunday)
     if subject.kind == "phase":
         return ReviewSpan(starts_on=subject.starts_on, ends_on=subject.ends_on)
-    if subject.kind == "goal":
+    if subject.kind == "goal" and not subject.ongoing:
         return ReviewSpan(starts_on=subject.on, ends_on=subject.on)
+    if subject.kind == "goal":
+        since = items.unreviewed_from(about, before=review.on) or review.on
+        return ReviewSpan(ends_on=review.on, starts_on=min(
+            review.on, max(since, review.on - dt.timedelta(days=GOAL_REVIEW_DAYS - 1))))
     return None
 
 
@@ -1250,7 +1268,7 @@ def stamp(session: Session, item: ItemFormat, *, today: dt.date, items: ItemSour
     refs = list(getattr(item, "measures", None) or [])
     review: ReviewNumbers | None = None
     if item.kind == "review":
-        span = review_span(item.about, items)
+        span = review_span(item, items)
         if span is not None:
             by_sport, _ = done_of_planned_between(session, span.starts_on, span.ends_on, as_of=today, light=True)
             due = items.due_between(span.starts_on, span.ends_on) if items is not None else []
