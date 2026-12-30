@@ -343,9 +343,7 @@ class _KeyPart:
 
     def _rep_work(self, reps: "_Reps") -> list[str]:
         i = self.i
-        drills = [step for step in i.plan if step.intent in ("technique", "activation")]
-        extras = [c.actual for c in reps.extras if not any(
-            abs(_share(drill, c.actual) - 1) <= DURATION_TOLERANCE_PCT for drill in drills)]
+        extras = _beyond_drills(reps, i.plan)
         begun = _begun(reps, extras) if reps.watch_steps else []
         line = f"{len(reps.paired)} of {len(reps.planned)} planned reps found"
         # A swim's distance is a count of lengths, and says nothing of where the rep was stopped.
@@ -939,6 +937,20 @@ def _likeness(step: PlannedBout) -> tuple:
             step.intensity_of, step.intensity_offset, step.rpe_min, step.rpe_max)
 
 
+def _beyond_drills(reps: _Reps, plan: list[PlannedBout]) -> list[Any]:
+    """What was recorded beyond the reps, each planned drill taking the first one of its size: the comparator pairs
+    the work alone, so a drill run as planned comes back as an extra."""
+    drills = [step for step in plan if step.intent in ("technique", "activation")]
+    beyond = []
+    for extra in (c.actual for c in reps.extras):
+        run = next((d for d in drills if abs(_share(d, extra) - 1) <= DURATION_TOLERANCE_PCT), None)
+        if run is None:
+            beyond.append(extra)
+        else:
+            drills.remove(run)
+    return beyond
+
+
 def _begun(reps: _Reps, extras: list[Any]) -> list[int]:
     """The seconds of each planned rep the watch stepped into and the athlete left before half. The comparator pairs no
     rep under half its planned size, so each is a step of its own beside a rep that was not run: matched on size, since
@@ -1061,8 +1073,8 @@ def _timed(payload: StreamPayload, kind: str, until: float | None) -> list[_Seco
     timed: list[_Second] = []
     for beat, value, slope, metres, pace in zip(
             hr[:end], output[:end], grade[:end], distance[:end], speed[:end], strict=True):
-        if beat is None and value is None:
-            continue  # a pause holds neither
+        if beat is None and (value is None or (value == 0 and payload.pause_masked is None)):
+            continue  # a pause holds neither, and one in an old recording holds 0
         still = not value and (value == 0 or pace == 0) and (pace or 0.0) < STILL_RIDE_MS
         read = value if value is not None and (kind == "power" or value > 0) else None
         timed += [_Second(beat, read, slope, metres, still)] * payload.step_s

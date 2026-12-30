@@ -214,6 +214,10 @@ def test_a_drill_the_plan_holds_is_no_rep_begun_and_none_more():
     facts = _facts([drills, _set_of(5, **FOUR_MIN)], bouts=bouts, watch_steps=_watch(bouts))
     assert facts.work[0] == "3 of 5 planned reps found."
     assert any("2 of the planned reps are not among its steps" in gap for gap in facts.not_observed)
+    left = [(1920, 1941)]  # the fourth rep, left after 21 s: the four drills are spoken for
+    bouts = _bouts([(600 + 80 * n, 620 + 80 * n) for n in range(4)] + _spans(3, 240, 120, start=840) + left, [4.0] * 8)
+    fifth = _facts([drills, _set_of(5, **FOUR_MIN)], bouts=bouts, watch_steps=_watch(bouts))
+    assert fifth.work[0] == "3 of 5 planned reps found, and 1 begun and stopped before half (after 21 s)."
 
 
 def test_a_distance_rep_stopped_early_is_counted_and_keeps_its_place_in_the_list():
@@ -524,6 +528,15 @@ def test_a_stop_with_the_timer_running_is_no_fade_and_hides_none(stop, faded, co
     assert coasted in held(lambda m: 180.0, metres=lambda m: 12.0)
     on_foot = held(lambda m: 180.0, metres=lambda m: 1.2 if stop[0] <= m < stop[1] else 8.0)
     assert "power did not change" in on_foot
+
+
+def test_a_pause_in_an_old_run_is_no_time_on_the_timer():
+    """An old recording keeps a pause as 0 m/s with no heart rate: 20 min of it do not make room for a cool-down."""
+    plan = [_step(10, intent="warmup"), _step(50, percent=80, of="threshold_pace"), _step(10, intent="cooldown")]
+    stream = _stream(80, lambda m: 0.0 if 30 <= m < 50 else 3.3 if m < 70 else 2.6,
+                     lambda m: None if 30 <= m < 50 else 160).model_copy(update={"pause_masked": None})
+    held = _facts(plan, stream=stream, duration_minutes=60).held
+    assert "speed fell" in held[0] and "some of the planned cool-down may be in the second half" in held[1]
 
 
 def test_a_stretch_the_watch_lost_is_unread_and_no_stop():
