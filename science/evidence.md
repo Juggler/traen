@@ -3772,10 +3772,12 @@ The checked claims traen's rules rest on. The rules for this file and the source
 ### E-S319: Standing time is left out of a steady session's halves, and "cut short" is said only of the watch's own steps
 - **Claim:** a stop with the timer running is stored as 0 W at 0 m/s. A 20-min stop in one half of an even 180 W ride
   reads as a fall or a rise of that half, and hides a real 8 % fall when it is early. So a second with no output and no
-  speed is no part of either half, while 0 W at speed (a descent) stays. A rep under its planned size by more than 10 % was
+  speed is no part of either half; on a ride 0 W under 2 m/s is standing, or walking (E-S178), and 0 W at speed (a descent)
+  stays. The plan's warm-up and cool-down are placed on the timer, standing time included, since a planned minute is a timer
+  minute: placed on the moving seconds, 4 min at traffic lights read as a 3.4 % fall. A rep under its planned size by more than 10 % was
   stopped only where the watch's own step ended there; a rep found in the signal can be short because its edges were read
   late. A step ended before half its size is paired with no planned rep, and is counted as begun and stopped.
 - **Source:** none; simulated recordings
 - **Strength:** none (measurement heuristic)
 - **Checked:** 2026-12-30, by sport-science-reviewer, session facts (post review)
-- **Used in:** `traen/analytics/key_part.py` (`_moving`, `_rep_work`, `_begun`); **Status:** current
+- **Used in:** `traen/analytics/key_part.py` (`_timed`, `STILL_RIDE_MS`, `_rep_work`, `_begun`); **Status:** current

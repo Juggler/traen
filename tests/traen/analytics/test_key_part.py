@@ -203,8 +203,17 @@ def test_a_rep_stopped_before_half_was_begun_and_is_not_missing_from_the_watch(s
     spans = [(600 + 360 * n, 600 + 360 * n + (108 if n == stopped else 240)) for n in range(5)]
     bouts = _bouts(spans, [4.0] * 5)
     facts = _facts([_set_of(5, **FOUR_MIN)], bouts=bouts, watch_steps=_watch(bouts))
-    assert facts.work[0] == "4 of 5 planned reps found, and 1 begun and stopped before half."
+    assert facts.work[0] == "4 of 5 planned reps found, and 1 begun and stopped before half (after 1:48 min)."
     assert not any("not among its steps" in gap for gap in facts.not_observed)
+
+
+def test_a_drill_the_plan_holds_is_no_rep_begun():
+    """Four planned 20 s drills run before a set whose last two reps were not: the reps are missing, not begun."""
+    bouts = _bouts([(600 + 80 * n, 620 + 80 * n) for n in range(4)] + _spans(3, 240, 120, start=1200), [4.0] * 7)
+    drills = _repeat(4, _step(1 / 3, intent="technique"), _step(1, intent="recovery"))
+    facts = _facts([drills, _set_of(5, **FOUR_MIN)], bouts=bouts, watch_steps=_watch(bouts))
+    assert "3 of 5 planned reps found" in facts.work[0] and "begun" not in facts.work[0]
+    assert any("2 of the planned reps are not among its steps" in gap for gap in facts.not_observed)
 
 
 def test_a_distance_rep_stopped_early_is_counted_and_keeps_its_place_in_the_list():
@@ -490,6 +499,16 @@ def test_a_cool_down_set_by_distance_takes_its_own_metres_and_no_more():
     assert "warm-up and cool-down left out: 5:03 to 5:20 /km: speed fell 5.2 %" in held[0] and len(held) == 1
 
 
+def test_minutes_stood_at_the_lights_stay_on_the_timer_the_plan_was_run_by():
+    """70 min planned and 70 run, four of them standing: no cool-down slips into the work, and nothing is missing."""
+    plan = [_step(10, intent="warmup"), _step(50, percent=80, of="threshold_pace"), _step(10, intent="cooldown")]
+    lights = [(15, 16), (25, 26), (40, 41), (55, 56)]
+    stream = _stream(75, lambda m: 0.0 if m >= 70 or any(a <= m < b for a, b in lights) else 3.3 if m < 60 else 2.6,
+                     lambda m: 160)
+    held = _facts(plan, stream=stream, duration_minutes=75).held
+    assert "warm-up and cool-down left out:" in held[0] and "speed did not change" in held[0] and len(held) == 1
+
+
 @pytest.mark.parametrize(("stop", "faded", "coasted"), [
     ((30, 50), "power fell 8.3 %", "power rose"), ((80, 100), "power fell 5.0 %", "power fell"),
 ])
@@ -503,6 +522,16 @@ def test_a_stop_with_the_timer_running_is_no_fade_and_hides_none(stop, faded, co
     assert "180 to 180 W: power did not change" in held(lambda m: 180.0)
     assert faded in held(lambda m: 180.0 if m < 80 else 165.0)
     assert coasted in held(lambda m: 180.0, metres=lambda m: 12.0)
+    on_foot = held(lambda m: 180.0, metres=lambda m: 1.2 if stop[0] <= m < stop[1] else 8.0)
+    assert "power did not change" in on_foot
+
+
+def test_a_stretch_the_watch_lost_is_unread_and_no_stop():
+    """Four minutes with a heart rate and no speed: the timer ran, so the cool-down stays where the plan put it."""
+    plan = [_step(10, intent="warmup"), _step(50, percent=80, of="threshold_pace"), _step(10, intent="cooldown")]
+    stream = _stream(70, lambda m: 3.3 if m < 60 else 2.6, lambda m: 160)
+    stream.channels["speed"][240:288] = [None] * 48
+    assert "speed did not change" in _facts(plan, stream=stream, duration_minutes=70).held[0]
 
 
 @pytest.mark.parametrize("warm_up", [0, 5, 10])
@@ -601,6 +630,14 @@ def test_a_swim_in_a_yard_pool_or_by_time_is_still_compared_with_itself():
     assert "speed fell" in facts.held[1]
     assert any("set by time" in gap for gap in facts.not_observed)
     assert not any("recorded distance" in gap for gap in facts.not_observed)
+
+
+def test_a_swum_rep_with_no_distance_does_not_stop_the_facts():
+    bouts = _swim([80, 81, 84], stated=False)
+    for bout in bouts:
+        bout |= {"distance_m": 75.0, "avg_speed": 0.9}
+    bouts[2] |= {"distance_m": None, "avg_speed": None}
+    assert _facts(HUNDREDS, sport="swim", bouts=bouts).work
 
 
 @pytest.mark.parametrize(("planned", "counted", "read"), [

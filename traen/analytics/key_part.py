@@ -98,6 +98,8 @@ RECOVERY_MIN_GAPS = 2
 #: How far apart two halves' mean grades may be before a run's change of speed is not given: a point of grade
 #: costs about 5 % of speed (E-S163), as much as the fades being read.
 HALF_GRADE_DELTA_PCT = 0.5
+#: The speed under which a rider at 0 W stands or walks beside the bike, and does not coast (E-S178, E-S319).
+STILL_RIDE_MS = 2.0
 #: The longest rep with no output target whose point is how it was moved: a stride, a sprint, a drill.
 QUALITY_REP_MAX_S = 30
 
@@ -341,20 +343,21 @@ class _KeyPart:
 
     def _rep_work(self, reps: "_Reps") -> list[str]:
         i = self.i
-        begun = _begun(reps) if reps.watch_steps else 0
+        begun = _begun(reps, i.plan) if reps.watch_steps else []
         line = f"{len(reps.paired)} of {len(reps.planned)} planned reps found"
         # A swim's distance is a count of lengths, and says nothing of where the rep was stopped.
         if cut := sum(r.shorter(by_distance=i.sport != SportType.SWIM.value) for r in reps.paired):
             line += f", {cut} of them " + ("cut short" if reps.watch_steps else "shorter in the recording than planned")
         if begun:
-            line += f", and {begun} begun and stopped before half"
-        if len(reps.extras) > begun:
-            line += f", and {len(reps.extras) - begun} more"
+            line += (f", and {len(begun)} begun and stopped before half (after "
+                     f"{', '.join(duration_text(seconds) for seconds in begun)})")
+        if len(reps.extras) > len(begun):
+            line += f", and {len(reps.extras) - len(begun)} more"
         above = sum(r.outcome is BoutOutcome.NOT_REACHED for r in reps.pairs)
         if above:
             line += f"; {above} stages lie above the test's stopping point"
         lines = [line + "."]
-        unfound = sum(r.outcome is BoutOutcome.MISSED for r in reps.pairs) - begun
+        unfound = sum(r.outcome is BoutOutcome.MISSED for r in reps.pairs) - len(begun)
         if unfound and reps.watch_steps:
             self.gap("reps_not_run", n=unfound)
         elif unfound:
@@ -480,7 +483,8 @@ class _KeyPart:
             self.gap("faulty_reps", n=len(long) - len(sound))
         if i.sport == SportType.SWIM.value:
             read = self._swum(sound)
-            if len(read) < 2 and 2 <= len(self._miscounted(sound)) <= len(sound) <= LISTED_REPS:
+            if len(read) < 2 <= len(self._miscounted(sound)) and len(sound) <= LISTED_REPS and all(
+                    r.actual.distance_m for r in sound):
                 self.gap("swim_lap_times")  # the counts are off, and the clock still stands
                 return [f"Times of {len(sound)} reps planned at {_size(sound[0].planned)}, which the watch counted as "
                         f"{', '.join(f'{r.actual.distance_m:g}' for r in sound)} m, in order: "
@@ -688,13 +692,13 @@ class _KeyPart:
         if kind == "power" and payload.pause_masked is None:
             self.gap("pauses_unmarked")  # a stop stands in it as 0 W, and would read as a fade
             return []
-        moving = _moving(payload, kind, until)
-        placed = (len(moving), "") if until is not None else _work_end(i.plan, moving)
+        timed = _timed(payload, kind, until)
+        placed = (len(timed), "") if until is not None else _work_end(i.plan, timed)
         if placed is None:
             self.gap("cool_down_unplaced")
             return []
         end, cool_down = placed
-        part = moving[_work_start(i.plan, moving):end]
+        part = [second for second in timed[_work_start(i.plan, timed):end] if not second.still]
         mid = len(part) // 2
         one, two = _half(part[:mid]), _half(part[mid:])
         if one is None or two is None:
@@ -932,21 +936,29 @@ def _likeness(step: PlannedBout) -> tuple:
             step.intensity_of, step.intensity_offset, step.rpe_min, step.rpe_max)
 
 
-def _begun(reps: _Reps) -> int:
-    """How many planned reps the watch stepped into and the athlete stopped before half. The comparator pairs no rep
-    under half its planned size, so each is a step of its own beside a rep that was not run: matched on size, since
-    among like reps nothing says which one it was."""
+def _begun(reps: _Reps, plan: list[PlannedBout]) -> list[int]:
+    """The seconds of each planned rep the watch stepped into and the athlete left before half. The comparator pairs no
+    rep under half its planned size, so each is a step of its own beside a rep that was not run: matched on size, since
+    among like reps nothing says which one it was, and never a planned drill, which is that short."""
+    drills = [step for step in plan if step.intent in ("technique", "activation")]
     missing = [r.planned for r in reps.pairs if r.outcome is BoutOutcome.MISSED]
-    begun = 0
+    begun: list[int] = []
     for extra in reps.extras:
+        if any(abs(_share(step, extra.actual) - 1) <= DURATION_TOLERANCE_PCT for step in drills):
+            continue
         for step in missing:
-            asked, done = (step.duration_seconds, extra.actual.duration_sec) if step.duration_seconds else (
-                step.distance_meters, extra.actual.distance_m)
-            if asked and done and 2 * done < asked:
+            if 0 < _share(step, extra.actual) < 0.5:
                 missing.remove(step)
-                begun += 1
+                begun.append(extra.actual.duration_sec)
                 break
     return begun
+
+
+def _share(step: PlannedBout, actual: Any) -> float:
+    """How much of a step's planned size a recorded one holds, 0 where either's is not known."""
+    if step.duration_seconds:
+        return actual.duration_sec / step.duration_seconds
+    return (actual.distance_m or 0.0) / step.distance_meters if step.distance_meters else 0.0
 
 
 def _fits(counted: float, planned: float) -> bool:
@@ -1019,13 +1031,15 @@ def _minutes_done(reps: _Reps, on_target: list[_Rep] | None) -> str | None:
 
 
 class _Second(NamedTuple):
-    """One moving second off the stored stream, as ``decoupling_tail`` reads a recording's."""
+    """One second of the watch's timer off the stored stream, as ``decoupling_tail`` reads a recording's."""
 
     hr: float | None
     output: float | None
     grade: float | None
     #: Metres covered since the start, as the watch counted them.
     distance: float | None
+    #: Whether the athlete stood while the timer ran.
+    still: bool
 
 
 class _Half(NamedTuple):
@@ -1034,67 +1048,71 @@ class _Half(NamedTuple):
     grade: float | None
 
 
-def _moving(payload: StreamPayload, kind: str, until: float | None) -> list[_Second]:
-    """The recording's moving seconds, up to ``until`` (the first rep of a set that follows the steady part). A
-    stop with the timer running is stored as 0, no output and no speed, and would read as a fade in the half it
-    fell in (E-S319); a rider who coasts has a speed, and that second stays."""
+def _timed(payload: StreamPayload, kind: str, until: float | None) -> list[_Second]:
+    """The recording's seconds on the watch's timer, up to ``until`` (the first rep of a set that follows the steady
+    part), and to the last one in motion. A planned minute is a minute of the timer, so the plan's steps are placed on
+    these. A stop with the timer running is stored as 0, no output and no speed, and would read as a fade in the half
+    it fell in (E-S319), so it is marked; a rider who coasts has a speed, and that second counts."""
     output = payload.channels[kind]
     blank: list[float | None] = [None] * len(output)
     hr, grade, distance, speed = (
         payload.channels.get(name) or blank for name in ("hr", "grade", "distance", "speed"))
     end = len(output) if until is None else min(len(output), int(until // payload.step_s))
-    moving: list[_Second] = []
+    timed: list[_Second] = []
     for beat, value, slope, metres, pace in zip(
             hr[:end], output[:end], grade[:end], distance[:end], speed[:end], strict=True):
-        if (beat is None and value is None) or (not value and not pace):
-            continue  # a pause holds neither, and a stop no movement
+        if beat is None and value is None:
+            continue  # a pause holds neither
+        still = not value and (value == 0 or pace == 0) and (pace or 0.0) < STILL_RIDE_MS
         read = value if value is not None and (kind == "power" or value > 0) else None
-        moving += [_Second(beat, read, slope, metres)] * payload.step_s
-    return moving
+        timed += [_Second(beat, read, slope, metres, still)] * payload.step_s
+    while timed and timed[-1].still:
+        timed.pop()  # stood at the door before the watch was stopped
+    return timed
 
 
-def _steps_end(steps: list[PlannedBout], moving: list[_Second], at: int) -> int | None:
-    """The moving second at which ``steps``, begun at ``at``, were planned to end: each by its time, or by its
+def _steps_end(steps: list[PlannedBout], timed: list[_Second], at: int) -> int | None:
+    """The timer second at which ``steps``, begun at ``at``, were planned to end: each by its time, or by its
     distance on the watch's count. None where a step has neither to read, or the recording stops counting."""
     for step in steps:
-        if at >= len(moving):
+        if at >= len(timed):
             return at  # stopped before this step began
         if step.duration_seconds:
             at += int(step.duration_seconds)
             continue
-        here = moving[at].distance
+        here = timed[at].distance
         if not step.distance_meters or here is None:
             return None
         goal = here + float(step.distance_meters)
-        at = next((n for n in range(at, len(moving)) if (moving[n].distance or 0.0) >= goal), len(moving))
+        at = next((n for n in range(at, len(timed)) if (timed[n].distance or 0.0) >= goal), len(timed))
     return at
 
 
-def _work_start(plan: list[PlannedBout], moving: list[_Second]) -> int:
+def _work_start(plan: list[PlannedBout], timed: list[_Second]) -> int:
     """Where the steady part begins: after the planned warm-up, and after 10 min at least (E-S186)."""
-    warm_up = _steps_end([b for b in plan if b.intent == "warmup"], moving, 0)
+    warm_up = _steps_end([b for b in plan if b.intent == "warmup"], timed, 0)
     return max(DECOUPLING_MIN_WARMUP_S, warm_up or 0)
 
 
-def _steps_start(steps: list[PlannedBout], moving: list[_Second]) -> int | None:
-    """The moving second at which ``steps``, ended with the recording, began: :func:`_steps_end` read backwards."""
-    at = len(moving)
+def _steps_start(steps: list[PlannedBout], timed: list[_Second]) -> int | None:
+    """The timer second at which ``steps``, ended with the recording, began: :func:`_steps_end` read backwards."""
+    at = len(timed)
     for step in reversed(steps):
         if at <= 0:
             return 0
         if step.duration_seconds:
             at -= int(step.duration_seconds)
             continue
-        here = moving[at - 1].distance
+        here = timed[at - 1].distance
         if not step.distance_meters or here is None:
             return None
         goal = here - float(step.distance_meters)
         at = next((n for n in range(at - 1, -1, -1)
-                   if (metres := moving[n].distance) is not None and metres <= goal), 0)
+                   if (metres := timed[n].distance) is not None and metres <= goal), 0)
     return max(0, at)
 
 
-def _work_end(plan: list[PlannedBout], moving: list[_Second]) -> tuple[int, str | None] | None:
+def _work_end(plan: list[PlannedBout], timed: list[_Second]) -> tuple[int, str | None] | None:
     """Where the steady part ends, and what the line says was left out with the warm-up: " and cool-down", nothing,
     or None where a planned cool-down may partly be in it. The planned cool-down leaves as far as the recording runs
     past the planned warm-up and work, so that one never done takes nothing off the work. An athlete who added to the
@@ -1102,15 +1120,15 @@ def _work_end(plan: list[PlannedBout], moving: list[_Second]) -> tuple[int, str 
     the session went. None when a cool-down is planned and the plan's sizes cannot place it."""
     cool_down = [b for b in plan if b.intent == "cooldown"]
     if not cool_down:
-        return len(moving), ""
-    work = _steps_end([b for b in plan if b.intent == "warmup"], moving, 0)
+        return len(timed), ""
+    work = _steps_end([b for b in plan if b.intent == "warmup"], timed, 0)
     if work is not None:
-        work = _steps_end([b for b in plan if b.intent not in ("warmup", "cooldown")], moving, work)
-    begins = _steps_start(cool_down, moving)
+        work = _steps_end([b for b in plan if b.intent not in ("warmup", "cooldown")], timed, work)
+    begins = _steps_start(cool_down, timed)
     if work is None or begins is None:
         return None
-    end = max(begins, min(work, len(moving)))
-    whole = len(moving) - end >= (1 - DURATION_TOLERANCE_PCT) * (len(moving) - begins)
+    end = max(begins, min(work, len(timed)))
+    whole = len(timed) - end >= (1 - DURATION_TOLERANCE_PCT) * (len(timed) - begins)
     return end, " and cool-down" if whole else None
 
 
