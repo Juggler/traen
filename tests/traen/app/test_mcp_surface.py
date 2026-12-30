@@ -527,10 +527,11 @@ def test_the_plugin_holds_its_manifest_its_server_and_its_two_skills():
     assert served_text.PLUGIN_FILES == (
         ".claude-plugin/plugin.json", ".mcp.json",
         "skills/athlete-notes/SKILL.md", "skills/athlete-notes/assets/project-instructions.md",
-        "skills/training-evidence/SKILL.md", "skills/training-evidence/references/illness.md",
-        "skills/training-evidence/references/intensity-zones.md",
-        "skills/training-evidence/references/injury-durability.md",
-        "skills/training-evidence/references/recovery-readiness.md",
+        "skills/training-evidence/SKILL.md",
+        *(f"skills/training-evidence/references/{theme}.md" for theme in (
+            "block-design", "durability-multisport", "environment", "fuelling", "illness", "injury", "intensity-zones",
+            "interruptions", "interval-formats", "motivation", "recovery-readiness", "strength", "swimming",
+            "taper-racing")),
     )
 
 

@@ -9,12 +9,12 @@
 - **Read:** 2026-11-18, sport-science-reviewer, full text via a summariser (Figure 1's decision table not visible);
   2026-12-10, sport-science-reviewer: Figure 1 and the Methods at PMC9473708; 2026-12-12, sport-science-reviewer, the
   HRV marker at PMC (D273 post review); 2026-12-12, the D273 review fixes, the Methods' HRV passages at PMC through a
-  summariser
+  summariser; 2026-12-30, sport-science-reviewer, full text at PMC (the treadmill result)
 
 ## Key findings
 - Adjusted twice a week on nocturnal HRV (4-week mean ±0.5 SD), perceived recovery and an HR-speed index, by a
   predefined rule set (+5 % volume or +1 HIT session; −25 %): 10 km −6.2 ± 2.8 % vs −2.9 ± 2.4 %, between groups
-  P = 0.002, ES 1.23, 15 weeks.
+  P = 0.002, ES 1.23, 15 weeks. Maximal treadmill speed +4.0 ± 1.9 % vs +3.0 ± 2.4 %, P = 0.322.
 - The HRV marker: a 3-night mean of nocturnal wrist HRV ("3-d HRV"; wrist photoplethysmography, a 4-h window from
   half an hour after sleep onset), judged on the evaluation days, Monday and Thursday, against a rolling 4-week mean
   ± 0.5 SD (Methods; 0.5 × CV in the Fig. 5 caption). The 3-night mean is the sport-science reviewer's reading; the

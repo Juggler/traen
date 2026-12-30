@@ -696,10 +696,20 @@ PLUGIN_FILES = (
     "skills/athlete-notes/SKILL.md",
     "skills/athlete-notes/assets/project-instructions.md",
     "skills/training-evidence/SKILL.md",
+    "skills/training-evidence/references/block-design.md",
+    "skills/training-evidence/references/durability-multisport.md",
+    "skills/training-evidence/references/environment.md",
+    "skills/training-evidence/references/fuelling.md",
     "skills/training-evidence/references/illness.md",
+    "skills/training-evidence/references/injury.md",
     "skills/training-evidence/references/intensity-zones.md",
-    "skills/training-evidence/references/injury-durability.md",
+    "skills/training-evidence/references/interruptions.md",
+    "skills/training-evidence/references/interval-formats.md",
+    "skills/training-evidence/references/motivation.md",
     "skills/training-evidence/references/recovery-readiness.md",
+    "skills/training-evidence/references/strength.md",
+    "skills/training-evidence/references/swimming.md",
+    "skills/training-evidence/references/taper-racing.md",
 )
 #: Where the plugin's skills live: one folder per skill, named as the skill.
 SKILLS_DIR = f"{PLUGIN_DIR}/skills"

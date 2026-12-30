@@ -84,6 +84,28 @@ def test_status_lists_the_latest_eight_review_checks_and_the_writes_that_answere
     assert "knee" not in result.output
 
 
+def test_status_says_how_often_the_evidence_was_read_and_whether_before_the_plan_changed():
+    """A read before the turn's first change counts for the turn; one after it, a refused one, the athlete's own
+    Claude's and one before the window do not."""
+    now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+    began = [now - dt.timedelta(days=days) for days in (40, 20, 10, 5, 2)]
+    for at in began:
+        checked_review(DEFAULT_ATHLETE_ID, at, "clean", points=1, findings=0)
+    minute = dt.timedelta(minutes=1)
+    for at, tool, more in (
+        (began[0] + minute, "read_training_evidence", {}), (began[0] + 2 * minute, "put_sessions", {}),
+        (began[1] + minute, "read_training_evidence", {}), (began[1] + 2 * minute, "put_sessions", {}),
+        (began[2] + minute, "put_plan_items", {}), (began[2] + 2 * minute, "read_training_evidence", {}),
+        (began[3] + minute, "read_training_evidence", {"outcome": "refused"}),
+        (began[3] + 2 * minute, "plan_revert", {}),
+        (began[4] + minute, "read_training_evidence", {}), (began[4] + 2 * minute, "plan_week", {}),
+        (began[4] + 2 * minute, "put_sessions", {"caller": "mcp"}),
+    ):
+        _call(at, tool, **more)
+    output = runner.invoke(app, ["chat", "status"]).output
+    assert "evidence, the last 28 days: 3 themes read; 1 of the 3 turns that changed the plan read one first" in output
+
+
 def test_cap_sets_and_lifts_the_monthly_budget():
     result = runner.invoke(app, ["chat", "cap", "--usd", "25"])
     assert (result.exit_code, result.output.strip()) == (0, "cap: 25.00 USD a month")

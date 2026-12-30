@@ -1,7 +1,7 @@
 # `scripts/eval/` — the opt-in, billable evaluation
 
-The gate never runs these scripts: each spends tokens, so each runs only when someone asks it to,
-or, for the text quiz alone, when `tool-text.yml` runs it on `main`. None gates anything.
+The gate never runs these scripts: each but `evidence_citations.py` spends tokens, so each runs only when
+someone asks it to, or, for the text quiz alone, when `tool-text.yml` runs it on `main`. None gates anything.
 
 | Script | Question it answers |
 |---|---|
@@ -10,6 +10,7 @@ or, for the text quiz alone, when `tool-text.yml` runs it on `main`. None gates 
 | `tool_text_quiz.py` | Which passages of the text traen gives the athlete's Claude mislead a fresh model? |
 | `data_quiz.py` | Given the read tools, does Claude find the right data with few calls, and answer right? |
 | `data_quiz_hard.py` | On harder analysis questions, where does Claude fail, and is it the data, the tools or the model? |
+| `evidence_citations.py` | Is each PMID in the coach's evidence the paper it is said to be, and which numbers are in no cited abstract? Free: it asks PubMed, no model. |
 
 ## The swim parse (`swim_parse.py`)
 
