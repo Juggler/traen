@@ -86,6 +86,7 @@ UNREAD_TABLES = {
     "coach_epochs": "the chat's spans between compactions",
     "coach_messages": "the chat's messages",
     "coach_turns": "the chat's turns",
+    "coach_looks": "what the coach looked at between two weekly reviews",
     "answers": "check-in answers (/api/state)",
     "answer_history": "what a check-in answer was before it was changed",
     "garmin_credentials": "the Garmin key",

@@ -14,10 +14,14 @@ import datetime as dt
 from typing import Annotated, Literal
 
 from pydantic import Field
+from sqlalchemy import select
 
 from traen.app.surface import write_channel
 from traen.app.tools.entry import athlete_scope, scoped_session, tool_entry
+from traen.config import get_settings
+from traen.db.coach_chat_models import CoachThread
 from traen.interactions import schedule, store
+from traen.interactions.levels import parse_level
 from traen.notifications.dispatch import notify_check_in, notify_check_in_changed, notify_later
 from traen.refusal import Refused
 from traen.timezone import athlete_today
@@ -79,6 +83,15 @@ def _each_question_once(view: dict) -> dict:
     return view
 
 
+#: What a check-in with a ``look_when`` says while nobody looks: a new thread's looks are off, and the coach must not
+#: rely on them.
+LOOKS_OFF = "looks between reviews are off: an answer at look_when waits for whoever reads it next"
+
+
+def _looks_off(s) -> bool:
+    return not (get_settings().coach_looks and s.execute(select(CoachThread.between_reviews)).scalar_one_or_none())
+
+
 def _check_in_view(s, row, *, today: dt.date, asked_today: bool) -> dict:
     """The check-in as create_check_in and update_check_in return it; ``asked_today`` is
     ``schedule.asked_today`` for it, which the caller reads once for the push too."""
@@ -87,6 +100,10 @@ def _check_in_view(s, row, *, today: dt.date, asked_today: bool) -> dict:
            "asked": schedule.describe(row)}
     if row.why:
         out["why"] = row.why
+    if row.look_when:
+        out["look_when"] = row.look_when
+        if _looks_off(s):
+            out["look_when_note"] = LOOKS_OFF
     if schedule.asked_on(row) == "sessions" and out["status"] != "ended":
         upcoming = schedule.schedule(s, row, today, today=today, answered=set())
         if not asked_today and upcoming.next_asked is None:
@@ -128,6 +145,9 @@ def create_check_in(
     on_session: Annotated[str | None, Field(description=(
         'Ask only on days the plan holds this session: "run" or "run/long" (sport/its workout_type).'
     ))] = None,
+    look_when: Annotated[str | None, Field(description=(
+        'Answer the app\'s coach looks at before its weekly review: ">=N", "<=N", "yes" or "no".'
+    ))] = None,
 ) -> dict:
     """Schedule a check-in on the athlete's dashboard, asked daily, or on on_session's planned days, from active_from
     (default today) through active_to. Returns it with its id; the same question (wording and kind) already scheduled is
@@ -142,6 +162,7 @@ def create_check_in(
     why = (why or "").strip() or None
     on = _on_session(on_session)
     on = None if on is store.UNCHANGED else on
+    level = parse_level(kind, look_when) if look_when is not None else None
     with athlete_scope() as athlete_id, scoped_session() as s:
         today = athlete_today()
         if active_to < today.isoformat():
@@ -151,14 +172,14 @@ def create_check_in(
             raise Refused(f"active_to {active_to} is before active_from {first}")
         row, created = store.create_check_in(
             s, prompt=prompt, kind=kind, active_from=first, active_to=active_to, why=why, source=write_channel(),
-            today=today, on_session=on,
+            today=today, on_session=on, look_when=level,
         )
         asked = schedule.asked_today(s, row, today=today)
         out = _check_in_view(s, row, today=today, asked_today=asked) | {"existing": not created}
         wanted_days = "/".join(part for part in on if part) if on else None
         if not created and ((row.active_from, row.active_to) != (first, active_to)
-                            or schedule.on_session_label(row) != wanted_days):
-            out["note"] = "already scheduled; its window and days are unchanged (change them with update_check_in)"
+                            or schedule.on_session_label(row) != wanted_days or row.look_when != level):
+            out["note"] = "already scheduled and unchanged: change its window, days or look_when with update_check_in"
     if created and asked:
         notify_later(athlete_id, notify_check_in, out["id"], out["prompt"])
     return out
@@ -179,6 +200,7 @@ def update_check_in(
     active_to: Annotated[str | None, Field(description="New last day (ISO date).")] = None,
     end: Annotated[bool, Field(description="Stop it; pass no dates with it.")] = False,
     on_session: Annotated[str | None, Field(description='As in create_check_in; "daily" asks every day.')] = None,
+    look_when: Annotated[str | None, Field(description='As in create_check_in; "none" clears it.')] = None,
 ) -> dict:
     """Move a check-in's window, set its days before it starts (on_session), or stop it with end=true (last day becomes
     yesterday). Answers are kept. One that ended before yesterday is not re-opened: schedule it again with
@@ -192,6 +214,7 @@ def update_check_in(
         was_on_today = before is not None and schedule.asked_today(s, before, today=today)
         row = store.update_check_in(
             s, question_id, active_from=first, active_to=last, end=end, today=today, on_session=on,
+            look_when=look_when,
         )
         on_today = schedule.asked_today(s, row, today=today)
         out = _check_in_view(s, row, today=today, asked_today=on_today)

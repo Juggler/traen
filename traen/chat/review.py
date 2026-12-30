@@ -33,7 +33,7 @@ from sqlalchemy import select
 
 from traen.chat import compaction, store
 from traen.chat.compaction import NIGHT_FROM, QUIET
-from traen.db.coach_chat_models import CoachMessage, CoachThread
+from traen.db.coach_chat_models import REVIEW_KINDS, CoachMessage, CoachThread
 from traen.timezone import athlete_zone
 
 #: The review starts no later than this hour of Monday morning; a night too busy for it skips the week.
@@ -135,6 +135,9 @@ def due_after_review(s, thread: CoachThread, *, now: dt.datetime) -> uuid.UUID |
     turn = store.latest_turn(s, thread)
     if turn is None or turn.status != "done":
         return None
+    if s.execute(select(CoachMessage.kind).where(CoachMessage.thread_id == thread.id,
+                                                 CoachMessage.seq == turn.athlete_seq)).scalar() not in REVIEW_KINDS:
+        return None  # a look since (traen.chat.looks): the night is over
     review = latest_review(s, thread)
     if review is None or now - _utc(review.created_at) > AFTER_REVIEW_WITHIN or athlete_wrote_since(s, thread):
         return None

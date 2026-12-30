@@ -12,7 +12,7 @@ appears unbidden, and a skipped record produces no follow-up ask.
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from traen.db.models import RawActivity
@@ -31,6 +31,8 @@ from traen.schemas.session_report import SessionReportPatch, SessionReportView
 #: The record's word fields: the three a self-report's payload also holds (and a recording's
 #: result may hold a carried copy of), as against the fuelling fields only a record has.
 _WORD_FIELDS = frozenset({"session_rpe", "feel", "notes"})
+#: The record's fields that hold the athlete's own words.
+_TEXT_FIELDS = ("notes", "gi_note", "fuelling_note")
 
 
 def _blank_patch_clears_the_manual_raw(raw: RawActivity, patch: SessionReportPatch) -> bool:
@@ -80,7 +82,8 @@ def put_session_report(
     creation only; a later write never rewrites it (the agent design's G2: a daily relaying a
     check-in answer into a report the athlete typed on the dashboard does not relabel it).
     ``updated_by`` (default: ``source``) names the latest writer that created the record or changed a
-    value, and such a write by the app (``input_log.APP``) is noted as the athlete's input.
+    value, and such a write by the app (``input_log.APP``) is noted as the athlete's input; one that changed their
+    words, not a rating alone, is stamped ``words_at``.
 
     Fields the caller mentioned are written; fields it did not are left alone;
     an explicit ``null`` clears. Does not commit — the caller's session does.
@@ -175,6 +178,9 @@ def put_session_report(
         # Only a write that changes something names its writer: a stamp alone would move
         # ``updated_at`` and list the record as written again.
         report.updated_by = updated_by or source
+        if report.updated_by == APP and any(
+                assignments.get(name) and assignments[name] != getattr(report, name) for name in _TEXT_FIELDS):
+            report.words_at = func.clock_timestamp()
     for name, value in assignments.items():
         setattr(report, name, value)
     db.flush()

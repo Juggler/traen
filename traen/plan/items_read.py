@@ -417,6 +417,26 @@ def episode_dues(session: Session) -> list[EpisodeDue]:
     return [EpisodeDue(id=i, is_open=o, due_on=d, episode_type=t) for i, o, d, t in rows]
 
 
+class DueItem(BaseModel):
+    """An open item whose day a coach set has come: its columns, never its text."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    kind: str
+    due_on: dt.date
+    updated_at: dt.datetime
+
+
+def due_items(session: Session, kinds: tuple[str, ...], *, first: dt.date, last: dt.date) -> list[DueItem]:
+    """The open items of ``kinds`` whose due day lies in ``first`` … ``last``, by day then id: columns alone."""
+    rows = session.execute(
+        select(PlanItem.id, PlanItem.kind, PlanItem.due_on, PlanItem.updated_at)
+        .where(PlanItem.kind.in_(kinds), PlanItem.is_open.is_(True), PlanItem.due_on.between(first, last))
+        .order_by(PlanItem.due_on, PlanItem.id)).all()
+    return [DueItem(id=i, kind=k, due_on=d, updated_at=u) for i, k, d, u in rows]
+
+
 def latest_stamps(session: Session, item_ids: list[str]) -> dict[str, dict]:
     """Each of ``item_ids``' latest measures stamp (``plan_item_revisions.measures``), by item id:
     what its measures stood at when it was last written with one."""
@@ -708,6 +728,33 @@ def ill_days(spans: list[IllnessSpan], start: dt.date, end: dt.date, *, today: d
             out[day] = span.id
             day += dt.timedelta(days=1)
     return dict(sorted(out.items()))
+
+
+def explained_days(session: Session, start: dt.date, end: dt.date, *, today: dt.date) -> set[dt.date]:
+    """The days of ``start`` … ``end`` on which a recorded illness or injury says why nothing was trained, for the
+    reader that asks about an empty day (``traen.coach.events``); never a count of days ill or injured.
+
+    An active illness explains every day from its onset. Any other episode explains the days up to the one it was
+    last written, when a coach knew of them, and never past a dated ``closed_on``: most overuse problems do not stop
+    training (E-S341), so a session still planned after that is meant to be done. An onset in words explains from
+    ``start`` on. A withdrawn episode explains nothing."""
+    rows = session.execute(
+        select(PlanItem).where(PlanItem.kind == "episode", PlanItem.status != "withdrawn").order_by(PlanItem.id)
+    ).scalars().all()
+    written = {row.id: athlete_day(row.updated_at) for row in rows}
+    days: set[dt.date] = set()
+    for episode in _parsed(rows):
+        if not isinstance(episode, EpisodeFormat):
+            continue
+        ill_now = episode.episode_type == "illness" and episode.status == "active"
+        last = min(end, today if ill_now else written[episode.id or ""])
+        if isinstance(episode.closed_on, dt.date):
+            last = min(last, episode.closed_on)
+        day = max(episode.onset, start) if isinstance(episode.onset, dt.date) else start
+        while day <= last:
+            days.add(day)
+            day += dt.timedelta(days=1)
+    return days
 
 
 @dataclass(frozen=True, slots=True)

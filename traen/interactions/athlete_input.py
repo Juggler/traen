@@ -167,7 +167,8 @@ def _check_ins(s: Session, *, since: dt.date | None, today: dt.date) -> list[Che
         plan = schedule.schedule(s, row, since, today=today, answered=answered.get(row.id, set()))
         out.append(CheckIn(
             id=row.id, prompt=row.prompt, kind=row.kind, active_from=row.active_from, active_to=row.active_to,
-            why=row.why, status=store.check_in_status(row.active_from, row.active_to, today=today),
+            why=row.why, look_when=row.look_when,
+            status=store.check_in_status(row.active_from, row.active_to, today=today),
             asked=schedule.describe(row),
             missing_days=[d.isoformat() for d in plan.days("missing")],
             not_done_days=[d.isoformat() for d in plan.days("not_done")] if plan.asked_on == "sessions" else None,

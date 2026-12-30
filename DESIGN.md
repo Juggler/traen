@@ -291,6 +291,12 @@ reads like the chat apps the athlete already knows (the owner asked for Claude's
   first words after it join it, however late); then it folds like any other. It sends no push, nor do its writes.
   When a check of it found something, the coach's answer to that stands under a row of the same kind, "Review
   check" and its time, in the same conversation; a check that found nothing shows nothing.
+- **A look between two reviews.** When something happened and the coach checked the days ahead, the same
+  quiet row, a magnifier, says what it looked at and when: "Looked at your comment and a key session
+  recorded short". One that changed the plan or asks something stands open and waits for the athlete like the
+  review, and is the only kind that sends a push, one, between 7 and 22. One that did neither ends on
+  "no change" and folds its answer under the row, which opens it, unless it answers something the athlete
+  wrote. A look that failed shows nothing: it is made again.
 - **Scrolling.** The thread opens at its end and follows a reply while the athlete is there; scrolled
   up, nothing pulls them down, and a round button returns them. Older messages load at the top
   without moving what is on screen.

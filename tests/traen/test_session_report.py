@@ -92,6 +92,26 @@ def test_report_survives_a_retransform_AND_the_activity_id_actually_moved(engine
         assert (view.session_rpe, view.feel, view.notes) == (7, 4, "legs heavy")
 
 
+def test_words_at_moves_with_what_the_athlete_writes_in_the_app_and_with_nothing_else(engine):
+    """What a look between two reviews goes by (``traen.coach.events``): not a rating, not the same note sent again
+    beside one, not a note cleared, and not what a coach recorded."""
+    def written(patch: SessionReportPatch, source: str = APP) -> dt.datetime | None:
+        with session_scope(engine) as s:
+            put_session_report(s, key, patch, source=source)
+        with session_scope(engine) as s:
+            return s.execute(select(SessionReport.words_at)).scalar_one()
+
+    with session_scope(engine) as s:
+        key = _garmin(s)
+    assert written(SessionReportPatch(notes="a coach's note"), "chat") is None
+    assert written(SessionReportPatch(session_rpe=8)) is None
+    first = written(SessionReportPatch(notes="legs heavy"))
+    assert first is not None
+    assert written(SessionReportPatch(session_rpe=9, notes="legs heavy")) == first
+    assert written(SessionReportPatch(notes=None)) == first
+    assert written(SessionReportPatch(gi_note="side stitch")) > first
+
+
 def test_report_survives_a_resync_that_rewrites_raw_data(engine):
     """A re-sync UPDATEs raw_activities in place, so the key holds."""
     with session_scope(engine) as s:

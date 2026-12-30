@@ -71,8 +71,9 @@ a manifest, one server URL and two skills: `athlete-notes`, which says how the p
 and `training-evidence`, the graded sports science. `/mcp` publishes the tool registry and one
 document, the Structured Authoring Contract
 ([`docs/mcp/authoring-contract.md`](docs/mcp/authoring-contract.md)). Push notifications tell the
-athlete's phone when their Claude adds a check-in or changes the plan, and in the evening when a
-check-in is still unanswered.
+athlete's phone when their Claude adds a check-in or changes the plan, when the app's coach, looking at
+something that happened between two weekly reviews, changed the plan or has a question, and in the
+evening when a check-in is still unanswered.
 
 **One source of truth.** All state is in one Postgres database, athlete-scoped by row-level
 security, its schema owned by Alembic; every page is built from it and stored until its data

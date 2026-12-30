@@ -4,12 +4,15 @@
 // mutate the thread they are given, which a rune's proxy turns into the screen's updates.
 //
 // The server's contract (GET /api/coach, the stream at /api/coach/stream): a message is
-// {id, seq, role: "athlete" | "review" | "check" | "coach", created_at, turn_id, state, parts}; a coach message's
+// {id, seq, role: "athlete" | "review" | "check" | "look" | "coach", created_at, turn_id, state, parts}; a coach message's
 // parts are text ({type: "text", text}) and tool calls ({type: "tool", name, label, status}), in order. A review is
 // the weekly review traen sends in the night after Sunday (traen/chat/review.py), a check what traen sends when a
-// check of that review found something (traen/chat/check.py): no parts, the screen names them. A message
-// being written is `state: "streaming"` and may have no seq until it is stored. A turn is
-// {id, status: "queued" | "running" | "done" | "failed" | "stopped", error}.
+// check of that review found something (traen/chat/check.py): no parts, the screen names them. A look is what traen
+// sends between two reviews when something happened (traen/chat/looks.py): no parts, `about` (what it was, in the
+// athlete's words) and `quiet` (true once it changed nothing and asks nothing, so its answer folds; null while it
+// runs). A message being written is `state: "streaming"` and may have no seq until it is stored. A turn is
+// {id, status: "queued" | "running" | "done" | "failed" | "stopped", error}, and `hidden` when it was a look that
+// failed and changed nothing: the screen leaves it out, since traen looks again.
 //
 // Order is by seq, a message with none after every stored one (in the order it came). A message is
 // one entry by its id: an event that carries it again replaces it, except that a finished message is
@@ -157,6 +160,10 @@ export function applyTurn(thread, turn, { retried = false } = {}) {
   thread.turn = { ...turn };
   if (isActive(turn)) return;
   if (thread.note?.turnId === turn.id) thread.note = null;
+  if (turn.hidden) {
+    for (const { id } of thread.messages.filter((m) => m.turn_id === turn.id)) removeMessage(thread, id);
+    return;
+  }
   for (const m of thread.messages) {
     if (m.role === "coach" && m.turn_id === turn.id && m.state === "streaming") m.state = FINAL_STATE[turn.status] ?? "complete";
   }
@@ -243,25 +250,29 @@ export function timeLabel(iso) {
 /** After this long without a message, the next one starts a new conversation (the owner, 2026-12-20). */
 export const NEW_CONVERSATION_MS = 60 * 60 * 1000;
 
-// Only the athlete, or the weekly review, starts a conversation: an answer that comes late (a retry) stays with
-// its question, and a check with its review.
+// A look that changed something or asks: like a weekly review, it waits for the athlete.
+const tells = (message) => message.role === "look" && message.quiet === false;
+// Only the athlete, or the weekly review, starts a conversation after a gap: an answer that comes late (a retry) stays
+// with its question, a check with its review, and a quiet look with what came before it. A look that tells starts one
+// whatever the gap: traen makes it only once the athlete has been quiet for an hour.
 const opens = (message) => message.role === "athlete" || message.role === "review";
-const startsAfterGap = (messages, i) => i > 0 && opens(messages[i])
-  && Date.parse(messages[i].created_at) - Date.parse(messages[i - 1].created_at) > NEW_CONVERSATION_MS;
+const startsAfterGap = (messages, i) => i > 0 && (tells(messages[i]) || (opens(messages[i])
+  && Date.parse(messages[i].created_at) - Date.parse(messages[i - 1].created_at) > NEW_CONVERSATION_MS));
 
 /**
  * Where the conversation the athlete is in begins: the index in `messages` of its first message. An
  * athlete message (or a weekly review) more than an hour after the one before it starts a new one, and so
- * does opening the screen (at `opened`, ms) more than an hour after the last message, unless the coach is
- * answering (`live`) or the conversation is a review the athlete has not written in yet (it waits for them,
- * and their first words after it join it): then every message is earlier and the index is their count. The screen folds what lies before it
- * under one row that opens it again.
+ * does a look that tells them something, and opening the screen (at `opened`, ms) more than an hour after
+ * the last message, unless the coach is answering (`live`) or the conversation is a review or a look the
+ * athlete has not written in yet (it waits for them, and their first words after it, or a look, join it):
+ * then every message is earlier and the index is their count. The screen folds what lies before it under
+ * one row that opens it again.
  */
 export function conversationStart(messages, opened = Date.now(), { live = false } = {}) {
   let start = 0;
   for (let i = 1; i < messages.length; i += 1) {
-    // The athlete's first words after a review answer it, however late: they join its conversation.
-    if (startsAfterGap(messages, i) && !(messages[i].role === "athlete" && awaitsAthlete(messages, start, i))) start = i;
+    // The athlete's first words after a review answer it, however late: they join its conversation, and so does a look.
+    if (startsAfterGap(messages, i) && !(messages[i].role !== "review" && awaitsAthlete(messages, start, i))) start = i;
   }
   const last = messages.at(-1);
   if (last && !live && !awaitsAthlete(messages, start, messages.length)
@@ -269,33 +280,48 @@ export function conversationStart(messages, opened = Date.now(), { live = false 
   return start;
 }
 
-// Whether the conversation from `start` is a review the athlete has not written in before `end`.
-const awaitsAthlete = (messages, start, end) => messages[start]?.role === "review"
+// Whether the conversation from `start` is a review, or a look that tells, the athlete has not written in before `end`.
+const awaitsAthlete = (messages, start, end) => !!messages[start]
+  && (messages[start].role === "review" || tells(messages[start]))
   && !messages.slice(start, end).some((m) => m.role === "athlete");
+
+/** A look's name on the screen: "Looked at your comment and your test", with ", no change" when it is quiet. */
+export function lookName({ about = [], quiet = null }) {
+  const things = about.length > 1 ? `${about.slice(0, -1).join(", ")} and ${about.at(-1)}` : about[0] ?? "your training";
+  return `${quiet === null ? "Looking at" : "Looked at"} ${things}${quiet ? ", no change" : ""}`;
+}
 
 /**
  * The thread as the screen lays it out, in order: a day's separator before its first message (and the
- * time before a message that starts a new conversation the same day), each message (a weekly review, and a
- * check of one, as its own row, which carries its time), and, while the
+ * time before a message that starts a new conversation the same day), each message (a weekly review, a
+ * check of one and a look between two as its own row, which carries its time), and, while the
  * coach is answering and has written nothing yet, its waiting row (the thinking line); a failed or
- * stopped turn the coach wrote nothing for ends on a row that says so. `sending` is a send on its way
+ * stopped turn the coach wrote nothing for ends on a row that says so. A quiet look's answer is folded
+ * under its row (`folds`) unless `looksOpen` holds the look's id. `sending` is a send on its way
  * (the turn is not known yet); `from` leaves out the messages before it (folded). Each row has a
  * stable `key`.
  */
-export function threadRows(thread, { now = new Date(), sending = false, from = 0 } = {}) {
+export function threadRows(thread, { now = new Date(), sending = false, from = 0, looksOpen = {} } = {}) {
   const rows = [];
+  const foldedTurns = new Set();
+  const answers = (turnId) => thread.messages.some((m) => m.role === "coach" && m.turn_id === turnId);
   let day = null;
   thread.messages.forEach((message, i) => {
-    if (i < from) return;
+    if (i < from || (message.role === "coach" && foldedTurns.has(message.turn_id))) return;
     const d = localToday(new Date(message.created_at));
     if (d !== day) {
       day = d;
       rows.push({ kind: "day", key: `day:${d}`, label: dayLabel(message.created_at, now) });
-    } else if (startsAfterGap(thread.messages, i) && message.role !== "review") {
+    } else if (startsAfterGap(thread.messages, i) && message.role === "athlete") {
       rows.push({ kind: "day", key: `gap:${message.id}`, label: timeLabel(message.created_at) });
     }
     if (message.role === "review" || message.role === "check") {
       rows.push({ kind: message.role, key: message.id, label: timeLabel(message.created_at) });
+    } else if (message.role === "look") {
+      const folds = message.quiet === true && answers(message.turn_id);
+      const open = folds && !!looksOpen[message.id];
+      if (folds && !open) foldedTurns.add(message.turn_id);
+      rows.push({ kind: "look", key: message.id, label: timeLabel(message.created_at), name: lookName(message), folds, open });
     } else rows.push({ kind: "message", key: message.id, message });
   });
   if (from > 0 && from >= thread.messages.length && !sending) return rows; // the last turn is folded with its messages
@@ -303,7 +329,7 @@ export function threadRows(thread, { now = new Date(), sending = false, from = 0
   const answered = turn && thread.messages.some((m) => m.role === "coach" && m.turn_id === turn.id
     && !(m.state === "failed" && isActive(turn)));
   if ((sending || isActive(turn)) && !answered) rows.push({ kind: "waiting", key: `waiting:${turn?.id ?? "send"}` });
-  else if (turn?.status === "failed" && !answered) rows.push({ kind: "failed", key: `failed:${turn.id}`, turnId: turn.id });
+  else if (turn?.status === "failed" && !answered && !turn.hidden) rows.push({ kind: "failed", key: `failed:${turn.id}`, turnId: turn.id });
   else if (turn?.status === "stopped" && !answered) rows.push({ kind: "stopped", key: `stopped:${turn.id}` });
   return rows;
 }

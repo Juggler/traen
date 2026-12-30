@@ -38,7 +38,7 @@ from sqlalchemy import select, update
 from traen.app.mcp.toolspec import ToolSpec
 from traen.chat import cap, display, reading, review, store
 from traen.config import TraenSettings
-from traen.db.coach_chat_models import SCHEDULED_KINDS, CoachMessage, CoachThread, CoachTurn
+from traen.db.coach_chat_models import REVIEW_KINDS, CoachMessage, CoachThread, CoachTurn
 from traen.job_queue import login_of
 from traen.llm.drivers import ChatCallFailed
 from traen.notifications.dispatch import clip
@@ -161,7 +161,7 @@ def step(s, turn_id: uuid.UUID) -> str | None:
     a review not checked yet; ``wait``, its check is running; or None. The answer to a check is never checked."""
     opened_by, status = s.execute(
         select(CoachMessage.kind, CoachTurn.check_status).join(CoachTurn, CoachTurn.id == CoachMessage.turn_id)
-        .where(CoachTurn.id == turn_id, CoachMessage.kind.in_(SCHEDULED_KINDS))).one()
+        .where(CoachTurn.id == turn_id, CoachMessage.kind.in_(REVIEW_KINDS))).one()
     if opened_by == "review" and status is None:
         return "check"
     return "wait" if status == "running" else None

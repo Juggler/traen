@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyEvent, applyTurn, compareMessages, createThread, dayLabel, groupParts, latestSeq, localMessage,
-  conversationStart, messageText, oldestSeq, refusalOf, threadRows, timeLabel, toolsSummary, upsertMessage,
+  conversationStart, lookName, messageText, oldestSeq, refusalOf, threadRows, timeLabel, toolsSummary, upsertMessage,
 } from "./coach.js";
 
 // The Coach screen's thread as plain data (coach.js). Invented messages throughout.
@@ -214,6 +214,62 @@ describe("the rows the screen draws", () => {
     upsertMessage(thread, athlete("a1", 5, "Thanks", { created_at: local("07:31") }));
     expect(conversationStart(thread.messages, Date.parse(local("07:35")))).toBe(0); // the reply joins it
     expect(conversationStart(thread.messages, Date.parse(local("09:00")))).toBe(5); // answered: folds as any
+  });
+
+  describe("a look between two reviews", () => {
+    const local = (day, hhmm) => new Date(`2026-12-${day}T${hhmm}:00`).toISOString();
+    const look = (id, seq, created_at, extra = {}) => ({ id, seq, role: "look", created_at, turn_id: `t-${id}`,
+      state: "complete", parts: [], about: ["your test"], quiet: null, ...extra });
+    const answer = (id, seq, of, created_at) => coachMsg(id, seq, [{ type: "text", text: "Fine." }],
+                                                         { turn_id: `t-${of}`, created_at });
+    function talked() {
+      const thread = createThread();
+      upsertMessage(thread, athlete("a1", 1, "x", { created_at: local("16", "09:00") }));
+      upsertMessage(thread, coachMsg("c1", 2, [], { created_at: local("16", "09:01") }));
+      return thread;
+    }
+
+    it("is named by what it was about, and folds its answer when it changed and asks nothing", () => {
+      expect(lookName(look("l1", 1, ""))).toBe("Looking at your test");
+      expect(lookName(look("l1", 1, "", { quiet: false, about: ["a", "b", "c"] }))).toBe("Looked at a, b and c");
+      const thread = talked();
+      upsertMessage(thread, look("l1", 3, local("16", "15:00")));
+      upsertMessage(thread, answer("c2", 4, "l1", local("16", "15:02")));
+      const rows = (options) => threadRows(thread, { now: new Date(local("16", "15:10")), ...options }).slice(3);
+      expect(rows().map((r) => [r.kind, r.name ?? r.key])).toEqual([["look", "Looking at your test"], ["message", "c2"]]);
+      upsertMessage(thread, look("l1", 3, local("16", "15:00"), { quiet: true }));
+      expect(rows()).toEqual([{ kind: "look", key: "l1", label: "15:00", name: "Looked at your test, no change",
+                                folds: true, open: false }]);
+      expect(rows({ looksOpen: { l1: true } }).map((r) => r.key)).toEqual(["l1", "c2"]);
+      expect(conversationStart(thread.messages, Date.parse(local("16", "15:10")))).toBe(0); // it starts nothing
+      expect(conversationStart(thread.messages, Date.parse(local("16", "18:00")))).toBe(4); // and holds nothing open
+    });
+
+    it("waits for the athlete when it changed or asks something, in the review's conversation while that waits", () => {
+      const thread = talked();
+      upsertMessage(thread, look("l1", 3, local("16", "09:58"), { quiet: false }));
+      upsertMessage(thread, answer("c2", 4, "l1", local("16", "10:00")));
+      upsertMessage(thread, look("l2", 5, local("17", "10:00"), { quiet: false }));
+      upsertMessage(thread, answer("c3", 6, "l2", local("17", "10:02")));
+      const opened = Date.parse(local("17", "18:00"));
+      expect(conversationStart(thread.messages, opened)).toBe(2); // within the hour of the coach's last words too
+      upsertMessage(thread, { ...look("r1", 7, local("21", "03:05")), role: "review" });
+      upsertMessage(thread, look("l3", 8, local("22", "10:00"), { quiet: false }));
+      expect(conversationStart(thread.messages, Date.parse(local("22", "18:00")))).toBe(6);
+      upsertMessage(thread, athlete("a2", 9, "Yes", { created_at: local("22", "18:01") }));
+      expect(conversationStart(thread.messages, Date.parse(local("22", "18:05")))).toBe(6);
+      expect(conversationStart(thread.messages, Date.parse(local("22", "20:00")))).toBe(9);
+    });
+
+    it("leaves no trace when it failed and changed nothing", () => {
+      const thread = talked();
+      upsertMessage(thread, look("l1", 3, local("16", "15:00")));
+      applyTurn(thread, { id: "t-l1", status: "running" });
+      applyEvent(thread, "delta", { turn_id: "t-l1", message_id: "c2", part_index: 0, text: "Hm" });
+      applyTurn(thread, { id: "t-l1", status: "failed", hidden: true });
+      expect(thread.messages.map((m) => m.id)).toEqual(["a1", "c1"]);
+      expect(threadRows(thread, { now }).some((r) => r.kind === "failed")).toBe(false);
+    });
   });
 
   it("leaves a folded turn's failure out with its messages", () => {

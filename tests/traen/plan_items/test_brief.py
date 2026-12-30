@@ -46,12 +46,15 @@ from traen.coach.items.brief import (
     KEY_HEADING,
     LEFT_OUT_KEPT_AIMS,
     LINE_MAX,
+    LOOK_LINES,
+    LOOKS_CUT,
     OPINIONS_CUT,
     STANDING_HEADING,
     WEEKS_HEADING,
     build_brief,
 )
 from traen.coach.items.write import put_items
+from traen.db.coach_chat_models import CoachLook, CoachThread, CoachTurn
 from traen.db.interactions_models import AthleteInput
 from traen.db.second_opinion_models import SecondOpinion
 from traen.db.session import session_scope
@@ -724,6 +727,60 @@ def test_second_opinions_are_cut_to_their_count_before_the_hypotheses(engine):
     cut = _brief(engine, PEAK, max_chars=whole.chars - 1_500)
     assert OPINIONS_CUT in cut.cut and "hypotheses to one line each" not in cut.cut
     assert _section(cut.text, "second opinions") == head and OPINIONS_CUT in cut.text
+
+
+def _looks_at_their_most(engine) -> None:
+    """More looks between reviews than the part lists, each about four things, the newest first to be read."""
+    refs = [[f"s_madeup{n}{k}0" for k in range(4)] for n in range(LOOK_LINES + 1)]
+    with session_scope(engine) as s:
+        thread = CoachThread()
+        s.add(thread)
+        s.flush()
+        for n, sessions in enumerate(refs):
+            began = dt.datetime.combine(PEAK, dt.time(8)) - dt.timedelta(days=n)
+            turn = CoachTurn(thread_id=thread.id, athlete_seq=n + 1, status="done", created_at=began)
+            s.add(turn)
+            s.flush()
+            s.add(CoachLook(turn_id=turn.id, created_at=began, outcome="no_change" if n else "changed",
+                            changes=0 if n else 2,
+                            events=[{"kind": "no_trace", "ref": ref, "day": "2026-11-30"} for ref in sessions]))
+        failed = CoachTurn(thread_id=thread.id, athlete_seq=99, status="failed", created_at=began)
+        s.add(failed)
+        s.flush()
+        s.add(CoachLook(turn_id=failed.id, created_at=began, outcome="failed", events=[]))
+
+
+@pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
+def test_looks_never_push_the_goals_and_the_phase_out(engine, labelled):
+    """On the largest day they are left out and named, as the second opinions are."""
+    with session_scope(engine) as s:
+        seed_peak_fixture(s, labelled=labelled, phase_ends=MAX_PHASE_ENDS, phase_title=_text(120),
+                          illness_onset="2026-11-26")
+    _plan_at_its_largest(engine)
+    before = _brief(engine, PEAK, key_reader=_key_sessions_at_their_largest)
+    _looks_at_their_most(engine)
+    after = _brief(engine, PEAK, key_reader=_key_sessions_at_their_largest)
+    assert after.cut == before.cut and after.chars <= DEFAULT_CHARS and not after.over_budget
+    assert "hypotheses, looks between reviews, drift, last changes" in after.text and "s_madeup" not in after.text
+    for heading in ("goals", "current phase"):
+        assert (f"\n== {heading} ==\n" in after.text) == (f"\n== {heading} ==\n" in before.text)
+
+
+def test_looks_are_listed_newest_first_and_cut_to_their_count_before_the_drift(engine):
+    with session_scope(engine) as s:
+        seed_item(s, "i_aaaaaaaaaaa1", {**MINIMAL["phase"], "starts_on": "2026-11-16", "ends_on": "2026-12-20"})
+    assert "looks between reviews" not in _brief(engine, PEAK).text
+    _looks_at_their_most(engine)
+    whole = _brief(engine, PEAK)
+    head, *lines = _section(whole.text, "looks between reviews").splitlines()
+    assert head == ("6 in the last 8 days by the coach in the app, 1 changed the plan; "
+                    "what is named here has been looked at, and one that asked waits for the athlete's answer")
+    assert len(lines) == LOOK_LINES and all(len(line) <= LINE_MAX for line in lines)
+    assert lines[0].endswith(" · changed 2") and lines[1].endswith(" · no change")
+    assert lines[0].startswith(f"{PEAK.isoformat()} · no_trace s_madeup000, no_trace s_madeup010, ")
+    cut = _brief(engine, PEAK, max_chars=max(4_000, whole.chars - 300))
+    assert LOOKS_CUT in cut.cut and "drift list to its first findings" not in cut.cut
+    assert _section(cut.text, "looks between reviews") == head and LOOKS_CUT in cut.text
 
 
 # ── the order and what each part holds ───────────────────────────────────────

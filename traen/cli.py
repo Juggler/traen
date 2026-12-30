@@ -225,7 +225,8 @@ app.add_typer(
 app.add_typer(
     chat_app,
     name="chat",
-    help="The in-app coach chat: `chat status` (counts), `chat cap --usd N | --none`, `chat probe` (the API check).",
+    help="The in-app coach chat: `chat status` (counts), `chat cap --usd N | --none`, "
+         "`chat review` and `chat looks --on | --off`, `chat probe` (the API check).",
 )
 app.add_typer(notify_app, name="notify", help="Mobile push notifications (`notify keygen`, `notify test`).")
 app.add_typer(

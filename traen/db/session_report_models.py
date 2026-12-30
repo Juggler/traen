@@ -155,6 +155,9 @@ class SessionReport(AthleteScopedMixin, UUIDPrimaryKeyMixin, TimestampMixin, Bas
     #: Who made the latest write (``dashboard`` or ``mcp``; older rows also hold
     #: ``chat`` and ``routine:<name>``). NULL on rows written before G2.
     updated_by: Mapped[str | None] = mapped_column(Text)
+    #: When the athlete last wrote words in the app (a note, a stomach or a fuelling note), not a rating alone: what a
+    #: look between two reviews goes by (``traen.coach.events``). NULL on rows written before it.
+    words_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime)
 
     __table_args__ = (
         # One record per activity, per athlete. The upsert target. NULLs are distinct, so it

@@ -78,6 +78,7 @@ LABELS = {
     "search_conversation": "Searching our conversation",
     "read_conversation": "Reading earlier messages",
     "read_training_evidence": "Reading training evidence",
+    "close_look": "Finishing the look",
     "pubmed_search_articles": "Searching PubMed",
     "pubmed_get_article_metadata": "Reading a paper's details",
     "pubmed_find_related_articles": "Finding related papers",
@@ -139,6 +140,15 @@ class ReadTrainingEvidence(BaseModel):
     ))
 
 
+class CloseLook(BaseModel):
+    """close_look's input."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mattered: list[int] = Field(description="Numbers of the listed events that bore on your decision; may be empty.")
+    asks_athlete: bool = Field(description="Whether your answer, or a check-in you added, asks the athlete something.")
+
+
 def _schema(model: type[BaseModel]) -> dict[str, Any]:
     schema = model.model_json_schema()
     schema.pop("title", None)
@@ -176,6 +186,15 @@ CHAT_DEFINITIONS: list[dict[str, Any]] = [
         ),
         "input_schema": _schema(ReadTrainingEvidence),
     },
+    {
+        "name": "close_look",
+        "description": (
+            "End a look between two weekly reviews (a message traen sends): which of its events mattered, and whether "
+            "you ask the athlete something. Call it once, by itself, after your last write. Returns what this look "
+            "changed in the plan, as stored: say no more than that. In any other turn it does nothing."
+        ),
+        "input_schema": _schema(CloseLook),
+    },
 ]
 
 
@@ -195,7 +214,8 @@ def _when(value: dt.datetime) -> str:
 
 def _who(row: CoachMessage) -> str:
     return {"athlete": "athlete", "review": "traen (the scheduled weekly review)",
-            "check": "traen (the check of the weekly review)"}.get(row.kind, "coach")
+            "check": "traen (the check of the weekly review)",
+            "look": "traen (a look between two weekly reviews)"}.get(row.kind, "coach")
 
 
 def _snippet(text: str, terms: list[str], width: int = 600) -> str:
@@ -257,8 +277,8 @@ def _shown(row: CoachMessage) -> dict[str, Any]:
 
 
 def read_conversation(thread_id: uuid.UUID, args: ReadConversation) -> dict[str, Any]:
-    """The athlete's messages, those traen sent (the weekly reviews and what a check of one found) and the coach's
-    replies (tool results and clock lines are not shown)."""
+    """The athlete's messages, those traen sent (the weekly reviews, what a check of one found, the looks between
+    them) and the coach's replies (tool results and clock lines are not shown)."""
     with open_session() as s:
         shown = select(CoachMessage).where(CoachMessage.thread_id == thread_id,
                                            CoachMessage.kind.in_((*TURN_START_KINDS, "reply")))
@@ -275,6 +295,15 @@ def read_conversation(thread_id: uuid.UUID, args: ReadConversation) -> dict[str,
         else:
             return {"error": "name a message or a day"}
         return {"messages": [_shown(r) for r in rows if r.search_text or isinstance(r.content, list)]}
+
+
+def _close_look(thread_id: uuid.UUID, args: CloseLook) -> dict[str, Any]:
+    from traen.chat import looks  # it reads the thread through this module's labels
+
+    with open_session() as s:
+        closed = looks.close(s, thread_id, mattered=args.mattered, asks_athlete=args.asks_athlete)
+        s.commit()
+    return closed or {"error": "no look is running: traen sent none in this turn"}
 
 
 class CoachTools:
@@ -340,6 +369,9 @@ class CoachTools:
         if name == "read_training_evidence":
             args = ReadTrainingEvidence.model_validate(arguments)
             return ToolOutcome(text=prompt.evidence_text(args.theme))
+        if name == "close_look":
+            closed = await self._scoped(_close_look, CloseLook.model_validate(arguments))
+            return ToolOutcome(text=served_json(closed), is_error="error" in closed)
         if name.startswith(pubmed.PREFIX):
             text, is_error = await pubmed.call(self.pubmed_url, name[len(pubmed.PREFIX):], arguments)
             return ToolOutcome(text=text, is_error=is_error)

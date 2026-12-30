@@ -28,6 +28,7 @@ from tests.traen.activity_fixtures import add_activity
 from traen.app import tools
 from traen.app.mcp.toolspec import build_specs
 from traen.app.surface import use_tool_caller
+from traen.db.coach_chat_models import CoachThread
 from traen.db.coach_models import PlanSession, PlanWeek
 from traen.db.context import use_athlete
 from traen.db.interactions_models import Answer, AnswerHistory, Question
@@ -881,3 +882,33 @@ def test_the_attended_surfaces_record_the_athletes_answer(aid, caller):
     result = _answer_through_a_handler(check_in["id"], caller=caller)
     assert not result.is_error, result.output
     assert [(a.value, a.source) for a in _answers(aid, check_in["id"])] == [("3", caller)]
+
+
+def test_a_check_in_keeps_the_answer_its_coach_wants_looked_at_and_no_other_form(aid):
+    """``look_when`` is stored in one form, shown in every read, and changes at any time, unlike the asked days."""
+    with use_subject(EMAIL):
+        made = tools.create_check_in("A made-up scale?", "scale_0_10", active_to=_day(6), look_when=">= 4")
+        assert made["look_when"] == ">=4"
+        again = tools.create_check_in("A made-up scale?", "scale_0_10", active_to=_day(6), look_when=">=6")
+        assert again["existing"] and again["look_when"] == ">=4" and "look_when" in again["note"]
+        assert tools.update_check_in(made["id"], look_when="<=2")["look_when"] == "<=2"
+        listed = next(one for one in tools.list_interactions()["check_ins"] if one["id"] == made["id"])
+        assert listed["look_when"] == "<=2"
+        for refused in ("yes", ">=11", "4"):
+            with pytest.raises(ValueError, match="look_when"):
+                tools.update_check_in(made["id"], look_when=refused)
+        with pytest.raises(ValueError, match="on its own"):
+            tools.update_check_in(made["id"], look_when=">=4", end=True)
+        assert "look_when" not in tools.update_check_in(made["id"], look_when="none")
+
+
+def test_a_check_in_says_when_nobody_looks_between_reviews(aid):
+    """A coach that set a level must not count on a look while they are switched off."""
+    with use_subject(EMAIL):
+        made = tools.create_check_in("A made-up scale?", "scale_0_10", active_to=_day(6), look_when=">=4")
+        assert "looks between reviews are off" in made["look_when_note"], "no chat yet"
+        with use_athlete(aid), open_session() as s:
+            s.add(CoachThread(between_reviews=True))
+            s.commit()
+        assert "look_when_note" not in tools.update_check_in(made["id"], look_when=">=5")
+        assert "look_when_note" not in tools.create_check_in("Another?", "scale_0_10", active_to=_day(6))

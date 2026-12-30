@@ -22,7 +22,8 @@ empty one, fails the turn with a code (``empty``, or why it stopped), and Retry 
 
 **The sweep** (every :data:`SWEEP_EVERY`) adopts such turns, runs the nightly compaction where it is due
 (``traen.chat.compaction``), then the weekly review (``traen.chat.review``), the check of it (``traen.chat.check``)
-and the compaction after them. A size compaction starts after a reply passes ``coach_compact_at_tokens``.
+and the compaction after them, or, between two reviews, a look at what happened (``traen.chat.looks``) and the push
+that tells of one. A size compaction starts after a reply passes ``coach_compact_at_tokens``.
 
 **The request form**: a request the API refuses outright (a 400) is sent again in the plain form
 (``traen.chat.request.PLAIN``); when that one answers, the process stays plain, logged by code. A 400 the plain
@@ -43,7 +44,7 @@ import structlog
 from sqlalchemy import select, update
 
 from traen.app.surface import use_given_up
-from traen.chat import cap, check, compaction, display, review, store
+from traen.chat import cap, check, compaction, display, looks, review, store
 from traen.chat.clock import clock_line
 from traen.chat.hub import Hub, LiveReply
 from traen.chat.request import FULL, PLAIN, compaction_request, context_tokens, turn_request
@@ -56,7 +57,7 @@ from traen.db.session import open_session
 from traen.job_queue import athlete_ids, login_of
 from traen.llm.accounting import tracked_chat
 from traen.llm.drivers import ChatCallFailed
-from traen.notifications.dispatch import notify_coach_reply, notify_later, pushes_held
+from traen.notifications.dispatch import notify_coach_look, notify_coach_reply, notify_later, pushes_held
 from traen.timezone import athlete_zone, zone_label
 
 logger = structlog.get_logger(__name__)
@@ -129,7 +130,7 @@ class ChatRuntime:
             if thread is None:
                 return [], False, None
             messages, more = display.page(s, thread, before=before, limit=limit)
-            return messages, more, display.turn_view(store.latest_turn(s, thread))
+            return messages, more, display.latest_turn(s, thread)
 
         messages, more, turn = await self._db(athlete_id, run)
         live = self.hub.live.get(athlete_id)
@@ -151,7 +152,7 @@ class ChatRuntime:
                 messages, _ = display.page(s, thread, limit=20)
             else:
                 messages, _ = display.page(s, thread, after=after, limit=200)
-            return messages, display.turn_view(store.latest_turn(s, thread))
+            return messages, display.latest_turn(s, thread)
 
         messages, turn = await self._db(athlete_id, run)
         events: list[tuple[str, dict, int | None]] = []
@@ -189,11 +190,12 @@ class ChatRuntime:
         message, turn = await self._queue(athlete_id, kind="athlete", text=text)
         return {"message": message, "turn": turn}
 
-    async def _queue(self, athlete_id: uuid.UUID, *, kind: str, text: str,
-                     first=None) -> tuple[dict[str, Any], dict[str, Any]]:
+    async def _queue(self, athlete_id: uuid.UUID, *, kind: str, text: str, first=None,
+                     record=None) -> tuple[dict[str, Any], dict[str, Any]]:
         """Store a message that starts a turn (the athlete's, or one traen sends: ``SCHEDULED_KINDS``) and its clock
         line, queue the turn and start it. Only the athlete's words are searched. ``first`` runs in the same
-        transaction before anything is stored, and refuses the message by returning False."""
+        transaction before anything is stored, and refuses the message by returning False; ``record`` runs in it with
+        the new turn."""
 
         def prepare(s):
             thread = store.thread_of(s)
@@ -226,6 +228,8 @@ class ChatRuntime:
             turn = CoachTurn(thread_id=thread.id, athlete_seq=store.last_seq(s, thread) + 1, status="queued")
             s.add(turn)
             s.flush()
+            if record is not None:
+                record(s, turn)
             opening = store.append(s, thread, role="user", kind=kind, content=[{"type": "text", "text": text}],
                                    turn_id=turn.id, search_text=text if kind == "athlete" else None)
             zone = athlete_zone()
@@ -234,7 +238,8 @@ class ChatRuntime:
             store.append(s, thread, role="system", kind="clock", content=line, turn_id=turn.id)
             s.flush()
             s.refresh(opening)
-            return display.opening_message(opening, turn.id), display.turn_view(turn), turn.id
+            return (display.opening_message(opening, turn.id, look=looks.of_turn(s, turn.id)),
+                    display.turn_view(turn), turn.id)
 
         message, turn, turn_id = await self._db(athlete_id, write)
         self.hub.publish(athlete_id, "message", {"message": message}, event_id=message["seq"])
@@ -388,20 +393,29 @@ class ChatRuntime:
                                  content=[{"type": "text", "text": partial}], turn_id=turn_id, search_text=partial)
                 store.close_open_reply(s, thread, note=store.STOPPED_NOTE, turn_id=turn_id, always=True)
             turn.status, turn.error, turn.finished_at = status, error, _naive(_now())
+            look = looks.settle(s, thread, turn, status)
             s.flush()
             rows = display._turn_rows(s, [turn_id])[turn_id]
-            return display.turn_view(turn), display.coach_message(turn, rows)
+            if look is not None:  # what came of it is on its opening row: the screen draws that again
+                opening = s.execute(select(CoachMessage).where(CoachMessage.turn_id == turn_id,
+                                                               CoachMessage.kind == "look")).scalar_one()
+                openings.append(display.opening_message(opening, turn_id, look=look))
+            return display.turn_view(turn, look=look), display.coach_message(turn, rows, look=look)
 
+        openings: list[dict[str, Any]] = []
         try:
             view, message = await self._db(athlete_id, run)
         except Exception as exc:
             logger.error("coach_turn_settle_failed", error_type=type(exc).__name__,
                          exc_info=loggable_traceback(exc))
             return None
-        if message is not None:
-            self.hub.publish(athlete_id, "message", {"message": message}, event_id=message.get("seq"))
+        for shown in (*openings, message):
+            if shown is not None:
+                self.hub.publish(athlete_id, "message", {"message": shown}, event_id=shown.get("seq"))
         if view is not None:
             self.hub.publish(athlete_id, "turn", view)
+        if openings:
+            await self._tell_of_looks(athlete_id)
         return view
 
     async def _rounds(self, athlete_id: uuid.UUID, turn_id: uuid.UUID, subject: str | None, stop: asyncio.Event,
@@ -660,12 +674,13 @@ class ChatRuntime:
                 self._start(athlete_id, turn_id)
             if nightly and not lost:
                 await self._compact_later(athlete_id, "nightly")
-            if not lost:
-                await self._weekly_review(athlete_id)
+            if not lost and not await self._weekly_review(athlete_id) and self.settings.coach_looks:
+                await self._look(athlete_id)
+                await self._tell_of_looks(athlete_id)
 
-    async def _weekly_review(self, athlete_id: uuid.UUID) -> None:
+    async def _weekly_review(self, athlete_id: uuid.UUID) -> bool:
         """Send this week's review, check it once it is answered, or compact after both, whichever is due
-        (``traen.chat.review``, ``traen.chat.check``)."""
+        (``traen.chat.review``, ``traen.chat.check``). True while any of it is due or under way."""
         now = _now()
 
         def inspect(s):
@@ -683,9 +698,10 @@ class ChatRuntime:
             step, answered = await self._db(athlete_id, inspect)
         except Exception as exc:
             logger.warning("coach_review_due_failed", error_type=type(exc).__name__)
-            return
+            return True
         running = self._compactions.get(athlete_id)
-        if step == "compact" and answered not in self._after_review and (running is None or running.done()):
+        compacting = running is not None and not running.done()
+        if step == "compact" and answered not in self._after_review and not compacting:
             self._after_review.add(answered)
             await self._compact_later(athlete_id, "nightly")
         elif step == "check":
@@ -695,13 +711,52 @@ class ChatRuntime:
         elif step == "review":
             try:
                 await self._queue(athlete_id, kind="review", text=review.PROMPT)
+                logger.info("coach_review_sent")
             except ChatRefused as exc:  # the cap, or a turn that started meanwhile: no review this time
                 logger.info("coach_review_skipped", code=exc.code)
-                return
             except Exception as exc:  # one athlete's review never stops the sweep for the others
                 logger.warning("coach_review_failed", error_type=type(exc).__name__)
+        elif step == "compact":  # tried already: the night is over once no compaction runs
+            return compacting
+        return step is not None
+
+    async def _look(self, athlete_id: uuid.UUID) -> None:
+        """Send a look between two reviews, when one is due (``traen.chat.looks``)."""
+        now = _now()
+
+        def inspect(s):
+            thread = store.thread_of(s)
+            return (looks.due_look(s, thread, now=now), thread.weekly_review) if thread is not None else ([], False)
+
+        try:
+            found, reviewed = await self._db(athlete_id, inspect)
+            if not found:
                 return
-            logger.info("coach_review_sent")
+            await self._queue(athlete_id, kind="look", text=looks.message(found, reviewed=reviewed),
+                              record=lambda s, turn: looks.record(s, turn, found, now=now))
+        except ChatRefused as exc:  # the cap, or a turn that started meanwhile: asked again at the next sweep
+            logger.info("coach_look_skipped", code=exc.code)
+            return
+        except Exception as exc:  # one athlete's look never stops the sweep for the others
+            logger.warning("coach_look_failed", error_type=type(exc).__name__)
+            return
+        logger.info("coach_look_sent", events=len(found))
+
+    async def _tell_of_looks(self, athlete_id: uuid.UUID) -> None:
+        """One push for a look that changed or asked something, when the hour is right and the athlete is away."""
+        now, watching = _now(), self.hub.listening(athlete_id)
+
+        def take(s):
+            thread = store.locked_thread(s)
+            return looks.to_tell(s, thread, now=now, watching=watching) if thread is not None else None
+
+        try:
+            tell = await self._db(athlete_id, take)
+        except Exception as exc:
+            logger.warning("coach_look_untold", error_type=type(exc).__name__)
+            return
+        if tell is not None:
+            notify_later(athlete_id, notify_coach_look, str(tell.turn_id), changed=tell.changed, asks=tell.asks)
 
     async def _check(self, athlete_id: uuid.UUID, turn_id: uuid.UUID) -> None:
         """One check of the review this turn answered (``traen.chat.check``), beside the sweep."""

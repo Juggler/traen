@@ -9,7 +9,8 @@
 - **Read:** 2026-11-18, sport-science-reviewer, full text via a summariser (Figure 1's decision table not visible);
   2026-12-10, sport-science-reviewer: Figure 1 and the Methods at PMC9473708; 2026-12-12, sport-science-reviewer, the
   HRV marker at PMC (D273 post review); 2026-12-12, the D273 review fixes, the Methods' HRV passages at PMC through a
-  summariser; 2026-12-30, sport-science-reviewer, full text at PMC (the treadmill result)
+  summariser; 2026-12-30, sport-science-reviewer, full text at PMC (the treadmill result, and through a summariser
+  why the decisions fell on two days)
 
 ## Key findings
 - Adjusted twice a week on nocturnal HRV (4-week mean ±0.5 SD), perceived recovery and an HR-speed index, by a
@@ -19,7 +20,8 @@
   half an hour after sleep onset), judged on the evaluation days, Monday and Thursday, against a rolling 4-week mean
   ± 0.5 SD (Methods; 0.5 × CV in the Fig. 5 caption). The 3-night mean is the sport-science reviewer's reading; the
   Methods' text names "3-d HRV" among the markers without defining it.
-- 55 % of decisions kept the load, 35 % raised it, 10 % lowered it.
+- 55 % of decisions kept the load, 35 % raised it, 10 % lowered it. They fell on recovery days and set the next block
+  of three or four days; the authors give feasibility among the reasons for a 3- to 4-day period.
 - Figure 1: 3/3 markers in range: +5 % volume or +1 HIT; 2/3: maintain; 0-1/3: −25 %, no HIT. The predefined arm
   eased 25 % every third week; the individualised arm had no set taper.
 
@@ -28,4 +30,4 @@ Small n, field conditions, no taper in the adjusted arm, HRV band given as SD in
 caption.
 
 ## Used by
-E-S79, E-S252
+E-S79, E-S252, E-S338

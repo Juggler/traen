@@ -1,11 +1,11 @@
-"""`traen chat status | cap | review | reprice | probe`: the in-app coach chat from the command line.
+"""`traen chat status | cap | review | looks | reprice | probe`: the in-app coach chat from the command line.
 
 Thin, like every command module: parse, call ``traen.chat.admin`` or ``traen.chat.probe``, print. ``status``
-reads one athlete's chat as counts on the read-only role; ``cap`` sets their monthly cap and ``review`` switches
-their weekly review on or off (each ``--write`` on production); ``reprice`` prices their coach ledger rows again
-from the usage each stored and with ``--write`` corrects those that differ; ``probe`` sends one synthetic turn,
-one compaction and one check of a weekly review to the real API, no athlete and no database. No command writes or
-reads a message's words.
+reads one athlete's chat as counts on the read-only role; ``cap`` sets their monthly cap, ``review`` switches
+their weekly review and ``looks`` the looks between two reviews on or off (each ``--write`` on production);
+``reprice`` prices their coach ledger rows again from the usage each stored and with ``--write`` corrects those
+that differ; ``probe`` sends one synthetic turn, one compaction and one check of a weekly review to the real API,
+no athlete and no database. No command writes or reads a message's words.
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ chat_app = typer.Typer(no_args_is_help=True)
 @chat_app.command("status")
 def status() -> None:
     """Print the athlete's chat as counts: the cap and this month's spend, the epochs, the messages by kind, the
-    turns by status, the latest reply's context size, how often the evidence reviews were read and the latest checks
-    of a weekly review. Read-only."""
+    turns by status, the latest reply's context size, how often the evidence reviews were read, the latest checks
+    of a weekly review and the looks between two. Read-only."""
     import datetime as dt
 
     from traen.chat import admin
@@ -66,6 +66,20 @@ def weekly_review(
     require_subject("traen chat review switches one athlete's weekly review")
     with open_session() as session:
         typer.echo(admin.set_weekly_review(session, on))
+
+
+@chat_app.command("looks")
+def looks(
+    on: Annotated[bool, typer.Option("--on/--off", help="Let the coach look between two reviews, or stop it.")],
+) -> None:
+    """Switch the looks between two weekly reviews on (--on) or off (--off): when something that happened may change
+    the days ahead, the coach checks them and says so only when it changes or asks something (traen.chat.looks)."""
+    from traen.chat import admin
+    from traen.db.session import open_session
+
+    require_subject("traen chat looks switches one athlete's looks between reviews")
+    with open_session() as session:
+        typer.echo(admin.set_between_reviews(session, on))
 
 
 @chat_app.command("reprice")

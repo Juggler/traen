@@ -1,15 +1,16 @@
-"""What ``traen chat status``, ``cap`` and ``reprice`` read and write: one athlete's chat as counts, its cap, and
-its ledger rows priced again.
+"""What ``traen chat status``, ``cap``, ``review``, ``looks`` and ``reprice`` read and write: one athlete's chat as
+counts, its cap, its two switches, and its ledger rows priced again.
 
 Counts and structure only, from the columns the read-only role may read (``traen.db.readonly_grants``): the
 thread's cap and this month's spend, the epochs (number, kind, model, the release's digest), the messages by
 kind, the turns by status, the latest reply's context size, how often the evidence reviews were read, the latest
-checks of a weekly review and the latest second opinions. Never a message's words.
+checks of a weekly review, the looks between reviews and the latest second opinions. Never a message's words.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from collections import Counter
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -20,7 +21,8 @@ from traen.chat import cap, store
 from traen.chat.check import PLAN_WRITES
 from traen.chat.request import context_tokens
 from traen.chat.tools import COACH_CALLER
-from traen.db.coach_chat_models import CoachEpoch, CoachMessage, CoachThread, CoachTurn
+from traen.coach.events import EVENT_KINDS
+from traen.db.coach_chat_models import CoachEpoch, CoachLook, CoachMessage, CoachThread, CoachTurn
 from traen.db.cost_models import LLMCostEvent
 from traen.db.tool_call_models import ToolCall
 from traen.opinion import store as opinions
@@ -31,6 +33,10 @@ CHECKS_SHOWN = 8
 #: The tool that reads a theme of the evidence reviews, and the days ``status`` counts its reads over.
 EVIDENCE_TOOL = "read_training_evidence"
 EVIDENCE_DAYS = 28
+#: The days ``status`` counts the looks between reviews over.
+LOOK_DAYS = 28
+#: The consumer a turn's requests are priced under (``traen.chat.runtime``).
+TURN_CONSUMER = "coach:turn"
 
 
 def _cap_text(value: Decimal | None) -> str:
@@ -43,7 +49,8 @@ def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
         return ["thread: none (no message yet)", *opinions.status_lines(s)]
     lines = [f"thread: since {athlete_local(thread.created_at):%Y-%m-%d}; cap {_cap_text(thread.monthly_cap_usd)}; "
              f"spent this month {cap.month_spend(s, now=now):.2f} USD; weekly review "
-             f"{'on' if thread.weekly_review else 'off'}"]
+             f"{'on' if thread.weekly_review else 'off'}; looks between reviews "
+             f"{'on' if thread.between_reviews else 'off'}"]
     epochs = s.execute(select(CoachEpoch.number, CoachEpoch.kind, CoachEpoch.model, CoachEpoch.effort,
                               CoachEpoch.release, CoachEpoch.first_seq, CoachEpoch.started_at)
                        .where(CoachEpoch.thread_id == thread.id).order_by(CoachEpoch.number)).all()
@@ -70,7 +77,7 @@ def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
         share = f", {read / total:.0%} read from the cache" if total else ""
         lines.append(f"latest reply: context {total:,} tokens{share}")
     lines.append(_evidence_line(s, thread, now=now))
-    return lines + _check_lines(s, thread, now=now) + opinions.status_lines(s)
+    return lines + _check_lines(s, thread, now=now) + _look_lines(s, now=now) + opinions.status_lines(s)
 
 
 def _counted(n: int, one: str) -> str:
@@ -130,6 +137,47 @@ def _answer_text(s: Session, thread: CoachThread, review_turn: CoachTurn, *, now
         .group_by(ToolCall.tool).order_by(ToolCall.tool)).all()
     by_tool = f" ({', '.join(f'{tool} {n}' for tool, n in writes)})" if writes else ""
     return f"answer {answer.status}, {_counted(sum(n for _, n in writes), 'write')}{by_tool}"
+
+
+def _turn_cost(s: Session, began: dt.datetime, ended: dt.datetime) -> float:
+    """What the chat's turns cost between two moments: one turn runs at a time, so this is that turn's."""
+    first, last = (at.replace(tzinfo=dt.UTC).isoformat() for at in (began, ended))
+    return s.execute(select(func.coalesce(func.sum(LLMCostEvent.cost_usd), 0.0)).where(
+        LLMCostEvent.consumer == TURN_CONSUMER, LLMCostEvent.occurred_at >= first,
+        LLMCostEvent.occurred_at <= last)).scalar_one()
+
+
+def _look_lines(s: Session, *, now: dt.datetime) -> list[str]:
+    """The looks between two weekly reviews (``traen.chat.looks``) by outcome, with what the coach spent on them, then
+    each kind of event: how many a look was sent, and in how many the coach said that it mattered. What the owner
+    judges the rules by: a kind that never matters should not start a look."""
+    since = naive_utc(now - dt.timedelta(days=LOOK_DAYS))
+    rows = s.execute(select(CoachLook.events, CoachLook.outcome, CoachLook.mattered, CoachTurn.started_at,
+                            CoachTurn.finished_at).join(CoachTurn, CoachTurn.id == CoachLook.turn_id)
+                     .where(CoachLook.created_at >= since)).all()
+    if not rows:
+        return []
+    came = Counter(row.outcome or "running" for row in rows)
+    spent = sum(_turn_cost(s, row.started_at, row.finished_at) for row in rows if row.started_at and row.finished_at)
+    sent: Counter[str] = Counter()
+    mattered: Counter[str] = Counter()
+    for row in rows:
+        kinds = [e["kind"] for e in row.events]
+        sent.update(kinds)
+        mattered.update(kinds[n - 1] for n in row.mattered or () if n <= len(kinds))
+    return [f"looks between reviews, the last {LOOK_DAYS} days: {len(rows)} "
+            f"({', '.join(f'{k} {came[k]}' for k in sorted(came))}), {spent:.2f} USD",
+            "  events sent (mattered): " + ", ".join(f"{k} {sent[k]} ({mattered[k]})" for k in EVENT_KINDS if sent[k])]
+
+
+def set_between_reviews(s: Session, on: bool) -> str:
+    """Switch the looks between two weekly reviews on or off, making the thread when there is none yet."""
+    from traen.config import get_settings
+
+    thread = store.locked_thread(s, create=True, cap=get_settings().coach_monthly_cap_usd)
+    thread.between_reviews = on
+    s.flush()
+    return f"looks between reviews: {'on' if on else 'off'}"
 
 
 def set_weekly_review(s: Session, on: bool) -> str:

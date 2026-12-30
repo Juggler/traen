@@ -433,6 +433,22 @@ def notify_coach_reply(turn_id: str) -> NotifyOutcome:
     )
 
 
+def notify_coach_look(turn_id: str, *, changed: bool, asks: bool) -> NotifyOutcome:
+    """The in-app coach looked at something between two weekly reviews (``traen.chat.looks``) and changed the plan or
+    asks the athlete something: one push for the whole look, whatever it wrote, on the plan changes' switch, or on the
+    check-ins' where it only asks. Its words are fixed: a lock screen is not the chat."""
+    return notify(
+        NotificationKind.PLAN_CHANGE if changed else NotificationKind.QUESTION,
+        title="Training updated" if changed else "Your coach has a question",
+        body="Your coach changed the days ahead and has a question. Open the chat to read why." if changed and asks
+        else "Your coach changed the days ahead. Open the chat to read why." if changed
+        else "Open the chat to answer it.",
+        navigate=NAVIGATE_COACH,
+        tag="traen-coach-look",
+        source_id=turn_id,
+    )
+
+
 def notify_test() -> NotifyOutcome:
     """The athlete pressed "send a test" on the profile card."""
     return notify(
