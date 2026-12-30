@@ -367,7 +367,8 @@ def test_the_answers_schema_states_what_the_report_holds_it_to():
     assert isinstance(check.read_report(_reply({"checked": 0, "findings": [WRONG_KM, NOT_MOVED]})), check.Report)
     for broken in ({"checked": 1}, {"checked": 10_000, "findings": []}, {"checked": 1, "findings": [], "more": 1},
                    {"checked": 1, "findings": [{**WRONG_KM, "kind": "tone"}]},
-                   {"checked": 1, "findings": [{**WRONG_KM, "stored": " "}]}):
+                   {"checked": 1, "findings": [{**WRONG_KM, "stored": " "}]},
+                   {"checked": 1, "findings": [{**WRONG_KM, "stored": "38\x00 km"}]}):  # Postgres can't store a NUL
         assert check.read_report(_reply(broken)) == "invalid_reply"
 
 

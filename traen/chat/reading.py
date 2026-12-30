@@ -24,6 +24,7 @@ from traen.app.mcp.toolspec import ToolSpec, build_specs
 from traen.chat.request import CACHE
 from traen.config import TraenSettings
 from traen.llm.accounting import tracked_chat
+from traen.schemas.storable import all_storable
 
 Answer = TypeVar("Answer", bound=BaseModel)
 
@@ -69,9 +70,10 @@ def read_answer(result, model: type[Answer]) -> Answer | str:
     if not texts:
         return "empty_reply"
     try:
-        return model.model_validate_json(texts[-1])
+        read = model.model_validate_json(texts[-1])
     except ValidationError:
         return "invalid_reply"
+    return read if all_storable(read.model_dump(mode="json")) else "invalid_reply"  # Postgres logs what it can't store
 
 
 async def _call(tools: dict[str, ToolSpec], call: dict[str, Any]) -> dict[str, Any]:

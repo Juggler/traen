@@ -1867,10 +1867,10 @@ def check_job_claim_writes(root: Path | None = None) -> CheckResult:
     """A model job's row is written by its claimant only through ``traen.job_queue``, bound to the claim's
     token (WORKLOG D267).
 
-    Scans the queues in ``JOB_QUEUES`` (the swim parse, the shoe pick, the second opinion) and fails a write of a job
-    row's
-    ownership (``status``, ``attempts``, ``claim_token``, ``heartbeat_at``) outside ``job_queue``'s helpers: an
-    ``update(<job model>)``, an assignment to one of those attributes, or SQL updating the job's table.
+    Scans the queues in ``JOB_QUEUES`` (the swim parse, the shoe pick, the second opinion) and fails a write of
+    a job row's ownership (``status``, ``attempts``, ``claim_token``, ``heartbeat_at``) outside
+    ``job_queue``'s helpers: an ``update(<job model>)``, an assignment to one of those attributes, or SQL
+    updating the job's table.
     The writes no claimant makes are named one by one in ``JOB_WRITES_OUTSIDE_A_CLAIM``, each with why
     it cannot overwrite a claim; an entry that names no write fails too (stale), and so does a queue
     module that is gone ("teach the check"). Limit: by function and syntax, so a write inside an allowed

@@ -67,7 +67,8 @@ def test_no_published_plan_write_is_ungated_but_the_revert():
     assert gated == set(GATED)
     ungated = {"plan_revert", "sync_now", "declare_threshold", "log_activity", "record_session_report",
                "create_check_in", "update_check_in", "answer_check_in",
-               "record_estimate"}  # an estimate sets nothing in the plan (D318)
+               "record_estimate",  # an estimate sets nothing in the plan (D318)
+               "ask_second_opinion", "second_opinion"}  # a reading of a draft and what became of it: no plan row
     assert {name for name, fn in tools.iter_tools() if not tools.is_read_only(fn)} == gated | ungated
 
 

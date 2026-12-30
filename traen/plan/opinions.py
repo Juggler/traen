@@ -64,6 +64,6 @@ def still_open(s: Session, today: dt.date) -> tuple[list[Unanswered], list[Watch
             if not (let_go or did.get(p["n"]) in ("kept", "partly")) or not p.get("watch"):
                 continue
             by = dt.date.fromisoformat(p["watch_by"]) if p.get("watch_by") else row.ends_on
-            if today <= by + WATCH_AFTER:
+            if today - WATCH_AFTER <= by:  # this way round: a far ``ends_on`` plus a week is no date
                 watches.append(Watch(row.id, p["n"], did.get(p["n"], "not answered"), p["watch"], by))
     return unanswered, sorted(watches, key=lambda w: (w.by, w.opinion_id, w.point))

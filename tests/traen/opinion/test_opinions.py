@@ -413,6 +413,14 @@ async def test_the_brief_keeps_what_the_coach_left_open(athlete):
     assert _open_matters(athlete, on=by + opinions.WATCH_AFTER + dt.timedelta(days=1)) == []
 
 
+async def test_a_far_end_date_never_breaks_the_brief(athlete):
+    """The watch falls back to ``ends_on``, and the last date there is plus a week is no date: the brief would fail."""
+    held = _ask(ends_on=dt.date.max.isoformat())
+    await _swept(*three_steps({**POINT, "watch_by": ""}))
+    _read(held["id"], answers=[{"point": 1, "did": "kept", "why": "x"}])
+    assert _open_matters(athlete)[1].startswith(f"by {dt.date.max} {held['id']} point 1, kept")
+
+
 async def test_an_unanswered_point_is_asked_after_then_only_a_problem_is_watched(athlete):
     by = dt.date.today() + dt.timedelta(days=30)
     held = _ask()
