@@ -1187,7 +1187,7 @@ class ReviewNumbers(BaseModel):
 
 
 #: The longest span a review of an ongoing goal reads back over: half a year, as the longest
-#: ``weekly_sessions``.
+#: ``weekly_sessions``. A convention, which no source sets.
 GOAL_REVIEW_DAYS = 182
 
 

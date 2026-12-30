@@ -2,31 +2,31 @@
 
 Reviewed: 2026-12-30. How to tell progress from noise when the goal is a set of pull-ups, a new skill, a regular week
 or a level kept: how far the usual tests repeat, when a skill is learned, what a missed day means and what a training
-log leaves out. 26 papers read, eight of them in full text or in part. Contents: in short; a level to reach; a skill
-to learn; a habit to keep; a level to hold; what a log leaves out; untested; where the evidence stops.
+log leaves out. 23 papers cited, six of them read in full text or in part. Contents: in short; a level to reach; a
+skill to learn; a habit to keep; a level to hold; what a log leaves out; untested; where the evidence stops.
 
 ## In short
 
 1. **Weak.** A maximal set of pull-ups varies by about 1.4 repetitions from week to week in someone who does ten, so
    one better or worse set shows little, and a plank varies by some 20 seconds.
-2. **Weak.** Eight weeks of training to failure twice a week moved beginners' pull-ups past that error. Five weeks
-   hardly moved strong climbers.
+2. **Weak.** Eight weeks of training to failure twice a week added about 3 to 9 pull-ups in inactive men who began at
+   three or four. Five weeks hardly moved strong climbers.
 3. **Moderate.** What someone can do at the end of a practice shows learning less well than what they can do on a
    later day, and people often take the one for the other.
-4. **Weak.** One missed day does not hold back a forming habit.
-5. **Moderate.** The longer a gap grows, the lower the chance of the next visit.
-6. **Weak.** A goal with room for a skip or two was met on more days than a strict one.
-7. **Weak.** Strength lasts for months on a small dose; in older adults the muscle gained does not.
-8. **Weak.** Diaries of strength work and of symptoms claimed more than was done. Weekly running distance was right on
+4. **Weak.** One missed day did not hold back a forming daily habit.
+5. **Weak.** A goal with room for a skip or two was met on more days than a strict one.
+6. **Weak.** Strength lasts for months on a small dose; in older adults the muscle gained does not.
+7. **Weak.** Diaries of strength work and of symptoms claimed more than was done. Weekly running distance was right on
    average, and one run's was not.
 
 ## A level to reach
 
 - **Weak.** Maximal chin-ups a week apart had a typical error of 14 %, about 1.4 repetitions at a mean of 10, and one
   person's change was beyond chance at 4 repetitions (20 male ranger soldiers; Larsson 2015, PMID 26177030).
-- **Weak.** Push-ups in 40 seconds at home, 2 to 3 days apart: typical error 1.6 at a mean of 13, beyond chance at 4
-  (31 young adults who did no strength training; Lin 2021, PMID 34657835). For 15 seconds of push-ups or modified
-  pull-ups it was 2 (46 adults; Negrete 2010, PMID 21088548), which says nothing of a set to failure.
+- **Weak.** Push-ups in 40 seconds at home, 2 to 3 days apart: typical error 1.6 at a mean of 13, beyond chance at 4 (at
+  90 %; 31 young adults who did no strength training; Lin 2021, PMID 34657835). For 15 seconds of push-ups or modified
+  pull-ups the change beyond chance was 2 (46 adults; Negrete 2010, PMID 21088548), which says nothing of a set to
+  failure.
 - **Weak.** A plank to exhaustion lasted 145 ± 72 seconds and repeated with a correlation of 0.92 over 5 to 9 days (120
   adults aged 20-35 and 60-79; Bohannon 2018, PMID 29861239). By arithmetic that is a typical error of 21 seconds, and
   58 before one person's change is beyond chance. A side bridge of about 110 seconds needed 42 to 50 (Larsson 2015).
@@ -48,29 +48,29 @@ many sessions, not with one day.
 - **Moderate.** Tests on a later day, or in a new setting, show learning better than how practice ends (narrative
   reviews of motor learning; Kantak 2012, PMID 22142953; Soderstrom 2015, PMID 25910388). The second adds that people
   often misjudge their own learning by how practice went.
-- **Disputed.** How far practice misleads in sport is unsettled. Less frequent feedback changed nothing, in practice
-  or later (61 papers, 2,228 people, most studies far too small; McKay 2022, DOI 10.1016/j.psychsport.2022.102165).
-  Mixing tasks at random helped later tests in the laboratory and hardly at all outside it (54 studies; Czyż 2024,
-  PMID 38987617); carry-over to a new task was 0.34 there and could be chance (34 studies; Czyż 2024, PMID 39205981).
+- **Disputed.** How far practice misleads in sport is unsettled. Less frequent feedback showed no clear effect, in
+  practice or later (61 papers, 2,228 people, most studies far too small; McKay 2022, DOI
+  10.1016/j.psychsport.2022.102165). Mixing tasks at random helped later tests in the laboratory and hardly at all
+  outside it (54 studies; Czyż 2024, PMID 38987617); carry-over to a new task was 0.34 standard deviations there and
+  could be chance (34 studies; Czyż 2024, PMID 39205981).
 - **Weak.** A skill once learned can last: of 3,603 people taught basic swimming as children in Bangladesh, 84 % could
-  swim 25 m and float more than ten years later, though 70 % had rarely practised (no test at the time; Rahman 2025,
-  PMID 39060116).
+  swim 25 m and float more than ten years later, though 70 % had rarely practised (the abstract gives no result from the
+  time of the lessons; Rahman 2025, PMID 39060116).
 
 What bilateral breathing does to a stroke is in `references/swimming.md`.
 
 ## A habit to keep
 
-- **Weak.** Missing one opportunity did not materially slow a forming daily habit, which took 18 to 254 days to come
-  near its ceiling (96 volunteers over 12 weeks, 82 analysed; Lally 2010, DOI 10.1002/ejsp.674). The study says
-  nothing of a missed week.
-- **Moderate.** For 76 % of 30,110 US gym members a longer gap since the last visit went with a lower chance of going
-  (Buyalskaya 2023, PMID 37068252). It does not show that the gap is the cause. How long a habit takes, and what brings
-  people back, is in `references/motivation.md`.
+- **Weak.** Missing one opportunity did not materially affect a forming daily habit, which by fitted curves took 18
+  to 254 days to come near its ceiling (96 volunteers over 12 weeks, 82 analysed; Lally 2010, DOI 10.1002/ejsp.674).
+  The study says nothing of a missed week.
 - **Weak.** Four or more bouts a week for six weeks went with a formed habit in 111 new gym members (self-report over
   12 weeks; Kaushal 2015, PMID 25851609).
 - **Weak.** Slack helped: a daily step goal of seven days a week with two skips allowed was met on 4.0 days, a goal of
   five days on 3.1 and a strict seven on 2.8. On the day after a miss it was met 55, 44 and 37 % of the time (273
   students and staff, mean 22 years, four weeks; Sharif 2021, DOI 10.1016/j.obhdp.2019.01.004).
+
+What a growing gap goes with, how long a habit takes and what brings people back are in `references/motivation.md`.
 
 ## A level to hold
 
@@ -83,8 +83,8 @@ What bilateral breathing does to a stroke is in `references/swimming.md`.
 
 In people who train, the least that holds strength is in `references/strength.md`, and the least that holds fitness in
 `references/interruptions.md`. By arithmetic, an unchanged person's later test lies a whole typical error below the
-first one 24 % of the time and 1.5 errors below it 14 %; two later tests on separate days both lie 1.5 below 6 % of
-the time.
+first one 24 % of the time and 1.5 errors below it 14 %; two later tests on separate days both lie 1.5 below 5.5 % of
+the time. If the first figure is the best of 8 sessions, that last share is 26 %.
 
 ## What a log leaves out
 

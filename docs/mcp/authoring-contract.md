@@ -645,7 +645,8 @@ waits_on: athlete       # athlete | clinician | other | not stated
 
 A goal or hypothesis names at most 8, each `{measure, …}`; the write
 stores what each stood at, and the brief prints then and now, and for an ongoing
-goal where it began.
+goal where it began. "Nothing newer than the beginning" means no evidence since:
+neither held nor changed.
 
 - `threshold`: `anchor`, as `thresholds` names it: ftp, critical_power, w_prime,
   lthr_bike, hr_max_bike, lt1_power, threshold_pace, critical_speed, d_prime,
@@ -666,7 +667,8 @@ goal where it began.
   kept it.
 - `exercise_best`: `exercise`, its `program_exercise_id` or its name. The best
   logged sets of 84 days, by body weight, added load, help or hold. Reps at body
-  weight also move with `body_weight`.
+  weight also change with `body_weight`: a note for reading a change, not a
+  reason to lose weight.
 - `load_model`, `hrv_7d`, `resting_hr`, `body_weight`: no argument.
 
 ### Refusals

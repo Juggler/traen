@@ -7,7 +7,8 @@ both read a goal's beginning here, so they never differ on it.
 
 A value never says a goal is reached or on track. What this module does say is when a value's evidence is from:
 a best set, a threshold or a weighing no newer than the goal's beginning says nothing of what happened since
-(E-S322).
+(E-S322). It also says when a value reads back less far than the goal does (a best of 84 days, the last eight weeks),
+so that no value passes for the whole time since.
 """
 
 from __future__ import annotations
@@ -43,6 +44,12 @@ class Began(NamedTuple):
     value: dict | None
     value_day: dt.date | None
 
+    @property
+    def since(self) -> dt.date:
+        """The day what came after is counted from: the first value's own, since what it held is the beginning and
+        never progress; with no value yet, the day the goal first named the measure."""
+        return self.value_day or self.day
+
 
 def began(stamps: Iterable[dict], ref: dict) -> Began | None:
     """Where the goal of ``stamps`` (its revisions' stamps, oldest first) began for ``ref``; None when no stamp
@@ -67,8 +74,8 @@ _EVIDENCE = {
                                             (v.get("weight") or {}).get("last_reading"))), default=None),
     "body_weight": lambda v: (v.get("window") or {}).get("last_reading"),
     "best_effort": lambda v: v.get("activity_day"),
-    "longest_session": lambda v: (v.get("by_distance" if v.get("primary") == "distance" else "by_duration")
-                                  or {}).get("day"),
+    "longest_session": lambda v: ((v.get("by_distance") if v.get("primary") == "distance" else None)
+                                  or v.get("by_duration") or {}).get("day"),
     "exercise_best": lambda v: v["sessions"][-1]["day"] if v.get("sessions") else None,
     "checkin_answers": lambda v: v["answers"][-1]["answer_date"] if v.get("answers") else None,
     "hrv_7d": lambda v: v.get("as_of"),
@@ -84,19 +91,53 @@ def evidence_day(value: dict | None) -> dt.date | None:
     return _day(of(value)) if of is not None else None
 
 
-def nothing_newer(value: dict | None, since: dt.date) -> bool:
-    """Whether ``value`` rests on evidence no newer than ``since``, so it says nothing of the time after."""
+def after_began(day: dt.date, start: Began) -> bool:
+    """Whether evidence of ``day`` came after the goal began. That very day's did when the first value holds none of
+    that day: it was logged after the stamp was cut."""
+    return day > start.since or (day == start.since and evidence_day(start.value) != day)
+
+
+def nothing_newer(value: dict | None, start: Began) -> bool:
+    """Whether ``value`` rests on evidence from before the goal began, so it says nothing of the time after."""
     day = evidence_day(value)
-    return day is not None and day <= since
+    if day is None:
+        return False
+    if value.get("measure") == "exercise_best":
+        return not days_since(value, start)
+    return not after_began(day, start)
+
+
+#: The measures whose evidence is their best alone: with an old one, newer efforts may exist and none was better.
+_BEST_ALONE = ("best_effort", "longest_session")
+
+
+def best_alone(value: dict) -> bool:
+    return value.get("measure") in _BEST_ALONE
+
+
+def window_from(value: dict, start: Began | None) -> dt.date | None:
+    """The first day a best over a window reads, where that is after the goal began; else None."""
+    first = _day(value.get("starts_on"))
+    return first if first is not None and start is not None and first > start.since else None
 
 
 # ── sessions a week ──────────────────────────────────────────────────────────
 
 
-def weeks_since(value: dict, since: dt.date | None) -> list[dict]:
-    """The whole weeks of a ``weekly_sessions`` value that began on or after ``since``, oldest first; every one with
-    no ``since``."""
-    return [week for week in value.get("whole") or [] if since is None or week_monday(week["iso_week"]) >= since]
+def weeks_since(value: dict, start: Began | None) -> list[dict]:
+    """The whole weeks of a ``weekly_sessions`` value that began with the goal or after it, oldest first; every one
+    with no ``start``."""
+    return [week for week in value.get("whole") or []
+            if start is None or week_monday(week["iso_week"]) >= start.since]
+
+
+def weeks_from(value: dict, start: Began | None) -> str | None:
+    """The first week counted, where whole weeks of the goal lie before it: the value reads fewer weeks than the
+    goal has lasted. Else None."""
+    weeks = weeks_since(value, start)
+    if start is None or not weeks:
+        return None
+    return weeks[0]["iso_week"] if week_monday(weeks[0]["iso_week"]) >= start.since + dt.timedelta(days=7) else None
 
 
 def kept(weeks: Sequence[dict]) -> int:
@@ -128,18 +169,18 @@ def _why(week: dict, at_least: int) -> str:
     return ", ".join(said)
 
 
-def weekly_text(value: dict, since: dt.date | None = None, *, short: bool = False) -> str:
-    """A ``weekly_sessions`` value in words, over its whole weeks since ``since``: how many held the number and,
-    unless ``short``, each week's days, sessions and minutes, what stood beside the weeks that did not, and this
-    week so far."""
-    weeks, at_least = weeks_since(value, since), value["at_least"]
+def weekly_text(value: dict, start: Began | None = None, *, short: bool = False) -> str:
+    """A ``weekly_sessions`` value in words, over its whole weeks since ``start``: how many held the number, the first
+    week counted where the goal is older than it and, unless ``short``, each week's days, sessions and minutes, what
+    stood beside the weeks that did not, and this week so far."""
+    weeks, at_least, first = weeks_since(value, start), value["at_least"], weeks_from(value, start)
     parts: list[str] = []
     if not weeks:
         parts.append("no whole week since the goal began")
     else:
         unknown = sum(week["reads"] == "unknown" for week in weeks)
-        parts.append(f"{kept(weeks)} of {_count(len(weeks), 'whole week')} held at least "
-                     f"{_count(at_least, value['per'])}"
+        parts.append(f"{kept(weeks)} of {_count(len(weeks), 'whole week')}{f' from {first}' if first else ''} "
+                     f"held at least {_count(at_least, value['per'])}"
                      + (f", {unknown} unknown" if unknown else ""))
     if short:
         return parts[0]
@@ -151,7 +192,7 @@ def weekly_text(value: dict, since: dt.date | None = None, *, short: bool = Fals
     if (now := value.get("running")) is not None:
         parts.append(f"this week so far {_count(now['days'], 'day')}, {_count(now['sessions'], 'session')}")
     if value.get("store_read") is False:
-        parts.append("illness and reviews not read")
+        parts.append("illness not read")
     return "; ".join(parts)
 
 
@@ -159,37 +200,35 @@ def weekly_text(value: dict, since: dt.date | None = None, *, short: bool = Fals
 
 
 def set_text(best: dict) -> str:
-    """One logged set: ``7 reps``, ``5 kg added × 4``, ``60 kg × 5``, ``8 reps with 15 kg help``, ``45 s``."""
-    load = f"{best['load']:g} {best['unit'] or ''}".strip() if best.get("load") else None
+    """One logged set: ``7 reps``, ``5 kg added × 4``, ``60 kg × 5``, ``8 reps with 15 kg help``, ``45 s``, ``45 s
+    with 10 kg``, ``45 s with 20 kg help``."""
+    load = f"{best['load']:g} {best['unit'] or ''}".strip() if best.get("load") is not None else None
     side = {"each_side": " each side", "alternating": " in all, alternating"}.get(best.get("side"), "")
     form = best["form"]
-    if form == "hold":
-        return f"{best['seconds']:g} s{side}" + (f" with {load}" if load else "")
     if form == "added":
         return f"{load} added × {best['reps']}{side}"
     if form == "external":
         return f"{load} × {best['reps']}{side}"
-    reps = f"{_count(best['reps'], 'rep')}{side}"
-    if form == "assisted":
-        return f"{reps} with {load or 'an unlogged amount of'} help"
-    return reps
+    done = f"{best['seconds']:g} s{side}" if form.startswith("hold") else f"{_count(best['reps'], 'rep')}{side}"
+    if form in ("assisted", "hold_assisted"):
+        return f"{done} with {load or 'an unlogged amount of'} help"
+    return f"{done} with {load or 'an unlogged weight'}" if form == "hold_loaded" else done
 
 
-def _rank(best: dict) -> tuple[float, ...]:
-    """A set's place among the sets of its form and side, as the printer ranks one day's
-    (``traen.analytics.goal_measures``)."""
-    load = (best.get("load") or 0) * (0.4536 if best.get("unit") == "lb" else 1)
-    if best["form"] == "hold":
-        return (best["seconds"],)
-    if best["form"] == "body_weight":
-        return (best["reps"],)
-    if best["form"] == "assisted":
-        return (-load if best.get("load") else float("-inf"), best["reps"])
-    return (load, best["reps"])
+def set_rank(best: dict) -> tuple[float, ...]:
+    """A set's place among the sets of its form and side: the least help or the most weight first, then the reps or
+    the seconds. An amount nobody logged ranks below every known one."""
+    done = best["seconds"] if best["form"].startswith("hold") else best["reps"]
+    if best["form"] in ("body_weight", "hold"):
+        return (done,)
+    if best.get("load") is None:
+        return (float("-inf"), done)
+    load = best["load"] * (0.4536 if best.get("unit") == "lb" else 1)
+    return (-load if best["form"] in ("assisted", "hold_assisted") else load, done)
 
 
 #: The order the forms are named in: the least help last.
-_FORMS = ("assisted", "body_weight", "added", "external", "hold")
+_FORMS = ("assisted", "body_weight", "added", "external", "hold_assisted", "hold", "hold_loaded")
 
 
 class BestSet(NamedTuple):
@@ -197,18 +236,25 @@ class BestSet(NamedTuple):
     best: dict
 
 
-def bests_since(value: dict, since: dt.date | None) -> list[BestSet]:
-    """The best set of each form and side an ``exercise_best`` value logged after ``since`` (every one with none),
-    the latest day of equal ones."""
+def days_since(value: dict, start: Began | None) -> list[dict]:
+    """The days an ``exercise_best`` value logged after the goal began (every one with no ``start``), oldest first. The
+    beginning's own day counts where it holds other sets than the first value did."""
+    days = value.get("sessions") or []
+    if start is None:
+        return list(days)
+    held = {s["day"]: s["bests"] for s in (start.value or {}).get("sessions") or []}
+    return [s for s in days if (day := _day(s["day"])) > start.since
+            or (day == start.since and held.get(s["day"]) != s["bests"])]
+
+
+def bests_since(value: dict, start: Began | None) -> list[BestSet]:
+    """The best set of each form and side among :func:`days_since`, the latest day of equal ones."""
     found: dict[tuple[str, str], BestSet] = {}
-    for session in value.get("sessions") or []:
-        day = _day(session["day"])
-        if since is not None and day <= since:
-            continue
+    for session in days_since(value, start):
         for best in session["bests"]:
             key = (best["form"], best["side"])
-            if key not in found or _rank(best) >= _rank(found[key].best):
-                found[key] = BestSet(day, best)
+            if key not in found or set_rank(best) >= set_rank(found[key].best):
+                found[key] = BestSet(_day(session["day"]), best)
     return [found[key] for key in sorted(found, key=lambda k: (_FORMS.index(k[0]), k[1]))]
 
 
@@ -222,18 +268,19 @@ def _left(best: dict) -> str:
     return "".join(f", {word}" for word in [*said, *(["ticked as planned"] if best.get("ticked") else [])])
 
 
-def exercise_text(value: dict, since: dt.date | None = None, *, short: bool = False) -> str:
-    """An ``exercise_best`` value in words, over the days logged after ``since``: each form's best with its day, how
-    many days that is and, unless ``short``, the latest days and what is not on record."""
-    days = [s for s in value.get("sessions") or [] if since is None or _day(s["day"]) > since]
+def exercise_text(value: dict, start: Began | None = None, *, short: bool = False) -> str:
+    """An ``exercise_best`` value in words, over the days logged after ``start``: each form's best with its day, how
+    many days that is, from when where the goal is older than the window and, unless ``short``, the latest days and
+    what is not on record."""
+    days, first = days_since(value, start), window_from(value, start)
     parts: list[str] = []
     if not days:
         parts.append("not logged since the goal began")
     else:
-        found = bests_since(value, since)
+        found = bests_since(value, start)
         parts.append("best " + (" and ".join(
             f"{set_text(b.best)} ({b.day.isoformat()}{_left(b.best)})" for b in found) or "not stated in reps"))
-        parts.append(f"logged on {_count(len(days), 'day')}")
+        parts.append(f"logged on {_count(len(days), 'day')}{f' from {first.isoformat()}' if first else ''}")
         latest = [s for s in days if s["bests"]][-LATEST_SHOWN:]
         if len(days) > 1 and latest and not short:
             parts.append("latest " + ", ".join(

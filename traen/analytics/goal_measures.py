@@ -16,14 +16,14 @@ from collections.abc import Iterable, Sequence
 from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from traen.analytics.weight_measures import MeasureValue
 from traen.db.models import ActivityResult, RawActivity
 from traen.enums import SportType
 from traen.plan.dates import iso_week_of, monday_of, session_date
-from traen.plan.goal_progress import exercise_name
+from traen.plan.goal_progress import exercise_name, set_rank
 from traen.schemas.plan_items import ExerciseBestMeasure, WeeklySessionsMeasure
 from traen.schemas.strength import PERFORMED, performed_set_count
 from traen.timezone import athlete_day, athlete_today, athlete_zone, utc_bounds_for_local_days
@@ -38,14 +38,16 @@ _WEEK = dt.timedelta(days=7)
 WeekReads = Literal["kept", "short", "unknown"]
 WEEKLY_SESSIONS_LABEL = (
     "days with a recorded or logged session, and the sessions; a multisport file is one session; commutes and other "
-    "commitments, rehab and mobility are counted apart"
+    "commitments, and rehab, mobility and breathwork where the plan or the watch names them so, are counted apart"
 )
+#: The watch's own names for a recording that is no training session here, planned or not (E-S326).
+_APART_TYPE_KEYS = ("mobility", "breathwork")
 
 
 class SessionWeek(BaseModel):
     """One ISO week's count. ``planned`` is how many such sessions its stored plan held, None with no stored plan.
-    ``untraced`` are planned ones with no activity and no word; ``not_done`` ones a review names, or whose sets were
-    all skipped."""
+    ``untraced`` are planned ones with no activity; a review that names one as a deviation says it went otherwise, not
+    that nothing was done, so it stays here. ``not_done`` are ones whose every set was logged as skipped."""
 
     model_config = _CFG
 
@@ -68,12 +70,12 @@ class WeeklySessionsValue(MeasureValue):
     sport: str
     per: str
     at_least: int
-    #: The whole weeks before this one, oldest first; none from before the athlete's first activity.
+    #: The whole weeks before this one, oldest first, from the first Monday on or after the athlete's first activity.
     whole: list[SessionWeek] = []
     #: This week through ``through``; it reads ``kept`` once it is, and nothing before that.
     running: SessionWeek | None = None
     through: dt.date
-    #: False when this connection may not read the plan store: no illness and no review was looked at.
+    #: False when this connection may not read the plan store: no illness was looked at.
     store_read: bool = True
 
 
@@ -107,6 +109,17 @@ def _sessions_of(session: Session, activities: Sequence[ActivityResult]) -> dict
             continue
         out[a.id] = parent or str(a.id)
     return out
+
+
+def _apart_ids(session: Session, activities: Sequence[ActivityResult]) -> set[uuid.UUID]:
+    """The recordings the watch itself names mobility or breathwork."""
+    raw_ids = [a.raw_activity_id for a in activities if a.sport_type == SportType.OTHER]
+    if not raw_ids:
+        return set()
+    found = set(session.scalars(select(RawActivity.id).where(
+        RawActivity.id.in_(raw_ids),
+        RawActivity.raw_data["activityType"]["typeKey"].as_string().in_(_APART_TYPE_KEYS))))
+    return {a.id for a in activities if a.raw_activity_id in found}
 
 
 def _commitment_ids(session: Session, activities: Sequence[ActivityResult], zone) -> set[str]:
@@ -146,12 +159,12 @@ def print_weekly_sessions(session: Session, ref: WeeklySessionsMeasure, *, on: d
     """How many days (``per: session``: sessions) of ``sport`` each of the last ``weeks`` whole ISO weeks held,
     against ``at_least``, and this week so far apart from them (E-S326). A week reads ``kept``, ``short`` or
     ``unknown`` (:data:`WeekReads`); its recorded ill days and the sessions its plan held stand beside it, since
-    neither is a lapse. A commitment, a rehab or mobility session and a strength log with every set skipped are no
-    session here. No streak, no share of weeks and no trend (E-S325)."""
+    neither is a lapse. A commitment, a rehab, mobility or breathwork session and a strength log with every set
+    skipped are no session here. No streak, no share of weeks and no trend (E-S325)."""
     from traen.analytics.activity_history import activities_on_days, hydrate_activity_columns
     from traen.analytics.audit.common import is_rehab
     from traen.plan.completion import completions_between
-    from traen.plan.items_read import illness_window, reviews_between
+    from traen.plan.items_read import illness_window
     from traen.plan.loader import readable_weeks
 
     zone = athlete_zone()
@@ -160,20 +173,24 @@ def print_weekly_sessions(session: Session, ref: WeeklySessionsMeasure, *, on: d
     if first_at is None or athlete_day(first_at, zone) > on:
         return empty.model_copy(update={"missing": "no recorded activity yet"})
     this_monday = monday_of(on)
-    start = max(this_monday - ref.weeks * _WEEK, monday_of(athlete_day(first_at, zone)))
+    # A week the athlete's record begins inside is not a whole one.
+    first_monday = monday_of(athlete_day(first_at, zone) + dt.timedelta(days=6))
+    start = min(this_monday, max(this_monday - ref.weeks * _WEEK, first_monday))
     weeks = {iso_week_of(start + i * _WEEK): _Week() for i in range((this_monday - start).days // 7 + 1)}
 
     planned = {s.id: (week.iso_week, s) for week in readable_weeks(session, weeks) for s in week.sessions if s.id}
     for iso_week in {iso_week for iso_week, _ in planned.values()}:
         weeks[iso_week].planned = 0
-    completed = completions_between(session, start, on)
-    rehab = {c.activity.id for sid, c in completed.items() if sid in planned and is_rehab(planned[sid][1])}
+    # Through the week's last day: a session planned for Friday may be done on Tuesday.
+    completed = completions_between(session, start, this_monday + dt.timedelta(days=6))
 
     activities = activities_on_days(session, start, on)
     hydrate_activity_columns(session, activities, ActivityResult.anomalies)
     strength = [a for a in activities if a.sport_type == SportType.STRENGTH]
     hydrate_activity_columns(session, strength, ActivityResult.strength_sets)
     skipped = {a.id for a in strength if a.strength_sets and not performed_set_count(a.strength_sets)}
+    rehab = _apart_ids(session, activities) | {
+        c.activity.id for sid, c in completed.items() if sid in planned and is_rehab(planned[sid][1])}
     commitments = _commitment_ids(session, activities, zone)
     belongs = _sessions_of(session, activities)
     for a in activities:
@@ -191,8 +208,6 @@ def print_weekly_sessions(session: Session, ref: WeeklySessionsMeasure, *, on: d
             week.done[name] = _Counted(leg.day, leg.minutes + minutes) if leg else _Counted(day, minutes)
 
     illness = illness_window(session, start, on, today=athlete_today())
-    denied = {d.session for review in reviews_between(session, start, on) for d in review.deviations
-              if d.session} if illness is not None else set()
     for day in illness.days if illness is not None else ():
         weeks[iso_week_of(day)].ill += 1
     for sid, (iso_week, s) in planned.items():
@@ -203,7 +218,7 @@ def print_weekly_sessions(session: Session, ref: WeeklySessionsMeasure, *, on: d
         completion = completed.get(sid)
         if completion is not None and completion.activity.id not in skipped:
             continue
-        if completion is not None or sid in denied:
+        if completion is not None:
             week.not_done += 1
         elif day < on:
             week.untraced.append(day)
@@ -219,9 +234,10 @@ def print_weekly_sessions(session: Session, ref: WeeklySessionsMeasure, *, on: d
 
 # ── the best logged of one exercise ──────────────────────────────────────────
 
-#: How a set was done, each ranked by its own rule and never against another: reps at body weight; the load added to
-#: it; an outside weight; the help taken off; a hold's seconds.
-SetForm = Literal["body_weight", "added", "external", "assisted", "hold"]
+#: How a set was done, each ranked by its own rule and never against another
+#: (``traen.plan.goal_progress.set_rank``): reps at body weight; the load added to it; an outside weight; the help
+#: taken off; a hold at body weight, with a load, or with help.
+SetForm = Literal["body_weight", "added", "external", "assisted", "hold", "hold_loaded", "hold_assisted"]
 EXERCISE_BEST_LABEL = "the best logged in training, not a maximal test"
 
 
@@ -274,18 +290,16 @@ class ExerciseBestValue(MeasureValue):
     one_rep_max: OneRepMax | None = None
 
 
-def _best_of(logged) -> tuple[LoggedBest, tuple[float, ...]] | None:
-    """One performed set as a :class:`LoggedBest` and how it ranks within its form and side; None for a set with no
-    rep, or whose reps or load nobody stated."""
-    from traen.analytics.strength_history import in_unit
-
+def _best_of(logged) -> LoggedBest | None:
+    """One performed set as a :class:`LoggedBest`; None for a set with no rep, or whose reps or load nobody stated.
+    A load of 0 is a load: no help on an assisted set, which stays apart from one logged at body weight."""
     done = logged.done
     left = None
-    if done.actual_effort is not None:
+    if done.actual_effort is not None and done.mode == "reps":
         left = done.actual_effort.value if done.actual_effort.mode == "rir" else 10 - done.actual_effort.value
-    load = done.actual_load or None
-    semantics = "bodyweight" if done.load_semantics == "added_to_bodyweight" and done.actual_load == 0 else (
-        done.load_semantics)
+    semantics, load = done.load_semantics, done.actual_load
+    if semantics == "bodyweight" or (semantics == "added_to_bodyweight" and load == 0):
+        semantics, load = "bodyweight", None
     # Weight added to the body and help taken off it are logged in kg (``web/src/lib/strength.js``).
     unit = done.load_unit if done.load_unit in ("kg", "lb") else "kg"
     shown = {"side": done.side, "reps_left": left, "ticked": done.status == "as_prescribed",
@@ -293,32 +307,25 @@ def _best_of(logged) -> tuple[LoggedBest, tuple[float, ...]] | None:
     if done.mode == "time":
         if not done.actual_seconds:
             return None
-        return LoggedBest(form="hold", seconds=done.actual_seconds, **shown), (done.actual_seconds,)
-    reps = done.actual_reps
-    if not reps:
+        form: SetForm = {"assistance": "hold_assisted", "bodyweight": "hold"}.get(semantics, "hold_loaded")
+        return LoggedBest(form=form, seconds=done.actual_seconds, **shown)
+    if not done.actual_reps or (load is None and semantics in ("added_to_bodyweight", "external")):
         return None
-    if semantics == "bodyweight":
-        return LoggedBest(form="body_weight", reps=reps, **shown), (reps,)
-    if semantics == "assistance":
-        # An amount nobody logged ranks below every known one.
-        help_kg = in_unit(load, unit, "kg") if load is not None else float("inf")
-        return LoggedBest(form="assisted", reps=reps, **shown), (-help_kg, reps)
-    if load is None:
-        return None
-    form: SetForm = "added" if semantics == "added_to_bodyweight" else "external"
-    return LoggedBest(form=form, reps=reps, **shown), (in_unit(load, unit, "kg"), reps)
+    form = {"assistance": "assisted", "bodyweight": "body_weight", "added_to_bodyweight": "added"}.get(
+        semantics, "external")
+    return LoggedBest(form=form, reps=done.actual_reps, **shown)
 
 
 def _day_bests(sets: Iterable) -> list[LoggedBest]:
-    best: dict[tuple[str, str], tuple[LoggedBest, tuple[float, ...]]] = {}
+    best: dict[tuple[str, str], LoggedBest] = {}
     for logged in sets:
         found = _best_of(logged) if logged.done.status in PERFORMED else None
         if found is None:
             continue
-        kept = best.get(key := (found[0].form, found[0].side))
-        if kept is None or found[1] > kept[1]:
+        kept = best.get(key := (found.form, found.side))
+        if kept is None or set_rank(found.model_dump()) > set_rank(kept.model_dump()):
             best[key] = found
-    return [best[key][0] for key in sorted(best)]
+    return [best[key] for key in sorted(best)]
 
 
 def _named(histories: Sequence, exercise: str) -> list:
@@ -333,17 +340,20 @@ def _named(histories: Sequence, exercise: str) -> list:
 
 def _without_log(session: Session, start: dt.date, on: dt.date) -> int:
     lo, hi = utc_bounds_for_local_days(start, on)
+    # An empty log is stored as [] and says as little as none.
     return session.execute(select(func.count()).select_from(ActivityResult).where(
         ActivityResult.sport_type == SportType.STRENGTH, ActivityResult.started_at >= lo,
-        ActivityResult.started_at <= hi, ActivityResult.strength_sets.is_(None))).scalar_one()
+        ActivityResult.started_at <= hi,
+        or_(ActivityResult.strength_sets.is_(None), cast(ActivityResult.strength_sets, Text) == "[]"))).scalar_one()
 
 
 def print_exercise_best(session: Session, ref: ExerciseBestMeasure, *, on: dt.date) -> ExerciseBestValue:
     """The best logged sets of ``exercise`` on each day of the 84 to ``on``: at body weight the most reps, with added
-    or outside weight the heaviest, with help the least, held the longest; one side apart from both (E-S321). Reps
-    left are printed as the athlete said them and never counted as done. Beside them the days it was logged, the last
-    one, the strength sessions with no set log, and traen's one rep max estimate where the lift has one (E-S304). Not
-    a maximal test, and no verdict: what a change must exceed to be real is the coach's to weigh (E-S321, E-S322)."""
+    or outside weight the heaviest, with help the least, a hold in the same three ways by its seconds; one side apart
+    from both (E-S321). Reps left are printed as the athlete said them and never counted as done. Beside them the
+    days it was logged, the last one, the strength sessions with no set log, and traen's one rep max estimate where
+    the lift has one (E-S304). Not a maximal test, and no verdict: what a change must exceed to be real is the
+    coach's to weigh (E-S321, E-S322)."""
     from traen.analytics.plan_measures import BEST_EFFORT_DAYS
     from traen.analytics.strength_history import exercise_histories, strength_logs, strength_maxes
     from traen.analytics.strength_max import LAPSES_DAYS

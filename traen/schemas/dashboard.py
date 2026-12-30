@@ -1531,7 +1531,8 @@ class PlanMeasureView(BaseModel):
     """A measure an item names: what it stood at in the item's latest stamp (``then``, on
     ``then_on``) and, for a threshold only, what the pipeline selects today (``today``, from
     ``today_on``). An ongoing goal written more than once also has what it began at (``began``, on
-    ``began_on``), and its ``then`` counts from there. A value that cannot be printed here is None."""
+    ``began_on``); its ``then`` counts from there and says so ("6 reps since", "nothing new since"), and its
+    ``today`` is left out where it rests on nothing newer. A value that cannot be printed here is None."""
 
     model_config = ConfigDict(extra="forbid")
     label: str

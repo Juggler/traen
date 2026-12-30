@@ -10,9 +10,9 @@ describe("the Plan screen's words", () => {
   });
 
   test("an ongoing goal's measure says where it began and what came after; its due day is a review", () => {
-    expect(measureLine({ label: "Best logged set, pull up", began: "4 reps", then: "6 reps", today: null }))
+    expect(measureLine({ label: "Best logged set, pull up", began: "4 reps", then: "6 reps since", today: null }))
       .toBe("Best logged set, pull up: 4 reps at the start, 6 reps since");
-    expect(measureLine({ label: "CSS", began: "1:26 /100 m", then: "1:22 /100 m", today: "1:21 /100 m" }))
+    expect(measureLine({ label: "CSS", began: "1:26 /100 m", then: "1:22 /100 m since", today: "1:21 /100 m" }))
       .toBe("CSS: 1:26 /100 m at the start, 1:22 /100 m since, 1:21 /100 m today");
     expect(dueText({ kind: "goal_review", label: "Ten pull-ups" })).toBe("Review: Ten pull-ups");
     expect(dueText({ kind: "goal", label: "Club race" })).toBe("Club race");

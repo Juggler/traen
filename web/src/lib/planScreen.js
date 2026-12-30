@@ -43,7 +43,7 @@ export function weekFacts(week) {
 export function measureLine(m) {
   const then = m.then ?? m.then_note;
   if (m.began) {
-    return `${m.label}: ${[`${m.began} at the start`, then ? `${then} since` : null, m.today ? `${m.today} today` : null]
+    return `${m.label}: ${[`${m.began} at the start`, then, m.today ? `${m.today} today` : null]
       .filter(Boolean).join(", ")}`;
   }
   const parts = [then ? `when written: ${then}` : null, m.today ? `today: ${m.today}` : null].filter(Boolean);

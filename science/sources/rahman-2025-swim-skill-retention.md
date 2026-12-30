@@ -12,7 +12,7 @@
   practised.
 
 ## Limits
-No test at the end of the lessons to compare with, and basic survival swimming.
+The abstract gives no result from the time of the lessons to compare with, and this is basic survival swimming.
 
 ## Used by
 E-S324

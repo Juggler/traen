@@ -196,6 +196,39 @@ def test_a_best_from_before_the_goal_is_no_progress(engine):
     assert line.endswith("now best 7 reps (2026-11-20); logged on 1 day")
 
 
+def test_the_first_value_there_was_is_the_beginning_and_never_progress_too(engine):
+    """Set on 1 October with nothing logged; nine pull-ups on the 10th; the goal written again on the 12th."""
+    goal = {**ONGOING_GOAL, "goal_type": "performance", "title": "Ten pull-ups",
+            "measures": [{"measure": "exercise_best", "exercise": "pull_up"}]}
+    outcome = put(engine, new(goal), clock=dt.datetime(2026, 10, 1, 12, 0, tzinfo=dt.UTC)).items[0]
+    with session_scope(engine) as s:
+        seed_activity(s, day=dt.date(2026, 10, 10), sport=SportType.STRENGTH,
+                      strength_sets=[lifted_set(1, None, 9, title="Pull-up", exercise="pull_up", left=None)])
+    put(engine, ({**goal, "id": outcome.id, "review_on": "2027-02-01"}, outcome.base_revision),
+        clock=dt.datetime(2026, 10, 12, 12, 0, tzinfo=dt.UTC))
+    (line,) = [x for x in _goals_part(_brief(engine)) if x.startswith("  exercise_best")]
+    assert line == ("  exercise_best pull_up: began best 9 reps (2026-10-10); logged on 1 day (2026-10-12) · "
+                    "now nothing newer than the beginning (its evidence is from 2026-10-10)")
+
+
+@pytest.mark.parametrize(("set_on", "says"), [
+    (dt.date(2026, 11, 10), "now none better since the beginning (the best is from 2026-11-05)"),
+    # The longest of 30 days, 27 October on: the goal is older than what it reads.
+    (dt.date(2026, 10, 1), "now the best from 2026-10-27, not of the whole time since: "),
+])
+def test_a_best_says_how_far_it_reaches(engine, set_on, says):
+    """Two runs, the longer one first: the measure holds its best alone, so a later shorter run is not in it."""
+    with session_scope(engine) as s:
+        seed_activity(s, day=dt.date(2026, 9, 20), minutes=50)
+        seed_activity(s, day=dt.date(2026, 11, 5), minutes=120)
+        seed_activity(s, day=dt.date(2026, 11, 20), minutes=60)
+    goal = {**ONGOING_GOAL, "goal_type": "performance", "title": "Run for two hours",
+            "measures": [{"measure": "longest_session", "sport": "run"}]}
+    put(engine, new(goal), clock=dt.datetime(set_on.year, set_on.month, set_on.day, 12, 0, tzinfo=dt.UTC))
+    (line,) = [x for x in _goals_part(_brief(engine)) if x.startswith("  longest_session")]
+    assert says in line
+
+
 def test_an_ongoing_goal_with_no_measure_says_so(engine):
     create(engine, {**ONGOING_GOAL, "goal_type": "skill", "title": "Breathe to both sides", "measures": []})
     assert _goals_part(_brief(engine))[-1] == "  no measure named"

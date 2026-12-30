@@ -96,7 +96,16 @@ from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.tool_call_models import ToolCall
 from traen.interactions.input_log import INPUT_SLACK, input_mark, inputs_since
 from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday, week_span
-from traen.plan.goal_progress import began, evidence_day, exercise_text, nothing_newer, weekly_text
+from traen.plan.goal_progress import (
+    Began,
+    began,
+    best_alone,
+    evidence_day,
+    exercise_text,
+    nothing_newer,
+    weekly_text,
+    window_from,
+)
 from traen.plan.items_read import StoredItems, goal_stamps, latest_stamps, phase_holding, revision_count
 from traen.refusal import Refused
 from traen.schemas.plan_items import (
@@ -442,11 +451,11 @@ def _flat(value: object, prefix: str = "") -> list[str]:
     return out
 
 
-def _value_text(value: dict | None, since: dt.date | None = None, *, short: bool = False) -> str:
+def _value_text(value: dict | None, start: Began | None = None, *, short: bool = False) -> str:
     """One printed measure, short and on one line (a printed prompt or key is stored text): what it
-    stands at, or why it cannot be printed. ``since``: a measure that counts weeks or logged days, over those
-    since that day alone; ``short``, without each week and day."""
-    return _one_line(_value_words(value, since, short=short))
+    stands at, or why it cannot be printed. ``start``: a measure that counts weeks or logged days, over those
+    since a goal began alone; ``short``, without each week and day."""
+    return _one_line(_value_words(value, start, short=short))
 
 
 #: The latest answers a check-in measure names.
@@ -467,7 +476,7 @@ def _answers_text(value: dict) -> str:
     return "; ".join(parts)
 
 
-def _value_words(value: dict | None, since: dt.date | None = None, *, short: bool = False) -> str:
+def _value_words(value: dict | None, start: Began | None = None, *, short: bool = False) -> str:
     if value is None:
         return "not stamped"
     if not value.get("available") and value.get("measure") != "w_per_kg":
@@ -475,9 +484,9 @@ def _value_words(value: dict | None, since: dt.date | None = None, *, short: boo
     if value.get("measure") == "threshold":
         return _threshold_text(value)
     if value.get("measure") == "weekly_sessions":
-        return weekly_text(value, since, short=short)
+        return weekly_text(value, start, short=short)
     if value.get("measure") == "exercise_best":
-        return exercise_text(value, since, short=short)
+        return exercise_text(value, start, short=short)
     if value.get("measure") == "checkin_answers":
         return _answers_text(value)
     if value.get("measure") == "w_per_kg":
@@ -528,17 +537,23 @@ def _progress_lines(entry: _Item, ctx: _Context, measures: Iterable) -> list[str
         parts = [f"began with nothing to print ({start.day.isoformat()})" if start.value is None else
                  f"began {_value_text(start.value, short=True)} ({start.value_day.isoformat()})"]
         then, on = _then(entry, ctx, ref)
-        if then is not None and on not in (start.day.isoformat(), str(start.value_day)):
-            parts.append(f"last write {_since_began(then, start.day, short=True)} ({on})")
-        parts.append(f"now {_since_began(ctx.now(model), start.day)}")
+        if then is not None and on != start.since.isoformat():
+            parts.append(f"last write {_since_began(then, start, short=True)} ({on})")
+        parts.append(f"now {_since_began(ctx.now(model), start)}")
         lines.append(f"  {_measure_name(ref)}: {' · '.join(parts)}")
     return lines or ["  no measure named"]
 
 
-def _since_began(value: dict, day: dt.date, *, short: bool = False) -> str:
-    if nothing_newer(value, day):
-        return f"nothing newer than the beginning (its evidence is from {evidence_day(value).isoformat()})"
-    return _value_text(value, day, short=short)
+def _since_began(value: dict, start: Began, *, short: bool = False) -> str:
+    """A value over the time since the goal began. One that rests on evidence from before it says so; a best says that
+    none since was better, since newer efforts may exist."""
+    if nothing_newer(value, start):
+        from_day = evidence_day(value).isoformat()
+        return (f"none better since the beginning (the best is from {from_day})" if best_alone(value) else
+                f"nothing newer than the beginning (its evidence is from {from_day})")
+    said = _value_text(value, start, short=short)
+    first = window_from(value, start) if best_alone(value) and value.get("available") else None
+    return f"the best from {first.isoformat()}, not of the whole time since: {said}" if first else said
 
 
 # ── parts 2 and 3: the training dose and the block ──────────────────────────

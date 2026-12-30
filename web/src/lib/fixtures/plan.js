@@ -49,7 +49,7 @@ export function ongoingPlan() {
   plan.season.goals.push(
     { ...ongoing, id: "i_pull", title: "Ten pull-ups in one set", goal_type: "performance", review_on: "2027-01-27",
       target: "From a dead hang, chin over the bar.",
-      measures: [{ label: "Best logged set, pull up", began: "4 reps", began_on: "2026-10-12", then: "6 reps",
+      measures: [{ label: "Best logged set, pull up", began: "4 reps", began_on: "2026-10-12", then: "6 reps since",
                    then_on: "2026-11-18", today: null, today_on: null }] },
     { ...ongoing, id: "i_habit", title: "Train three days a week", goal_type: "habit", review_on: "2027-02-03",
       target: "Three days with a session in most weeks, whatever the sport.",

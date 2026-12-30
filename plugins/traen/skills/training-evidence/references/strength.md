@@ -1,8 +1,8 @@
 # Strength training
 
 Reviewed: 2026-12-30. What strength work gives an endurance athlete, what endurance work costs a lifter and how a lift
-progresses: for deciding how much, which kind, when and what next. About 180 PubMed records read, 20 of them in
-full text. Contents: in short; running; cycling, triathlon, swimming; dose; late in long sessions; does endurance
+progresses: for deciding how much, which kind, when and what next. About 180 PubMed records read, 20 in full
+text. Contents: in short; running; cycling, triathlon, swimming; dose; late in long sessions; does endurance
 blunt strength; order and hours; cost for the next session; progressing a lift; rate of gain and maintenance; women,
 age, spread; body mass, tendon, bone; pull-ups; tested and not shown to work; untested; where the evidence stops.
 
@@ -219,18 +219,18 @@ age, spread; body mass, tendon, bone; pull-ups; tested and not shown to work; un
 
 - **Moderate.** A home programme of leg, hip and trunk exercises, 10 minutes three times a week for 12 weeks, did not
   speed up first-time marathoners: 5:01 ± 60 min against 4:58 ± 55 min (720 randomised, mean age 36, 69 % women;
-  Toresdahl 2020, PMID 31642726). It is the largest and most recreational trial; the work was light and unsupervised.
+  Toresdahl 2020, PMID 31642726). The largest and most recreational trial; the work was light and unsupervised.
 - **Weak.** Trunk exercises added nothing to 20-minute cycling power over 12 weeks (0.07 W/kg, 0.06 without them, 0.22
   with conventional lifting; 36 trained road cyclists; Sitko 2024, PMID 38817493).
 
 ## Untested
 
 - **Untested.** Triathlon, half-marathon or marathon race time after heavy strength work in amateurs.
-- **Untested.** In amateur endurance athletes: one against two strength sessions a week, and race times when heavy
+- **Untested.** In amateur endurance athletes: one or two strength sessions a week, and race times when heavy
   lifting replaces endurance hours.
 - **Untested.** How much three sports at 5-12 hours a week cost a lifter over 40 whose goal is strength.
-- **Untested.** Which day of the week, or gap in hours, serves an endurance athlete best over weeks.
-- **Untested.** How long a first pull-up takes.
+- **Untested.** Which weekday, or gap in hours, serves an endurance athlete best over weeks.
+- **Untested.** How long a first pull-up takes, alone or beside endurance training.
 
 ## Where the evidence stops
 
