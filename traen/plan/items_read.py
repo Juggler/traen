@@ -417,6 +417,26 @@ def episode_dues(session: Session) -> list[EpisodeDue]:
     return [EpisodeDue(id=i, is_open=o, due_on=d, episode_type=t) for i, o, d, t in rows]
 
 
+class DueItem(BaseModel):
+    """An open item whose day a coach set has come: its columns, never its text."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    kind: str
+    due_on: dt.date
+    updated_at: dt.datetime
+
+
+def due_items(session: Session, kinds: tuple[str, ...], *, first: dt.date, last: dt.date) -> list[DueItem]:
+    """The open items of ``kinds`` whose due day lies in ``first`` … ``last``, by day then id: columns alone."""
+    rows = session.execute(
+        select(PlanItem.id, PlanItem.kind, PlanItem.due_on, PlanItem.updated_at)
+        .where(PlanItem.kind.in_(kinds), PlanItem.is_open.is_(True), PlanItem.due_on.between(first, last))
+        .order_by(PlanItem.due_on, PlanItem.id)).all()
+    return [DueItem(id=i, kind=k, due_on=d, updated_at=u) for i, k, d, u in rows]
+
+
 def latest_stamps(session: Session, item_ids: list[str]) -> dict[str, dict]:
     """Each of ``item_ids``' latest measures stamp (``plan_item_revisions.measures``), by item id:
     what its measures stood at when it was last written with one."""
@@ -580,6 +600,23 @@ def profile_episodes(session: Session) -> list[EpisodeView]:
                     episode_type=e.episode_type, status=e.status, current_state=e.current_state)
         for e in episodes
     ]
+
+
+def injured_days(session: Session, start: dt.date, end: dt.date) -> set[dt.date]:
+    """The days of ``start`` … ``end`` an injury that is active covers: from its onset, or every one where the onset
+    is words. An injury being monitored covers none: training goes on with it."""
+    days: set[dt.date] = set()
+    for episode in profile_episodes(session):
+        if episode.episode_type == "illness" or episode.status != "active":
+            continue
+        try:
+            day = max(dt.date.fromisoformat(episode.onset), start)
+        except ValueError:
+            day = start
+        while day <= end:
+            days.add(day)
+            day += dt.timedelta(days=1)
+    return days
 
 
 # ── illness: the one reader of which days an illness covers (WORKLOG D221) ──

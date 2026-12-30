@@ -1,0 +1,42 @@
+"""The answer to a check-in that its coach wants to look at before the weekly review (``questions.look_when``).
+
+A check-in may name one: ``>=N`` or ``<=N`` on a 0-10 check-in, ``yes`` or ``no`` on a yes/no one. An answer the
+athlete gives in the app that reaches it is an event between two reviews (``traen.coach.events``). Its coach sets it
+for this athlete and this question; traen ships none and suggests none, so a number without one waits for the weekly
+review. A free-text check-in takes none: words are always looked at. A day with no answer never reaches one.
+"""
+
+from __future__ import annotations
+
+import re
+
+from traen.refusal import Refused
+
+_LEVEL_RE = re.compile(r"(>=|<=)\s*([0-9]|10)")
+
+
+def parse_level(kind: str, value: str) -> str:
+    """``value`` as it is stored for a check-in of ``kind``; refused where the kind takes none or another form."""
+    said = value.strip().casefold()
+    if kind == "text":
+        raise Refused("a text check-in takes no look_when: the coach always reads the athlete's words")
+    if kind == "bool":
+        if said not in ("yes", "no"):
+            raise Refused(f"look_when of a yes/no check-in is yes or no, not {value!r}")
+        return said
+    match = _LEVEL_RE.fullmatch(said)
+    if match is None:
+        raise Refused(f"look_when of a 0-10 check-in is >=N or <=N with N from 0 to 10, not {value!r}")
+    return match[1] + match[2]
+
+
+def reaches(level: str | None, value: str) -> bool:
+    """Whether a stored answer reaches its check-in's ``level``: never without one."""
+    if level is None:
+        return False
+    if level in ("yes", "no"):
+        return value == level
+    if not value.isdecimal():
+        return False
+    figure, bound = int(value), int(level[2:])
+    return figure >= bound if level.startswith(">=") else figure <= bound

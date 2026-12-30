@@ -59,7 +59,8 @@
   const openedThrough = $derived(view.unfolded ? thread.messages.findIndex((m) => m.id === view.unfolded.through) : -1);
   const folded = $derived(start > 0 && openedThrough < start - 1 ? start : 0);
   const lastFolded = $derived(folded ? thread.messages[folded - 1] : null);
-  const rows = $derived(threadRows(thread, { now, sending: view.sending, from: folded }));
+  let looksOpen = $state({}); // the quiet looks whose answer the athlete opened, by id
+  const rows = $derived(threadRows(thread, { now, sending: view.sending, from: folded, looksOpen }));
   const lastMessage = $derived(thread.messages.at(-1) ?? null);
   const empty = $derived(view.status === "ready" && rows.length === 0);
   const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -215,12 +216,18 @@
     if (m.state === "streaming") { streamed.add(m.id); return; }
     if (m.state === "complete" && streamed.has(m.id) && announced !== m.id) {
       announced = m.id;
+      if (thread.messages.some((look) => look.quiet && look.turn_id === m.turn_id)) return; // folded: nothing to read
       const box = document.createElement("div");
       box.innerHTML = renderMarkdown(messageText(m));
       said = box.textContent;
     }
   });
 </script>
+
+{#snippet looked(row)}
+  <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2 13.5 13.5" /></svg>
+  <span>{row.name}</span><span class="when">{row.label}</span>
+{/snippet}
 
 <div class="scroller" bind:this={scroller} {onscroll}>
   <div class="column" bind:this={column}>
@@ -261,6 +268,18 @@
               <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="2" /><path d="M2.5 6.5h11 M5.5 2v3 M10.5 2v3" /></svg>
               <span>{row.kind === "review" ? "Weekly review" : "Review check"}</span><span class="when">{row.label}</span>
             </p>
+          {:else if row.kind === "look"}
+            <!-- What the coach looked at between two reviews; with nothing changed and nothing asked, its answer folds. -->
+            {#if row.folds}
+              <div class="look">
+                <button type="button" aria-expanded={row.open} onclick={() => (looksOpen[row.key] = !row.open)}>
+                  {@render looked(row)}
+                  <svg class="chev" class:open={row.open} viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg>
+                </button>
+              </div>
+            {:else}
+              <p class="review">{@render looked(row)}</p>
+            {/if}
           {:else if row.kind === "message"}
             <CoachMessage message={row.message} note={thread.note?.turnId === row.message.turn_id ? thread.note : null}
                           onretry={retryFor(row.message)}
@@ -316,20 +335,25 @@
             font: 600 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2); }
   .day + .review { margin-top: var(--space-2); }
   .review .when { font-weight: 500; color: var(--ink-3); }
-  .review svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round;
-                stroke-linejoin: round; }
+  .review svg { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6;
+                stroke-linecap: round; stroke-linejoin: round; }
+  /* A look with nothing to tell: the same row as a button that opens the coach's answer. */
+  .look { display: flex; justify-content: center; margin-top: var(--space-4); }
+  .day + .look { margin-top: 0; }
+  .look .chev { transition: transform var(--dur-2) var(--ease-out); }
+  .look .chev.open { transform: rotate(180deg); }
   /* The earlier conversation, folded: one quiet row at the top, like the day's names. */
   .earlier { display: flex; justify-content: center; margin-top: var(--space-3); }
-  .earlier button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px;
+  .earlier button, .look button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px;
                     padding: 0 var(--space-3); border: none; border-radius: var(--r-control); background: none;
                     cursor: pointer; font: 600 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2);
                     transition: color var(--dur-1) var(--ease-out); }
-  .earlier .when { font-weight: 500; color: var(--ink-3); }
-  .earlier svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round;
-                 stroke-linejoin: round; }
-  .earlier button:active { transform: scale(0.98); }
-  .earlier button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  @media (hover: hover) and (pointer: fine) { .earlier button:hover { color: var(--ink-0); } }
+  .earlier .when, .look .when { font-weight: 500; color: var(--ink-3); }
+  .earlier svg, .look svg { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6;
+                            stroke-linecap: round; stroke-linejoin: round; }
+  .earlier button:active, .look button:active { transform: scale(0.98); }
+  .earlier button:focus-visible, .look button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) { .earlier button:hover, .look button:hover { color: var(--ink-0); } }
   .older { display: flex; justify-content: center; min-height: 44px; align-items: center; margin-top: var(--space-3);
            font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-3); }
   .empty { flex: 1; display: grid; place-items: center; margin: 0; padding: var(--space-7) var(--space-4); text-align: center;

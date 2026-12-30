@@ -881,3 +881,21 @@ def test_the_attended_surfaces_record_the_athletes_answer(aid, caller):
     result = _answer_through_a_handler(check_in["id"], caller=caller)
     assert not result.is_error, result.output
     assert [(a.value, a.source) for a in _answers(aid, check_in["id"])] == [("3", caller)]
+
+
+def test_a_check_in_keeps_the_answer_its_coach_wants_looked_at_and_no_other_form(aid):
+    """``look_when`` is stored in one form, shown in every read, and changes at any time, unlike the asked days."""
+    with use_subject(EMAIL):
+        made = tools.create_check_in("A made-up scale?", "scale_0_10", active_to=_day(6), look_when=">= 4")
+        assert made["look_when"] == ">=4"
+        again = tools.create_check_in("A made-up scale?", "scale_0_10", active_to=_day(6), look_when=">=6")
+        assert again["existing"] and again["look_when"] == ">=4" and "look_when" in again["note"]
+        assert tools.update_check_in(made["id"], look_when="<=2")["look_when"] == "<=2"
+        listed = next(one for one in tools.list_interactions()["check_ins"] if one["id"] == made["id"])
+        assert listed["look_when"] == "<=2"
+        for refused in ("yes", ">=11", "4"):
+            with pytest.raises(ValueError, match="look_when"):
+                tools.update_check_in(made["id"], look_when=refused)
+        with pytest.raises(ValueError, match="on its own"):
+            tools.update_check_in(made["id"], look_when=">=4", end=True)
+        assert "look_when" not in tools.update_check_in(made["id"], look_when="none")

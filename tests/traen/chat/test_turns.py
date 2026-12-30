@@ -57,8 +57,8 @@ async def test_a_message_is_answered_and_the_request_carries_the_frozen_prefix(a
     assert request["fallbacks"] == "default"
     assert [m["role"] for m in request["messages"]] == ["user", "system"]
     names = [t["name"] for t in request["tools"]]
-    assert "plan_brief" in names and names[-3:] == ["search_conversation", "read_conversation",
-                                                    "read_training_evidence"]
+    assert "plan_brief" in names and names[-4:] == ["search_conversation", "read_conversation",
+                                                    "read_training_evidence", "close_look"]
 
     shown = await runtime.read(athlete)
     assert [m["role"] for m in shown["messages"]] == ["athlete", "coach"]

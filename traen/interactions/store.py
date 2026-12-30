@@ -33,6 +33,7 @@ from traen.db.interactions_models import (
     SessionTimer,
 )
 from traen.interactions.input_log import APP, note_input
+from traen.interactions.levels import parse_level
 from traen.refusal import Refused
 from traen.timezone import utc_stamp
 
@@ -226,7 +227,7 @@ def check_in_status(active_from: str, active_to: str, *, today: dt.date) -> str:
 
 def create_check_in(
     s: Session, *, prompt: str, kind: str, active_from: str, active_to: str, why: str | None, source: str,
-    today: dt.date, on_session: tuple[str, str | None] | None = None,
+    today: dt.date, on_session: tuple[str, str | None] | None = None, look_when: str | None = None,
 ) -> tuple[Question, bool]:
     """The check-in asking ``prompt`` — ``(row, created)`` — asked daily, or on the days the plan
     holds an ``on_session`` (sport, workout type or None) session.
@@ -234,7 +235,7 @@ def create_check_in(
     A retried call, or a second conversation that does not know the first scheduled it,
     must not put the same question on the dashboard twice: an active or pending check-in
     (daily or session) with the same normalised prompt and kind is returned as it stands
-    (``created`` False), its window and its schedule unchanged. An ended one does not count —
+    (``created`` False), its window, its schedule and its ``look_when`` unchanged. An ended one does not count —
     asking again after a check-in ended is a new check-in. Two calls at once wait on one
     transaction-scoped advisory lock (the athlete's), so the second looks once the first has
     committed and finds its row."""
@@ -254,6 +255,7 @@ def create_check_in(
         s, prompt, kind, active_from, active_to, "sessions" if on_session else "daily", why=why, source=source,
         on_session=on_session,
     )
+    created.look_when = look_when
     s.flush()
     return created, True
 
@@ -264,7 +266,7 @@ UNCHANGED = object()
 
 def update_check_in(
     s: Session, question_id: str, *, active_from: str | None = None, active_to: str | None = None,
-    end: bool = False, today: dt.date, on_session: object = UNCHANGED,
+    end: bool = False, today: dt.date, on_session: object = UNCHANGED, look_when: str | None = None,
 ) -> Question:
     """Move a check-in's window, or end it (:func:`end_check_in`). Answers are kept.
     Ending stamps nothing else, so a repeat changes nothing.
@@ -279,17 +281,22 @@ def update_check_in(
     ``on_session`` changes on which days it is asked: a ``(sport, workout type or None)`` to
     ask it on those planned-session days, None to ask it daily. Only a check-in not yet asked
     (its first day is today or later), and only one written as a check-in (daily or session),
-    not an older one-off."""
+    not an older one-off. ``look_when`` (``traen.interactions.levels``; ``none`` clears it) may change
+    at any time: it says what is done with an answer, never which day was asked."""
     q = get_question(s, question_id)
     if q is None:
         raise Refused(f"no check-in with id {question_id!r}")
     if end:
-        if active_from is not None or active_to is not None or on_session is not UNCHANGED:
+        if active_from is not None or active_to is not None or on_session is not UNCHANGED or look_when is not None:
             raise Refused("end stops the check-in on its own: pass end, or changes, not both")
         end_check_in(q, today=today)
         return q
-    if active_from is None and active_to is None and on_session is UNCHANGED:
-        raise Refused("nothing to change: pass active_from, active_to, on_session, or end=true")
+    if active_from is None and active_to is None and on_session is UNCHANGED and look_when is None:
+        raise Refused("nothing to change: pass active_from, active_to, on_session, look_when, or end=true")
+    if look_when is not None:
+        q.look_when = None if look_when.strip().casefold() == "none" else parse_level(q.kind, look_when)
+        if active_from is None and active_to is None and on_session is UNCHANGED:
+            return q
     if on_session is not UNCHANGED:
         if q.cadence not in ("daily", "sessions"):
             raise Refused(f"{question_id} is an older one-off, not a check-in: schedule one with create_check_in")

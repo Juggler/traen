@@ -37,6 +37,10 @@ class CheckIn(BaseModel):
     active_from: str = Field(description="First day it is asked (ISO date).")
     active_to: str = Field(description="Last day it is asked (ISO date).")
     why: str | None = Field(default=None, description="The line shown under the question, when there is one.")
+    look_when: str | None = Field(default=None, description=(
+        "The answer the app's coach looks at before its weekly review ('>=N', '<=N', 'yes' or 'no'), when its coach "
+        "set one."
+    ))
     status: CheckInStatus = Field(description="Against the athlete's today: before, inside or after the window.")
     asked: str = Field(description=(
         "How it is asked: 'daily', 'on <sport>[/<workout type>] session days', or 'not asked: an older one-off, "

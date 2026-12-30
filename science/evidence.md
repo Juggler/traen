@@ -4033,3 +4033,66 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-30, by sport-science-reviewer, the second reading of a plan change (pre; post 2026-12-30)
 - **Used in:** `traen/db/second_opinion_models.py` (the closed list), `traen/opinion/reader.py`,
   `traen/app/tools/opinions.py` and `plugins/traen/skills/athlete-notes/SKILL.md` (what each is); **Status:** current
+
+### E-S336: One session rating carries about a point of its own error, so no single-session RPE margin is defended
+- **Claim:** the same 30-min constant bout rated twice: r 0.88, standard error of estimate 1.2 on a 0-10 scale (14
+  healthy volunteers). The same ergometer session rated twice by 30 professional rowers: ICC 0.755 (0.412 to 0.910),
+  CV 14.4 %, about 1 point at a rating of 7. Riders' ratings against their coach's intended ones: moderate to very
+  large errors, a different relation for each rider (747 sessions, 11 cyclists). Only easy sessions are rated harder
+  than intended on average (27 studies). At an SD of 1.0 to 1.2 an unchanged session rates 2 or more points high 7 to
+  11 % of the time (arithmetic). The rise seen in overreaching is no larger (+0.7 to +2.1, E-S08).
+- **Source:** [Herman 2006](sources/herman-2006-session-rpe-reliability.md), [Dai
+  2025](sources/dai-2025-session-rpe-rowers.md), [Voet 2022](sources/voet-2022-cyclists-coach-rpe.md); E-S08, E-S168;
+  Inoue 2022 (PMID 35244801, abstract)
+- **Strength:** small studies; a meta-analysis (abstract); arithmetic
+- **Checked:** 2026-12-30, by sport-science-reviewer, looks between two weekly reviews (pre)
+- **Used in:** `traen/coach/events.py` (a rating of effort is no event); **Status:** current
+
+### E-S337: Making up a missed session is untested; coaches agree not to squeeze it in
+- **Claim:** no trial was found. Practitioners: up to three missed days, carry on, and do not squeeze them in; four to
+  seven, reschedule selectively (Friel, as summarised by a reader). One or two workouts, usually let go; no catching
+  up in a few days (Mantak). One or two days, play on; more than three, replace about 50-75 % over 4-6 weeks, key
+  sessions first, no single endurance run more than 25 % longer (Koop). Spacing rests on E-S22; adding the lost
+  distance to another run can pass the 30-day longest by over 10 % (E-S07).
+- **Source:** [Friel 2012](sources/friel-2012-missed-workouts.md), [Mantak
+  2016](sources/mantak-2016-missed-workout.md), [Koop 2025](sources/koop-2025-missed-training.md); E-S07, E-S22
+- **Strength:** practitioner
+- **Checked:** 2026-12-30, by sport-science-reviewer, looks between two weekly reviews (pre)
+- **Used in:** `traen/chat/looks.py` (what the coach is told of work not done); **Status:** current
+
+### E-S338: No trial compares how often a plan is adjusted; the best-tested rhythm is twice a week
+- **Claim:** no study was found that compares event-driven, daily and weekly adjustment. The trial whose adjusted
+  group gained more over 10 km decided on Mondays and Thursdays, chosen for feasibility; 55 % of decisions kept the
+  load, and treadmill speed did not differ (E-S79). HR-, race-pace- and HRV-based prescription showed no group
+  interaction in 28 runners over 6 weeks. Compensating each random deviation in full doubles the variance of a stable
+  process (arithmetic). So a cap on looks a day or a week is a limit on cost and attention, not a training rule.
+- **Source:** [Nuuttila 2022](sources/nuuttila-2022-individualized-endurance-training.md), [Ranieri
+  2025](sources/ranieri-2025-race-pace-vs-hrv-runners.md); E-S79, E-S80
+- **Strength:** none for the caps; two small trials for the context
+- **Checked:** 2026-12-30, by sport-science-reviewer, looks between two weekly reviews (pre)
+- **Used in:** `traen/chat/looks.py` (the limits); **Status:** current
+
+### E-S339: A run of adverse nights is no reason for a look of its own
+- **Claim:** a smartwatch alert on resting HR, breathing rate and HRV fired 665 times in 470 health care workers over
+  16 weeks; 9 % were a confirmed respiratory infection, and hard exercise, poor sleep, stress and alcohol were
+  reported after others. In traen's one measured athlete a multi-day line stood on 23.7 % of days (E-S183) and the
+  two-channel count did no better than shuffled weeks (E-S180). Overreached runners separated from day 9 in one sample
+  of 24 (E-S215). No study was found that tests acting on such an alert in athletes. So nights are read as days
+  together in the weekly review, in a look made for another reason, or on a day the coach set.
+- **Source:** [Esmaeilpour 2024](sources/esmaeilpour-2024-wearable-infection-alerts.md); E-S80, E-S180, E-S183,
+  E-S215, E-S221
+- **Strength:** one prospective cohort, not athletes; repo measurement (one athlete)
+- **Checked:** 2026-12-30, by sport-science-reviewer, looks between two weekly reviews (pre)
+- **Used in:** `traen/coach/events.py` (no wellness reading is an event); **Status:** current
+
+### E-S340: Which events get a look between reviews is a convention; the athlete's own report has the best support
+- **Claim:** no source ranks events by need of a prompt look. Symptoms are judged the following day, before load is
+  raised (E-S124), and prior-week pain was the top injury feature (E-S222), so a report is not held by a daily limit.
+  A session without a trace is unknown (E-S26, E-S327): it is asked about, never read as missed. Its haste is that a
+  session can only be moved for some days, not lost fitness. Three planned days without training is traen's number:
+  the measured race cost starts at a week (E-S335), and at 80 % completion of five planned days a week such a run
+  happens by chance about 1.7 times a year (arithmetic, misses independent).
+- **Source:** E-S26, E-S124, E-S222, E-S325, E-S327, E-S335
+- **Strength:** none for the list and its numbers (convention)
+- **Checked:** 2026-12-30, by sport-science-reviewer, looks between two weekly reviews (pre)
+- **Used in:** `traen/coach/events.py` (the list and its numbers); **Status:** current

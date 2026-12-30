@@ -114,6 +114,10 @@ class Question(AthleteScopedMixin, Base):
     # One athlete-facing line: why this is being asked, shown under the prompt.
     # An athlete asked something personal is owed the reason.
     why: Mapped[str | None] = mapped_column(Text)
+    # The answer that has the in-app coach look before its weekly review (``traen.coach.events``): ``>=N`` or ``<=N``
+    # on a 0-10 check-in, ``yes`` or ``no`` on a yes/no one (``traen.interactions.levels``). Its coach's own choice;
+    # NULL: a number or a yes waits for the review.
+    look_when: Mapped[str | None] = mapped_column(Text)
     # Which injury a MONITORING check-in measures: an `i_…` id inside the plan
     # macro's JSON, so NOT a foreign key. Nothing writes or reads it now
     # (``store.create_question`` takes none).

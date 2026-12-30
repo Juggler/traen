@@ -345,6 +345,27 @@ describe("the Coach screen", () => {
     expect(target.querySelector(".earlier button")).toBeNull(); // one conversation, still open
   });
 
+  it("names a look between two reviews in the same quiet row, its answer folded when it has nothing to tell", async () => {
+    const look = (id, seq, turn, quiet) => ({ id, seq, role: "look", created_at: at, turn_id: turn, state: "complete",
+                                              parts: [], about: ["your comment", "your test"], quiet });
+    thread = { messages: [ago(look("l1", 1, "t1", false), 240), ago(coachMsg("c1", 2, [text("Moved to Friday.")]), 235),
+                          ago(look("l2", 3, "t2", true), 230),
+                          ago(coachMsg("c2", 4, [text("The days stand.")], { turn_id: "t2" }), 225)],
+               has_more: false, turn: { id: "t2", status: "done", error: null } };
+    app = mount(Coach, { target });
+    await vi.waitFor(() => expect(target.querySelector(".look button")).not.toBeNull());
+    expect(target.querySelector(".review").textContent).toContain("Looked at your comment and your test");
+    const answers = () => [...target.querySelectorAll(".md")].map((answer) => answer.textContent.trim());
+    expect(answers()).toEqual(["Moved to Friday."]);
+    const button = target.querySelector(".look button");
+    expect(button.textContent).toContain("no change");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    button.click();
+    flushSync();
+    expect(answers()).toEqual(["Moved to Friday.", "The days stand."]);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("keeps an earlier conversation the athlete opened when they leave the screen and come back", async () => {
     thread = { messages: [ago(athlete("a1", 1, "Hello"), 120), ago(coachMsg("c1", 2, [text("Hi.")]), 119)],
                has_more: false, turn: null };

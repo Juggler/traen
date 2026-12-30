@@ -18,6 +18,8 @@
   ``queued``, ``running``, then ``done``, ``failed`` (a retry runs it again) or ``stopped``. ``error`` is a code,
   never text. At most one turn of a thread is active (``uq_coach_turn_active``). The turn that answers a weekly
   review also holds the record of its check (``check_*``, ``traen.chat.check``): codes and counts, never text.
+- ``coach_looks``: one per look between two weekly reviews (``traen.chat.looks``): the turn that ran it, the events it
+  was sent for and what came of it. Ids, days, kinds and counts, never text, so the read-only role reads all of it.
 
 The read-only role reads these by column only (``COLUMN_FENCED_TABLES``): structure, counts and token usage,
 never ``content``, ``search_text`` or ``summary``. No page reads them (``traen.pages.cache.UNREAD_TABLES``).
@@ -52,10 +54,13 @@ from traen.db.identity import AthleteScopedMixin
 
 #: A message's API role, and what traen made it from.
 MESSAGE_ROLES = ("user", "assistant", "system")
-MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note", "review", "check")
-#: The ``user`` messages traen sends in the night, which the athlete did not type: the weekly review
-#: (``traen.chat.review``), and what the check of it found (``traen.chat.check``).
-SCHEDULED_KINDS = ("review", "check")
+MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note", "review", "check", "look")
+#: What traen sends in the night after Sunday: the weekly review (``traen.chat.review``), and what the check of it
+#: found (``traen.chat.check``).
+REVIEW_KINDS = ("review", "check")
+#: The ``user`` messages traen sends, which the athlete did not type: those of the review's night, and a look between
+#: two reviews (``traen.chat.looks``).
+SCHEDULED_KINDS = (*REVIEW_KINDS, "look")
 #: The kinds a turn starts from: the athlete's message, or one traen sends.
 TURN_START_KINDS = ("athlete", *SCHEDULED_KINDS)
 #: A turn's life: queued, running, then one of the three ends.
@@ -63,6 +68,8 @@ TURN_STATUSES = ("queued", "running", "done", "failed", "stopped")
 ACTIVE_TURN_STATUSES = ("queued", "running")
 #: The check of a weekly review: running, then nothing to correct, something found, or not finished.
 CHECK_STATUSES = ("running", "clean", "found", "failed")
+#: What came of a look: the plan changed, the athlete was asked something, neither, or it did not finish.
+LOOK_OUTCOMES = ("changed", "asked", "no_change", "failed", "stopped")
 #: Why an epoch began: the thread's start, the nightly compaction, the size compaction.
 EPOCH_KINDS = ("start", "nightly", "size")
 
@@ -81,6 +88,9 @@ class CoachThread(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
     #: Whether traen sends this athlete's weekly review (``traen.chat.review``): off for a new thread, set with
     #: ``traen chat review``; when it came, it was switched on where the cap was lifted (the owner's, D300).
     weekly_review: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    #: Whether the coach looks between two reviews when something happens (``traen.chat.looks``): off for a new thread,
+    #: set with ``traen chat looks``; when it came, it was switched on where the weekly review was.
+    between_reviews: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
     __table_args__ = (UniqueConstraint("athlete_id", name="uq_coach_thread_athlete"),)
 
@@ -176,4 +186,32 @@ class CoachTurn(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
             "uq_coach_turn_active", "thread_id", unique=True,
             postgresql_where=text("status IN ('queued', 'running')"),
         ),
+    )
+
+
+class CoachLook(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
+    """One look between two weekly reviews: the turn that ran it, what it was sent for, and what came of it."""
+
+    __tablename__ = "coach_looks"
+
+    turn_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("coach_turns.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
+    #: The events, in the order the coach was given them: ``{kind, ref, day}`` each (``traen.coach.events``), ids and
+    #: days only.
+    events: Mapped[list] = mapped_column(JSONB, nullable=False)
+    #: NULL while its turn runs.
+    outcome: Mapped[str | None] = mapped_column(String(10))
+    #: How many plan items and sessions its turn changed, read from what the tools answered.
+    changes: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    #: What the coach said as it closed the look (``close_look``): whether it asks the athlete something, and the
+    #: numbers of the events that mattered to its decision. NULL when it did not say.
+    asks: Mapped[bool | None] = mapped_column(Boolean)
+    mattered: Mapped[list | None] = mapped_column(NullableJSONB)
+    #: When the athlete was told of a look that changed or asked something, or no longer needed to be.
+    told_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    __table_args__ = (
+        UniqueConstraint("turn_id", name="uq_coach_look_turn"),
+        CheckConstraint(f"outcome IS NULL OR {_in('outcome', LOOK_OUTCOMES)}", name="ck_coach_look_outcome"),
+        Index("ix_coach_look_created", "athlete_id", "created_at"),
     )

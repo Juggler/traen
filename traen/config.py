@@ -188,6 +188,10 @@ class TraenSettings(BaseSettings):
     # on the same model reads traen and the draft (an estimated 0.8 to 1 USD each, at most three in a week, under the
     # monthly cap). Off, both coaches' tool for it refuses and nothing else changes.
     coach_opinion: bool = True
+    # A look between two weekly reviews (traen.chat.looks): when something happens, by fixed rules, the in-app coach
+    # checks whether it changes the days ahead (an estimated 0.5 to 1 USD each, under the monthly cap). Off, no
+    # athlete gets one, whatever their own switch says.
+    coach_looks: bool = True
     # The PubMed MCP server the coach's literature tools call (the one the claude.ai connector uses).
     coach_pubmed_url: str = "https://pubmed.mcp.claude.com/mcp"
     # --- Mobile push notifications (Web Push + VAPID) --------------------------
