@@ -157,11 +157,32 @@ def test_a_rep_with_a_faulty_signal_counts_for_nothing():
     assert facts.evidence == "partly_measured"
 
 
+def test_reps_cut_short_stay_in_the_set_and_are_counted():
+    """The failure is what a floor on the recorded length would drop: ten 30 s reps, the last three given up on."""
+    spans = [(600 + 45 * n, 600 + 45 * n + (30 if n < 7 else 22)) for n in range(10)]
+    step = _repeat(10, _step(0.5, percent=120, of="ftp"), _step(0.25, intent="recovery"))
+    facts = _facts([step], sport="bike", bouts=_bouts(spans, [300] * 7 + [255, 240, 225], kind="power"))
+    assert facts.work[0] == "10 of 10 planned reps found, 3 of them cut short."
+    assert "Power of 10 like reps" in facts.held[0] and "power fell 12.0 %" in facts.held[1]
+    lap = _bouts([(600 + 300 * n, 600 + 300 * n + 179) for n in range(3)], [4.0] * 3, end_hr=[165, 166, 167])
+    rounded = _facts([_set_of(3, 3, zone="Z4", of="lthr_run")], bouts=[b | {"avg_hr": 155} for b in lap])
+    assert "3 in it" in rounded.work[1] and "cut short" not in rounded.work[0]
+
+
+@pytest.mark.parametrize("grade", [-1.4, 1.4])
+def test_a_last_rep_on_another_slope_gets_no_percentage(grade):
+    held = _facts([_set_of(6, **FOUR_MIN)], bouts=_bouts(
+        _spans(6, 240, 120), [4.0] * 5 + [4.28 if grade < 0 else 3.72], grades=[0.0] * 5 + [grade])).held
+    assert f"the last climbed at {grade:+.1f} % and the others at +0.0 %" in held[1]
+    assert not any("against the others" in line for line in held)
+
+
 def test_reps_run_down_and_then_up_get_their_grades_and_no_percentage():
     bouts = _bouts(_spans(4, 240, 120), [4.2, 4.2, 3.5, 3.5], grades=[-2.5, -2.5, 2.5, 2.5])
     held = _facts([_set_of(4, **FOUR_MIN)], bouts=bouts).held
     assert held[1] == ("The first half of them climbed at -2.5 % and the second at +2.5 %, so their change in pace "
-                       "is not given.")
+                       "is not given; the last climbed at +2.5 % and the others at -0.8 %, so its change in pace is "
+                       "not given.")
     assert not any("fell" in line for line in held)
 
 
@@ -224,6 +245,21 @@ def test_a_heart_rate_zone_is_read_where_the_reps_heart_rate_settled():
                    bouts=_bouts(_spans(4, 120, 120), [4.0] * 4, hr=150, end_hr=[165] * 4))
     assert not any("zone" in line for line in short.work) and short.evidence == "partly_measured"
     assert any("too short for heart rate to settle" in gap for gap in short.not_observed)
+
+
+def test_a_heart_rate_reads_the_same_as_a_zone_and_as_a_percentage_of_the_threshold():
+    bouts = _bouts(_spans(4, 240, 120), [4.0] * 4, hr=155, end_hr=[164, 165, 166, 167])
+    zone = _facts([_set_of(4, zone="Z4", of="lthr_run")], bouts=bouts).work
+    share = _facts([_set_of(4, percent=97, of="lthr_run")], bouts=bouts).work
+    assert "by each rep's last 30 s: 4 in it" in zone[1]
+    assert "by each rep's last 30 s: 4 within 5 %, 0 under, 0 over; the mean deviation is +0.4 %" in share[1]
+    assert zone[2] == share[2] == "The reps found hold 16 min of the 16 min planned, 16 min of it on target."
+
+
+def test_a_long_rep_in_a_heart_rate_zone_is_read_on_its_mean_and_not_on_its_drifted_end():
+    bouts = _bouts(_spans(3, 1200, 120), [3.2] * 3, hr=149, end_hr=[154, 155, 157])
+    facts = _facts([_set_of(3, 20, zone="Z2", of="lthr_run")], bouts=bouts, duration_minutes=80)
+    assert "by each rep's mean: 3 in it, 0 below, 0 above." in facts.work[1]
 
 
 def test_a_rep_on_effort_alone_is_counted_as_found_and_on_no_target():
@@ -326,6 +362,16 @@ def test_a_runner_who_eased_off_shows_although_decoupling_is_refused():
     facts = _facts([_step(60, percent=75, of="threshold_pace")], stream=late, hr_pace_decoupling=None)
     assert facts.held == ["The steady part's first half to its second, warm-up and cool-down left out: "
                           "5:33 to 5:55 /km: speed fell 6.0 %; heart rate 150 to 146 bpm."]
+
+
+@pytest.mark.parametrize(("target", "said"), [
+    ({"zone": "Z2", "of": "lthr_run"}, "a heart rate"), ({"rpe": 3}, "an effort"),
+])
+def test_a_steady_run_held_on_heart_rate_or_effort_says_its_speed_was_free_to_fall(target, said):
+    stream = _stream(90, lambda m: 3.0 if m < 50 else 2.85, lambda m: 148)
+    held = _facts([_step(90, **target)], stream=stream, duration_minutes=90).held
+    assert "speed fell" in held[0]
+    assert held[1] == f"The target was {said}, so the output may fall while the target is held."
 
 
 def test_a_run_whose_halves_climb_differently_keeps_its_pace_uncompared():
@@ -436,7 +482,15 @@ def test_a_watch_counting_a_length_too_few_is_no_fade():
     assert whole.held[1].startswith("From the first half of them to the second speed fell")
     assert any("mistime a rep's start and end" in gap for gap in whole.not_observed)
     bouts[3] |= {"distance_m": 75.0, "avg_speed": 75 / 86}
-    assert "Pace of 3 like reps" in _facts(HUNDREDS, sport="swim", bouts=bouts).held[0]
+    one = _facts(HUNDREDS, sport="swim", bouts=bouts)
+    assert "Pace of 3 like reps" in one.held[0] and "0 under" in one.work[1]
+    assert any(gap.startswith("Reps whose recorded distance fits neither the plan nor the other reps: 1.")
+               for gap in one.not_observed)
+    for bout, seconds in zip(bouts, (80, 81, 84, 86), strict=True):
+        bout |= {"distance_m": 75.0, "avg_speed": 75 / seconds}
+    every = _facts(HUNDREDS, sport="swim", bouts=bouts)
+    assert every.held == ["Times of 4 like reps of 100 m, in order: 1:20, 1:21, 1:24, 1:26."]
+    assert not any("under" in line for line in every.work) and every.evidence == "partly_measured"
 
 
 def test_a_swim_in_a_yard_pool_or_by_time_is_still_compared_with_itself():
@@ -449,7 +503,7 @@ def test_a_swim_in_a_yard_pool_or_by_time_is_still_compared_with_itself():
                                                     confidence="low"))
     assert "speed fell" in facts.held[1]
     assert any("set by time" in gap for gap in facts.not_observed)
-    assert not any("counted distance differs" in gap for gap in facts.not_observed)
+    assert not any("recorded distance" in gap for gap in facts.not_observed)
 
 
 @pytest.mark.parametrize(("bouts", "evidence", "gap"), [

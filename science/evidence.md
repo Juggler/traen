@@ -3659,7 +3659,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   sourced: at least 4 like reps, each 60 s or longer (30 s on a power meter), and halves as the split. A pace change is read
   with the watch in mind: over courses of 0.4 to 4.3 km a watch's distance varied (1 SD) by 1 to 3 % on an open track, 4 to
   11 % in a city and 3 to 13 % in a forest. How far two reps on the same ground differ is not known. Nor is a pace change
-  given between halves whose mean grades differ by half a point or more: a point of grade costs about 5 % of speed (E-S163).
+  given between two halves, or the last rep and the others, whose mean grades differ by half a point or more: a point of grade
+  costs about 5 % of speed (E-S163).
 - **Source:** [Glaister 2008](sources/glaister-2008-fatigue-measures-multiple-sprints.md), [Schoenmakers
   2019](sources/schoenmakers-2019-recovery-duration-thesis.md), [Gilgen-Ammann
   2020](sources/gilgen-ammann-2020-watch-distance.md)
@@ -3686,12 +3687,15 @@ The checked claims traen's rules rest on. The rules for this file and the source
   it began. Two equal reps begun 20 bpm apart differ by 6.1 bpm in their 3-min means and by 1.2 bpm over the last 30 s; in
   2-min reps by 8.4 and 3.3, in 5-min reps by 3.8 and 0.1. With a slower response (81 s) the 3-min figures are 8.0 and 2.6.
   So a rep planned in a heart-rate zone is read on its last 30 s too: in 4-min reps the mean sat 5 to 10 bpm under the last
-  minute's, which reads as "below the zone" for a rep that reached it. A rep under 3 min is not read against a zone.
+  minute's, which reads as "below the zone" for a rep that reached it. From 10 min the rep's mean is read instead: heart rate drifts at a
+  held output after about 10 to 20 min (E-S65), while a 20 bpm difference at the start moves a 10-min mean by about 2 bpm. The
+  10 min is traen's own number. A rep under 3 min is not read against a heart rate at all.
 - **Source:** [Hunt 2015](sources/hunt-2015-hr-dynamics-treadmill.md), [Schoenmakers
   2019](sources/schoenmakers-2019-recovery-duration-thesis.md) (Table 7.4)
 - **Strength:** arithmetic on E-S63's model; the 3 min and the 30 s are chosen on it
 - **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre and post review), figures recomputed
-- **Used in:** `traen/analytics/key_part.py` (`HOLD_MIN_HR_REP_S`: the heart rate beside a hold, and against a zone); **Status:** current
+- **Used in:** `traen/analytics/key_part.py` (`HOLD_MIN_HR_REP_S`, `MEAN_HR_REP_S`: the heart rate beside a hold, and against a
+  target); **Status:** current
 
 ### E-S313: Longer rest makes self-paced 4-min reps a little faster, at a similar strain
 - **Claim:** six 4-min reps as hard as could be kept up. Runners uphill: 14.4, 14.7 and 14.7 km/h with 1, 2 and 4 min of
@@ -3749,12 +3753,14 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2015](sources/tucker-2015-hr-guided-intervals.md)
 - **Strength:** two small laboratory studies (n = 8 and 14), abstracts
 - **Checked:** 2026-12-29, by sport-science-reviewer, session facts (post review)
-- **Used in:** `traen/analytics/key_part.py` (the hold of such reps); **Status:** current
+- **Used in:** `traen/analytics/key_part.py` (the hold of such reps, and of steady work); **Status:** current
 
 ### E-S318: Swum reps are compared where the watch counts one distance; their times stay rough
 - **Claim:** a watch counts freestyle well (99.5 % of 15,000 m; 0 % error over 400 m in the best case) and stroke changes
   badly (up to 92 % error on a 200 m medley changing every 25 m). One missed 25 m length is over 2 % of any rep under
-  1,250 m, so a rep whose counted distance is within 2 % of the like reps' median holds no miscount. The first length of an
+  1,250 m. A rep within 2 % of the like reps' median was counted the same as they were, so their times compare; the count,
+  and so the pace, can still be wrong for all of them, and is read as wrong where the median is neither the planned distance
+  nor the same number in yards. The first length of an
   interval was timed 4.6 s long (limits −4.9 to +14.1) and the last 1.4 s (−4.2 to +6.9). No whole-rep error is reported, so
   a change of a few percent may be the watch.
 - **Source:** [Mooney 2017](sources/mooney-2017-swim-monitors.md), [Jacko 2024](sources/jacko-2024-smartwatches-triathlon.md)
