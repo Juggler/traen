@@ -2162,7 +2162,7 @@ REFUSAL_CODE_PATTERN_NAME = "REFUSAL_CODE_PATTERN"
 #: The constructors that take a refusal's code, by name, with the code's position (or keyword ``code``).
 REFUSAL_CODE_CALLS: dict[str, int] = {
     "CodedRefused": 0, "refused": 1, "PlanItemsRefused": 0, "BriefTokenRefused": 0, "QueryFailure": 0,
-    "ShoeRefusal": 0,
+    "ShoeRefusal": 0, "GoalRefused": 0,
 }
 #: The refusals that take a code by keyword only (``traen.refusal.Refused`` and the plan write errors).
 REFUSAL_CODE_KEYWORD_CALLS = ("Refused", "PlanWriteError", "PlanWriteConflict", "PastOrDoneRefused")

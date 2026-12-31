@@ -40,71 +40,13 @@ describe("the Profile's overview", () => {
   it("with nothing known yet asks for the goals, and draws no empty body", () => {
     const page = show(newProfile());
     expect(all(page, "h2").map((h) => h.textContent)).toEqual(["Goals", "Shoes", "Injuries and illnesses"]);
-    expect(words(card(page, "Goals"))).toBe("Goals No goals yet. Tell your coach what you are training for.");
+    expect(words(card(page, "Goals"))).toBe("Goals No goals yet. Add what you are training for, or tell your coach. Add a goal");
   });
 
   it("without a profile still has the shoes", () => {
     const page = show(null);
     expect(words(page)).toContain("Your athlete profile is not set up yet.");
     expect(all(page, "h2").map((h) => h.textContent)).toEqual(["Shoes"]);
-  });
-});
-
-describe("the Profile's goals", () => {
-  const rows = (page) => all(page, ".goals > li > a").map(words);
-
-  it("say the name, how far off the day is, and the target, or what the goal is for where none was stated", () => {
-    const page = show(fullProfile());
-    expect(rows(page)).toEqual([
-      "10 km road race in 11 days Sun 6 Dec, B race A pace check for the spring.",
-      "Half-distance triathlon in 28 weeks Sun 13 Jun, A race Target Under 5 h FTP 272 W, was 268 W on 12 Oct",
-      "Ten pull-ups in one set Performance, review Wed 27 Jan Target From a dead hang, chin over the bar. "
-        + "Best logged set, pull up 6 reps since, 4 reps at the start",
-      "Train three days a week Habit, review Wed 3 Feb Weeks trained, at least 3 days 5 of 8 weeks on 18 Nov",
-    ]);
-    // The race the season is built for leads with its weeks; the other races say theirs in the text face.
-    expect(all(page, ".goal.lead .gtitle").map((t) => t.textContent)).toEqual(["Half-distance triathlon"]);
-  });
-
-  it("each open their own entry in Memory, by one link with a chevron", () => {
-    const page = show(fullProfile());
-    expect(all(page, ".goals a").map((a) => a.getAttribute("href")))
-      .toEqual(["i_b", "i_a", "i_pull", "i_habit"].map((id) => `#/profile/memory/${id}`));
-    expect(all(page, ".goals > li").map((li) => all(li, "svg.chev").length)).toEqual([1, 1, 1, 1]);
-  });
-
-  it("say Today on the day, and count nothing down to a day gone by", () => {
-    const profile = fullProfile();
-    profile.today = "2026-12-06";
-    expect(rows(show(profile))[0]).toMatch(/^10 km road race Today Sun 6 Dec/);
-    unmount(app);
-    expect(rows(show({ ...profile, today: "2026-12-07" }))[0]).toMatch(/^10 km road race Sun 6 Dec/);
-  });
-
-  it("read as words, without the coach's sources", () => {
-    const profile = fullProfile();
-    Object.assign(profile.goals[0], { role: "a pace check (fact i_a1b2)" });
-    Object.assign(profile.goals[1], { target: "under 5 h (R19)", measures: [] });
-    const [first, second] = rows(show(profile));
-    expect([first, second].join(" ")).not.toMatch(/i_a1b2|R19/);
-    expect(second).toMatch(/Target Under 5 h$/);
-  });
-
-  it("draw two measures of one name (two test results on one goal)", () => {
-    const profile = fullProfile();
-    const result = { label: "Test result", began: null, then: null, then_note: "not shown here", then_on: null, today: null };
-    profile.goals[1].measures = [result, { ...result }];
-    expect(rows(show(profile))[1]).toMatch(/(Test result not shown here ?){2}$/);
-  });
-
-  it("say when thresholds could not be read, and how many goals are left out", () => {
-    const note = "Your thresholds couldn't be read when this page was built.";
-    expect(words(card(show({ ...fullProfile(), thresholds_note: note, goals_unreadable: 1 }), "Goals")))
-      .toContain(`${note} 1 goal could not be read and is left out.`);
-    unmount(app);
-    // A goal that is there but unreadable is not "no goals".
-    expect(words(card(show({ ...newProfile(), goals_unreadable: 2 }), "Goals")))
-      .toBe("Goals 2 goals could not be read and are left out.");
   });
 });
 

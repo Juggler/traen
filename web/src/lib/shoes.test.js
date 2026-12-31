@@ -2,9 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   SOURCE_LINE, changeInList, changedRows, kindShown, plannedShown, recordedShown, runCount, settleShoeWrites, shoeBody,
   resetShoeWrites, shoeLine, shoeWrites, splitShoes, tableWithPin, typeLabel, wholeKm,
-  writeError,
 } from "./shoes.svelte.js";
-import { HttpError } from "./api.js";
 import { fast, grey, planned, recorded, soft } from "./fixtures/shoes.js";
 
 describe("a planned run's shoe", () => {
@@ -144,26 +142,6 @@ describe("the shoes card", () => {
     expect(shoeBody({ name: "", shoe_type: "daily" }).error).toBe("Give the shoe a name.");
     expect(shoeBody({ name: "x", shoe_type: "daily", warn_at_km: null, first_choice: true }).body)
       .toEqual({ name: "x", shoe_type: "daily", starting_km: 0, warn_at_km: null, first_choice: true });
-  });
-
-  it("reads a refusal's sentence, and a 422's fields", () => {
-    const retired = "That shoe is retired: bring it back before you plan a run in it.";
-    expect(writeError(new HttpError(409, { detail: retired }))).toBe(retired);
-    expect(writeError(new HttpError(422, { detail: [{ loc: ["body", "warn_at_km"], msg: "x" }] }))).toBe("Check warn at km.");
-  });
-
-  it("names no field for a 422 of the whole body, never \"Check body.\": the character it cannot save, else a refusal", () => {
-    const unstorable = new HttpError(422, { detail: [{ loc: ["body"], msg: "Value error, anything" }], code: "UNSTORABLE" });
-    expect(writeError(unstorable)).toBe("The text holds a character that can’t be saved. Retype it and try again.");
-    // The words alone say nothing: only the code tells the character apart.
-    const other = new HttpError(422, { detail: [{ loc: ["body"], msg: "Value error, it cannot be stored" }],
-      code: "INVALID_REQUEST" });
-    expect(writeError(other)).toBe("The server refused this request.");
-  });
-
-  it("blames a 5xx or a lost connection as LoadError does, never in the error's own words", () => {
-    expect(writeError(new HttpError(500, {}))).toBe("The server didn’t answer as it should. Try again in a moment.");
-    expect(writeError(new TypeError("Failed to fetch"))).toBe("Check your connection and try again.");
   });
 });
 

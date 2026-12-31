@@ -23,6 +23,7 @@ from sqlalchemy import and_, exists, func, select, tuple_
 from sqlalchemy.orm import Session
 
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
+from traen.plan.goal_own import GoalVersion
 from traen.plan.revision import NEW, item_token
 from traen.schemas.plan_items import (
     NOT_STATED,
@@ -188,6 +189,22 @@ def goal_stamps(session: Session, goal_ids: list[str]) -> dict[str, list[dict]]:
     return out
 
 
+def goal_versions(session: Session, goal_ids: list[str]) -> dict[str, list[GoalVersion]]:
+    """Every revision of each of ``goal_ids``, the newest first: who last changed what is the athlete's own in a goal
+    and what it was (``traen.plan.goal_own``), and what its measures stood at (:func:`goal_stamps`)."""
+    if not goal_ids:
+        return {}
+    out: dict[str, list[GoalVersion]] = {}
+    for item_id, revision, author, ts, content, measures in session.execute(
+        select(PlanItemRevision.item_id, PlanItemRevision.revision, PlanItemRevision.author, PlanItemRevision.ts,
+               PlanItemRevision.content, PlanItemRevision.measures)
+        .where(PlanItemRevision.item_id.in_(sorted(set(goal_ids))))
+        .order_by(PlanItemRevision.item_id, PlanItemRevision.revision.desc())):
+        out.setdefault(item_id, []).append(
+            GoalVersion(revision, author, ts, _object(content) or {}, _object(measures)))
+    return out
+
+
 def reviews_between(session: Session, start: dt.date, end: dt.date) -> list[ReviewFormat]:
     """The written reviews whose day (``on``) lies in ``start`` … ``end``, oldest first: the session
     write's answer counts their deviations by cause (``traen.coach.dose``). The day is filtered in SQL
@@ -322,36 +339,37 @@ class ItemRow(BaseModel):
     status: str
     is_open: bool
     due_on: dt.date | None
+    revision: int
     item: ItemFormat
 
 
 class PageItems(BaseModel):
-    """Every item of ``kinds`` (:func:`items_of_kinds`), and how many stored rows of them no longer
-    parse as their kind's format (passed over, never raised)."""
+    """The items read (:func:`items_of_kinds`), and the status of each stored row among them that no
+    longer parses as its kind's format (passed over, never raised)."""
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     rows: list[ItemRow]
-    unreadable: int
+    unreadable: list[str]
 
 
-def items_of_kinds(session: Session, kinds: tuple[str, ...], *, open_only: bool = False) -> PageItems:
-    """The items of ``kinds``, every status, by id: the Plan page's one read of the store's
-    content. A kind left out is never read, so its text cannot reach a page. ``open_only``: the open
-    items alone, so a closed one that no longer parses is not counted as left out."""
+def items_of_kinds(session: Session, kinds: tuple[str, ...], *, statuses: tuple[str, ...] | None = None) -> PageItems:
+    """The items of ``kinds``, by id, of every status or of ``statuses`` alone: the Plan page's one read
+    of the store's content, and the Profile's of the goals. A kind left out is never read, so its text
+    cannot reach a page."""
     wanted = select(PlanItem).where(PlanItem.kind.in_(kinds)).order_by(PlanItem.id)
-    if open_only:
-        wanted = wanted.where(PlanItem.is_open)
+    if statuses is not None:
+        wanted = wanted.where(PlanItem.status.in_(statuses))
     rows: list[ItemRow] = []
-    unreadable = 0
+    unreadable: list[str] = []
     for row in session.execute(wanted).scalars():
         try:
             item = _format(row)
         except (ValidationError, TypeError):
-            unreadable += 1
+            unreadable.append(row.status)
             continue
         rows.append(ItemRow(id=row.id, kind=row.kind, status=row.status, is_open=row.is_open,
-                            due_on=row.due_on, item=item))
+                            due_on=row.due_on, revision=row.revision, item=item))
     return PageItems(rows=rows, unreadable=unreadable)
 
 

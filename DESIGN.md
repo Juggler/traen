@@ -223,13 +223,18 @@ A phone is unchanged, and below 1280 px a screen keeps its one column unless its
   keeps the phone's centred column.
 - **The Profile**: what the athlete trains for and their body as it stands today, then their shoes, injuries and
   illnesses, a card each; two columns from an 880 px page, in the phone's order. A goal says its name, its day, how
-  far off it is, and the target in the athlete's words, or what the goal is for while they have set none; then where
-  its measures stand, the newest figure first. An A race leads with its weeks as a key figure; the others say theirs
-  in the text. Body holds one figure a measure, the newest there is, with its day: Garmin's, the number its Stats card
-  leads with, or the athlete's own where nothing newer was measured. Whose they are is said once at the card's head,
-  and a row that differs says so. The Profile keeps no copy of a measured value (the owner, 12-30: a stated weight
-  went stale while Garmin had the data). A threshold stands on Zones alone, over the table it sets, with its day, its
-  W/kg and the sport's maximum heart rate.
+  far off it is, and the target, its time as a figure before the athlete's words, or what the goal is for while they
+  have set none; then where its measures stand, the newest figure first. An A race leads with its weeks as a key
+  figure; the others say theirs in the text. The races that lead to an A race stand under it, set in behind a line.
+  A goal's row opens in place, one at a time, to a form of the athlete's own part (name, day, priority, target):
+  above it who changed that part last, what it was and Undo; under it the coach's part, read here and kept in Memory.
+  What must be put right is said at its field, and what was typed stays while the page is read again under it. A
+  dropped goal folds under the list, with its way back; a race whose day has passed offers no drop, since it could
+  not come back. Body holds one figure a measure, the newest there is, with its day: Garmin's, the number its Stats
+  card leads with, or the athlete's own where nothing newer was measured.
+  Whose they are is said once at the card's head, and a row that differs says so. The Profile keeps no copy of a
+  measured value (the owner, 12-30: a stated weight went stale while Garmin had the data). A threshold stands on
+  Zones alone, over the table it sets, with its day, its W/kg and the sport's maximum heart rate.
 - **Memory** (Profile; D314): everything the coach keeps about the athlete, as stored and read-only. One card
   a kind, the kinds in the order an athlete asks about them (goals, rules, injuries, their own words) and the
   changes last; a card shows its first three and links to the rest, what no longer counts folded under it. A

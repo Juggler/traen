@@ -47,13 +47,13 @@ def _goals(engine):
 
 
 def _css(engine):
-    return _goals(engine).rows[0].measures[0]
+    return _goals(engine).goals[0].measures[0]
 
 
 def test_a_measure_reads_as_stamped_and_a_threshold_today_too(engine):
     with session_scope(engine) as s:
         seed_goal(s)
-    css, longest = _goals(engine).rows[0].measures
+    css, longest = _goals(engine).goals[0].measures
     assert (css.label, css.then, css.then_on, css.today) == ("CSS", "1:22 /100 m", dt.date(2026, 11, 12), None)
     assert (longest.label, longest.then, longest.today) == ("Longest session, bike", "2:05 h", None)
 
@@ -104,7 +104,7 @@ def test_a_failed_threshold_read_leaves_today_empty_and_a_database_failure_surfa
 
     monkeypatch.setattr(status, "anchor_statuses", broken)
     goals = _goals(engine)
-    css = goals.rows[0].measures[0]
+    css = goals.goals[0].measures[0]
     assert (css.then, css.today) == ("1:22 /100 m", None)
     assert goals.thresholds_note == THRESHOLDS_UNREADABLE
 
@@ -275,7 +275,7 @@ def _seed_ongoing(session, measure: dict, stamps: list[dict]) -> None:
 def test_an_ongoing_goals_measure_says_where_it_began_and_only_what_came_after(engine, measure, stamps, label, said):
     with session_scope(engine) as s:
         _seed_ongoing(s, measure, stamps)
-    (shown,) = _goals(engine).rows[0].measures
+    (shown,) = _goals(engine).goals[0].measures
     assert (shown.label, (shown.began, shown.then)) == (label, said)
     assert (shown.began_on is None) == (shown.began is None)
 
@@ -287,10 +287,10 @@ def test_todays_threshold_is_left_out_where_it_is_older_than_the_goal(engine):
         _seed_ongoing(s, CSS, stamps)
         declare_threshold_value(s, sport="swim", anchor="css", value="1:26/100m", declared_date=dt.date(2026, 9, 20),
                                 via="test")
-    (shown,) = _goals(engine).rows[0].measures
+    (shown,) = _goals(engine).goals[0].measures
     assert (shown.began, shown.then, shown.today) == ("1:26 /100 m", "nothing new since", None)
     with session_scope(engine) as s:
         declare_threshold_value(s, sport="swim", anchor="css", value="1:21/100m", declared_date=dt.date(2026, 11, 20),
                                 via="test")
-    (shown,) = _goals(engine).rows[0].measures
+    (shown,) = _goals(engine).goals[0].measures
     assert (shown.then, shown.today) == ("nothing new since", "1:21 /100 m")

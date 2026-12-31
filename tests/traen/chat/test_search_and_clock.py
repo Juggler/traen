@@ -83,8 +83,8 @@ def test_the_clock_line_names_what_it_counted_when_none_of_it_changed(athlete):
     with use_athlete(athlete), open_session() as s:
         line = clock_line(s, now=now, zone=dt.timezone.utc, zone_name="UTC", previous=now - dt.timedelta(hours=3))
     # Never "nothing changed": sleep, wellness and settings are not counted.
-    assert line.endswith(", 3 h ago. Since then in traen: no new activity, plan change by others, check-in answer, "
-                         "session comment or session report.")
+    assert line.endswith(", 3 h ago. Since then in traen: no new activity, plan change by others, change of a goal by "
+                         "the athlete, check-in answer, session comment or session report.")
 
 
 def test_a_page_pairs_each_athlete_message_with_its_answer_and_says_when_older_ones_exist(athlete):

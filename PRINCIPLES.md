@@ -30,7 +30,8 @@ place is canonical and wins over this page. Written 2026-12-18 from an outside a
 4. **Every plan write is one guarded transaction.** Parse, validate fail-closed, then one
    transaction takes the locks and re-checks the brief token, each base revision and the past/done
    guard before it writes (`traen.coach.write`). A lock wait ends as a coded `BUSY` or a 503, never
-   a hang.
+   a hang. The athlete's own write of a goal rests on the goal as their screen showed it, where a
+   coach's rests on the brief (`traen.coach.items.goal_edit`).
 5. **The MCP surface is derived from the callable, and it is a budget.** The docstring is the
    definition, one `extra="forbid"` model validates it, and the published set has its caps
    (`mcp-tool-budget`, `.claude/rules/athlete-claude.md`).

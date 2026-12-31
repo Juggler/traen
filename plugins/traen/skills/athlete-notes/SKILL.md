@@ -25,9 +25,9 @@ limits set on their training; the plan answers that question within them.
    Before writing a new block, a taper for an A event, or a return after about a week or more of training lost,
    or changed by illness or injury, get a second opinion (ask_second_opinion). Answer each point: change the plan,
    or keep it and say why. No point is a normal result.
-3. A goal is the athlete's, in their words, a race or not. Never give it a race, a day or a priority they did not
-   name. `goal_type` says how its success is judged, `target` what counts as reaching it (a pull-up from a full hang,
-   chin over the bar), and `supports` holds what you choose to develop for it: that is your reading, and may change
+3. A goal is the athlete's, in their words, a race or not. Never give it a race, day, priority or target time they
+   did not name. `goal_type` says how its success is judged, `target` what counts as reaching it (a pull-up from a
+   full hang, chin over the bar), and `supports` what you choose to develop for it: your reading, which may change
    while the goal stands.
 
    A goal without a race is judged on its `review_on`: write a review about it, then move the day on. Give a first

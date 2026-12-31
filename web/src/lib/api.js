@@ -215,7 +215,7 @@ export const UNSTORABLE = "UNSTORABLE";
  * another error status (a 4xx) is an answer, so the request reached the server and it refused it;
  * anything else (no answer, a timeout, an answer cut off, which carries its 2xx) is the connection.
  * One refusal is said apart, since trying again cannot help: UNSTORABLE. LoadError, Suggest's send
- * and the shoe forms say it this one way.
+ * and the shoe and goal forms (`writeError`) say it this one way.
  */
 export function failureLine(error) {
   const status = Number(error?.status);
@@ -224,6 +224,20 @@ export function failureLine(error) {
     : unstorable ? "The text holds a character that can’t be saved. Retype it and try again."
     : status >= 400 ? "The server refused this request."
     : "Check your connection and try again.";
+}
+
+/**
+ * The sentence of a write that did not land: the fields a 422 names, else a refusal's own sentence (a
+ * 4xx whose detail is one), else what `failureLine` says (a 422 of the whole body, `loc`
+ * `["body"]`, which names no field; a 5xx; no answer).
+ */
+export function writeError(e) {
+  const detail = e?.data?.detail;
+  const named = (d) => (Array.isArray(d?.loc) && d.loc.length > 1 ? d.loc[d.loc.length - 1] : null);
+  const fields = Array.isArray(detail) ? detail.map(named).filter((f) => typeof f === "string") : [];
+  if (fields.length) return `Check ${fields.join(", ").replaceAll("_", " ")}.`;
+  const status = Number(e?.status);
+  return status >= 400 && status < 500 && typeof detail === "string" && detail ? detail : failureLine(e);
 }
 
 // apiFetch + jsonOrError in one call — the default way to hit a JSON endpoint.

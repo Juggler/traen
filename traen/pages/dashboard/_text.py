@@ -126,8 +126,10 @@ def anchor_words(anchor: str) -> str:
 #: in-app coach chat that came back on 2026-12-20 (``traen.chat``, D298); ``chatgpt`` and
 #: ``codex`` another vendor's assistant that wrote the plan before the plugin; ``interactive`` the
 #: in-app coach chat and ``routine:<name>`` its scheduled routines (the in-app agents removed on
-#: 2026-10-29); ``human``, ``owner``, ``operator`` and ``cli`` a person through the command line.
+#: 2026-10-29); ``human``, ``owner``, ``operator`` and ``cli`` a person through the command line. The
+#: athlete's own change of a goal on their Profile is ``dashboard`` (``traen.app.goals_api``).
 AUTHOR_LABELS = {
+    "dashboard": "You",
     "mcp": "Your Claude",
     "coach": "In-app coach",
     "chatgpt": "Another assistant",

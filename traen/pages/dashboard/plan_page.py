@@ -176,5 +176,5 @@ def build_plan_page(session: Session, *, as_of: dt.date, generated_at: dt.dateti
         current_phase=phase_now.item.title if phase_now is not None else None,
         weeks=_weeks(session, phase_now, weeks, as_of, names),
         rules=_rules(rows, names),
-        unreadable=read.unreadable,
+        unreadable=len(read.unreadable),
     )

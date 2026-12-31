@@ -54,6 +54,7 @@ from traen.coach.items.brief import (
     WEEKS_HEADING,
     build_brief,
 )
+from traen.coach.items.goal_edit import change_goal
 from traen.coach.items.write import put_items
 from traen.db.coach_chat_models import CoachLook, CoachThread, CoachTurn
 from traen.db.interactions_models import AthleteInput
@@ -61,8 +62,9 @@ from traen.db.second_opinion_models import SecondOpinion
 from traen.db.session import session_scope
 from traen.db.tool_call_models import ToolCall
 from traen.enums import SportType
-from traen.interactions.input_log import INPUT_SLACK
+from traen.interactions.input_log import APP, INPUT_SLACK
 from traen.interactions.store import create_check_in
+from traen.schemas.goal_edits import GoalChanges
 from traen.schemas.plan_items import ItemPut
 
 #: The peak day: a Sunday, every one of the 20 due items falls due on it.
@@ -862,6 +864,37 @@ def test_part_one_names_the_previous_brief_and_the_writes_since(engine):
     _create(engine, {**MINIMAL["note"], "title": "Fourth"}, clock=CLOCK + dt.timedelta(hours=3))
     assert re.search(r"previous plan_brief call: \d{4}-\d\d-\d\dT\d\d:\d\dZ · plan writes since: 2\n",
                      _brief(engine, TODAY).text)
+
+
+def _goal_edit(engine, goal_id: str, *, clock: dt.datetime, revision: int = 1, **fields) -> None:
+    with time_machine.travel(clock, tick=False):
+        change_goal(engine, goal_id, GoalChanges(revision=revision, **fields), author=APP)
+
+
+def test_part_one_says_how_many_of_the_writes_since_are_the_athletes_own(engine):
+    """The athlete's changes of a goal in the app are plan writes a coach did not make: counted among them, and said."""
+    (goal,) = _create(engine, {**MINIMAL["goal"], "on": "2026-12-20"}, clock=CLOCK)
+    with session_scope(engine) as s:
+        s.add(ToolCall(tool="plan_brief", called_at=func.clock_timestamp(), duration_ms=5, outcome="ok",
+                       caller="mcp"))
+    _create(engine, MINIMAL["note"], clock=CLOCK + dt.timedelta(hours=1))
+    assert "· plan writes since: 1\n" in _brief(engine, TODAY).text
+    _goal_edit(engine, goal, clock=CLOCK + dt.timedelta(hours=2), target_time_s=5_700)
+    assert "· plan writes since: 2, 1 by the athlete in the app\n" in _brief(engine, TODAY).text
+
+
+def test_the_goals_and_the_last_changes_print_what_the_athlete_changed(engine):
+    """What it is now stands with the goal, what it was with the change: the coach need read no revision to know."""
+    (goal,) = _create(engine, {**MINIMAL["goal"], "on": "2026-12-20", "target": "not stated"}, clock=CLOCK)
+    assert "target: not stated" in _section(_brief(engine, TODAY).text, "goals")
+    _goal_edit(engine, goal, clock=CLOCK + dt.timedelta(hours=1), on="2026-12-21", target_time_s=5_700)
+    text = _brief(engine, TODAY).text
+    goals = _section(text, "goals")
+    assert "target time: 1:35:00" in goals and "target: not stated" not in goals
+    edited, created = [row for row in _section(text, "last changes").splitlines() if goal in row]
+    assert edited.endswith(
+        " · by the athlete · Changed on the Profile: day (was Sun 20 Dec 2026), target time (was none).")
+    assert "by the athlete" not in created
 
 
 @pytest.mark.parametrize("caller, whose, hours_ago", [

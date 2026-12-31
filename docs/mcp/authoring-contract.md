@@ -375,8 +375,6 @@ Examples are invented and teach format only; their values recommend nothing.
   after a second look at an assessment.
 - `reason` is kept with every revision. An item or session id in it must exist
   and is kept as a link.
-- `plan_history` lists an item's or a week's revisions; `plan_revert` restores
-  one, or undoes a whole write by its `write_id`.
 
 ### Drift
 
@@ -417,8 +415,8 @@ a phase's `method` 4,000 over all its entries; `what_happened` 3,000; a note's
 `text` 4,000; a deviation's `note` and a lesson's `text` 300. A reason is at most
 2,000. A measured number is never restated in a text: name the measure. A
 session's sets and rests go in the session. At most: sports 5, activity_keys 8,
-facts 50, hypotheses 30, hours 168, official_time_s 2,592,000. Days lie in 1900
-to 2200.
+facts 50, hypotheses 30, hours 168, target_time_s and official_time_s 2,592,000.
+Days lie in 1900 to 2200.
 
 ### week
 
@@ -442,8 +440,10 @@ differ. A race week or a test week is not a role.
 
 ### goal
 
-What the athlete wants, in their words. `goal_type` says how its success is
-judged:
+What the athlete wants, in their words. `title`, `on`, `priority`, `target` and
+`target_time_s` are theirs: they edit them, and drop a goal, on their Profile;
+you change them only to record what they said. `goal_type` says how its success
+is judged:
 
 - `event`, the default: a day to be ready for, with `on` and `priority`.
 - `performance`, a level to reach; `skill`, something to be able to do; `habit`, a
@@ -463,8 +463,8 @@ on: 2027-06-20
 priority: B             # A | B | C
 target: Finish it.
 role: A day out with the club.
-# optional: course, sources, measures (the target's basis), supports,
-# activity_key (the race's activity), official_time_s (done only)
+# optional: target_time_s, course, sources, measures (the target's basis),
+# supports, activity_key (the race's activity), official_time_s (done only)
 ```
 
 ```yaml
@@ -676,9 +676,8 @@ neither held nor changed.
 
 One fault refuses the whole call, named with its repair; nothing is written.
 
-- `NO_BRIEF`: no token sent. `STALE_BRIEF`: not a current one. Read `plan_brief`.
-- `STALE_ITEM`: the item moved, or the week or session has its item. Read
-  `plan_items`.
+- `NO_BRIEF`: no token sent. `STALE_BRIEF`: not a current one.
+- `STALE_ITEM`: the item moved, or the week or session has its item.
 - `FORMAT`: a field or value outside the format, or YAML with an anchor, alias
   or merge key. `TEXT_CAP`: a text too long.
 - `REQUIRED_TEXT`: a required text left out. `UNKNOWN_ID`: an id names nothing.
@@ -690,7 +689,7 @@ One fault refuses the whole call, named with its repair; nothing is written.
   session with no recording and no word from the athlete, or a skill done without
   the athlete's word.
 - `VERDICT_REWRITTEN`: a verdict changed. `EPISODE_NO_FACT`: no fact under one.
-- `UNDO_CHAIN`: too many undos of undos; restore one item at a time.
+- `UNDO_CHAIN`: too many undos of undos.
 - `BUSY`: another write is still running. Send the same call again.
 
 Warned and still written: `RESTATES_THRESHOLD`, `INTERVAL_PATTERN`,

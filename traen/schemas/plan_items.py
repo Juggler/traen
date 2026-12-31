@@ -196,7 +196,7 @@ DAY_FIRST: Final = date(1900, 1, 1)
 DAY_LAST: Final = date(2200, 12, 31)
 #: A phase's days, both ends counted: two years (a review of it prints every week under the lock).
 PHASE_MAX_DAYS: Final = 732
-#: A goal's official time: 30 days, past the longest stage race.
+#: A goal's target time and its official time: 30 days, past the longest stage race.
 OFFICIAL_TIME_MAX_S: Final = 30 * 86_400
 WEEK_HOURS_MAX: Final = 168
 #: An id or an activity key as a caller sends it.
@@ -263,9 +263,13 @@ Key = Annotated[
     StringConstraints(min_length=1, max_length=ID_MAX_CHARS, pattern=r"^[A-Za-z0-9_.:-]+$"),
 ]
 
-Text600 = Annotated[str, Prose(600)]
-Title = Annotated[str, Prose(120)]
-OptionalText600 = Annotated[str | None, Prose(600)]
+#: The caps most texts share, which a screen that writes one holds its box to (``traen.schemas.goal_edits``).
+TEXT_MAX_CHARS: Final = 600
+TITLE_MAX_CHARS: Final = 120
+
+Text600 = Annotated[str, Prose(TEXT_MAX_CHARS)]
+Title = Annotated[str, Prose(TITLE_MAX_CHARS)]
+OptionalText600 = Annotated[str | None, Prose(TEXT_MAX_CHARS)]
 
 
 class _Model(BaseModel):
@@ -599,8 +603,11 @@ class WeekFormat(ItemFormat):
 #: ``maintenance``, something they keep having.
 GoalType = Literal["event", "performance", "skill", "habit", "maintenance"]
 #: What only an event states, and what only an ongoing goal does.
-EVENT_FIELDS: Final = ("priority", "activity_key", "official_time_s", "course")
+EVENT_FIELDS: Final = ("priority", "target_time_s", "activity_key", "official_time_s", "course")
 ONGOING_FIELDS: Final = ("review_on", "outcome", "rests_on")
+#: What of a goal is the athlete's own, beside whether it still stands. They change it on their Profile
+#: (``traen.coach.items.goal_edit``); a coach changes it only to record what they said. The rest is the coach's.
+GOAL_OWN_FIELDS: Final = ("title", "on", "priority", "target", "target_time_s")
 #: An ongoing goal has no start line, so it is never one of these.
 EVENT_STATUSES: Final = frozenset({"did_not_finish", "did_not_start"})
 
@@ -613,10 +620,14 @@ class Support(_Model):
     why: Annotated[str, Prose(300)]
 
 
+RaceSeconds = Annotated[int, Field(gt=0, le=OFFICIAL_TIME_MAX_S, strict=True)]
+
+
 class GoalFormat(ItemFormat):
-    """What the athlete wants, in their own terms (``title``, ``target``). An ``event`` lies on a day (``on``) with
-    a ``priority``. An ongoing goal has neither: its coach looks at it on ``review_on``, and ``on`` is the day it
-    was reached, stated once it is done. Its ``measures`` are its basis: what the brief prints then and now."""
+    """What the athlete wants, in their own terms (:data:`GOAL_OWN_FIELDS`). An ``event`` lies on a day (``on``) with
+    a ``priority``, and may have a ``target_time_s``. An ongoing goal has none of them: its coach looks at it on
+    ``review_on``, and ``on`` is the day it was reached, stated once it is done. Its ``measures`` are its basis: what
+    the brief prints then and now."""
 
     kind: Annotated[Literal["goal"], _w("envelope_for")]
     status: Annotated[
@@ -628,13 +639,13 @@ class GoalFormat(ItemFormat):
     on: Annotated[Day | None, _w("envelope_for"), _b("goals"), _b("drift_gaps"), _d("goal_line"),
                   _k("block_rows")] = None
     priority: Annotated[Literal["A", "B", "C"] | None, _b("goals"), _d("goal_line"), _k("_goal_cell")] = None
+    #: The time the athlete aims at. Their own number: nothing here says whether it is within reach.
+    target_time_s: Annotated[RaceSeconds | None, _b("goals")] = None
     #: The day the coach next judges how an ongoing goal is going; it moves on at each review.
     review_on: Annotated[Day | None, _w("envelope_for"), _b("goals")] = None
     #: The race's ``RawActivity.provider_activity_id``.
     activity_key: Annotated[Key | None, _m("print_race_time")] = None
-    official_time_s: Annotated[
-        Annotated[int, Field(gt=0, le=OFFICIAL_TIME_MAX_S, strict=True)] | None, _m("print_race_time")
-    ] = None
+    official_time_s: Annotated[RaceSeconds | None, _m("print_race_time")] = None
     measures: Annotated[Measures, _m("stamp"), _b("goals")] = []
     target: Text600
     supports: Annotated[list[Support], Field(max_length=SUPPORTS_MAX), _b("goals")] = []

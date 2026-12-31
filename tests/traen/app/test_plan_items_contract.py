@@ -220,8 +220,16 @@ def test_the_bounds_are_the_codes():
     said = [f"at most {pi.PHASE_MAX_DAYS} days", f"{pi.DAY_FIRST.year} to {pi.DAY_LAST.year}",
             f"sports {pi.SPORTS_MAX}", f"activity_keys {pi.ACTIVITY_KEYS_MAX}", f"facts {pi.REVIEW_FACTS_MAX}",
             f"hypotheses {pi.ASK_HYPOTHESES_MAX}", f"hours {pi.WEEK_HOURS_MAX}",
-            f"official_time_s {pi.OFFICIAL_TIME_MAX_S:,}", f"pages of {plan_store.PAGE_ITEMS}"]
+            f"target_time_s and official_time_s {pi.OFFICIAL_TIME_MAX_S:,}", f"pages of {plan_store.PAGE_ITEMS}"]
     assert [words for words in said if words not in part] == []
+
+
+def test_the_part_says_which_of_a_goals_fields_are_the_athletes():
+    """The fields the athlete edits on their Profile (``GOAL_OWN_FIELDS``): a coach changes one only to record what
+    they said, and the athlete sees who did and can take it back."""
+    named = [f"`{name}`" for name in pi.GOAL_OWN_FIELDS]
+    assert (f"{', '.join(named[:-1])} and {named[-1]} are theirs: they edit them, and drop a goal, on their Profile; "
+            "you change them only to record what they said.") in _flat(_part())
 
 
 def test_the_part_stays_bounded():

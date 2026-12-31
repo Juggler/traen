@@ -38,8 +38,9 @@ FULL: dict[str, dict] = {
     "week": {"kind": "week", "status": "set", "after_the_fact": True, "week": "2026-W48", "role": "hold",
              "hours": {"min": 8, "max": 9.5}, "intent": "SAYS week intent"},
     "goal": {"kind": "goal", "status": "done", "after_the_fact": True, "title": "SAYS goal title", "on": "2026-10-04",
-             "priority": "A", "activity_key": "12345", "official_time_s": 4 * 3600 + 36 * 60 + 12, "measures": [CSS],
-             "goal_type": "event", "supports": [{"capability": "SAYS goal capability", "why": "SAYS goal why"}],
+             "priority": "A", "activity_key": "12345", "official_time_s": 4 * 3600 + 36 * 60 + 12,
+             "target_time_s": 4 * 3600 + 30 * 60, "measures": [CSS], "goal_type": "event",
+             "supports": [{"capability": "SAYS goal capability", "why": "SAYS goal why"}],
              "target": "SAYS goal target", "role": "SAYS goal role", "course": "SAYS goal course",
              "sources": "SAYS goal sources"},
     "phase": {"kind": "phase", "status": "set", "after_the_fact": True, "title": "SAYS phase title",
@@ -135,7 +136,7 @@ def test_every_field_of_every_kind_reaches_the_screen(full, kind):
     # The words of the fields that are no text: none reads as it is stored.
     assert _fields(entry).items() >= {
         "week": {"Hours": "8–9:30 h", "Written afterwards": "Yes"},
-        "goal": {"Priority": "A", "Official time": "4:36:12", "Written afterwards": "Yes",
+        "goal": {"Priority": "A", "Target time": "4:30:00", "Official time": "4:36:12", "Written afterwards": "Yes",
                  "Your coach builds": "SAYS goal capability: SAYS goal why"},
         "phase": {"Method (run)": "SAYS phase method run", "Method (all sports)": "SAYS phase method all"},
         "rule": {"Type": "Restriction", "Set by": "Clinician", "Sports": "Run, bike", "Review": "Tue 1 Dec",
