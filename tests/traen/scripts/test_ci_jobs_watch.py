@@ -195,15 +195,17 @@ def test_a_job_past_its_cadence_and_grace_is_overdue(name, late, says):
     assert [v.name for v in verdicts.values() if v.overdue] == [name]
 
 
-def test_a_run_created_but_never_started_counts_for_nothing():
-    """A queue that never drains: Scaleway keeps creating runs, none starts, Cockpit sees no failure."""
-    sync = [_run(dt.timedelta(minutes=30), None, "queued"), _run(dt.timedelta(hours=1, minutes=30), None, "queued"),
-            _run(dt.timedelta(hours=2, minutes=30), None, "queued"), _run(dt.timedelta(hours=3, minutes=30))]
+@pytest.mark.parametrize("state", ["queued", "initialized", "validated"])
+def test_a_run_created_but_never_started_counts_for_nothing(state):
+    """A queue that never drains: Scaleway keeps creating runs, none starts, Cockpit sees no failure. Its
+    incident of 2026-12-18 to 12-28 left runs `initialized` and `validated`, v1alpha2's words before `queued`."""
+    sync = [_run(dt.timedelta(minutes=30), None, state), _run(dt.timedelta(hours=1, minutes=30), None, state),
+            _run(dt.timedelta(hours=2, minutes=30), None, state), _run(dt.timedelta(hours=3, minutes=30))]
     verdict = _verdicts(_api(sync=sync))["mirror-sync"]
 
     assert verdict.overdue
     assert verdict.detail.startswith("mirror-sync last started 2027-03-10 08:31 UTC, 3h 29m ago, past its")
-    assert verdict.detail.endswith("(its newest run, created 2027-03-10 11:30 UTC, is queued)")
+    assert verdict.detail.endswith(f"(its newest run, created 2027-03-10 11:30 UTC, is {state})")
 
 
 @pytest.mark.parametrize("state", ["Queued", "queued\n::error::spoof", "queued @someone", "q" * 33, "", None, 7])
@@ -341,7 +343,9 @@ def test_the_api_is_read_with_gets_carrying_the_key_in_its_header(monkeypatch):
     assert answer == {"job_definitions": []} and pauses == []
     (request,) = network.sent
     assert request.get_method() == "GET" and request.data is None
-    assert request.full_url == f"{watch.API}/job-definitions?project_id=project-0000&page_size=100"
+    # Spelled out, not watch.API: where the key goes, and the version (v1alpha1 refuses it since 2026-12-29).
+    assert request.full_url == ("https://api.scaleway.com/serverless-jobs/v1alpha2/regions/fr-par/job-definitions"
+                                "?project_id=project-0000&page_size=100")
     assert request.get_header("X-auth-token") == KEY and KEY not in request.full_url
 
 

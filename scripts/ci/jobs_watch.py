@@ -44,7 +44,10 @@ import urllib.request
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
-API = "https://api.scaleway.com/serverless-jobs/v1alpha1/regions/fr-par"
+#: The Jobs API at v1alpha2, the version the deploy's `scw` and the Terraform provider call. Scaleway still
+#: serves v1alpha1, but from 2026-12-29 14:47 UTC it answered this key 403 there on every run, while both
+#: of those went on reading the same Jobs with it: the watch was blind for two days.
+API = "https://api.scaleway.com/serverless-jobs/v1alpha2/regions/fr-par"
 
 # Each watched Job, by name, and how far past its cadence its newest start may lag before it is
 # overdue. The names are infra/scaleway/jobs.tf's slot table: `job-schedule-lockstep` holds them
