@@ -1,7 +1,7 @@
 """The edges of a turn: a stop asked in another process, a turn another process settled, a stop while the turn waits
 at the ceiling or a data query waits its turn, a plain request refused as well, a request that fails mid-stream, an
 empty reply, a retried turn the sweep must not take for a lost one, a failed turn the nightly compaction must leave
-retryable, and the live stream's queue.
+retryable, a process that goes down mid-request, and the live stream's queue.
 """
 
 from __future__ import annotations
@@ -80,6 +80,19 @@ async def test_a_stop_asked_in_another_process_ends_the_turn_at_its_runners_next
     assert _turn(athlete).stop_requested
     await settle(here)
     assert (_turn(athlete).status, _kinds(athlete)) == ("stopped", ["athlete", "clock", "reply", "note"])
+
+
+async def test_a_process_that_goes_down_leaves_no_request_running(athlete, fake, make_runtime):
+    """The task that reads the stream ends with the turn: one left behind reads on, billed, until the process dies."""
+    before = asyncio.all_tasks()
+    fake.add(Hold())
+    runtime = make_runtime()
+    await runtime.send(athlete, "Hi")
+    await _streaming(runtime, athlete)
+    await runtime.close()
+    await asyncio.sleep(0)
+    assert len(fake.requests) == 1 and asyncio.all_tasks() <= before
+    assert _turn(athlete).status == "running"  # the next process takes it over
 
 
 async def test_a_turn_settled_elsewhere_is_left_as_it_is(athlete, fake, make_runtime):
