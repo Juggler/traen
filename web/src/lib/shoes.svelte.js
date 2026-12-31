@@ -10,7 +10,7 @@
 // while the page's payload does not yet carry the choice (the readers above), and is dropped the first time a
 // screen that shows the run sees a payload that carries it (`settleShoeWrites`): from then on the payload is
 // the run's, so a later change elsewhere (another device, a rewritten pick) shows.
-import { failureLine, fetchJson } from "./api.js";
+import { fetchJson, writeError } from "./api.js";
 import { interactions } from "./interactions.svelte.js";
 import { capitalised, count } from "./words.js";
 
@@ -196,20 +196,6 @@ export function shoeBody(fields) {
   const body = { name, shoe_type: fields.shoe_type, starting_km: starting, warn_at_km: warn };
   body.first_choice = !!fields.first_choice;
   return { body };
-}
-
-/**
- * The sentence of a write that did not land: the fields a 422 names, else a refusal's own sentence (a
- * 4xx whose detail is one), else what api.js's failureLine says (a 422 of the whole body, `loc`
- * `["body"]`, which names no field; a 5xx; no answer).
- */
-export function writeError(e) {
-  const detail = e?.data?.detail;
-  const named = (d) => (Array.isArray(d?.loc) && d.loc.length > 1 ? d.loc[d.loc.length - 1] : null);
-  const fields = Array.isArray(detail) ? detail.map(named).filter((f) => typeof f === "string") : [];
-  if (fields.length) return `Check ${fields.join(", ").replaceAll("_", " ")}.`;
-  const status = Number(e?.status);
-  return status >= 400 && status < 500 && typeof detail === "string" && detail ? detail : failureLine(e);
 }
 
 export const shoeWrites = $state({

@@ -114,7 +114,8 @@ FIELD_LABELS = {
     "said_on": "Said", "said_by": "Said by", "relayed": "Retold, not word for word", "quote": "The words",
     "window": "Applies", "declares": "Sets on your profile", "superseded_by": "Replaced by", "rests_on": "Rests on",
     "episode": "Injury or illness", "current_state": "State", "what_happened": "What happened",
-    "waits_on": "Waits on", "official_time_s": "Official time", "after_the_fact": "Written afterwards",
+    "waits_on": "Waits on", "official_time_s": "Official time", "target_time_s": "Target time",
+    "after_the_fact": "Written afterwards",
     "hypotheses": "Tests", "facts": "What you said", "lessons": "Learned", "deviations": "Went otherwise",
     "next": "Next time", "next_note": "How", "goal_type": "Type", "supports": "Your coach builds",
 }
@@ -206,7 +207,7 @@ class _Words:
         if isinstance(value, bool):
             return "Yes" if value else "No"
         if isinstance(value, int | float):
-            return clock_text(value, hours=True) if name == "official_time_s" else f"{value:g}"
+            return clock_text(value, hours=True) if name in ("official_time_s", "target_time_s") else f"{value:g}"
         text = str(value)
         if text in said:
             return said[text]

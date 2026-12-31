@@ -601,6 +601,14 @@ def test_hours_refuse_nan_and_infinity():
         _refused("week", hours={"min": value, "max": 9})
 
 
+def test_a_target_time_is_whole_seconds_on_an_event_alone():
+    """A goal's, planned or over: what the athlete aimed at stays beside the time they did."""
+    assert _item("goal", target_time_s=5_700).target_time_s == 5_700
+    assert _item("goal", status="done", target_time_s=5_700, official_time_s=5_712).target_time_s == 5_700
+    for value in (True, "5700", 5_700.0, 0, -60):
+        _refused("goal", target_time_s=value)
+
+
 def test_an_official_time_is_an_integer_not_a_boolean():
     _refused("goal", status="done", official_time_s=True)
     _refused("goal", status="done", official_time_s="2403")

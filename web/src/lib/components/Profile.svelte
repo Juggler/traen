@@ -1,29 +1,19 @@
 <script>
-  // The Profile's overview: what the athlete trains for, their body as it stands, their shoes, and their injuries and
-  // illnesses, a card each (DESIGN.md, principle 1). The payload is `ProfilePayload` (traen/pages/dashboard/profile.py).
-  // The body is Garmin's newest readings, the figures Stats leads with, or what the athlete said where nothing newer
-  // was measured; the thresholds are on Zones, beside the tables they set. A goal opens its entry in Memory, which
-  // holds the rest of it.
-  import Parts from "./Parts.svelte";
+  // The Profile's overview: what the athlete trains for (GoalsCard, where they change it), their body as it stands,
+  // their shoes, and their injuries and illnesses, a card each (DESIGN.md, principle 1). The payload is `ProfilePayload`
+  // (traen/pages/dashboard/profile.py). The body is Garmin's newest readings, the figures Stats leads with, or what the
+  // athlete said where nothing newer was measured; the thresholds are on Zones, beside the tables they set.
+  import GoalsCard from "./GoalsCard.svelte";
   import SectionHeader from "./SectionHeader.svelte";
   import ShoesCard from "./ShoesCard.svelte";
   import { spanLabel } from "../dates.js";
-  import { goalLine, measureParts, untilParts } from "../planScreen.js";
-  import { routeHash } from "../routes.js";
-  import { asLine, capitalised, count, withoutIds } from "../words.js";
+  import { capitalised, withoutIds } from "../words.js";
   let { profile, shoes = null, onzones = null } = $props();
   const uid = $props.id();
 
   // A day in the athlete's own form, as every screen writes one: "1 Jul" this year, "12 Mar 2025" before it (it read
   // "declared 2026-07-01" on each of five rows; the redesign's round 25).
   const day = (iso) => spanLabel(iso, iso, profile.today);
-
-  const goals = $derived(profile?.goals ?? []);
-  // How far off a race is: "23 weeks", "9 days", "Today"; nothing for one gone by, nor for a goal with no day.
-  function until(g) {
-    if (g.on === profile.today) return { value: "Today", unit: null };
-    return g.on ? untilParts(profile.today, g.on) : null;
-  }
 
   // Where the body's figures come from is said once, at the card's head; a row that differs from it says so itself.
   const body = $derived(profile?.body ?? []);
@@ -37,36 +27,6 @@
   const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
   const episodeDay = (value) => (!value ? "" : ISO_DAY.test(value) ? day(value) : capitalised(value));
 </script>
-
-{#snippet chevron()}
-  <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-{/snippet}
-
-<!-- A goal: its name, its day and how far off that is, then what the athlete aims at, or what the goal is for while
-     they have said no target, and where its measures stand. A race the season is built for leads with the weeks to it,
-     a key figure; the others say theirs in the text face. -->
-{#snippet goal(g)}
-  {@const left = until(g)}
-  <a class="goal" class:lead={g.priority === "A"} href={routeHash({ kind: "profile", sub: "memory", at: g.id })}>
-    <span class="gbody">
-      <span class="gtitle">{g.title}</span>
-      {#if left}
-        <span class="left tnum">{#if left.unit}<span class="sr">{"in "}</span>{/if}<span class="num">{left.value}</span>{#if left.unit}<span class="unit">{` ${left.unit}`}</span>{/if}</span>
-      {/if}
-      <span class="gwhen tnum"><Parts parts={goalLine(g)} /></span>
-      {#if g.target}
-        <span class="gsay clamp"><span class="lbl">Target</span>{` ${capitalised(withoutIds(g.target))}`}</span>
-      {:else if g.role}
-        <span class="gsay for clamp">{asLine(g.role)}</span>
-      {/if}
-      {#each g.measures as m, i (i)}
-        {@const parts = measureParts(m, day)}
-        <span class="gsay fig tnum"><span class="lbl">{parts.label}</span>{parts.figure ? ` ${parts.figure}` : ""}<span class="beside">{parts.beside}</span></span>
-      {/each}
-    </span>
-    {@render chevron()}
-  </a>
-{/snippet}
 
 <!-- An injury or illness: its site, its onset and its end (the last day with symptoms, D221) in the two
      columns named once at the section's head (D214), its type and state in words under the site, and
@@ -88,20 +48,7 @@
       <p class="serif empty">Your athlete profile is not set up yet.</p>
     {:else}
       <div class="col">
-        <section class="card" aria-labelledby="{uid}-goals">
-          <SectionHeader title="Goals" id="{uid}-goals" />
-          {#if goals.length}
-            <ul class="goals">
-              {#each goals as g (g.id)}<li>{@render goal(g)}</li>{/each}
-            </ul>
-          {:else if !profile.goals_unreadable}
-            <p class="hint">No goals yet. Tell your coach what you are training for.</p>
-          {/if}
-          {#if profile.thresholds_note}<p class="hint">{profile.thresholds_note}</p>{/if}
-          {#if profile.goals_unreadable}
-            <p class="hint">{count(profile.goals_unreadable, "goal")} could not be read and {profile.goals_unreadable === 1 ? "is" : "are"} left out.</p>
-          {/if}
-        </section>
+        <GoalsCard {profile} />
 
         {#if body.length || profile.you}
           <section class="card" aria-labelledby="{uid}-body">
@@ -172,36 +119,6 @@
   }
   .card { padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; }
   .hint { margin: var(--space-3) 0 0; font: 500 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
-
-  /* A goal's row, the whole of it the way to its entry: the title and how far off it is on one line, the rest under
-     the title, and the chevron at the row's middle. */
-  .goals { list-style: none; margin: 0 0 calc(-1 * var(--space-3)); padding: 0; }
-  .goals > li { padding: var(--space-1) 0; min-width: 0; }
-  .goals > li + li { border-top: 1px solid var(--divider); }
-  .goal { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; padding: var(--space-2) 0; color: inherit;
-          text-decoration: none; border-radius: var(--r-tag); }
-  .goal:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .gbody { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
-           gap: var(--space-1) var(--space-3); }
-  .gbody > * { grid-column: 1 / -1; min-width: 0; }
-  .gbody > .gtitle { grid-column: 1; font: 600 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
-  .goal:hover .gtitle { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  .lead .gbody > .gtitle { font-size: var(--fs-lead); font-weight: 700; }
-  .gbody > .left { grid-column: 2; justify-self: end; font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-  /* The `font` shorthand resets the tabular figures, so they come after it (as FigureBlock's do). */
-  .lead .num { font: var(--fw-figure) var(--fs-figure-sm)/1 var(--font-display); font-stretch: var(--display-stretch);
-               font-variant-numeric: tabular-nums; color: var(--ink-0); }
-  .gwhen { font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); }
-  /* The title leads and a figure is bold; the athlete's words are read, not shouted (a target may be a sentence). */
-  .gsay { font: 500 var(--fs-ui)/1.45 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
-  .gsay.fig { font-weight: 600; }
-  .gsay.for { font-weight: 400; color: var(--ink-1); }
-  .lbl { margin-right: var(--space-1); }
-  .lbl, .beside { font-weight: 500; font-size: var(--fs-small); color: var(--ink-2); }
-  /* A long text says its first lines (a screen reader hears it whole); the goal's entry says it all. */
-  .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-  .chev { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round;
-          stroke-linejoin: round; }
 
   /* The body's figures: one grid, each row on it (subgrid). A row's second line spans the label's column and the
      value's, ending under the value, so it never widens the value's column and squeezes the label. */

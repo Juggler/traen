@@ -25,6 +25,9 @@ calling surface (``traen.app.surface.write_channel``, ``mcp``), never a word of 
   ``materialize_completion``, whose callers are the dashboard's completion route and its swim-report
   job).
 
+A goal the athlete adds or changes on their Profile is not counted here: it is a revision of a plan item
+(``traen.coach.items.goal_edit``), so the brief token's item count moves with it, and the brief's changes name it.
+
 **Why the mark only grows.** :func:`note_input` appends one ``athlete_inputs`` row in the
 transaction that stores the input, as that writer's last write (the ``athlete-input-noted`` check
 holds each writer to calling it), so the two land or fail together, and :func:`input_mark` counts

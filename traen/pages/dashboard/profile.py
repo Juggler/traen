@@ -498,7 +498,7 @@ def build_profile_payload(
     goals = build_goals(session, as_of=as_of)
     return ProfilePayload(
         today=as_of,
-        goals=goals.rows, goals_unreadable=goals.unreadable, thresholds_note=goals.thresholds_note,
+        **dict(goals),
         body=body_rows(figures, declared),
         you=you_line(session.get(Athlete, current_athlete_id()), declared, as_of),
         zones=_zone_scales(anchors, per_kg=per_kg, unreadable=unreadable),

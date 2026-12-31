@@ -93,11 +93,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from traen.analytics.weight_measures import w_per_kg_text
+from traen.clock_text import clock_text
 from traen.db.coach_models import PlanRevision, PlanSession
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.second_opinion_models import OPINION_READER
 from traen.db.tool_call_models import ToolCall
-from traen.interactions.input_log import INPUT_SLACK, input_mark, inputs_since
+from traen.interactions.input_log import APP, INPUT_SLACK, input_mark, inputs_since
 from traen.plan import looks, opinions
 from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday, week_span
 from traen.plan.goal_progress import (
@@ -733,9 +734,10 @@ def check_in_lines(ctx: _Context) -> CheckInLines:
 
 def goals(ctx: _Context, *, short: bool = False) -> list[str]:
     """Every planned goal, the events by ``priority`` then day (``on``), then the ongoing ones by ``review_on``: its
-    header (``goal_type`` for an ongoing one), its texts and what its coach develops for it (``supports``), then each
-    of its ``measures``: an event's then (its latest stamp) and now, an ongoing goal's since it began
-    (:func:`_progress_lines`). ``short``: one line per goal."""
+    header (``goal_type`` for an ongoing one), its texts, an event's ``target_time_s`` as a clock time ("target: not
+    stated" left out beside one) and what its coach develops for it (``supports``), then each of its ``measures``: an
+    event's then (its latest stamp) and now, an ongoing goal's since it began (:func:`_progress_lines`). ``short``:
+    one line per goal."""
     lines: list[str] = []
     planned = ctx.of_kind("goal", open_only=True)
     events = sorted((e for e in planned if not e.item.ongoing), key=lambda e: (e.item.priority, e.item.on, e.id))
@@ -750,8 +752,10 @@ def goals(ctx: _Context, *, short: bool = False) -> list[str]:
             lines.append(_clip(header))
             continue
         lines.append(header)
+        time = clock_text(goal.target_time_s, hours=True) if goal.target_time_s is not None else None
+        target = goal.target if time is None or goal.target != NOT_STATED else None
         supports = [_text("supports", f"{_one_line(s.capability)}: {s.why}") for s in goal.supports]
-        lines += [t for t in (_text("target", goal.target), *supports, _text("role", goal.role),
+        lines += [t for t in (_text("target", target), _text("target time", time), *supports, _text("role", goal.role),
                               _text("course", goal.course), _text("sources", goal.sources)) if t is not None]
         lines += (_progress_lines if goal.ongoing else _measure_lines)(entry, ctx, goal.measures)
     return lines
@@ -1215,19 +1219,21 @@ def drift_loose_ends(ctx: _Context) -> list[str]:
 
 def last_changes(ctx: _Context) -> list[str]:
     """The last ten item changes, newest first, one row per item revision (a write of five items is
-    five rows): its day, write id, kind, a review's day (``on``), item id and the reason's first
-    120 characters."""
+    five rows): its day, write id, kind, a review's day (``on``), item id, "by the athlete" where they made it
+    in the app (a goal, on their Profile) and the reason's first 120 characters."""
     rows = ctx.session.execute(
         select(PlanItemRevision.write_id, PlanItemRevision.item_id, PlanItemRevision.reason, PlanItemRevision.ts,
-               PlanItem.kind)
+               PlanItemRevision.author, PlanItem.kind)
         .join(PlanItem, PlanItem.id == PlanItemRevision.item_id)
         .order_by(PlanItemRevision.ts.desc(), PlanItemRevision.item_id, PlanItemRevision.revision.desc())
         .limit(CHANGES_SHOWN)).all()
     out: list[str] = []
-    for write_id, item_id, reason, ts, kind in rows:
+    for write_id, item_id, reason, ts, author, kind in rows:
         entry = ctx.items.get(item_id)
         on = f" {entry.item.on.isoformat()}" if entry is not None and entry.kind == "review" else ""
-        out.append(_clip(f"{athlete_day(ts).isoformat()} {write_id} {kind}{on} {item_id} · {_one_line(reason)[:120]}"))
+        by = "by the athlete · " if author == APP else ""
+        out.append(_clip(
+            f"{athlete_day(ts).isoformat()} {write_id} {kind}{on} {item_id} · {by}{_one_line(reason)[:120]}"))
     return out
 
 
@@ -1415,7 +1421,10 @@ def _about(ctx: _Context, built: dt.datetime, caller: str | None) -> list[str]:
         lines.append(f"{said}: none recorded")
         return lines
     last = previous.called_at
-    writes = set(ctx.session.execute(select(PlanItemRevision.write_id).where(PlanItemRevision.ts > last)).scalars())
+    item_writes = ctx.session.execute(
+        select(PlanItemRevision.write_id, PlanItemRevision.author).where(PlanItemRevision.ts > last)).all()
+    writes = {write_id for write_id, _ in item_writes}
+    own = len({write_id for write_id, author in item_writes if author == APP})
     # The text pre-filter on ``plan_revisions.ts`` (a day's prefix, then the exact instant in Python)
     # holds because every writer stores ``ts`` as UTC ISO text (``traen.timezone.utc_stamp``:
     # ``datetime.now(timezone.utc).isoformat()``); another zone or form would be compared wrongly.
@@ -1423,7 +1432,8 @@ def _about(ctx: _Context, built: dt.datetime, caller: str | None) -> list[str]:
             PlanRevision.write_id.is_not(None), PlanRevision.ts >= last.date().isoformat())).all():
         if _instant(ts) > last:
             writes.add(write_id)
-    lines.append(f"{said}: {last.strftime('%Y-%m-%dT%H:%MZ')} · plan writes since: {len(writes)}")
+    lines.append(f"{said}: {last.strftime('%Y-%m-%dT%H:%MZ')} · plan writes since: {len(writes)}"
+                 + (f", {own} by the athlete in the app" if own else ""))
     lines.append(_input_line(inputs_since(ctx.session, _input_window(last, previous.duration_ms))))
     return lines
 

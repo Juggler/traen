@@ -1446,14 +1446,65 @@ class GoalView(BaseModel):
     review_on: date | None = None
 
 
-class ProfileGoal(GoalView):
-    """An open goal on the Profile: what the athlete aims at, what it is for, and where its measures stand."""
+class GoalWas(BaseModel):
+    """What one of the athlete's fields said before the goal's last change; ``text`` None where it said nothing."""
 
+    model_config = ConfigDict(extra="forbid")
+    label: str                   # "Day" · "Target time"
+    text: str | None = None      # "Sat 12 Jun 2027" · "5:10:00"
+
+
+class GoalTouch(BaseModel):
+    """The last change of what is the athlete's own in a goal, by whoever made it (``traen.plan.goal_own``), or the
+    goal's first writing when nothing was changed since (``added``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    by: str                      # "You" · "Your Claude"
+    on: date
+    added: bool = False
+    was: list[GoalWas] = Field(default_factory=list)
+    #: Whether the athlete can take it back (``POST /api/goals/{id}/undo``).
+    undo: bool = False
+
+
+class ProfileGoal(GoalView):
+    """An open goal on the Profile: what the athlete aims at, who changed that last, what the goal is for and where
+    its measures stand. The athlete edits their part of it there (``traen.coach.items.goal_edit``)."""
+
+    #: The revision shown, which a change of the goal names.
+    revision: int
     #: In the plan's words; None while the athlete has stated none.
     target: str | None = None
+    target_time_s: int | None = None
+    #: The A race a B or C race lies before: the first one on or after its day. None after the last A race.
+    leads_to: str | None = None
+    touched: GoalTouch | None = None
     #: What the goal is for in the season; None where the plan states nothing.
     role: str | None = None
     measures: list[MeasureView] = Field(default_factory=list)
+
+
+class DroppedGoal(GoalView):
+    """A goal that was dropped and can still be brought back: a race whose day has not passed, or an ongoing goal."""
+
+    revision: int
+    #: Who dropped it, and when.
+    by: str
+    dropped_on: date
+
+
+class ProfileGoals(BaseModel):
+    """The Profile's goals (``traen.pages.dashboard.goals``): on the page, and as the answer to a change of one
+    (``traen.app.goals_api``), so the screen shows the goals as they stand after it."""
+
+    model_config = ConfigDict(extra="forbid")
+    #: Each A race by day, after it the races that lead to it, then the other races and the ongoing goals.
+    goals: list[ProfileGoal] = Field(default_factory=list)
+    dropped: list[DroppedGoal] = Field(default_factory=list)
+    #: Open goals whose content no longer parses, so left out of ``goals``.
+    goals_unreadable: int = 0
+    #: Said when a goal names a threshold and today's could not be read (``_text.THRESHOLDS_UNREADABLE``).
+    thresholds_note: str | None = None
 
 
 # ─── Profile view (the Overview and Zones tabs) ──────────────────────────────
@@ -1550,18 +1601,12 @@ class ProfileInjury(BaseModel):
     note: str | None = None
 
 
-class ProfilePayload(BaseModel):
+class ProfilePayload(ProfileGoals):
     """The athlete's own page (``traen.pages.dashboard.profile``): the goals, the body, the injuries and
     illnesses, and the Zones tab's tables with the thresholds they are computed from."""
 
-    model_config = ConfigDict(extra="forbid")
     #: The athlete's day, which "Today" and the weeks to a race are said from.
     today: date
-    goals: list[ProfileGoal] = Field(default_factory=list)
-    #: Open goals whose content no longer parses, so left out of ``goals``.
-    goals_unreadable: int = 0
-    #: Said when a goal names a threshold and today's could not be read (``_text.THRESHOLDS_UNREADABLE``).
-    thresholds_note: str | None = None
     body: list[ProfileBodyRow] = Field(default_factory=list)
     you: str | None = None       # "Female, 37 years, 180 cm"
     zones: list[ProfileZoneScale] = Field(default_factory=list)

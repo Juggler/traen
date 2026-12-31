@@ -48,6 +48,7 @@ def _window(count: int) -> dict:
 TOO_MUCH = {
     "official-time": _goal(status="done", official_time_s=30 * 86_400 + 1),
     "official-time-huge": _goal(status="done", official_time_s=10 ** 400),
+    "target-time": _goal(target_time_s=30 * 86_400 + 1),
     "hours": {**MINIMAL["week"], "hours": {"min": 1, "max": 169}},
     "rule-sports": _rule(sports=["run"] * 6),
     "closed-sports": {**MINIMAL["fact"], "window": _window(6)},
@@ -74,6 +75,7 @@ def test_a_value_past_its_bound_is_format(content):
 
 AT_THE_BOUND = {
     "official-time": _goal(status="done", official_time_s=30 * 86_400),
+    "target-time": _goal(target_time_s=30 * 86_400),
     "hours": {**MINIMAL["week"], "hours": {"min": 1, "max": 168}},
     "rule-sports": _rule(sports=["run", "bike", "swim", "strength", "other"]),
     "closed-sports": {**MINIMAL["fact"], "window": _window(5)},

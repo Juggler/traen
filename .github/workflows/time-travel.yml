@@ -148,6 +148,7 @@ jobs:
             --deselect tests/traen/test_plan_match_week_lock.py::test_a_log_record_or_delete_tool_that_waits_out_its_bound_answers_busy \
             --deselect tests/traen/test_plan_match_week_lock.py::test_a_tick_or_report_that_waits_out_its_bound_answers_503 \
             --deselect tests/traen/app/test_rest_swim_report.py::test_a_confirm_that_waits_out_its_bound_for_the_week_answers_503 \
+            --deselect tests/traen/app/test_rest_goals.py::test_a_goals_write_that_waits_out_its_bound_answers_503 \
             -n auto --timeout=300 \
             2>&1 | tee pytest.log
 

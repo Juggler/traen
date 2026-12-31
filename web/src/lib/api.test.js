@@ -8,6 +8,7 @@ import {
   apiFetch,
   fetchJson,
   setUnauthorizedHandler,
+  writeError,
 } from "./api.js";
 
 const ok = (status = 200) => new Response("{}", { status });
@@ -260,5 +261,27 @@ describe("a write's 2xx is its acknowledgement, whole body or not", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     controller.abort();
     await expect(pending).rejects.toHaveProperty("name", "AbortError");
+  });
+});
+
+describe("the sentence of a write that did not land", () => {
+  it("reads a refusal's sentence, and a 422's fields", () => {
+    const retired = "That shoe is retired: bring it back before you plan a run in it.";
+    expect(writeError(new HttpError(409, { detail: retired }))).toBe(retired);
+    expect(writeError(new HttpError(422, { detail: [{ loc: ["body", "warn_at_km"], msg: "x" }] }))).toBe("Check warn at km.");
+  });
+
+  it("names no field for a 422 of the whole body, never \"Check body.\": the character it cannot save, else a refusal", () => {
+    const unstorable = new HttpError(422, { detail: [{ loc: ["body"], msg: "Value error, anything" }], code: "UNSTORABLE" });
+    expect(writeError(unstorable)).toBe("The text holds a character that can’t be saved. Retype it and try again.");
+    // The words alone say nothing: only the code tells the character apart.
+    const other = new HttpError(422, { detail: [{ loc: ["body"], msg: "Value error, it cannot be stored" }],
+      code: "INVALID_REQUEST" });
+    expect(writeError(other)).toBe("The server refused this request.");
+  });
+
+  it("blames a 5xx or a lost connection as LoadError does, never in the error's own words", () => {
+    expect(writeError(new HttpError(500, {}))).toBe("The server didn’t answer as it should. Try again in a moment.");
+    expect(writeError(new TypeError("Failed to fetch"))).toBe("Check your connection and try again.");
   });
 });
