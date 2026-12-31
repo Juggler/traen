@@ -326,6 +326,10 @@ class AnthropicChatDriver:
         waiter = asyncio.ensure_future(stop.wait())
         try:
             done, _ = await asyncio.wait({reader, waiter}, return_when=asyncio.FIRST_COMPLETED)
+        except asyncio.CancelledError:  # the caller itself is ended (a deploy): the request is not left running
+            reader.cancel()
+            await asyncio.gather(reader, return_exceptions=True)
+            raise
         finally:
             waiter.cancel()
         if reader not in done:

@@ -283,7 +283,9 @@ reads like the chat apps the athlete already knows (the owner asked for Claude's
 - **Work in progress.** Until its first word the answer is a line: "Thinking", then the coach's latest
   note in its place, a glint passing over the letters. Each tool the coach calls is a line in the
   answer: its label glinting while it runs, then a tick, or a mark of its own (and "failed" to a screen
-  reader). Two calls or more in a row fold to "Used 3 tools", opened by a tap. The words stream in
+  reader). Two calls or more in a row fold to "Used 3 tools", opened by a tap. A subagent the coach hands
+  research to is a line of its own, "Research: Drift on long runs", never folded among others: a tap opens
+  "What the coach asked" and, once it is in, "Report", or "No report came back." The words stream in
   behind a caret.
 - **The composer.** A rounded box that grows from one line to eight, then scrolls; "Message the coach".
   The round button is Send (an up arrow) and, while the coach works, Stop (a square): the box stays

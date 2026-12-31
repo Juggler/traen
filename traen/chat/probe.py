@@ -1,13 +1,14 @@
-"""``traen chat probe``: one synthetic turn, one compaction, one check of a weekly review and one second opinion's first
-request sent to the real API, to show it takes the coach's requests as this release writes them.
+"""``traen chat probe``: one synthetic turn, one compaction, one check of a weekly review, one second opinion's first
+request and one subagent's sent to the real API, to show it takes the coach's requests as this release writes them.
 
 No athlete data and no database: the release's own system prompt without a name, the published tool definitions (built
 for a placeholder subject; no tool runs) and the PubMed ones, and a two-message conversation that says it is a test.
 The check is one request as a real one starts (``traen.chat.check.check_request``), over a made-up review that claims
-nothing; the second opinion likewise (``traen.opinion.reader``). Nothing is stored and the ledger is not written: the
-events are collected here and the cost printed, with each request's form, stop reason and token counts. A refused
-full-form request is retried in the plain form (as a turn does), and a compaction refused on a prefix ending on the
-coach's reply is retried trimmed (as a compaction does), so the printout says which shapes the API took.
+nothing; the second opinion (``traen.opinion.reader``) and the subagent (``traen.chat.subagent``) likewise. Nothing is
+stored and the ledger is not written: the events are collected here and the cost printed, with each request's form,
+stop reason and token counts. A refused full-form request is retried in the plain form (as a turn does), and a
+compaction refused on a prefix ending on the coach's reply is retried trimmed (as a compaction does), so the printout
+says which shapes the API took.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Any
 
-from traen.chat import check, compaction, reading
+from traen.chat import check, compaction, pubmed, reading, subagent
 from traen.chat.clock import clock_line
 from traen.chat.request import FULL, PLAIN, compaction_request, turn_request
 from traen.chat.tools import CoachTools
@@ -45,6 +46,10 @@ PROBE_OPINION = """\
 This is a connection test from traen's developer: there is no decision to look at.
 
 Call no tool, and answer with every text and list empty."""
+PROBE_BRIEF = """\
+This is a connection test from traen's developer: there is nothing to look into.
+
+Call no tool, and answer with one short sentence."""
 
 
 async def _ignore(_event: dict[str, Any]) -> None:
@@ -78,9 +83,9 @@ async def run(settings: TraenSettings, *, client: Any = None) -> list[str]:
         CoachMessage(seq=2, role="system", kind="clock",
                      content=clock_line(None, now=now, zone=dt.timezone.utc, zone_name="UTC", previous=None)),
     ]
-    pubmed = sum(1 for d in definitions if d["name"].startswith("pubmed_"))
+    listed = [d for d in definitions if d["name"].startswith(pubmed.PREFIX)]
     lines = [f"release {config.release[:12]}: {config.model} at {config.effort}; system prompt "
-             f"{len(config.system):,} chars; {len(definitions)} tools ({pubmed} PubMed)"]
+             f"{len(config.system):,} chars; {len(definitions)} tools ({len(listed)} PubMed)"]
 
     form, reply = FULL, None
     for form in (FULL, PLAIN):
@@ -117,15 +122,17 @@ async def run(settings: TraenSettings, *, client: Any = None) -> list[str]:
                          f"{'a compaction block' if block else 'no compaction block'}"
                          f"{f' ({len(summary):,} chars)' if summary else ''}; {_usage(result)}")
             break
-    async def one(name: str, request: dict[str, Any], read: Callable[[Any], Any]) -> str:
-        """A reader's request, sent once: how it ended, and whether its answer was one that reader could use."""
+    async def one(name: str, request: dict[str, Any], read: Callable[[Any], Any], *,
+                  said: tuple[str, str] = ("the JSON validated", "no valid JSON")) -> str:
+        """A reader's request, sent once: how it ended, and whether its answer was one that reader could use (what
+        ``said`` words, yes and no)."""
         try:
             result = await tracked_chat(consumer="coach:probe", subject=PROBE_SUBJECT, model_ref=config.model,
                                         effort=config.effort, request=request, on_event=_ignore, stop=asyncio.Event(),
                                         client=client, ledger_writer=ledger)
         except ChatCallFailed as exc:
             return f"{name}: failed ({exc.code}, HTTP {exc.status})"
-        usable = "no valid JSON" if isinstance(read(result), str) else "the JSON validated"
+        usable = said[isinstance(read(result), str)]
         return f"{name}: {result.stop_reason}; {usable}; {_usage(result)}"
 
     lines.append(await one("review check", check.check_request(
@@ -135,6 +142,10 @@ async def run(settings: TraenSettings, *, client: Any = None) -> list[str]:
         reader.shape(), reader.tools(PROBE_SUBJECT, set()),
         [{"role": "user", "content": [{"type": "text", "text": PROBE_OPINION}]}],
         effort=config.effort, max_tokens=2_000), partial(reading.read_answer, model=report.Answer)))
+    lines.append(await one("subagent", reading.request(
+        subagent.shape(), subagent.tools(PROBE_SUBJECT, listed=listed, pubmed_url=settings.coach_pubmed_url),
+        [{"role": "user", "content": [{"type": "text", "text": PROBE_BRIEF}]}],
+        effort=config.effort, max_tokens=2_000), reading.read_words, said=("a report", "no report")))
     cost = sum(e.cost_usd or 0 for e in collected)
     lines.append(f"cost: {cost:.4f} USD over {len(collected)} priced requests (not written to the ledger)")
     return lines

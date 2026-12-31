@@ -9,11 +9,12 @@ the athlete's. A look says what it was ``about``, in the athlete's words, and wh
 away, since nothing changed, nothing is asked and nobody waited for it. A look that failed and changed nothing is not
 shown at all, nor its turn (``hidden``): its events are looked at again. A coach message is one turn's answer, gathered
 from every reply of the turn in order: its text blocks as ``text`` parts and its tool calls as ``tool`` parts
-(``name``, ``label`` and ``status``: ``running``, ``done`` or ``error``, from the call's result). Its id is
+(``name``, ``label`` and ``status``: ``running``, ``done`` or ``error``, from the call's result; a subagent's also the
+coach's ``brief`` and the ``report``, :func:`tool_part`). Its id is
 ``reply-<turn id>``, its seq the seq of the turn's last stored reply, and its state the turn's: ``streaming`` while the
-turn runs (no seq then, so it sorts last), else ``complete``, ``failed`` or ``stopped``. Thinking, tool results, clock
-lines and traen's own notes are not shown. A page is a run of opening messages (the athlete's and those traen sent),
-each with its answer (:func:`page`).
+turn runs (no seq then, so it sorts last), else ``complete``, ``failed`` or ``stopped``. Thinking, any other tool's
+result, clock lines and traen's own notes are not shown. A page is a run of opening messages (the athlete's and those
+traen sent), each with its answer (:func:`page`).
 """
 
 from __future__ import annotations
@@ -22,11 +23,12 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from traen.chat import store
-from traen.chat.tools import label
+from traen.chat.tools import SUBAGENT_TOOL, RunSubagent, label
 from traen.coach.events import WORD_KINDS
 from traen.db.coach_chat_models import (
     ACTIVE_TURN_STATUSES,
@@ -95,14 +97,31 @@ def opening_message(row: CoachMessage, turn_id: uuid.UUID | None, *, look: Coach
     return shown
 
 
+def tool_part(call: dict[str, Any], status: str, result: str | None = None) -> dict[str, Any]:
+    """One tool call as the screen draws it. A subagent's (``traen.chat.subagent``) is named by what it looks into, and
+    holds what the coach asked of it and, once it has reported, the report: the athlete can open both. While the coach
+    still writes the call, and where its arguments did not validate, it is a call like any other."""
+    name = call.get("name") or ""
+    part = {"type": "tool", "id": call.get("id"), "name": name, "label": label(name), "status": status}
+    if name == SUBAGENT_TOOL:
+        try:
+            asked = RunSubagent.model_validate(call.get("input"))
+        except ValidationError:
+            return part
+        part |= {"label": f"{label(name)}: {asked.title}", "brief": asked.brief}
+        if status == "done":
+            part["report"] = result
+    return part
+
+
 def reply_parts(rows: list[CoachMessage], *, active: bool) -> list[dict[str, Any]]:
     """A turn's parts in order, from its stored replies and the results of their calls."""
-    results: dict[str, bool] = {}
+    results: dict[str, dict[str, Any]] = {}
     for row in rows:
         if row.kind == "results" and isinstance(row.content, list):
             for block in row.content:
                 if isinstance(block, dict) and block.get("type") == "tool_result":
-                    results[block.get("tool_use_id")] = bool(block.get("is_error"))
+                    results[block.get("tool_use_id")] = block
     parts: list[dict[str, Any]] = []
     for row in rows:
         if row.kind != "reply" or not isinstance(row.content, list):
@@ -113,13 +132,11 @@ def reply_parts(rows: list[CoachMessage], *, active: bool) -> list[dict[str, Any
             if block.get("type") == "text" and block.get("text"):
                 parts.append({"type": "text", "text": block["text"]})
             elif block.get("type") == "tool_use":
-                call_id = block.get("id")
-                if call_id in results:
-                    status = "error" if results[call_id] else "done"
+                result = results.get(block.get("id"))
+                if result is None:
+                    parts.append(tool_part(block, "running" if active else "error"))
                 else:
-                    status = "running" if active else "error"
-                parts.append({"type": "tool", "id": call_id, "name": block.get("name"),
-                              "label": label(block.get("name") or ""), "status": status})
+                    parts.append(tool_part(block, "error" if result.get("is_error") else "done", result["content"]))
     return parts
 
 

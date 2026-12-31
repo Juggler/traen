@@ -106,6 +106,30 @@ def test_status_says_how_often_the_evidence_was_read_and_whether_before_the_plan
     assert "evidence, the last 28 days: 3 themes read; 1 of the 3 turns that changed the plan read one first" in output
 
 
+def test_status_says_what_the_subagents_were_used_for_and_what_they_cost():
+    """The coach's runs by outcome, and the subagents' own calls by tool; nothing is said where none ran."""
+    with use_athlete(DEFAULT_ATHLETE_ID), open_session() as s:
+        store.locked_thread(s, create=True, cap=60.0)
+    assert "subagents" not in runner.invoke(app, ["chat", "status"]).output
+    now = dt.datetime.now(dt.timezone.utc)
+    recent, old = (now.replace(tzinfo=None) - dt.timedelta(days=days) for days in (3, 40))
+    for at, tool, more in (
+        (recent, "run_subagent", {}), (recent, "run_subagent", {"outcome": "error"}), (old, "run_subagent", {}),
+        (recent, "query_training_data", {"caller": "subagent"}), (recent, "query_training_data", {"caller": "coach"}),
+        *[(recent, "pubmed_search_articles", {"caller": "subagent"})] * 2,
+    ):
+        _call(at, tool, **more)
+    with use_athlete(DEFAULT_ATHLETE_ID), open_session() as s:
+        s.add_all(LLMCostEvent(id=f"ce_{secrets.token_hex(8)}", consumer=consumer, provider="anthropic",
+                               occurred_at=(now - dt.timedelta(days=days)).isoformat(), model="a-made-up-model",
+                               cost_usd=cost, cost_source="priced")
+                  for days, consumer, cost in ((3, "coach:subagent", 1.25), (3, "coach:turn", 9.0),
+                                               (40, "coach:subagent", 5.0)))
+    output = runner.invoke(app, ["chat", "status"]).output
+    assert ("subagents, the last 28 days: 2 runs (error 1, ok 1), 1.25 USD, the longest 0.0 min\n"
+            "  they called: pubmed_search_articles 2, query_training_data 1\n") in output
+
+
 def test_cap_sets_and_lifts_the_monthly_budget():
     result = runner.invoke(app, ["chat", "cap", "--usd", "25"])
     assert (result.exit_code, result.output.strip()) == (0, "cap: 25.00 USD a month")

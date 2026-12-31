@@ -4,8 +4,9 @@ Thin, like every command module: parse, call ``traen.chat.admin`` or ``traen.cha
 reads one athlete's chat as counts on the read-only role; ``cap`` sets their monthly cap, ``review`` switches
 their weekly review and ``looks`` the looks between two reviews on or off (each ``--write`` on production);
 ``reprice`` prices their coach ledger rows again from the usage each stored and with ``--write`` corrects those
-that differ; ``probe`` sends one synthetic turn, one compaction and one check of a weekly review to the real API,
-no athlete and no database. No command writes or reads a message's words.
+that differ; ``probe`` sends one synthetic turn, one compaction and one request of each reader (the check of a
+weekly review, the second opinion, the subagent) to the real API, no athlete and no database. No command writes or
+reads a message's words.
 """
 
 from __future__ import annotations
@@ -103,9 +104,9 @@ def reprice(
 
 @chat_app.command("probe")
 def probe() -> None:
-    """Send one synthetic turn, one compaction and one check of a weekly review to the real API with this release's
-    prompts and tools, and print what it took: each request's form, stop reason, tokens and the cost (not written
-    to the ledger)."""
+    """Send one synthetic turn, one compaction and one request of each reader (the check of a weekly review, the second
+    opinion, the subagent) to the real API with this release's prompts and tools, and print what it took: each
+    request's form, stop reason, tokens and the cost (not written to the ledger)."""
     import asyncio
 
     from traen.chat import probe as chat_probe

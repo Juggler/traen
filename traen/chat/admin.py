@@ -3,9 +3,9 @@ counts, its cap, its two switches, and its ledger rows priced again.
 
 Counts and structure only, from the columns the read-only role may read (``traen.db.readonly_grants``): the
 thread's cap and this month's spend, the epochs (number, kind, model, the release's digest), the messages by
-kind, the turns by status, the latest reply's context size, how often the evidence reviews were read, the latest
-checks of a weekly review, the looks between reviews, the coach's wake-ups and the latest second opinions. Never a
-message's words.
+kind, the turns by status, the latest reply's context size, how often the evidence reviews were read, the subagents
+and what they called, the latest checks of a weekly review, the looks between reviews, the coach's wake-ups and the
+latest second opinions. Never a message's words.
 """
 
 from __future__ import annotations
@@ -21,7 +21,9 @@ from traen.app import tools as app_tools
 from traen.chat import cap, store
 from traen.chat.check import PLAN_WRITES
 from traen.chat.request import context_tokens
-from traen.chat.tools import COACH_CALLER
+from traen.chat.subagent import CONSUMER as SUBAGENT_CONSUMER
+from traen.chat.subagent import EVIDENCE_TOOL, SUBAGENT_CALLER
+from traen.chat.tools import COACH_CALLER, SUBAGENT_TOOL
 from traen.coach.events import EVENT_KINDS
 from traen.db.coach_chat_models import CoachEpoch, CoachLook, CoachMessage, CoachThread, CoachTurn, CoachWakeUp
 from traen.db.cost_models import LLMCostEvent
@@ -31,9 +33,9 @@ from traen.timezone import athlete_day, athlete_local, naive_utc
 
 #: How many checked reviews ``status`` lists.
 CHECKS_SHOWN = 8
-#: The tool that reads a theme of the evidence reviews, and the days ``status`` counts its reads over.
-EVIDENCE_TOOL = "read_training_evidence"
+#: The days ``status`` counts the reads of the evidence reviews, and the subagents, over.
 EVIDENCE_DAYS = 28
+SUBAGENT_DAYS = 28
 #: The days ``status`` counts the looks between reviews and the wake-ups over.
 LOOK_DAYS = 28
 #: The consumer a turn's requests are priced under (``traen.chat.runtime``).
@@ -77,7 +79,7 @@ def status_lines(s: Session, *, now: dt.datetime) -> list[str]:
         read, total = int(usage.get("cache_read_tokens") or 0), context_tokens(usage)
         share = f", {read / total:.0%} read from the cache" if total else ""
         lines.append(f"latest reply: context {total:,} tokens{share}")
-    lines.append(_evidence_line(s, thread, now=now))
+    lines += [_evidence_line(s, thread, now=now), *_subagent_lines(s, now=now)]
     return [*lines, *_check_lines(s, thread, now=now), *_look_lines(s, now=now), *_wake_up_lines(s, now=now),
             *opinions.status_lines(s)]
 
@@ -106,6 +108,27 @@ def _evidence_line(s: Session, thread: CoachThread, *, now: dt.datetime) -> str:
     reads = sum(tool == EVIDENCE_TOOL for tool, _ in calls)
     return (f"evidence, the last {EVIDENCE_DAYS} days: {_counted(reads, 'theme')} read; "
             f"{informed} of the {_counted(changed, 'turn')} that changed the plan read one first")
+
+
+def _subagent_lines(s: Session, *, now: dt.datetime) -> list[str]:
+    """The subagents the coach started (``traen.chat.subagent``): how each run ended, what they cost and the longest,
+    then the tools they called, most used first. What the owner judges them by: whether the coach uses them, and
+    whether for the athlete's recordings or for the literature. Which question is not known: the call record keeps no
+    argument."""
+    since = now - dt.timedelta(days=SUBAGENT_DAYS)
+    runs = s.execute(select(ToolCall.outcome, ToolCall.duration_ms).where(
+        ToolCall.caller == COACH_CALLER, ToolCall.tool == SUBAGENT_TOOL, ToolCall.called_at >= naive_utc(since))).all()
+    if not runs:
+        return []
+    spent = s.execute(select(func.coalesce(func.sum(LLMCostEvent.cost_usd), 0.0)).where(
+        LLMCostEvent.consumer == SUBAGENT_CONSUMER, LLMCostEvent.occurred_at >= since.isoformat())).scalar_one()
+    called = Counter(s.execute(select(ToolCall.tool).where(
+        ToolCall.caller == SUBAGENT_CALLER, ToolCall.called_at >= naive_utc(since))).scalars())
+    line = (f"subagents, the last {SUBAGENT_DAYS} days: {_counted(len(runs), 'run')} "
+            f"({_by(Counter(run.outcome for run in runs))}), {spent:.2f} USD, the longest "
+            f"{max(run.duration_ms for run in runs) / 60_000:.1f} min")
+    return [line, *(["  they called: " + ", ".join(f"{tool} {n}" for tool, n in called.most_common())]
+                    if called else [])]
 
 
 def _check_lines(s: Session, thread: CoachThread, *, now: dt.datetime) -> list[str]:

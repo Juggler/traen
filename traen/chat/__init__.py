@@ -3,7 +3,7 @@
 The athlete talks to their coach on the Coach screen; the coach reads their training and writes their plan
 through traen's published tools, as the athlete's own Claude does through the plugin, and the two coaches
 share the plan (each write is labelled with who made it: ``coach`` here, ``mcp`` there). The chat is traen's
-third model call, the check of its weekly review the fourth. Its rules, each said once, here:
+third model call, its subagent the fourth and the check of its weekly review the fifth. Its rules, each said once, here:
 
 - **One thread per athlete, stored whole** (``traen/db/coach_chat_models.py``). Every Messages API message is
   kept verbatim and append-only, because a thinking block is valid only after the exact history that
@@ -35,10 +35,13 @@ third model call, the check of its weekly review the fourth. Its rules, each sai
   thread, with its date, so nothing the athlete said is lost to a summary.
 - **Tools**: the 35 published traen tools, called in process as the athlete (``caller="coach"``, same gates
   and row-level security), the two chat tools, ``read_training_evidence`` (the plugin's evidence skill),
-  ``wake_ups``, ``close_look`` (how a look ends), and PubMed, which traen proxies (``pubmed``).
-- **Cost**: every request is one ``llm_cost_events`` row (consumer ``coach:turn``, ``coach:compact`` or
-  ``coach:check``); a thread's ``monthly_cap_usd`` bounds a calendar month's spend (``cap``), the second opinions'
-  (``traen.opinion``, consumer ``coach:opinion``) included.
+  ``run_subagent``, ``wake_ups``, ``close_look`` (how a look ends), and PubMed, which traen proxies (``pubmed``).
+- **A subagent** (``subagent``): work that reads much and answers little (a deep look into the athlete's recordings, a
+  question to PubMed) the coach can hand to a fresh model that only reads. It waits for the report inside its own
+  turn, and what the subagent read never enters the conversation.
+- **Cost**: every request is one ``llm_cost_events`` row (consumer ``coach:turn``, ``coach:compact``,
+  ``coach:subagent`` or ``coach:check``); a thread's ``monthly_cap_usd`` bounds a calendar month's spend (``cap``),
+  the second opinions' (``traen.opinion``, consumer ``coach:opinion``) included.
 
 What the athlete sees comes from ``display``; the web routes are ``traen.app.coach_api``; the process-level
 runner (adoption at boot, the sweep: nightly compaction, the weekly review and its check, a look) is ``runtime``.

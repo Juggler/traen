@@ -45,11 +45,11 @@ import structlog
 from sqlalchemy import select, update
 
 from traen.app.surface import use_given_up
-from traen.chat import cap, check, compaction, display, looks, review, store
+from traen.chat import cap, check, compaction, display, looks, review, store, subagent
 from traen.chat.clock import clock_line
 from traen.chat.hub import Hub, LiveReply
 from traen.chat.request import FULL, PLAIN, compaction_request, context_tokens, turn_request
-from traen.chat.tools import CoachTools, label
+from traen.chat.tools import SUBAGENT_TOOL, CoachTools
 from traen.config import TraenSettings, get_settings
 from traen.db.coach_chat_models import SCHEDULED_KINDS, TURN_START_KINDS, CoachMessage, CoachThread, CoachTurn
 from traen.db.context import use_athlete
@@ -425,8 +425,10 @@ class ChatRuntime:
         """Rounds until the turn ends: its status, error code, and the unsaved text a stop leaves. An empty reply
         is not stored, and its request is sent once more in the turn (the module docstring)."""
         thread_id = await self._db(athlete_id, lambda s: store.thread_of(s).id)
+        subagents = subagent.Subagents(athlete_id=athlete_id, subject=subject, settings=self.settings,
+                                       client=self.client, stop=stop)
         tools = CoachTools(athlete_id=athlete_id, subject=subject, thread_id=thread_id,
-                           pubmed_url=self.settings.coach_pubmed_url)
+                           pubmed_url=self.settings.coach_pubmed_url, subagent=subagents.run)
         sent_again = False
         for _ in range(MAX_ROUNDS):
             if stop.is_set():
@@ -446,6 +448,8 @@ class ChatRuntime:
             last = rows[-1] if rows else None
             calls = store.unanswered_tool_uses(last) if last is not None and last.kind == "reply" else []
             if calls:
+                if not live.parts:  # a turn taken over: what it had written stands on the screen while its calls run
+                    live.reset(parts)
                 await self._run_tools(athlete_id, turn_id, tools, calls, live, stop,
                                       run=last.stop_reason == "tool_use")
                 continue
@@ -499,12 +503,8 @@ class ChatRuntime:
                 elif event["block"] == "tool_use":
                     at = len(live.parts)
                     live.blocks[event["index"]] = at
-                    part = {"type": "tool", "id": event.get("id"), "name": event.get("name"),
-                            "label": label(event.get("name") or ""), "status": "running"}
-                    live.parts.append(part)
-                    self.hub.publish(athlete_id, "tool", {"message_id": live.message_id, "turn_id": str(live.turn_id),
-                                                          "part_index": at, **{k: part[k] for k in
-                                                                               ("name", "label", "status")}})
+                    live.parts.append(display.tool_part({"id": event.get("id"), "name": event.get("name")}, "running"))
+                    self._show_call(athlete_id, live, at)
             elif kind == "text":
                 at = live.blocks.get(event["index"])
                 if at is None:
@@ -535,14 +535,25 @@ class ChatRuntime:
             return result
         raise ChatCallFailed("refused_request")
 
+    def _show_call(self, athlete_id: uuid.UUID, live: LiveReply, at: int) -> None:
+        """Tell the listening screens how the tool call at part ``at`` stands."""
+        part = {k: v for k, v in live.parts[at].items() if k not in ("type", "id")}
+        self.hub.publish(athlete_id, "tool", {"message_id": live.message_id, "turn_id": str(live.turn_id),
+                                              "part_index": at, **part})
+
     async def _run_tools(self, athlete_id, turn_id, tools: CoachTools, calls: list[dict[str, Any]],
                          live: LiveReply, stop: asyncio.Event, *, run: bool) -> None:
-        """Answer every call of the last reply, in order: run each (``run``: the reply asked for tools), or answer
-        it as not run (a stopped or cut-off reply). The results are stored as one message."""
+        """Answer every call of the last reply: run each (``run``: the reply asked for tools), or answer it as not run
+        (a stopped or cut-off reply). The results are stored as one message, once all have run, and a process that
+        takes the turn over before then runs them all again. So a subagent, which takes minutes, runs before the others:
+        no write waits behind it to be made twice. The rest run in order."""
         index = {p.get("id"): i for i, p in enumerate(live.parts) if p.get("type") == "tool"}
-        results: list[dict[str, Any]] = []
-        for call in calls:
+        results: dict[str, dict[str, Any]] = {}
+        for call in sorted(calls, key=lambda c: c.get("name") != SUBAGENT_TOOL):
             at = index.get(call.get("id"))
+            if at is not None and live.parts[at] != (begun := display.tool_part(call, "running")):
+                live.parts[at] = begun  # what a subagent looks into, known once its call was written whole
+                self._show_call(athlete_id, live, at)
             if run and not stop.is_set():
                 with use_given_up(stop.is_set):  # ends a call that waits its turn; one that has begun runs to its end
                     outcome = await tools.call(call.get("name") or "", call.get("input"))
@@ -552,17 +563,15 @@ class ChatRuntime:
             result = {"type": "tool_result", "tool_use_id": call["id"], "content": text}
             if is_error:
                 result["is_error"] = True
-            results.append(result)
+            results[call["id"]] = result
             if at is not None:
-                live.parts[at]["status"] = "error" if is_error else "done"
-                self.hub.publish(athlete_id, "tool", {"message_id": live.message_id, "turn_id": str(live.turn_id),
-                                                      "part_index": at, "name": live.parts[at]["name"],
-                                                      "label": live.parts[at]["label"],
-                                                      "status": live.parts[at]["status"]})
+                live.parts[at] = display.tool_part(call, "error" if is_error else "done", text)
+                self._show_call(athlete_id, live, at)
 
         def save(s):
             thread = store.locked_thread(s)
-            store.append(s, thread, role="user", kind="results", content=results, turn_id=turn_id)
+            store.append(s, thread, role="user", kind="results", content=[results[call["id"]] for call in calls],
+                         turn_id=turn_id)
 
         await self._db(athlete_id, save)
 

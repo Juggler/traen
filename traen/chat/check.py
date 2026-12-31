@@ -266,7 +266,7 @@ async def _read(subject: str, asked: str, *, settings: TraenSettings, client: An
     """The reader's report, or the code of what kept it from one. ``stop`` is set at the time limit."""
     reader = reading.Reading(subject=subject, shape=SHAPE, tools=read_tools(subject), settings=settings, client=client,
                              stop=stop, max_requests=MAX_REQUESTS)
-    return await reader.ask(asked, Report)
+    return await reader.ask(asked, read_report)
 
 
 # ── what the coach is told ────────────────────────────────────────────────────────────────────────────────────

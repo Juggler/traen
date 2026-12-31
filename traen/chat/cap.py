@@ -1,8 +1,8 @@
-"""The coach's monthly spend cap: what the ledger holds for the chat, the check of its weekly review and the second
-opinions (every ``coach:`` consumer) this calendar month (UTC), against the thread's ``monthly_cap_usd``. NULL is no
-cap. A new thread takes ``coach_monthly_cap_usd`` (the owner's choice: 60 USD for a friend); ``traen chat cap`` sets
-one thread's, or lifts it. At the cap a new message, and a new second opinion, is refused (``COACH_CAP_REACHED``) until
-the month turns; a turn already running finishes.
+"""The coach's monthly spend cap: what the ledger holds for the chat, its subagents, the check of its weekly review and
+the second opinions (every ``coach:`` consumer) this calendar month (UTC), against the thread's ``monthly_cap_usd``.
+NULL is no cap. A new thread takes ``coach_monthly_cap_usd`` (the owner's choice: 60 USD for a friend); ``traen chat
+cap`` sets one thread's, or lifts it. At the cap a new message, a new second opinion and a new subagent are refused
+(``COACH_CAP_REACHED``) until the month turns; a turn, or a subagent, already running finishes.
 """
 
 from __future__ import annotations
