@@ -37,7 +37,8 @@ from traen.enums import SportName, SportWord
 from traen.schemas.activity_detail import ActivityDetailPayload
 from traen.schemas.fuelling import FuellingPlan
 from traen.schemas.key_part import KeyPartFacts
-from traen.schemas.plan_items import GoalType
+from traen.schemas.own_week import DayOutside
+from traen.schemas.plan_items import GoalType, ScheduleType
 from traen.schemas.plan_vocabulary import KEY_SESSION_RULE
 from traen.schemas.shoes import PlannedShoe, ShoesCard
 from traen.schemas.strength import StrengthExecutionSummary, StrengthSetComparison, StrengthSetStart
@@ -1167,6 +1168,7 @@ class WeekView(BaseModel):
     #: ``commitments`` holds today's and later days' alone, so a week's planned time reads this.
     commitment_minutes: dict[SportName, float] = Field(default_factory=dict)
     unplanned: list[UnplannedActivityView] = Field(default_factory=list)
+    outside_own_week: list[DayOutside] = Field(default_factory=list)
 
 
 class PlanPayload(BaseModel):
@@ -1308,6 +1310,7 @@ class WeekSummaryView(BaseModel):
     commitments: list[CommitmentDayView] = Field(default_factory=list)
     commitment_minutes: dict[SportName, float] = Field(default_factory=dict)  # as WeekView's
     unplanned: list[UnplannedActivityView] = Field(default_factory=list)
+    outside_own_week: list[DayOutside] = Field(default_factory=list)
 
 
 class TodayPlan(BaseModel):
@@ -1446,24 +1449,24 @@ class GoalView(BaseModel):
     review_on: date | None = None
 
 
-class GoalWas(BaseModel):
-    """What one of the athlete's fields said before the goal's last change; ``text`` None where it said nothing."""
+class OwnWas(BaseModel):
+    """What one of the athlete's fields said before the last change; ``text`` None where it said nothing."""
 
     model_config = ConfigDict(extra="forbid")
     label: str                   # "Day" · "Target time"
     text: str | None = None      # "Sat 12 Jun 2027" · "5:10:00"
 
 
-class GoalTouch(BaseModel):
-    """The last change of what is the athlete's own in a goal, by whoever made it (``traen.plan.goal_own``), or the
-    goal's first writing when nothing was changed since (``added``)."""
+class OwnTouch(BaseModel):
+    """The last change of what is the athlete's own in a goal or in an entry of their week, by whoever made it
+    (``traen.plan.own_changes``), or its first writing when nothing was changed since (``added``)."""
 
     model_config = ConfigDict(extra="forbid")
     by: str                      # "You" · "Your Claude"
     on: date
     added: bool = False
-    was: list[GoalWas] = Field(default_factory=list)
-    #: Whether the athlete can take it back (``POST /api/goals/{id}/undo``).
+    was: list[OwnWas] = Field(default_factory=list)
+    #: Whether the athlete can take it back (``POST /api/goals/{id}/undo``, ``POST /api/schedule/{id}/undo``).
     undo: bool = False
 
 
@@ -1478,7 +1481,7 @@ class ProfileGoal(GoalView):
     target_time_s: int | None = None
     #: The A race a B or C race lies before: the first one on or after its day. None after the last A race.
     leads_to: str | None = None
-    touched: GoalTouch | None = None
+    touched: OwnTouch | None = None
     #: What the goal is for in the season; None where the plan states nothing.
     role: str | None = None
     measures: list[MeasureView] = Field(default_factory=list)
@@ -1505,6 +1508,55 @@ class ProfileGoals(BaseModel):
     goals_unreadable: int = 0
     #: Said when a goal names a threshold and today's could not be read (``_text.THRESHOLDS_UNREADABLE``).
     thresholds_note: str | None = None
+
+
+class WeekEntry(BaseModel):
+    """One entry of the athlete's own week: their time per day (``time``), a session tied to a weekday (``fixed``) or a
+    stretch of days (``dates``). What each type states is ``plan_items.ScheduleFormat``'s; the rest is empty."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    #: The revision shown, which a change of the entry names.
+    revision: int
+    schedule_type: ScheduleType
+    title: str | None = None
+    #: The most each weekday holds, by "mon" … "sun". A day left out was not stated, which is not 0.
+    day_minutes: dict[str, int] | None = None
+    weekday: str | None = None
+    sport: str | None = None
+    #: How long a fixed session lasts, or the most each day of a stretch holds ("usual": what the weekday does).
+    minutes: int | Literal["usual"] | None = None
+    coached: bool = False
+    starts_on: date | None = None
+    ends_on: date | None = None
+    when: str | None = None      # "from mid-May", while no day is set
+    sports_closed: list[str] = Field(default_factory=list)
+    note: str | None = None
+    touched: OwnTouch | None = None
+
+
+class RemovedEntry(WeekEntry):
+    """An entry taken out of the week not long ago, which can still be brought back."""
+
+    #: Who took it out, and when.
+    by: str
+    removed_on: date
+
+
+class MyWeek(BaseModel):
+    """What the athlete can do when (``traen.pages.dashboard.schedule``): on the Profile, and as the answer to a change
+    of one entry (``traen.app.schedule_api``), so the screen shows the week as it stands after it."""
+
+    model_config = ConfigDict(extra="forbid")
+    #: Their time per day; None while they have not said.
+    time: WeekEntry | None = None
+    #: From Monday on.
+    fixed: list[WeekEntry] = Field(default_factory=list)
+    #: The stretches of days that are not over, by their first day, the ones with no day set last.
+    dates: list[WeekEntry] = Field(default_factory=list)
+    removed: list[RemovedEntry] = Field(default_factory=list)
+    #: Standing entries whose content no longer parses, so left out above.
+    unreadable: int = 0
 
 
 # ─── Profile view (the Overview and Zones tabs) ──────────────────────────────
@@ -1602,11 +1654,12 @@ class ProfileInjury(BaseModel):
 
 
 class ProfilePayload(ProfileGoals):
-    """The athlete's own page (``traen.pages.dashboard.profile``): the goals, the body, the injuries and
+    """The athlete's own page (``traen.pages.dashboard.profile``): the goals, their week, the body, the injuries and
     illnesses, and the Zones tab's tables with the thresholds they are computed from."""
 
     #: The athlete's day, which "Today" and the weeks to a race are said from.
     today: date
+    my_week: MyWeek = Field(default_factory=MyWeek)
     body: list[ProfileBodyRow] = Field(default_factory=list)
     you: str | None = None       # "Female, 37 years, 180 cm"
     zones: list[ProfileZoneScale] = Field(default_factory=list)

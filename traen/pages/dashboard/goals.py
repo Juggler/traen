@@ -21,10 +21,12 @@ from sqlalchemy.orm import Session
 from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE, author_label
 from traen.pages.dashboard.cited import cited_ids, cited_names, in_words
 from traen.pages.dashboard.item_measures import Thresholds, measure_views
+from traen.pages.dashboard.own_touch import own_touch
 from traen.pages.dashboard.plan_page import SHOWN_KINDS
-from traen.plan.goal_own import STANDS, GoalVersion, before_change, dropped_by, last_change, was
-from traen.plan.items_read import ItemRow, goal_order, goal_versions, items_of_kinds
-from traen.schemas.dashboard import DroppedGoal, GoalTouch, GoalWas, ProfileGoal, ProfileGoals
+from traen.plan.goal_own import before_change, last_change, was
+from traen.plan.items_read import ItemRow, goal_order, item_versions, own_items
+from traen.plan.own_changes import ItemVersion, left_by
+from traen.schemas.dashboard import DroppedGoal, OwnTouch, ProfileGoal, ProfileGoals
 from traen.schemas.plan_items import NOT_STATED, RETIRED_KINDS
 from traen.timezone import athlete_day
 
@@ -53,14 +55,12 @@ def _season(goals: Sequence[ItemRow], lead: Mapping[str, ItemRow]) -> list[ItemR
     return sorted(goals, key=lambda g: (goal_order(lead.get(g.id, g).item), g.id in lead, goal_order(g.item)))
 
 
-def _touch(versions: Sequence[GoalVersion], names: Mapping[str, str], *, today: dt.date) -> GoalTouch | None:
+def _touch(versions: Sequence[ItemVersion], names: Mapping[str, str], *, today: dt.date) -> OwnTouch | None:
     if not versions:
         return None
     change = last_change(versions)
-    return GoalTouch(
-        by=author_label(change.author), on=athlete_day(change.ts), added=change.before is None,
-        was=[GoalWas(label=called.capitalize(), text=_said(text, names)) for called, text in was(change)],
-        undo=before_change(versions, today=today) is not None)
+    return own_touch(change, [(called, _said(text, names)) for called, text in was(change)],
+                     undo=before_change(versions, today=today) is not None)
 
 
 def _shown(goal: ItemRow) -> dict[str, Any]:
@@ -70,20 +70,20 @@ def _shown(goal: ItemRow) -> dict[str, Any]:
             "review_on": item.review_on, "revision": goal.revision}
 
 
-def _dropped(goal: ItemRow, versions: Sequence[GoalVersion]) -> DroppedGoal:
-    drop = dropped_by(versions)
+def _dropped(goal: ItemRow, versions: Sequence[ItemVersion]) -> DroppedGoal:
+    drop = left_by(versions, "dropped")
     return DroppedGoal(**_shown(goal), by=author_label(drop.author), dropped_on=athlete_day(drop.ts))
 
 
 def build_goals(session: Session, *, as_of: dt.date) -> ProfileGoals:
     """The athlete's goals on their day ``as_of``: the open ones as the Profile lists them (:func:`_season`), and the
     dropped ones that can still be brought back, a race only while its day has not passed."""
-    read = items_of_kinds(session, ("goal",), statuses=tuple(sorted(STANDS)))
-    rows = sorted(read.rows, key=lambda row: goal_order(row.item))
+    read = own_items(session)
+    rows = sorted((row for row in read.rows if row.kind == "goal"), key=lambda row: goal_order(row.item))
     goals = [row for row in rows if row.is_open]
     dropped = [row for row in rows if not row.is_open and (row.item.on is None or row.item.on >= as_of)]
     # Every goal has its revisions; one without any would show no last change, and take nothing else down.
-    versions = goal_versions(session, [row.id for row in (*goals, *dropped)])
+    versions = item_versions(session, [row.id for row in (*goals, *dropped)])
     replaced = [text for g in goals if g.id in versions for _, text in was(last_change(versions[g.id]))]
     thresholds = Thresholds(session, as_of)
     # A text may name what the Plan shows, and a retired kind's item it cited while that was shown (a gate, D260).

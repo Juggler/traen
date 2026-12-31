@@ -20,11 +20,12 @@
 5. **goals**, each with its measures then (its latest stamp) and now, an ongoing goal's since it began
    (:func:`goals`);
 6. **the current phase in full** (:func:`current_phase`);
-7. **every rule in force, in full**, but one tied to a phase that is not current, which the index
-   names by id (:func:`rules_in_force`), **every open episode in full** (:func:`open_episodes`) and the
-   injuries resolved in the year with the running since, the earlier ones on one line
+7. **the athlete's own week** (:func:`their_week`, :data:`OWN_WEEK_HEADING`): what they can do when, as they said
+   it, at most :data:`OWN_WEEK_CHARS`; then **every rule in force, in full**, but one tied to a phase that is not
+   current, which the index names by id (:func:`rules_in_force`), **every open episode in full**
+   (:func:`open_episodes`) and the injuries resolved in the year with the running since, the earlier ones on one line
    (:func:`closed_injuries`, D242): after the goals and the phase, so what the plan is for is read
-   before what limits it (D225);
+   before what limits it (D225), and a day's time never before what the training is for (E-S343);
    **the key sessions done** follow (``key_reader``, :data:`KEY_HEADING`): how many in the last two weeks,
    each with no assessment, and what its coach judged of the others;
 8. **this ISO week and the next** (:func:`weeks_now_and_next`): each week item's intent and the fact
@@ -38,9 +39,9 @@
 10. **the index**: one line per open item not shown above, the latest reviews, then the history
     (:func:`index`). **An open item past its span is history, not current** (:func:`_expired`, WORKLOG
     D280): a week item whose ISO week ended before this week's Monday, a phase whose ``ends_on`` is before
-    today, a standing fact whose window's ``ends_on`` is before this week's Monday. Each stays open in the
-    store (``OPEN_STATUSES``); the index gives them no line and counts them by kind (:func:`_history`), on
-    no line when there is none; the weeks back are part 3's.
+    today, and a standing fact whose window's ``ends_on``, or a stretch of the athlete's own days whose last
+    one, is before this week's Monday. Each stays open in the store (``OPEN_STATUSES``); the index gives them no
+    line and counts them by kind (:func:`_history`), on no line when there is none; the weeks back are part 3's.
 
 **Parts 1 to 4 and part 7 are never cut**, nor the key sessions' first line (the marks on the peak day: at most
 18,000 characters besides parts 2 and 3, WORKLOG D138, and ``DOSE_MARK_CHARS`` for those two, D200, D225), but
@@ -100,7 +101,16 @@ from traen.db.second_opinion_models import OPINION_READER
 from traen.db.tool_call_models import ToolCall
 from traen.interactions.input_log import APP, INPUT_SLACK, input_mark, inputs_since
 from traen.plan import looks, opinions
-from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday, week_span
+from traen.plan.dates import (
+    WEEKDAY_ABBRS,
+    WEEKDAY_CODES,
+    WEEKDAY_INDEX,
+    iso_week_of,
+    monday_of,
+    session_date,
+    week_monday,
+    week_span,
+)
 from traen.plan.goal_progress import (
     Began,
     began,
@@ -112,10 +122,12 @@ from traen.plan.goal_progress import (
     window_from,
 )
 from traen.plan.items_read import StoredItems, goal_stamps, latest_stamps, phase_holding, revision_count
+from traen.plan.my_week import in_order, week_text
 from traen.refusal import Refused
 from traen.schemas.plan_items import (
     NOT_STATED,
     RETIRED_KINDS,
+    USUAL_TIME,
     ItemFormat,
     parse_item,
 )
@@ -193,8 +205,11 @@ FIXED_MARK_CHARS = 18_000
 #: index holds (-42) and ``current phase`` again (+8), the part by its heading, since the dose part prints a
 #: ``phase`` line: the label-heavy day with three check-ins 23,993 of 24,000, from 23,998; no fixture's cuts moved,
 #: and the drift test's brief fits its cuts from 4,554, the cut note naming only the cuts that changed the text
-#: (2026-12-12).
-DOSE_MARK_CHARS = 6_570
+#: (2026-12-12). With the days outside the athlete's own week said on their day lines, all seven of the second week
+#: at the parts' largest (+400 in the dose), the mark rises to hold them, paid for outside the dose part, where that
+#: week stands for four of the 38 rules (:data:`OWN_WEEK_CHARS`): 6,970 on the peak day (dose 5,595, weeks 1,375),
+#: 6,845 on the label-heavy day (2026-12-31).
+DOSE_MARK_CHARS = 6_970
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.
@@ -273,7 +288,13 @@ LEFT_OUT_KEPT_AIMS = LEFT_OUT.replace("goals, current phase", _KEPT_AIMS)
 LEFT_OUT_KEPT_AIMS_UNREAD = LEFT_OUT_UNREAD.replace("goals, current phase", _KEPT_AIMS)
 #: The dose part's one line when its read raised: the rest of the brief stands.
 DOSE_UNREAD = "the training dose could not be read here; plan_audit reads these weeks"
-#: Part 7's heading: the rules in force, the open episodes, and the injuries closed (:func:`closed_injuries`).
+#: Part 7's first heading: the athlete's own week (:func:`their_week`). It says once what its minutes are.
+OWN_WEEK_HEADING = "the athlete's own week (minutes: the most a day holds)"
+#: The most characters that week's lines take, the ones left out counted on one more. A schedule was written as rules
+#: before it had a kind of its own, and four of the peak day's 38 rules took 1,442: this, its heading and the days
+#: outside it at their most (``test_brief``; 2026-12-31).
+OWN_WEEK_CHARS = 1_000
+#: Part 7's second heading: the rules in force, the open episodes, and the injuries closed (:func:`closed_injuries`).
 STANDING_HEADING = "rules in force (review standing unless said) and episodes"
 #: How many days a resolved injury stays in part 7 line by line after ``closed_on``, its last day with symptoms
 #: (included): the year most running-injury studies ask about as "previous injury"; a convention, since no study
@@ -423,6 +444,8 @@ def _label(entry: _Item) -> str:
         return f"{item.week} {item.role}"
     if entry.kind == "review":
         return f"review of {item.about} on {item.on.isoformat()}"
+    if entry.kind == "schedule":  # the one with no title: their time each weekday
+        return "time each day"
     return entry.kind
 
 
@@ -783,7 +806,62 @@ def current_phase(ctx: _Context, *, method: bool = True) -> list[str]:
     return lines
 
 
-# ── part 7: rules in force, episodes ──────────────────────────────────────────
+# ── part 7: the athlete's own week, rules in force, episodes ─────────────────
+
+
+def _day_time(minutes: int | None) -> str:
+    return "not stated" if minutes is None else f"{minutes} min" if minutes else "no time"
+
+
+def their_week(ctx: _Context) -> list[str]:
+    """What the athlete can do when, as they said it (their ``schedule`` items), a line each: the most each weekday
+    holds (``time``; "not stated" where they have not said, so a silence never reads as no limit), each session tied to
+    a weekday from Monday on (``fixed``), then each stretch of days by its first day, with the sports it closes and what
+    it says of the time (``dates``), one with no day set yet in their words and last. One that ended before this week's
+    Monday is history (:func:`_expired`). A stretch that begins after the next week is cut to :data:`LINE_MAX`, and the
+    lines end at :data:`OWN_WEEK_CHARS`, the rest counted: the nearest come first."""
+    entries = sorted((e for e in ctx.of_kind("schedule", open_only=True) if not _expired(ctx, e)),
+                     key=lambda e: in_order(e.item))
+    stated = bool(entries) and entries[0].item.schedule_type == "time"
+    lines = [] if stated else ["each day: not stated"]
+    room = OWN_WEEK_CHARS
+    for n, entry in enumerate(entries):
+        week = entry.item
+        if week.schedule_type == "time":
+            held = {code: week.day_minutes.get(code) for code in WEEKDAY_CODES}
+            parts = [f"each day: {week_text(held, _day_time)}"]
+        elif week.schedule_type == "fixed":
+            parts = [f"every {WEEKDAY_ABBRS[WEEKDAY_INDEX[week.weekday]]}: {_one_line(week.title)}",
+                     f"{week.sport} {week.minutes} min" + (", coached" if week.coached else "")]
+        else:
+            days = (f"no day set, {_one_line(week.when)}" if week.starts_on is None else
+                    f"{week.starts_on.isoformat()} to {week.ends_on.isoformat() if week.ends_on else 'open'}")
+            parts = [f"{days}: {_one_line(week.title)}"]
+            if week.sports_closed:
+                parts.append(f"closed: {', '.join(week.sports_closed)}")
+            if week.minutes == USUAL_TIME:
+                parts.append("time as usual")
+            elif week.minutes is not None:
+                parts.append(f"{week.minutes} min a day" if week.minutes else "no time")
+            elif not week.sports_closed:  # one that only closes a sport says nothing of the time
+                parts.append("time not stated")
+        line = " · ".join([f"{entry.id} {parts[0]}", *parts[1:], *([_one_line(week.note)] if week.note else [])])
+        if not _holds_these_weeks(ctx, entry) or len(line) >= room:
+            line = _clip(line)
+        if len(line) >= room:
+            lines.append(f"{len(entries) - n} more: plan_items, kind schedule")
+            break
+        room -= len(line) + 1
+        lines.append(line)
+        ctx.shown.add(entry.id)
+    return lines
+
+
+def _holds_these_weeks(ctx: _Context, entry: _Item) -> bool:
+    """Whether an entry of the athlete's own week holds over this ISO week or the next: every one but a stretch of days
+    that lies outside them, or has no day set."""
+    item = entry.item
+    return item.schedule_type != "dates" or (item.starts_on is not None and _over_these_weeks(ctx, item))
 
 
 def _rule_in_full(ctx: _Context, rule) -> bool:
@@ -950,8 +1028,8 @@ def weeks_now_and_next(ctx: _Context, *, whole: bool = True) -> list[str]:
 
 
 def _over_these_weeks(ctx: _Context, window) -> bool:
-    """Whether a fact's window (``starts_on`` … ``ends_on``, open-ended without one) lies over this
-    ISO week or the next."""
+    """Whether a fact's window or a stretch of days (``starts_on`` … ``ends_on``, open-ended without one) lies over
+    this ISO week or the next."""
     first = monday_of(ctx.today)
     last = first + dt.timedelta(days=13)
     return window.starts_on <= last and first <= (window.ends_on or dt.date.max)
@@ -1151,8 +1229,10 @@ def _sessions_before(ctx: _Context, parent: _Item, sessions: dict[str, dt.date],
 CHECK_DAY_FIELDS = {"hypothesis": "check_on", "episode": "next_check_on"}
 #: The text that names an item, the first of these it has, which a second open item of its kind
 #: repeats only when one item was written twice. Other texts repeat by design (a ``context`` shared
-#: by facts said together).
+#: by facts said together), and so does the name of an entry in the athlete's own week, on another
+#: weekday or other days (:data:`WHEN_FIELDS`): a club that meets twice a week is two entries.
 NAMING_TEXTS = ("title", "question", "claim", "quote", "site")
+WHEN_FIELDS = ("weekday", "starts_on", "when")
 
 _MOVED = ("value", "source_date", "source_type", "protocol_id")
 
@@ -1202,12 +1282,13 @@ def drift_loose_ends(ctx: _Context) -> list[str]:
             linked = ctx.items.get(target) if isinstance(target, str) else None
             if linked is not None and not linked.is_open:
                 out.append(f"{entry.id} {entry.kind} links {linked.id} {linked.kind}, which is {linked.status}")
-    seen: dict[tuple[str, str], str] = {}
+    seen: dict[tuple, str] = {}
     for entry in sorted(ctx.items.values(), key=lambda e: e.id):
         field = next((name for name in NAMING_TEXTS if isinstance(getattr(entry.item, name, None), str)), None)
         if not entry.is_open or field is None or getattr(entry.item, field).strip() == NOT_STATED:
             continue
-        first = seen.setdefault((entry.kind, getattr(entry.item, field).strip()), entry.id)
+        when = [getattr(entry.item, name) for name in WHEN_FIELDS] if entry.kind == "schedule" else []
+        first = seen.setdefault((entry.kind, getattr(entry.item, field).strip(), *when), entry.id)
         if first != entry.id:
             out.append(f"{entry.id} {entry.kind}: the same {field} as {first}")
     for entry in sorted(ctx.items.values(), key=lambda e: e.id):
@@ -1220,7 +1301,7 @@ def drift_loose_ends(ctx: _Context) -> list[str]:
 def last_changes(ctx: _Context) -> list[str]:
     """The last ten item changes, newest first, one row per item revision (a write of five items is
     five rows): its day, write id, kind, a review's day (``on``), item id, "by the athlete" where they made it
-    in the app (a goal, on their Profile) and the reason's first 120 characters."""
+    in the app (a goal or an entry of their week, on their Profile) and the reason's first 120 characters."""
     rows = ctx.session.execute(
         select(PlanItemRevision.write_id, PlanItemRevision.item_id, PlanItemRevision.reason, PlanItemRevision.ts,
                PlanItemRevision.author, PlanItem.kind)
@@ -1250,6 +1331,8 @@ def _expired(ctx: _Context, entry: _Item) -> bool:
         return item.ends_on < ctx.today
     if entry.kind == "fact" and item.window is not None and item.window.ends_on is not None:
         return item.window.ends_on < monday_of(ctx.today)
+    if entry.kind == "schedule" and item.ends_on is not None:
+        return item.ends_on < monday_of(ctx.today)
     return False
 
 
@@ -1267,7 +1350,8 @@ def _index_open(ctx: _Context) -> list[_Item]:
 INDEX_READ = "(plan_items, open or kind)"
 #: The history's words per kind, for one and for more (:func:`_history`).
 _HISTORY_WORDS = {"week": ("past week", "past weeks"), "phase": ("ended phase", "ended phases"),
-                  "fact": ("ended fact window", "ended fact windows")}
+                  "fact": ("ended fact window", "ended fact windows"),
+                  "schedule": ("past stretch of the athlete's days", "past stretches of the athlete's days")}
 
 
 def _history(ctx: _Context) -> str | None:
@@ -1303,9 +1387,12 @@ def index(ctx: _Context) -> list[str]:
 
 def _always_listed(ctx: _Context, entry: _Item) -> bool:
     """What holds now and so is never only counted (WORKLOG D154): a rule in force, a standing fact
-    whose window lies over this week or the next. Read over the open items alone."""
+    whose window lies over this week or the next, an entry of the athlete's own week that does
+    (:func:`_holds_these_weeks`). Read over the open items alone."""
     if entry.kind == "rule":
         return True
+    if entry.kind == "schedule":
+        return _holds_these_weeks(ctx, entry)
     return entry.kind == "fact" and entry.item.window is not None and _over_these_weeks(ctx, entry.item.window)
 
 
@@ -1530,6 +1617,7 @@ def build_brief(
             said.replace("drift,", "looks between reviews, drift,") for said in (left_out, left_out_kept))
     due = due_lines(ctx)
     check_ins = check_in_lines(ctx)
+    week = _section(OWN_WEEK_HEADING, their_week(ctx))
     held = rules_in_force(ctx) + open_episodes(ctx)
     standing = {short: _section(STANDING_HEADING, held + closed_injuries(ctx, short=short)) for short in (False, True)}
     parts_2_and_3 = _section("training dose", dose) + "\n\n" + _section(WEEKS_HEADING, block) + "\n\n"
@@ -1539,15 +1627,15 @@ def build_brief(
     shown_fixed = set(ctx.shown)
 
     def head(note: str | None, whole: bool = True) -> str:
-        """Parts 1 to 4: the never-cut part but the rules (part 7), which follow the goals and the phase;
-        the check-ins ``whole`` or cut to one line."""
+        """Parts 1 to 4: the never-cut part but the athlete's week and the rules (part 7), which follow the goals and
+        the phase; the check-ins ``whole`` or cut to one line."""
         lines = due + (check_ins.lines if whole else check_ins.cut)
         return "\n".join(about + ([note] if note else [])) + "\n\n" + parts_2_and_3 + _section("due and waiting", lines)
 
     def never_cut(note: str | None, whole: bool = True, short: bool = True) -> int:
         """The never-cut part's size: part 7's resolved injuries cut (``short``) unless printed whole, and the key
         sessions their first line."""
-        return len(head(note, whole)) + 2 + len(standing[short]) + 2 + len(key_line)
+        return len("\n\n".join((head(note, whole), week, standing[short], key_line)))
 
     builders: dict[str, Callable[[set[str]], list[str]]] = {
         "goals": lambda cuts: goals(ctx, short="goals to one line each" in cuts),
@@ -1589,6 +1677,7 @@ def build_brief(
         parts = [
             _section("goals", part("goals", cuts)),
             _section("current phase", part("phase", cuts)),
+            week,
             standing[CLOSED_CUT in cuts],
             key_line if KEY_CUT in cuts else _section(KEY_HEADING, key),
             _section("this week and next", part("weeks", cuts)),
@@ -1626,7 +1715,7 @@ def build_brief(
         coming = _coming_lines(coming_rows, whole=shown_never_cut, in_full=set())
         rest, uncut = _index_cut(ctx, newest)
         said = _left_out_said(note, uncut=uncut, newest=newest)
-        return (head(said, whole) + "\n\n" + kept + standing[True] + "\n\n" + key_line + "\n\n"
+        return (head(said, whole) + "\n\n" + kept + week + "\n\n" + standing[True] + "\n\n" + key_line + "\n\n"
                 + _section(f"due in the next {COMING_DAYS} days", coming)
                 + "\n\n" + _section("index", rest)), said
 

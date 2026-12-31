@@ -25,6 +25,7 @@ from tests.traen.mcp_calls import mcp_result
 from tests.traen.plan_seed import seed_week
 from traen.chat.clock import clock_line
 from traen.coach.items.goal_edit import add_goal, change_goal
+from traen.coach.items.schedule_edit import add_entry
 from traen.db.coach_models import PlanRevision
 from traen.db.context import use_athlete
 from traen.db.interactions_models import AthleteInput
@@ -35,6 +36,7 @@ from traen.interactions.completion import complete_session
 from traen.interactions.input_log import APP, INPUT_SLACK
 from traen.interactions.session_report_write import put_session_report
 from traen.schemas.goal_edits import GoalChanges, NewGoal
+from traen.schemas.schedule_edits import ScheduleEntry
 from traen.schemas.session_report import SessionReportPatch
 from traen.schemas.strength import StrengthCompletionLog
 from traen.sync.manual import remove_completion
@@ -44,8 +46,9 @@ pytestmark = pytest.mark.fail_closed
 
 UTC = dt.timezone.utc
 RUN, LIFT = "s_clockrun01", "s_clocklft01"
-NOTHING = ("Since then in traen: no new activity, plan change by others, change of a goal by the athlete, check-in "
-           "answer, session comment or session report.")
+THEIRS = "change of a goal or their week by the athlete"
+NOTHING = (f"Since then in traen: no new activity, plan change by others, {THEIRS}, check-in answer, session comment "
+           "or session report.")
 IN_THE_APP = "ticked, logged or taken back in the app"
 #: One set of the lift, as the dashboard's strength form sends it.
 SET = {"block_index": 0, "item_index": 0, "set_index": 1, "title": "Back squat", "program_exercise_id": "back-squat",
@@ -158,17 +161,18 @@ def test_what_the_plugins_claude_did_is_news_and_what_this_coach_did_itself_is_n
     assert _said(planned) == said
 
 
-def test_a_goal_the_athlete_changed_in_the_app_is_said_as_theirs_and_never_as_another_coachs(athlete):
+def test_what_the_athlete_changed_in_the_app_is_said_as_theirs_and_never_as_another_coachs(athlete):
     """Told of "a plan change by others", a coach looks for another coach's; this one is the athlete's own word."""
     with use_athlete(athlete):
         race_day = (athlete_today() + dt.timedelta(days=200)).isoformat()
         goal_id = add_goal(get_engine(), NewGoal(title="Made-up race", on=race_day, priority="A"), author=APP)
-    assert _said(athlete) == "Since then in traen: 1 change of a goal by the athlete in the app."
+    assert _said(athlete) == f"Since then in traen: 1 {THEIRS} in the app."
     with use_athlete(athlete):
         change_goal(get_engine(), goal_id, GoalChanges(revision=1, target_time_s=5_700), author=APP)
+        add_entry(get_engine(), ScheduleEntry(schedule_type="time", day_minutes={"mon": 50}), author=APP)
     _call("put_plan_items", {"items": [item(NOTE)], "reason": "made-up reason"}, caller="mcp")
-    assert _said(athlete) == ("Since then in traen: 1 plan change by others, 2 changes of a goal by the athlete in the "
-                              "app.")
+    assert _said(athlete) == ("Since then in traen: 1 plan change by others, 3 changes of a goal or their week by the "
+                              "athlete in the app.")
     assert _said(athlete, previous=dt.timedelta(minutes=5)) == NOTHING
 
 
@@ -242,18 +246,18 @@ def _unreadable(*tables: str):
 
 @pytest.mark.parametrize("tables, said", [
     (("session_comments", "session_reports"),
-     "Since then in traen: no new activity, plan change by others, change of a goal by the athlete or check-in "
-     "answer. Not read: session comments, session reports."),
+     f"Since then in traen: no new activity, plan change by others, {THEIRS} or check-in answer. Not read: session "
+     "comments, session reports."),
     (("raw_activities",),  # one of the two reads behind "activity" failed: "no new activity" cannot be said
-     "Since then in traen: no new plan change by others, change of a goal by the athlete, check-in answer, session "
-     "comment or session report. Not read: activities received."),
+     f"Since then in traen: no new plan change by others, {THEIRS}, check-in answer, session comment or session "
+     "report. Not read: activities received."),
     (("plan_item_revisions",),  # the sessions' trail alone is not the plan's changes
      "Since then in traen: no new activity, check-in answer, session comment or session report. "
-     "Not read: plan changes by others, changes of a goal by the athlete in the app."),
+     "Not read: plan changes by others, changes of a goal or their week by the athlete in the app."),
     (("raw_activities", "athlete_inputs", "plan_revisions", "plan_item_revisions", "answers", "session_comments",
       "session_reports"),
-     f"Not read: activities received, activities {IN_THE_APP}, plan changes by others, changes of a goal by the "
-     "athlete in the app, check-in answers, session comments, session reports."),
+     f"Not read: activities received, activities {IN_THE_APP}, plan changes by others, changes of a goal or their "
+     "week by the athlete in the app, check-in answers, session comments, session reports."),
 ])
 def test_a_count_that_could_not_be_read_is_named_and_never_reads_as_none(athlete, tables, said):
     with _unreadable(*tables):

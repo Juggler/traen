@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 import {
-  countAside, doneMinutes, emptyWeek, hoursAimed, nextPlannedWeek, phasePlace, quietDay, quietLine,
+  countAside, doneMinutes, emptyWeek, hoursAimed, nextPlannedWeek, outsideLines, phasePlace, quietDay, quietLine,
   calendarPlan, roleLine, rowAmount, rowDistance, rowTarget, setsDone, verdictWords, weekDays, weekFigures, weekList, weekTitle,
 } from "./weekView.js";
 
@@ -55,6 +55,40 @@ describe("weekDays", () => {
     expect(days[3]).toMatchObject({ isToday: true, rest: false, num: 1, month: "Oct", weekday: "Thursday" });
     expect(days[4].commitments).toHaveLength(1);
     expect(days[6].iso).toBe("2026-10-04");
+  });
+});
+
+// Where the plan of a day falls outside what the athlete said they can do when (`DayOutside`): facts, in plain words.
+describe("what a planned day runs into", () => {
+  const said = (day) => outsideLines({ counted_min: null, time_min: null, stretch: null, not_planned: null, closed: null, ...day });
+
+  test("is how far it is over the day's time, and whose time that is where it is not the usual week's", () => {
+    expect(said({ counted_min: 70, time_min: 50 })).toEqual(["20 min over your 50 min"]);
+    expect(said({ counted_min: 315, time_min: 240 })).toEqual(["1:15 h over your 4 h"]);
+    expect(said({ counted_min: 60, time_min: 45, stretch: "Cabin week" })).toEqual(["15 min over the 45 min of Cabin week"]);
+  });
+
+  test("is all of it on a day with no time", () => {
+    expect(said({ counted_min: 40, time_min: 0 })).toEqual(["40 min on a day with no time"]);
+    expect(said({ counted_min: 40, time_min: 0, stretch: "Moving house" })).toEqual(["40 min on a day with no time: Moving house"]);
+  });
+
+  test("names the fixed sessions it counts though the plan has none", () => {
+    expect(said({ counted_min: 105, time_min: 50, not_planned: [{ title: "Rowing club", minutes: 45 }] }))
+      .toEqual(["55 min over your 50 min, with Rowing club"]);
+  });
+
+  test("says what can't be done that day, beside the time or alone", () => {
+    expect(said({ closed: ["swim"] })).toEqual(["No swimming this day"]);
+    expect(said({ counted_min: 60, time_min: 45, stretch: "Cabin week", closed: ["bike", "swim"] }))
+      .toEqual(["15 min over the 45 min of Cabin week", "No cycling or swimming this day"]);
+  });
+
+  test("stands on its own day of the week, and a week read before it was sent has none", () => {
+    const w = week("2026-09-28", [{ id: "a", date: "2026-10-01" }],
+                   { outside_own_week: [{ date: "2026-10-01", counted_min: 70, time_min: 50 }] });
+    expect(weekDays(w, "2026-10-01").map((d) => d.outside)).toEqual([[], [], [], ["20 min over your 50 min"], [], [], []]);
+    expect(weekDays(week("2026-09-28"), "2026-10-01").flatMap((d) => d.outside)).toEqual([]);
   });
 });
 

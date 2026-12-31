@@ -1,10 +1,10 @@
 """The plan store's item formats: one Pydantic model per kind (package 2, PR 3).
 
-An item is one stored piece of the planner's thinking: a week, a goal, a phase, a rule, a fact, a
-hypothesis, an episode, a review, an assessment, a note or an ask. A kind leaves by
-:data:`RETIRED_KINDS`. The tables (``plan_items``, ``plan_item_revisions``) check shape only (a
-snake_case ``kind`` and ``status``, a ``week_key`` on a week); what each kind holds is said here, so a
-kind added later is code (WORKLOG D131).
+An item is one stored piece of the planner's thinking or of what the athlete brings to it: a week, a
+goal, an entry of the athlete's own schedule, a phase, a rule, a fact, a hypothesis, an episode, a review,
+an assessment, a note or an ask. A kind leaves by :data:`RETIRED_KINDS`. The tables (``plan_items``,
+``plan_item_revisions``) check shape only (a snake_case ``kind`` and ``status``, a ``week_key`` on a week);
+what each kind holds is said here, so a kind added later is code (WORKLOG D131).
 
 What this module owns, and what it leaves to the write checks:
 
@@ -122,6 +122,7 @@ _FROZEN = "traen.coach.items.frozen"
 _BRIEF = "traen.coach.items.brief"
 _MEASURES = "traen.analytics.plan_measures"
 _READS = "traen.plan.items_read"
+_MY_WEEK = "traen.plan.my_week"
 
 
 def _w(function: str) -> Reader:
@@ -161,6 +162,11 @@ def _k(function: str) -> Reader:
 def _r(function: str) -> Reader:
     """A reader in the item store's reads (``traen.plan.items_read``)."""
     return Reader(f"{_READS}:{function}")
+
+
+def _s(function: str) -> Reader:
+    """A reader in the rules of the athlete's own week (``traen.plan.my_week``)."""
+    return Reader(f"{_MY_WEEK}:{function}")
 
 
 # ── shared vocabulary ────────────────────────────────────────────────────────
@@ -695,6 +701,81 @@ class GoalFormat(ItemFormat):
         return self
 
 
+#: What a schedule entry holds of the athlete's own week: ``time``, the most each weekday holds; ``fixed``, a session
+#: tied to a weekday, such as a club night; ``dates``, a trip, a closure or any other stretch of days.
+ScheduleType = Literal["time", "fixed", "dates"]
+#: A weekday, as a stored session's day spells it (``traen.plan.dates.WEEKDAY_CODES``).
+Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+#: Whole minutes of one day; 0 is a day with no time.
+DayMinutes = Annotated[int, Field(ge=0, le=24 * 60, strict=True)]
+#: What a stretch of days says of its time where each weekday's usual time holds.
+USUAL_TIME: Final = "usual"
+#: The cap of a schedule entry's note, and of the words that stand in for its days.
+SCHEDULE_NOTE_MAX_CHARS: Final = 300
+SCHEDULE_WHEN_MAX_CHARS: Final = 120
+#: What each type of schedule entry states beside its status, and which of it an entry never leaves out.
+SCHEDULE_FIELDS: Final[Mapping[ScheduleType, tuple[tuple[str, ...], tuple[str, ...]]]] = MappingProxyType({
+    "time": (("day_minutes", "note"), ("day_minutes",)),
+    "fixed": (("title", "weekday", "sport", "minutes", "coached", "note"), ("title", "weekday", "sport", "minutes")),
+    "dates": (("title", "starts_on", "ends_on", "when", "sports_closed", "minutes", "note"), ("title",)),
+})
+#: Every field of a schedule entry, of whatever type, beside its status: all of it is the athlete's.
+SCHEDULE_OWN_FIELDS: Final = tuple(dict.fromkeys(name for own, _ in SCHEDULE_FIELDS.values() for name in own))
+
+
+class ScheduleFormat(ItemFormat):
+    """What the athlete can do when: their time each day (``time``), a session tied to a weekday (``fixed``) or a
+    stretch of days (``dates``). All of it is theirs: they edit it on their Profile
+    (``traen.coach.items.schedule_edit``), and a coach changes it only to record what they said. What it means for a
+    day is ``traen.plan.my_week``'s alone."""
+
+    kind: Annotated[Literal["schedule"], _w("envelope_for")]
+    status: Annotated[Literal["standing", "ended", "withdrawn"], _w("envelope_for")]
+    schedule_type: Annotated[ScheduleType, _s("time_on"), _w("_holds_time"), _b("their_week")]
+    title: Annotated[str | None, Prose(TITLE_MAX_CHARS)] = None
+    #: The most each weekday holds. A day left out is not stated, which is neither 0 nor another day's time.
+    day_minutes: Annotated[dict[Weekday, DayMinutes] | None, _s("time_on"), _b("their_week")] = None
+    weekday: Annotated[Weekday | None, _b("their_week")] = None
+    sport: Annotated[SportName | None, _b("their_week")] = None
+    #: How long a fixed session lasts; over a stretch of days, the most each of them holds then, :data:`USUAL_TIME`
+    #: where the usual time does. A stretch that leaves it out and closes no sport says nothing of its time.
+    minutes: Annotated[DayMinutes | Literal["usual"] | None, _s("time_on"), _b("their_week")] = None
+    #: Whether someone else sets a fixed session's work.
+    coached: Annotated[bool, _b("their_week")] = False
+    starts_on: Annotated[Day | None, _s("covers"), _b("their_week")] = None
+    ends_on: Annotated[Day | None, _s("covers"), _s("is_over"), _b("their_week")] = None
+    #: Where a stretch lies while no day of it is set, in the athlete's words: no reader puts a day in its place.
+    when: Annotated[str | None, Prose(SCHEDULE_WHEN_MAX_CHARS)] = None
+    sports_closed: Annotated[
+        Annotated[list[SportName], Field(max_length=SPORTS_MAX)], _s("closed_on"), _b("their_week")
+    ] = []
+    note: Annotated[str | None, Prose(SCHEDULE_NOTE_MAX_CHARS)] = None
+
+    @model_validator(mode="after")
+    def _fields_of_its_type(self) -> ScheduleFormat:
+        own, needed = SCHEDULE_FIELDS[self.schedule_type]
+        stated = [name for name in SCHEDULE_OWN_FIELDS
+                  if name not in own and getattr(self, name) != type(self).model_fields[name].default]
+        if stated:
+            raise ValueError(f"schedule_type {self.schedule_type} states {', '.join(own)}, not {', '.join(stated)}")
+        missing = [name for name in needed if getattr(self, name) in (None, {})]
+        if missing:
+            raise ValueError(f"schedule_type {self.schedule_type} states its {' and '.join(missing)}")
+        if self.schedule_type == "fixed" and self.minutes in (0, USUAL_TIME):
+            raise ValueError("a fixed session states how many minutes it lasts, at least 1")
+        return self
+
+    @model_validator(mode="after")
+    def _days_or_words_for_them(self) -> ScheduleFormat:
+        if self.schedule_type != "dates":
+            return self
+        if (self.starts_on is None) == (self.when is None):
+            raise ValueError("dates states either starts_on or, while no day is set, when in the athlete's words")
+        if self.ends_on is not None and (self.starts_on is None or self.ends_on < self.starts_on):
+            raise ValueError(f"ends_on ({self.ends_on}) needs a starts_on on or before it")
+        return self
+
+
 class PhaseFormat(ItemFormat):
     """A span of whole weeks, Monday to Sunday, with its purpose and its method per sport."""
 
@@ -765,7 +846,7 @@ class FactFormat(ItemFormat):
     relayed: Annotated[bool, _b("facts_in_window")] = False
     quote: Text600
     window: Annotated[
-        FactWindow | None, _b("weeks_now_and_next"), Reader("traen.plan.items_read:closed_sports")
+        FactWindow | None, _b("weeks_now_and_next"), Reader("traen.plan.items_read:own_items")
     ] = None
     #: A profile value the athlete declared (``DECLARED_NAMES``): the standing fact with the latest
     #: ``said_on`` per name is the one that counts.
@@ -923,12 +1004,13 @@ class AskFormat(ItemFormat):
 ITEM_FORMATS: Mapping[str, type[ItemFormat]] = MappingProxyType({
     get_args(model.model_fields["kind"].annotation)[0]: model
     for model in (
-        WeekFormat, GoalFormat, PhaseFormat, RuleFormat, FactFormat, HypothesisFormat,
+        WeekFormat, GoalFormat, ScheduleFormat, PhaseFormat, RuleFormat, FactFormat, HypothesisFormat,
         EpisodeFormat, ReviewFormat, AssessmentFormat, NoteFormat, AskFormat,
     )
 })
 ItemKind = Literal[
-    "week", "goal", "phase", "rule", "fact", "hypothesis", "episode", "review", "assessment", "note", "ask",
+    "week", "goal", "schedule", "phase", "rule", "fact", "hypothesis", "episode", "review", "assessment", "note",
+    "ask",
 ]
 #: A kind that has left the formats, with what replaces it: its stored rows stay as history (read by
 #: id with ``plan_items`` and ``plan_history``), the readers pass them over, and a write that names
@@ -948,6 +1030,7 @@ STATUSES: Mapping[str, tuple[str, ...]] = MappingProxyType({
 OPEN_STATUSES: Mapping[str, frozenset[str]] = MappingProxyType({
     "week": frozenset({"set"}),
     "goal": frozenset({"planned"}),
+    "schedule": frozenset({"standing"}),
     "phase": frozenset({"set"}),
     "rule": frozenset({"in_force"}),
     "fact": frozenset({"standing"}),

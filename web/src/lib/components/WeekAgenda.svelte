@@ -4,11 +4,13 @@
   // day with none of them is a rest day. Today is marked by its band and its word, and a screen
   // reader hears each day in words. Rows stay compact so a nine-session week fits a 375 × 812
   // phone without scrolling. In a week with nothing planned (`unplanned`), an empty day reads "Not
-  // planned" rather than "Rest": nobody has decided it is a rest day.
+  // planned" rather than "Rest": nobody has decided it is a rest day. A day planned over the time the
+  // athlete has, or in a sport closed to them then, says so under what it holds, in plain words.
   import SessionRow from "./SessionRow.svelte";
   import CommitmentRow from "./CommitmentRow.svelte";
   import UnplannedRow from "./UnplannedRow.svelte";
   import { weekDays } from "../weekView.js";
+  import { unbroken } from "../words.js";
 
   let { week, today, onopen, unplanned = false } = $props();
   const uid = $props.id();
@@ -30,6 +32,7 @@
         {#each day.unplanned as u (u.activity_key ?? `${u.date}:${u.sport}:${u.duration_min}`)}<UnplannedRow activity={u} dayId="{uid}-{day.iso}" />{/each}
         {#each day.commitments as c (`${c.date}:${c.commitment_id ?? c.label}`)}<CommitmentRow commitment={c} />{/each}
         {#if day.rest}<span class="restm" aria-hidden="true">{restWord}</span>{/if}
+        {#each day.outside as line (line)}<p class="outside tnum">{unbroken(line)}</p>{/each}
       </div>
     </li>
   {/each}
@@ -56,4 +59,6 @@
   .items { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .restm { display: flex; align-items: center; min-height: 32px; padding: 0 var(--space-2);
            font: 500 var(--fs-ui) var(--font-ui); color: var(--ink-3); }
+  .outside { margin: 0; padding: 0 var(--space-2) var(--space-1); font: 600 var(--fs-meta)/1.35 var(--font-ui); color: var(--ink-1);
+             overflow-wrap: anywhere; }
 </style>

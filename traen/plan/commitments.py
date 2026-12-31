@@ -3,7 +3,8 @@
 A STANDING COMMITMENT is recurring activity that produces training-relevant
 exposure, whose existence and shape are decided outside training, which the plan
 must account for and may neither author nor modify. A bike commute, a dog walk, a
-weekly club ride, a physically demanding job.
+physically demanding job. A club session is not one: it is training, on a weekday of
+the athlete's own week (plan item `schedule`), and the plan holds it as a session.
 
 THE ONE MOVE: a commitment is stored ONCE as a rule, and its occurrences are
 expanded on READ. An occurrence is never written into a `WeekFile`, which is what
@@ -30,8 +31,8 @@ that never refreshes". A `CommitmentSkip` is that shape. Overlapping skips are
 legal and suppression is order-independent (any covering skip suppresses), because
 list order mutates on every edit and any rule that reads it is unstable.
 
-WHAT IS DELIBERATELY NOT MODELLED. No RRULE, no monthly, no nth-weekday: "first
-Sunday club ride" is not representable, because a calendar engine is a large,
+WHAT IS DELIBERATELY NOT MODELLED. No RRULE, no monthly, no nth-weekday: "a walk
+every first Sunday" is not representable, because a calendar engine is a large,
 bug-rich thing to build for a case nobody in the circle has. Time of day is a
 MATCHING hint only (`MatchRule.local_time_windows`) and never says when an
 occurrence is scheduled — a commitment has no clock position, only a day.
@@ -382,13 +383,13 @@ class StandingCommitment(BaseModel):
     )
     consumes_availability: bool = Field(
         description=(
-            "Whether this eats the weekly_availability training-time budget. REQUIRED, "
-            "with NO DEFAULT, because two athletes answer differently for the same-looking "
-            "commitment and a wrong answer makes AVAILABILITY_EXCEEDED wrong in a way "
-            "nobody notices. A COMMUTE is usually false — the alternative to riding is the "
-            "train, not training, so the hour was never in the training budget. A CLUB RIDE "
-            "is usually true — it is the Wednesday training slot; it just is not the "
-            "coach's to design."
+            "Whether this counts against the time the athlete has for training on a day "
+            "(plan item `schedule`). REQUIRED, with NO DEFAULT, because two athletes answer "
+            "differently for the same-looking commitment and a wrong answer makes that day's "
+            "count wrong in a way nobody notices. A COMMUTE is usually false — the alternative "
+            "to riding is the train, not training, so the hour was never training time. A CLUB "
+            "RIDE is no commitment: it is a `fixed` entry of the athlete's week, planned as a "
+            "session, and held as both it would count twice."
         )
     )
     match_rule: MatchRule | None = Field(
@@ -476,7 +477,7 @@ class CommitmentOccurrence(BaseModel):
     )
     load_basis: LoadBasis = Field(description="device | none — see StandingCommitment.load_basis.")
     consumes_availability: bool = Field(
-        description="Whether these minutes join the planned side of the availability comparison."
+        description="Whether these minutes count against the athlete's time for training that day."
     )
 
 
@@ -515,20 +516,19 @@ def expand_occurrences(
     inferences:
 
     1. A `CommitmentSkip` covering the date.
-    2. A standing fact whose `window.sports_closed` names this sport on the date
-       (gap 20's availability window, a plan item since plan-store package 5). A
-       closed pool means the swim with the kids does not happen; a bike in the shop
-       means no bike commute.
+    2. A stretch of days in the athlete's own week that closes this sport on the
+       date (gap 20's availability window). A closed pool means the swim with the
+       kids does not happen; a bike in the shop means no bike commute.
 
-    A ZERO-HOUR WINDOW DOES NOT SUPPRESS ANYTHING, and the reason is gap 20's own:
-    "a closure does not zero the day's hours", and nothing in that model is
-    inferred. A 0 h budget is a statement about TRAINING time, and a commute that
-    does not consume the training budget is outside it entirely. Reading "no
-    training time" as "no commute" is exactly the inference gap 20 refused when it
-    declined to derive windows from adherence.
+    A STRETCH WITH NO TIME AT ALL DOES NOT SUPPRESS ANYTHING, and the reason is gap
+    20's own: "a closure does not zero the day's hours", and nothing in that model is
+    inferred. 0 minutes is a statement about TRAINING time, and a commute that does
+    not consume the training time is outside it entirely. Reading "no training time"
+    as "no commute" is exactly the inference gap 20 refused when it declined to
+    derive windows from adherence.
 
     `unavailable_sports_by_day` IS REQUIRED AND HAS NO DEFAULT even though an
-    empty mapping is legal. The caller computes it from the plan store's fact windows
+    empty mapping is legal. The caller computes it from the plan store
     (`traen.analytics.commitment_view`, through `traen.plan.items_read.closed_sports`),
     and this module reads no store — gap 20's decisions warn that a third input to
     availability precedence is "the signal to stop", so the composition happens at the

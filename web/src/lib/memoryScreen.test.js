@@ -46,6 +46,9 @@ describe("a row's quiet line", () => {
     expect(entryMeta(hypothesis, today)).toBe("Check 20 Nov");
     expect(entryMeta({ ...hypothesis, in_use: false, state: "Supported" }, today)).toBe("Supported · 20 Nov");
     expect(entryMeta({ ...one("i_f1"), kind: "episode" }, today)).toBe("Since 20 Nov");
+    const trip = { ...one("i_f1"), kind: "schedule" };
+    expect(entryMeta(trip, today)).toBe("From 20 Nov");
+    expect(entryMeta({ ...trip, until: "2026-11-28" }, today)).toBe("20–28 Nov");
     expect(entryMeta({ ...one("i_rule"), in_use: false, state: "Lifted" }, today)).toBe("Lifted · Changed 21 Nov");
   });
 

@@ -30,17 +30,24 @@ describe("the Profile's overview", () => {
   it("is a card for each thing, in the phone's order down two stacks", () => {
     const page = show(fullProfile());
     expect(all(page, ".cols > .col").map((col) => all(col, "h2").map((h) => h.textContent)))
-      .toEqual([["Goals", "Body"], ["Shoes", "Injuries and illnesses"]]);
+      .toEqual([["Goals", "My week", "Body"], ["Shoes", "Injuries and illnesses"]]);
     for (const section of all(page, "section.card")) {
       expect(section.querySelector(".card")).toBeNull();
       expect(document.getElementById(section.getAttribute("aria-labelledby"))?.closest("section")).toBe(section);
     }
   });
 
-  it("with nothing known yet asks for the goals, and draws no empty body", () => {
+  it("with nothing known yet asks for the goals and the week, and draws no empty body", () => {
     const page = show(newProfile());
-    expect(all(page, "h2").map((h) => h.textContent)).toEqual(["Goals", "Shoes", "Injuries and illnesses"]);
+    expect(all(page, "h2").map((h) => h.textContent)).toEqual(["Goals", "My week", "Shoes", "Injuries and illnesses"]);
     expect(words(card(page, "Goals"))).toBe("Goals No goals yet. Add what you are training for, or tell your coach. Add a goal");
+    expect(words(card(page, "My week").querySelector(".hint")))
+      .toBe("Say how much time each day holds, which sessions are fixed and when you are away. Your coach plans inside it.");
+  });
+
+  it("read from a page stored before it had the week draws the rest", () => {
+    const { my_week: _none, ...before } = fullProfile();
+    expect(all(show(before), ".col:first-child h2").map((h) => h.textContent)).toEqual(["Goals", "Body"]);
   });
 
   it("without a profile still has the shoes", () => {

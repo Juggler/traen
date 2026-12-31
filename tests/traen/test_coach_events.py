@@ -15,7 +15,7 @@ from sqlalchemy import update
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.adherence_fixtures import METRICS, REP_S, rep_analysis, rep_structure_yaml
 from tests.traen.audit_yaml import endurance_session, week_yaml
-from tests.traen.plan_items.examples import MINIMAL
+from tests.traen.plan_items.examples import MINIMAL, WEEK_TIME
 from tests.traen.plan_items.measure_rows import seed_wellness
 from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_seed import seed_week
@@ -46,6 +46,7 @@ NOW = dt.datetime(2026, 10, 14, 10, 0, tzinfo=CPH)
 SUNDAY = dt.date(2026, 10, 18)
 KEY = dt.date(2026, 10, 13)  # Tuesday's threshold run
 FACT = "i_fact00000001"
+AWAY = {**MINIMAL["schedule"], "title": "Away", "starts_on": "2026-10-10", "ends_on": "2026-10-20"}
 
 
 def _sid(day: dt.date) -> str:
@@ -295,14 +296,24 @@ def test_the_gap_stays_one_event_as_it_grows(world):
     ("i_injury000001", {**MINIMAL["episode"], "onset": "2026-10-11", "rests_on": FACT, "next_check_on": "2026-10-30"}),
     ("i_window000001", {**MINIMAL["fact"], "window": {"starts_on": "2026-10-10", "ends_on": "2026-10-20",
                                                       "sports_closed": ["run"]}}),
+    ("i_closure00001", {**AWAY, "minutes": None, "sports_closed": ["run"]}),
+    ("i_notime000001", {**AWAY, "minutes": 0, "sports_closed": []}),
+    ("i_ended0000001", {**AWAY, "minutes": 0, "sports_closed": [], "status": "ended"}),
 ])
-def test_an_illness_an_active_injury_and_a_closed_sport_explain_an_empty_day(world, item, content):
+def test_an_illness_an_active_injury_a_closed_sport_and_days_without_time_explain_an_empty_day(world, item, content):
     seed_item(world, FACT, MINIMAL["fact"])
     seed_item(world, item, content)
     world.flush()
     _written(world, item, _utc(dt.date(2026, 10, 17), 8))
     saturday = dt.datetime(2026, 10, 17, 10, 0, tzinfo=CPH)
     assert _record(_open(world, now=saturday)) == []
+
+
+def test_a_weekday_whose_usual_time_is_nothing_explains_no_empty_day(world):
+    """It names no date, so a session planned on it was meant to be done; nor does a trip that says nothing."""
+    seed_item(world, "i_usual0000001", {**WEEK_TIME, "day_minutes": dict.fromkeys(WEEK_TIME["day_minutes"], 0)})
+    seed_item(world, "i_trip00000001", {**AWAY, "minutes": None, "sports_closed": []})
+    assert _record(_open(world, now=dt.datetime(2026, 10, 17, 10, 0, tzinfo=CPH))) == [("gap", "2026-10-12")]
 
 
 @pytest.mark.parametrize(("written", "raised"), [(KEY, False), (dt.date(2026, 10, 12), True)])

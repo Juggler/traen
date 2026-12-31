@@ -41,8 +41,8 @@ def _battery(count: int) -> list[dict]:
     return [{"measure": "test_result", "protocol": "cp_multi_trial", "activity_keys": keys}]
 
 
-def _window(count: int) -> dict:
-    return {"starts_on": "2026-11-24", "sports_closed": ["run"] * count}
+def _closing(count: int) -> dict:
+    return {**MINIMAL["schedule"], "sports_closed": ["run"] * count}
 
 
 TOO_MUCH = {
@@ -51,7 +51,7 @@ TOO_MUCH = {
     "target-time": _goal(target_time_s=30 * 86_400 + 1),
     "hours": {**MINIMAL["week"], "hours": {"min": 1, "max": 169}},
     "rule-sports": _rule(sports=["run"] * 6),
-    "closed-sports": {**MINIMAL["fact"], "window": _window(6)},
+    "closed-sports": _closing(6),
     "battery": _goal(measures=_battery(9)),
     "review-facts": {**MINIMAL["review"], "facts": _ids(51)},
     "ask-hypotheses": {**MINIMAL["ask"], "hypotheses": _ids(31)},
@@ -78,7 +78,7 @@ AT_THE_BOUND = {
     "target-time": _goal(target_time_s=30 * 86_400),
     "hours": {**MINIMAL["week"], "hours": {"min": 1, "max": 168}},
     "rule-sports": _rule(sports=["run", "bike", "swim", "strength", "other"]),
-    "closed-sports": {**MINIMAL["fact"], "window": _window(5)},
+    "closed-sports": _closing(5),
     "battery": _goal(measures=_battery(8)),
     "review-facts": {**MINIMAL["review"], "facts": _ids(50)},
     "ask-hypotheses": {**MINIMAL["ask"], "hypotheses": _ids(30)},

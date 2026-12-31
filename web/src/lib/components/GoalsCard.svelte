@@ -1,40 +1,37 @@
 <script>
   // Profile's Goals card: what the athlete trains for, and where they change it. A goal's row says its name, its day and
   // how far off that is, the target, or what the goal is for while the athlete has set none, and where its measures
-  // stand; the races that lead to an A race stand under it. A row opens in place to its form, with who changed the goal
-  // last and a way to take that back, and to the coach's part of it, read here and kept in Memory. Add a goal; drop one
-  // and bring it back. The form's rules and the writes are goals.js's: each write answers with every goal as it then
-  // stands, shown until the page is read again.
+  // stand; the races that lead to an A race stand under it. A row opens in place to its form (editInPlace.svelte.js),
+  // with who changed the goal last and a way to take that back, and to the coach's part of it, read here and kept in
+  // Memory. Add a goal; drop one and bring it back. The form's rules and the writes are goals.js's.
   import Button from "./Button.svelte";
   import Fold from "./Fold.svelte";
   import Parts from "./Parts.svelte";
   import SectionHeader from "./SectionHeader.svelte";
-  import { tick } from "svelte";
-  import { writeError } from "../api.js";
+  import Choice from "./edit/Choice.svelte";
+  import EditError from "./edit/EditError.svelte";
+  import EditForm from "./edit/EditForm.svelte";
+  import LastChange from "./edit/LastChange.svelte";
   import { spanLabel } from "../dates.js";
   import { hms } from "../durations.js";
+  import { editInPlace } from "../editInPlace.svelte.js";
   import {
-    BLANK, GOAL_KINDS, PRIORITIES, addGoal, changeGoal, changeWord, formOf, goalBody, undoGoalChange, withRacesBefore,
+    BLANK, GOAL_KINDS, PRIORITIES, addGoal, changeGoal, formOf, goalBody, undoGoalChange, withRacesBefore,
   } from "../goals.js";
-  import { interactions } from "../interactions.svelte.js";
   import { goalLine, measureParts, untilParts } from "../planScreen.js";
   import { routeHash } from "../routes.js";
   import { asLine, capitalised, count, withoutIds } from "../words.js";
 
-  /** The Profile's payload (`ProfilePayload`), or what a write answers of it (`ProfileGoals`). */
+  /** The Profile's payload (`ProfilePayload`); a write answers with what is this card's of it (`ProfileGoals`). */
   let { profile } = $props();
   const uid = $props.id();
+  const edit = editInPlace(uid, () => profile);
+  const { view, idOf } = edit;
 
-  // The goals as shown: the page's, or what this card's last write answered, until a new page.
-  let local = $state(null);
-  let lastProfile = null;
-  $effect.pre(() => {
-    if (profile !== lastProfile) { lastProfile = profile; local = null; }
-  });
-  const shown = $derived(local ?? profile);
-  const goals = $derived(shown.goals ?? []);
+  const goals = $derived(edit.shown.goals ?? []);
   const rows = $derived(withRacesBefore(goals));
-  const dropped = $derived(shown.dropped ?? []);
+  const dropped = $derived(edit.shown.dropped ?? []);
+  let droppedOpen = $state(false);
 
   const day = (iso) => spanLabel(iso, iso, profile.today);
   // How far off a race is: "23 weeks", "9 days", "Today"; nothing for one gone by, nor for a goal with no day.
@@ -43,83 +40,40 @@
     return g.on ? untilParts(profile.today, g.on) : null;
   }
 
-  // One form at a time: a goal's, by its id, or "add". `draft` is what the athlete has touched in it.
-  let form = $state(null);
-  let draft = $state({});
-  const editing = $derived(goals.find((g) => g.id === form) ?? null);
-  const values = $derived({ ...(editing ? formOf(editing) : BLANK), ...draft });
+  // The form that is open: a goal's, or a new one's ("add").
+  const editing = $derived(goals.find((g) => g.id === view.open) ?? null);
+  const values = $derived({ ...(editing ? formOf(editing) : BLANK), ...view.draft });
   const race = $derived(values.goal_type === "event");
-  let busy = $state(null); // what is being written: "save", "drop", "undo", or the dropped goal coming back
-  let error = $state(null); // { at, text }: said at the field to put right, or where the write that did not land was pressed
-  let droppedOpen = $state(false);
 
-  const put = (id) => document.getElementById(`${uid}-${id}`);
-  /** What a field to put right carries beside its value: that it is, and the sentence that says how. */
-  const faulty = (at) => (error?.at === at ? { "aria-invalid": "true", "aria-describedby": `${uid}-err-${at}` } : {});
-  function openForm(id) {
-    form = form === id ? null : id;
-    draft = {};
-    error = null;
-  }
   async function openAdd() {
-    openForm("add");
-    await tick();
-    put("kind")?.querySelector('[aria-pressed="true"]')?.focus();
-  }
-  async function cancel() {
-    const at = form === "add" ? "add" : `row-${form}`;
-    form = null;
-    await tick();
-    put(at)?.focus();
-  }
-
-  /** Send one write and show the goals it answers with: whether it landed. */
-  async function write(at, send) {
-    if (busy) return false;
-    busy = at;
-    error = null;
-    try {
-      const answer = await send();
-      if (answer.goals) local = answer; // taken, its answer unread: the page read next has it
-      interactions.planVersion += 1; // the pages read again
-      return true;
-    } catch (e) {
-      error = { at, text: writeError(e) };
-      // The goal changed meanwhile, or is gone: the page is behind, so it is read again under what was typed.
-      if (e?.status === 409 || e?.status === 404) interactions.planVersion += 1;
-      return false;
-    } finally {
-      busy = null;
-    }
+    edit.toggle("add");
+    await edit.focus("kind-chosen");
   }
   /** Go to a goal where a write left it: its row, or its way back among the dropped ones. */
-  async function goTo(id) {
+  function goTo(id) {
     const gone = dropped.some((g) => g.id === id);
     if (gone) droppedOpen = true;
-    await tick();
-    put(`${gone ? "back" : "row"}-${id}`)?.focus();
+    return edit.focus(`${gone ? "back" : "by"}-${id}`);
   }
 
   async function submit(event) {
     event.preventDefault();
     const goal = editing;
-    const { body, field, error: text } = goalBody(values, { goal, today: profile.today });
-    if (text) {
-      error = { at: field, text };
-      const at = put(field);
-      (at?.matches("input") ? at : at?.querySelector("input, button"))?.focus();
+    const { body, field, error } = goalBody(values, { goal, today: profile.today });
+    if (error) {
+      edit.fault(field, error);
       return;
     }
     const before = new Set(goals.map((g) => g.id));
     const changed = !goal || Object.keys(body).length > 0;
-    if (changed && !(await write("save", () => (goal ? changeGoal(goal, body) : addGoal(body))))) return;
-    form = null;
+    if (changed && !(await edit.write("save", () => (goal ? changeGoal(goal, body) : addGoal(body))))) return;
+    view.open = null;
     // The goal added, or the one that already said the same and was answered instead.
     const id = goal?.id ?? (goals.find((g) => !before.has(g.id)) ?? goals.find((g) => g.title === body.title))?.id;
     if (id) goTo(id);
   }
   async function change(at, goal, send) {
-    if (await write(at, send)) goTo(goal.id);
+    if (await edit.write(at, send)) goTo(goal.id);
   }
 </script>
 
@@ -128,9 +82,9 @@
      a key figure; the others say theirs in the text face. -->
 {#snippet goalRow(g)}
   {@const left = until(g)}
-  {@const open = form === g.id}
-  <button type="button" class="goal" class:lead={g.priority === "A"} id="{uid}-row-{g.id}" aria-expanded={open}
-          aria-controls="{uid}-open-{g.id}" onclick={() => openForm(g.id)}>
+  {@const open = view.open === g.id}
+  <button type="button" class="goal" class:lead={g.priority === "A"} id={idOf(`by-${g.id}`)} aria-expanded={open}
+          aria-controls={idOf(`open-${g.id}`)} onclick={() => edit.toggle(g.id)}>
     <span class="gbody">
       <span class="gtitle">{g.title}</span>
       {#if left}
@@ -157,21 +111,10 @@
 
 <!-- An opened goal: who changed the athlete's part of it last and what it was, the form, and the coach's part. -->
 {#snippet opened(g)}
-  <div class="opened" id="{uid}-open-{g.id}">
+  <div class="opened" id={idOf(`open-${g.id}`)}>
     {#if g.touched}
-      <div class="touched">
-        <div class="tsay">
-          <p>{changeWord(g.touched)} {day(g.touched.on)}, {g.touched.by}</p>
-          {#each g.touched.was as was (was.label)}
-            <p class="was clamp">{was.label} was {was.text ? withoutIds(was.text) : "not set"}</p>
-          {/each}
-        </div>
-        {#if g.touched.undo}
-          <Button variant="quiet" chevron={false} busy={busy === "undo"} aria-label="Undo the last change of {g.title}"
-                  onclick={() => change("undo", g, () => undoGoalChange(g))}>Undo</Button>
-        {/if}
-      </div>
-      {@render said("undo")}
+      <LastChange touched={g.touched} of={g.title} today={profile.today} {edit}
+                  onundo={() => change("undo", g, () => undoGoalChange(g))} />
     {/if}
     {@render goalForm()}
     <div class="coachs">
@@ -181,91 +124,68 @@
   </div>
 {/snippet}
 
-{#snippet said(at)}
-  {#if error?.at === at}<p class="err" role="alert" id="{uid}-err-{at}">{error.text}</p>{/if}
-{/snippet}
-
-<!-- An answer chosen from a few, each its own button (DESIGN.md, "Selected, one look for each kind"). -->
-{#snippet choice(field, options, chosen)}
-  <div class="opts">
-    {#each options as o (o.id)}
-      <button type="button" class="opt" class:on={o.id === chosen} aria-pressed={o.id === chosen}
-              onclick={() => (draft[field] = o.id)}>{o.label}</button>
-    {/each}
-  </div>
-{/snippet}
-
 {#snippet clockField(part, word, unit, length)}
   <span class="unitwrap">
     <input type="text" inputmode="numeric" autocomplete="off" maxlength={length} aria-label={word}
-           {...faulty("time")}
-           bind:value={() => values.time[part], (text) => (draft.time = { ...values.time, [part]: text })} />
+           {...edit.marks("time")}
+           bind:value={() => values.time[part], (text) => (view.draft.time = { ...values.time, [part]: text })} />
     <span class="u" aria-hidden="true">{unit}</span>
   </span>
 {/snippet}
 
 {#snippet goalForm()}
-  <form class="form" onsubmit={submit} novalidate aria-label={editing ? "Change the goal" : "Add a goal"}>
-    {#if !editing}
-      <div class="field" id="{uid}-kind" role="group" aria-labelledby="{uid}-kindname">
-        <span class="flabel" id="{uid}-kindname">What kind of goal?</span>
-        {@render choice("goal_type", GOAL_KINDS, values.goal_type)}
+  {@const goal = editing}
+  <!-- A race whose day has passed could not be brought back: how it went is the coach's to record. -->
+  {@const drop = goal && !(goal.on < profile.today)
+    ? { label: "Drop goal", act: () => change("remove", goal, () => changeGoal(goal, { dropped: true })) } : null}
+  <EditForm {edit} label={goal ? "Change the goal" : "Add a goal"} save={goal ? "Save" : "Add goal"} onsave={submit}
+            takeaway={drop} foot={goal ? "Planned sessions stay as they are. Your coach sees the change when it next plans."
+              : "Your coach sees it when it next plans."}>
+    {#if !goal}
+      <div class="field" role="group" aria-labelledby={idOf("kindname")}>
+        <span class="flabel" id={idOf("kindname")}>What kind of goal?</span>
+        <Choice options={GOAL_KINDS} chosen={values.goal_type} chosenId={idOf("kind-chosen")}
+                onchoose={(kind) => (view.draft.goal_type = kind)} />
         <span class="help">{GOAL_KINDS.find((k) => k.id === values.goal_type).line}</span>
       </div>
     {/if}
     <div class="field">
-      <label class="flabel" for="{uid}-title">Name</label>
-      <input id="{uid}-title" type="text" maxlength="120" autocomplete="off" {...faulty("title")}
-             bind:value={() => values.title, (text) => (draft.title = text)} />
-      {@render said("title")}
+      <label class="flabel" for={idOf("title")}>Name</label>
+      <input id={idOf("title")} type="text" maxlength="120" autocomplete="off" {...edit.marks("title")}
+             bind:value={() => values.title, (text) => (view.draft.title = text)} />
+      <EditError {edit} at="title" />
     </div>
     {#if race}
       <div class="pair">
         <div class="field">
-          <label class="flabel" for="{uid}-on">Day</label>
-          <input id="{uid}-on" type="date" min={profile.today} {...faulty("on")}
-                 bind:value={() => values.on, (iso) => (draft.on = iso)} />
-          {@render said("on")}
+          <label class="flabel" for={idOf("on")}>Day</label>
+          <input id={idOf("on")} type="date" min={profile.today} {...edit.marks("on")}
+                 bind:value={() => values.on, (iso) => (view.draft.on = iso)} />
+          <EditError {edit} at="on" />
         </div>
-        <div class="field" id="{uid}-priority" role="group" aria-labelledby="{uid}-priorityname">
-          <span class="flabel" id="{uid}-priorityname">Priority <small>A matters most</small></span>
-          {@render choice("priority", PRIORITIES, values.priority)}
-          {@render said("priority")}
+        <div class="field" id={idOf("priority")} role="group" aria-labelledby={idOf("priorityname")}>
+          <span class="flabel" id={idOf("priorityname")}>Priority <small>A matters most</small></span>
+          <Choice options={PRIORITIES} chosen={values.priority} onchoose={(p) => (view.draft.priority = p)} />
+          <EditError {edit} at="priority" />
         </div>
       </div>
-      <div class="field" id="{uid}-time" role="group" aria-labelledby="{uid}-timename">
-        <span class="flabel" id="{uid}-timename">Target time <small>optional</small></span>
+      <div class="field" id={idOf("time")} role="group" aria-labelledby={idOf("timename")}>
+        <span class="flabel" id={idOf("timename")}>Target time <small>optional</small></span>
         <div class="clock">
           {@render clockField("h", "Hours", "h", 3)}
           {@render clockField("min", "Minutes", "min", 2)}
           {@render clockField("s", "Seconds", "s", 2)}
         </div>
-        {@render said("time")}
+        <EditError {edit} at="time" />
       </div>
     {/if}
     <div class="field">
-      <label class="flabel" for="{uid}-target">Target, in your own words <small>optional</small></label>
-      <textarea id="{uid}-target" rows="2" maxlength="600" aria-describedby={race ? undefined : `${uid}-targethelp`}
-                bind:value={() => values.target, (text) => (draft.target = text)}></textarea>
-      {#if !race}<span class="help" id="{uid}-targethelp">What counts as reaching it.</span>{/if}
+      <label class="flabel" for={idOf("target")}>Target, in your own words <small>optional</small></label>
+      <textarea id={idOf("target")} rows="2" maxlength="600" aria-describedby={race ? undefined : idOf("targethelp")}
+                bind:value={() => values.target, (text) => (view.draft.target = text)}></textarea>
+      {#if !race}<span class="help" id={idOf("targethelp")}>What counts as reaching it.</span>{/if}
     </div>
-    {@render said("save")}
-    {@render said("drop")}
-    <div class="acts">
-      <Button type="submit" variant="primary" chevron={false} busy={busy === "save"}>{editing ? "Save" : "Add goal"}</Button>
-      <Button variant="quiet" chevron={false} onclick={cancel}>Cancel</Button>
-      <!-- A race whose day has passed could not be brought back: how it went is the coach's to record. -->
-      {#if editing && !(editing.on < profile.today)}
-        {@const goal = editing}
-        <span class="drop">
-          <Button variant="quiet" chevron={false} busy={busy === "drop"}
-                  onclick={() => change("drop", goal, () => changeGoal(goal, { dropped: true }))}>Drop goal</Button>
-        </span>
-      {/if}
-    </div>
-    <p class="help">{editing ? "Planned sessions stay as they are. Your coach sees the change when it next plans."
-      : "Your coach sees it when it next plans."}</p>
-  </form>
+  </EditForm>
 {/snippet}
 
 <section class="card" aria-labelledby="{uid}-goals">
@@ -283,19 +203,19 @@
         </li>
       {/each}
     </ul>
-  {:else if !shown.goals_unreadable}
+  {:else if !edit.shown.goals_unreadable}
     <p class="hint">No goals yet. Add what you are training for, or tell your coach.</p>
   {/if}
-  {#if shown.thresholds_note}<p class="hint">{shown.thresholds_note}</p>{/if}
-  {#if shown.goals_unreadable}
-    <p class="hint">{count(shown.goals_unreadable, "goal")} could not be read and {shown.goals_unreadable === 1 ? "is" : "are"} left out.</p>
+  {#if edit.shown.thresholds_note}<p class="hint">{edit.shown.thresholds_note}</p>{/if}
+  {#if edit.shown.goals_unreadable}
+    <p class="hint">{count(edit.shown.goals_unreadable, "goal")} could not be read and {edit.shown.goals_unreadable === 1 ? "is" : "are"} left out.</p>
   {/if}
 
   <div class="add">
-    {#if form === "add"}
+    {#if view.open === "add"}
       {@render goalForm()}
     {:else}
-      <Button id="{uid}-add" variant="secondary" full chevron={false} onclick={openAdd}>Add a goal</Button>
+      <Button id={idOf("by-add")} variant="secondary" full chevron={false} onclick={openAdd}>Add a goal</Button>
     {/if}
   </div>
 
@@ -313,10 +233,10 @@
                 <span class="gwhen tnum"><Parts parts={g.on ? goalLine(g) : [capitalised(g.goal_type)]} /></span>
                 <span class="gwhen tnum">Dropped {day(g.dropped_on)}, {g.by}</span>
               </div>
-              <Button id="{uid}-back-{g.id}" variant="quiet" chevron={false} busy={busy === g.id} aria-label="Bring back {g.title}"
+              <Button id={idOf(`back-${g.id}`)} variant="quiet" chevron={false} busy={view.busy === g.id} aria-label="Bring back {g.title}"
                       onclick={() => change(g.id, g, () => changeGoal(g, { dropped: false }))}>Bring back</Button>
             </div>
-            {@render said(g.id)}
+            <EditError {edit} at={g.id} />
           </li>
         {/each}
       </ul>
@@ -366,46 +286,16 @@
 
   /* An opened goal: what changed last, the form's panel, the coach's part. */
   .opened { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-1) 0 var(--space-3); }
-  .touched { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
-  .tsay { min-width: 0; padding-top: 11px; font: 500 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-1); }
-  .tsay p, .coachs p { margin: 0; overflow-wrap: anywhere; }
-  .tsay .was { color: var(--ink-2); }
   .coachs { font: 400 var(--fs-small)/1.5 var(--font-ui); color: var(--ink-1); }
+  .coachs p { margin: 0; overflow-wrap: anywhere; }
   .coachs a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font: 600 var(--fs-meta) var(--font-ui);
               color: var(--ink-0); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .coachs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-
-  /* The form, as the shoe's (ShoesCard): its fields 44 px, the control's edge, the body size (no zoom on a phone). */
-  .form { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border-radius: var(--r-card);
-          background: var(--surface-2); border: 1px solid var(--border-1); min-width: 0; }
-  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .pair { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-  .pair .field { flex: 1 1 160px; }
-  .flabel { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .flabel small { margin-left: var(--space-1); font: 500 var(--fs-caption) var(--font-ui); }
-  .opts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .opt { min-width: 52px; min-height: 44px; padding: 0 var(--space-3); border: 1.5px solid var(--border-control); border-radius: var(--r-control);
-         background: var(--surface); color: var(--ink-0); font: 600 var(--fs-small) var(--font-ui); cursor: pointer; }
-  .opt.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-chip-bg); font-weight: 700; }
-  .opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  input, textarea { min-height: 44px; min-width: 0; width: 100%; box-sizing: border-box; padding: 0 var(--space-3);
-                    border-radius: var(--r-control); border: 1.5px solid var(--border-control); background: var(--surface);
-                    color: var(--ink-0); font: 500 var(--fs-body) var(--font-ui); }
-  textarea { field-sizing: content; min-height: 72px; padding: var(--space-2) var(--space-3); border-radius: var(--r-inner);
-             resize: vertical; line-height: 1.45; }
-  input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  input[aria-invalid="true"] { border-color: var(--missed); }
-  /* Safari centres a date's value in its box; it reads from the left as the fields around it do. */
-  input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   /* Three equal boxes, each with its unit inside at its end. */
   .clock { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); max-width: 300px; }
   .unitwrap { position: relative; min-width: 0; }
   .u { position: absolute; right: var(--space-3); top: 0; bottom: 0; display: flex; align-items: center; pointer-events: none;
        font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .help { margin: 0; font: 400 var(--fs-caption)/1.4 var(--font-ui); color: var(--ink-2); }
-  .err { margin: 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--missed); }
-  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-  .drop { margin-left: auto; }
 
   .add { margin-top: var(--space-3); }
   .dropped { margin-top: var(--space-3); }
@@ -416,7 +306,6 @@
   /* Under a pointer alone: a tap leaves its hover behind on a phone. */
   @media (hover: hover) and (pointer: fine) {
     .goal:hover .gtitle { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-    .opt:not(.on):hover { background: var(--surface-2); }
     .coachs a:hover { text-decoration-thickness: 2px; }
   }
 </style>

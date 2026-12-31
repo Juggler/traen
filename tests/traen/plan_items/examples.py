@@ -12,6 +12,10 @@ MINIMAL: dict[str, dict] = {
         "kind": "goal", "status": "planned", "title": "Autumn 10k", "on": "2026-12-06", "priority": "A",
         "target": "under 40 min", "role": "the season's A race",
     },
+    "schedule": {
+        "kind": "schedule", "status": "standing", "schedule_type": "dates", "title": "Cabin week",
+        "starts_on": "2027-02-06", "ends_on": "2027-02-14",
+    },
     "phase": {
         "kind": "phase", "status": "set", "title": "Base", "starts_on": "2026-11-23", "ends_on": "2026-12-20",
         "purpose": "aerobic volume", "rhythm": "3 up, 1 down", "method": {"run": "easy mileage", "all": "sleep"},
@@ -49,6 +53,16 @@ ONGOING_GOAL: dict = {
     "measures": [{"measure": "weekly_sessions", "sport": "all", "at_least": 3}],
 }
 
+#: The other two types of a schedule entry: the time each weekday holds, and a session tied to one.
+WEEK_TIME: dict = {
+    "kind": "schedule", "status": "standing", "schedule_type": "time",
+    "day_minutes": {"mon": 45, "tue": 60, "wed": 45, "fri": 0, "sat": 150},
+}
+FIXED_SESSION: dict = {
+    "kind": "schedule", "status": "standing", "schedule_type": "fixed", "title": "Rowing club", "weekday": "tue",
+    "sport": "other", "minutes": 75, "coached": True,
+}
+
 
 #: The same items as an author writes them in YAML, by hand: unquoted ``on:`` keys and a week's
 #: ``role: off``, which YAML 1.1 would read as booleans. ``YAML_OVERRIDES`` is what differs from
@@ -58,6 +72,10 @@ YAML_EXAMPLES: dict[str, str] = {
     "goal": (
         "kind: goal\nstatus: planned\ntitle: Autumn 10k\non: 2026-12-06\npriority: A\n"
         "target: under 40 min\nrole: the season's A race\n"
+    ),
+    "schedule": (
+        "kind: schedule\nstatus: standing\nschedule_type: dates\ntitle: Cabin week\nstarts_on: 2027-02-06\n"
+        "ends_on: 2027-02-14\n"
     ),
     "phase": (
         "kind: phase\nstatus: set\ntitle: Base\nstarts_on: 2026-11-23\nends_on: 2026-12-20\n"

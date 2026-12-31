@@ -2,7 +2,7 @@
   // The redesign's buttons (m003 UX-001, UX-004, UX-014). "primary" is the screen's one primary
   // action: the orange fill, a white bold label of 20 px (large text, 3.58:1) and a chevron.
   // "secondary" is outlined in the control edge; "quiet" is the one text action. Every one is
-  // at least 44 px tall.
+  // at least 44 px tall and wide, so a quiet "Add" is as easy to hit as a long label.
   //
   // A disabled button stays focusable (aria-disabled, not the native attribute), so a keyboard
   // and a screen reader still find it, and `reason` says why it cannot act: its description, and
@@ -65,7 +65,7 @@
 {#if reason}<span id="{uid}-reason" class="reason" hidden={!shown}>{reason}</span>{/if}
 
 <style>
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 44px;
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); min-width: 44px; min-height: 44px;
          border: none; cursor: pointer; transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
   .btn.inert { cursor: default; }
   .reason { display: block; margin-top: var(--space-1); font: 500 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); }

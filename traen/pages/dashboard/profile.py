@@ -1,6 +1,7 @@
 """The Profile's builder (its Overview and Zones tabs), off the snapshot's own reads:
 
-  1. the goals (``goals``): what the athlete aims at, in the plan store's words;
+  1. the goals (``goals``): what the athlete aims at, in the plan store's words; and their week (``schedule``): what
+     they can do when;
   2. the body: each measure's newest value, the number its Stats card leads with
      (``wellness.BodyFigure``), and where nothing newer was measured the value the athlete stated (a
      standing fact's ``declares``, `traen.plan.items_read.declared_values`). The Profile keeps no copy
@@ -39,6 +40,7 @@ from traen.db.identity import Athlete
 from traen.db.models import WellnessMetric
 from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE
 from traen.pages.dashboard.goals import build_goals
+from traen.pages.dashboard.schedule import build_my_week
 from traen.pages.dashboard.wellness import BodyFigure
 from traen.plan.items_read import DeclaredValue, declared_values, profile_episodes
 from traen.schemas.dashboard import (
@@ -499,6 +501,7 @@ def build_profile_payload(
     return ProfilePayload(
         today=as_of,
         **dict(goals),
+        my_week=build_my_week(session, as_of=as_of),
         body=body_rows(figures, declared),
         you=you_line(session.get(Athlete, current_athlete_id()), declared, as_of),
         zones=_zone_scales(anchors, per_kg=per_kg, unreadable=unreadable),

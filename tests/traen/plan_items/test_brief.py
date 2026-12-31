@@ -2,7 +2,8 @@
 
 **The size test** (P2-FORMATS-SPEC §6.3, D130; the owner's mark of 2026-11-21) renders a made-up
 fixture shaped like paper test 1's second pass, by its counts and lengths only: 38 rules in force
-holding 7,646 characters of text, 2 episodes holding 1,049, 9 asks holding 1,243, and 20 items due
+holding 7,646 characters of text, four of them since written as the athlete's own week, which is no
+rule (:data:`SCHEDULE_RULES`), 2 episodes holding 1,049, 9 asks holding 1,243, and 20 items due
 on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 4 and 7) for the peak day and
 for a day with nothing due, and asserts the mark of 18,000 on two peak days (the day with nothing
 due is the peak day less its due lines). With seven sessions planned in each of the two weeks, the
@@ -26,7 +27,7 @@ from sqlalchemy import func, select
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
-from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
+from tests.traen.plan_items.examples import FIXED_SESSION, MINIMAL, STORED_GATE
 from tests.traen.plan_items.seed import seed_gate, seed_item
 from tests.traen.plan_seed import seed_week
 from traen.analytics import plan_measures as pm
@@ -50,6 +51,8 @@ from traen.coach.items.brief import (
     LOOK_LINES,
     LOOKS_CUT,
     OPINIONS_CUT,
+    OWN_WEEK_CHARS,
+    OWN_WEEK_HEADING,
     STANDING_HEADING,
     WEEKS_HEADING,
     build_brief,
@@ -107,13 +110,41 @@ def _rule_lengths() -> list[dict[str, int]]:
     return out
 
 
+#: How many of the 38 stand for a schedule written as a rule, the last ones: with their headers and labels 1,442
+#: characters of the brief. The athlete's own week holds what they did (:func:`_own_week_at_its_most`).
+SCHEDULE_RULES = 4
+
+
+def _own_week_at_its_most() -> list[dict]:
+    """The athlete's own week as long as the brief prints it (``OWN_WEEK_CHARS``) with one entry left to count, and
+    every day of the week after ``PEAK``'s outside it where that one is planned busy: a club night nobody planned, a
+    full Tuesday, days at a cabin with little time and no pool. Its names are short, as a name is; its notes make up
+    the length."""
+    standing = {"kind": "schedule", "status": "standing"}
+    week = [
+        {"schedule_type": "time", "note": _text(230),
+         "day_minutes": {"mon": 60, "tue": 60, "wed": 60, "thu": 90, "fri": 60, "sat": 180, "sun": 120}},
+        {"schedule_type": "fixed", "title": "Rowing club", "weekday": "mon", "sport": "other", "minutes": 75,
+         "coached": True, "note": _text(90)},
+        {"schedule_type": "fixed", "title": "Climbing evening", "weekday": "fri", "sport": "strength", "minutes": 90},
+        {"schedule_type": "dates", "title": "Cabin days", "starts_on": "2026-12-02", "ends_on": "2026-12-06",
+         "minutes": 45, "sports_closed": ["swim"], "note": _text(120)},
+        {"schedule_type": "dates", "title": "Moving house", "starts_on": "2027-01-11", "ends_on": "2027-01-13",
+         "minutes": 0, "note": _text(200)},
+        {"schedule_type": "dates", "title": "Lake warm enough", "when": "some time in May", "minutes": "usual",
+         "note": _text(200)},
+    ]
+    return [{**standing, **entry} for entry in week]
+
+
 #: How much longer a hypothesis's due-line label ("hypothesis check · ") is than a gate's was ("gate · ").
 _GATE_TO_HYPOTHESIS = len("hypothesis check · ") - len("gate · ")
 
 
 def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "2026-12-27",
                       phase_title: str | None = None, illness_onset: str | None = None) -> dict[str, list[str]]:
-    """The second pass's shape: 38 rules, 2 episodes on their facts, 9 asks, a phase, 5 hypotheses
+    """The second pass's shape: 38 rules (the last :data:`SCHEDULE_RULES` as the athlete's own week), 2 episodes on
+    their facts, 9 asks, a phase, 5 hypotheses
     (the second pass's 3 gates and 2 hypotheses: the gate kind is retired, WORKLOG D260); 13 rule
     reviews, 5 hypothesis checks and 2 episode checks fall due on ``PEAK``. The other rules are
     standing or reviewed later.
@@ -128,7 +159,7 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
     ``phase_ends`` and ``phase_title``: the phase's last day and title (the size at its largest);
     ``illness_onset``: the second episode an open illness from that day, its text the same length (the
     latest readings at their largest, D232)."""
-    ids: dict[str, list[str]] = {"rule": [], "episode": [], "ask": [], "due": []}
+    ids: dict[str, list[str]] = {"week": [], "rule": [], "episode": [], "ask": [], "due": []}
     n = 0
 
     def nxt() -> str:
@@ -139,7 +170,10 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
     phase = nxt()
     seed_item(session, phase, {**MINIMAL["phase"], "starts_on": "2026-11-02", "ends_on": phase_ends,
                                "title": phase_title or MINIMAL["phase"]["title"]})
-    for index, lengths in enumerate(_rule_lengths()):
+    for index, entry in enumerate(_own_week_at_its_most()):
+        ids["week"].append(f"i_ownweek{index:05d}")
+        seed_item(session, ids["week"][-1], entry)
+    for index, lengths in enumerate(_rule_lengths()[:-SCHEDULE_RULES]):
         rule_id = nxt()
         due = index < 13 and not labelled
         content = {
@@ -210,7 +244,7 @@ def _key_sessions_at_their_largest(session, *, today: dt.date) -> list[str]:
 #: A section's start: a blank line, then its heading.
 _HEADING = re.compile(r"\n\n(?=== [^\n]+ ==\n)")
 #: The never-cut sections after part 1, in the order printed (parts 2 to 4, then part 7).
-NEVER_CUT = ("training dose", WEEKS_HEADING, "due and waiting", STANDING_HEADING)
+NEVER_CUT = ("training dose", WEEKS_HEADING, "due and waiting", OWN_WEEK_HEADING, STANDING_HEADING)
 
 
 def _sections(text: str) -> tuple[str, dict[str, str]]:
@@ -242,9 +276,13 @@ def test_the_never_cut_part_fits_the_owners_mark_on_the_peak_day_and_the_quiet_d
     peak, quiet = _brief(engine, PEAK), _brief(engine, QUIET)
     print(f"fixed_chars: peak day {peak.fixed_chars:,} (mark {FIXED_MARK_CHARS:,}); nothing due "
           f"{quiet.fixed_chars:,} (the specification's estimate {QUIET_ESTIMATE_CHARS:,})", file=sys.stderr)
-    # Every rule and episode is in the never-cut part whole, every ask by its line (cut at 160).
-    for item_id in ids["rule"] + ids["episode"] + ids["ask"]:
+    # Every rule and episode is in the never-cut part whole, every ask by its line (cut at 160), and the athlete's own
+    # week up to its mark, the entry left out counted.
+    for item_id in ids["rule"] + ids["episode"] + ids["ask"] + ids["week"][:-1]:
         assert item_id in _fixed(peak) and item_id in _fixed(quiet)
+    *shown, more = _section(peak.text, OWN_WEEK_HEADING).splitlines()
+    assert more == "1 more: plan_items, kind schedule"
+    assert OWN_WEEK_CHARS - LINE_MAX < sum(len(line) + 1 for line in shown) <= OWN_WEEK_CHARS
     due_section = _fixed(peak).split("== rules in force")[0]
     assert sum(item_id in due_section for item_id in ids["due"]) == 20
     assert not any(item_id in _fixed(quiet).split("== rules in force")[0]
@@ -566,7 +604,10 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # no mark: the peak day's fallback gives back its eleven open items' lines, the four past weeks counted as history
 # (23,522, part 1 +6 for ``index to its newest lines``); the label-heavy day counts the history apart (23,967). With
 # D280's review part 1 names no index cut once the index printed whole: the peak day 23,495, the label-heavy day as
-# before (2026-12-12).
+# before (2026-12-12). With the athlete's own week in place of four rules and all seven days of the next week outside it
+# (E-S342): 6,970 on the peak day (dose 5,595 at character 219, 23.8 %; the weeks 1,375), the brief 23,499 with goals
+# and phase kept, that week 1,002 of it at character 10,690 (4.3 %), after the goals and the phase; 6,845 on the
+# label-heavy day, its brief 23,990 (2026-12-31).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -613,7 +654,12 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     assert "\nintensity: " not in dose_text
     assert dose_text.count(" min, load ") == 1
     assert "\nMon 2026-11-23 run 45 easy missed · bike 30 commitment = 75 min, load 57\n" in dose_text
-    assert "\nMon 2026-11-30 run 45 easy · bike 30 commitment = 75, load 57\n" in dose_text
+    # The seven days of the next week outside the athlete's own, each said; no day before today is.
+    outside = [line for line in dose_text.splitlines() if " · counts " in line]
+    assert len(outside) == 7 and outside[0] == (
+        "Mon 2026-11-30 run 45 easy · bike 30 commitment = 75, load 57 · counts 120 min with Rowing club 75 not "
+        "planned, over the athlete's usual 60 min")
+    assert outside[2].endswith("· counts 50 min, over the 45 min of Cabin days · swim is closed to the athlete")
     assert dose + weeks <= DOSE_MARK_CHARS
     assert peak.fixed_chars - dose - weeks <= FIXED_MARK_CHARS
     assert peak.fixed_chars <= DEFAULT_CHARS and not peak.over_budget
@@ -653,7 +699,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # 23,977; the label-heavy day 23,998 as before (2026-12-12).
 # With the key sessions' first line at its largest (nine done, none assessed: +188), paid for by a rule's standing
 # review said once, in the part's heading (13 rules on the peak day, 19 on the label-heavy one): the peak day 23,967,
-# the label-heavy day 23,902 with its history counted apart, 98 to spare (2026-12-30).
+# the label-heavy day 23,902 with its history counted apart, 98 to spare (2026-12-30). With the athlete's own week and
+# the days outside it: the peak day 23,981, the label-heavy day 23,876, 124 to spare (2026-12-31).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:
@@ -675,7 +722,8 @@ def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine,
         assert peak.cut[-1] == CHECK_INS_CUT
         assert lines == [f"3 check-ins cut to fit; no answer today: {ids['long run']}"]
         assert _section(peak.text, "index") == (
-            "15 more open items: fact 2, goal 3, phase 1, week 9; history: 4 past weeks (plan_items, open or kind)")
+            "16 more open items: fact 2, goal 3, phase 1, schedule 1, week 9; history: 4 past weeks (plan_items, open "
+            "or kind)")
         return
     # The athlete's answers whole, and what the plan is for in its cut form beside them; the index gives back every
     # line in the room left (D280), so it is whole and part 1 says no index cut (D280's review).
@@ -821,8 +869,9 @@ def test_the_parts_come_in_order_and_a_rule_of_a_phase_not_current_goes_to_the_i
     # What the plan is for (the dose, the weeks around, the goals, the phase) before what limits it (D225).
     assert headings == [
         "== training dose ==", "== weeks back and ahead ==", "== due and waiting ==", "== goals ==",
-        "== current phase ==", f"== {STANDING_HEADING} ==", f"== {KEY_HEADING} ==", "== this week and next ==",
-        "== open hypotheses ==", "== due in the next 14 days ==", "== drift ==", "== last changes ==", "== index ==",
+        "== current phase ==", f"== {OWN_WEEK_HEADING} ==", f"== {STANDING_HEADING} ==", f"== {KEY_HEADING} ==",
+        "== this week and next ==", "== open hypotheses ==", "== due in the next 14 days ==", "== drift ==",
+        "== last changes ==", "== index ==",
     ]
     sections = dict(zip(headings, text.split("\n== ")[1:], strict=True))
     assert ask in sections["== due and waiting =="]
@@ -1080,8 +1129,9 @@ def test_the_drift_list_cut_down_keeps_its_first_findings_in_words_and_counts_th
     assert whole[-1] == f"+{16 - DRIFT_SHOWN} more: gap {16 - DRIFT_SHOWN}"
     # A budget the brief fits with its cuts made, short of the fallback: 4,140 on 2026-12-09, with room for
     # the dose and the weeks back and ahead to grow (the phase's method, 3,900, is cut after the drift list);
-    # 4,554 once part 1 names the cuts that changed it (D274 and its review, 120 characters).
-    cut = _brief(engine, TODAY, max_chars=4_700)
+    # 4,554 once part 1 names the cuts that changed it (D274 and its review, 120 characters); then the athlete's own
+    # week, not stated here (91 characters).
+    cut = _brief(engine, TODAY, max_chars=4_800)
     assert "drift list to its first findings" in cut.cut and "the rest to the index counts" not in cut.cut
     # Part 1 names the cuts that changed the text (D274), and the never-cut part's size counts that line. Here the
     # ten findings shown whole fit DRIFT_CUT_CHARS, so the drift list's cut leaves it as it was and is not named;
@@ -1208,8 +1258,8 @@ def test_a_w_per_kg_with_no_weight_reading_says_what_is_missing(engine):
 
 
 def test_stock_texts_and_silences_no_write_settles_are_no_loose_end(engine):
-    """What the import left: texts shared by design across items (a rule's "when met", a context shared
-    by facts said together) and "not stated" where the format allows it and no write settles it."""
+    """Texts shared by design across items (a rule's "when met", a context shared by facts said together, the name of a
+    club that meets twice a week) and "not stated" where the format allows it and no write settles it."""
     (rule,) = _create(engine, {**MINIMAL["rule"], "title": "Base exit", "lifts_when": "when met",
                                "review_on": "not stated", "set_by": "not stated", "reason": "not stated"},
                       clock=CLOCK)
@@ -1217,17 +1267,20 @@ def test_stock_texts_and_silences_no_write_settles_are_no_loose_end(engine):
             {**MINIMAL["rule"], "title": "Build exit", "lifts_when": "when met", "sports": "not stated"},
             {**MINIMAL["fact"], "context": "carried over", "said_on": "not stated"},
             {**MINIMAL["fact"], "quote": "other made-up words", "context": "carried over"},
-            {**MINIMAL["goal"], "target": "not stated"}, clock=CLOCK)
+            {**MINIMAL["goal"], "target": "not stated"},
+            FIXED_SESSION, {**FIXED_SESSION, "weekday": "fri"}, clock=CLOCK)
     drift = _brief(engine, TODAY, max_chars=24_000).text.split("== drift ==\n")[1].split("\n\n")[0]
     assert "loose end" not in drift, drift
 
 
 def test_an_item_written_twice_and_a_check_never_due_are_loose_ends(engine):
-    first, second, other_kind, hypothesis = _create(
+    first, second, other_kind, hypothesis, *clubs = _create(
         engine, {**MINIMAL["rule"], "title": "No hills"}, {**MINIMAL["rule"], "title": "No hills", "limit": "x"},
-        {**MINIMAL["note"], "title": "No hills"}, {**MINIMAL["hypothesis"], "check_on": "not stated"}, clock=CLOCK)
+        {**MINIMAL["note"], "title": "No hills"}, {**MINIMAL["hypothesis"], "check_on": "not stated"},
+        FIXED_SESSION, {**FIXED_SESSION, "minutes": 60}, clock=CLOCK)
     lines = _drift(_brief(engine, TODAY, max_chars=24_000))
     assert f"loose end: {max(first, second)} rule: the same title as {min(first, second)}" in lines
+    assert f"loose end: {max(clubs)} schedule: the same title as {min(clubs)}" in lines, "one weekday"
     assert not any(other_kind in line for line in lines)
     assert f"loose end: {hypothesis} hypothesis: check_on not stated, so it never comes due" in lines
 

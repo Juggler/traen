@@ -5,6 +5,13 @@
 // One name per sport on every screen (m003 TASK-010): the bike is "Bike" everywhere.
 export const SPORT_LABEL = { run: "Run", bike: "Bike", swim: "Swim", strength: "Strength", other: "Session" };
 
+const DOING = { swim: "swimming", bike: "cycling", run: "running", strength: "strength work", other: "other training" };
+/** What the athlete can't do while these sports are closed to them: "No swimming", "No swimming, cycling or running". */
+export function noneOf(sports) {
+  const words = sports.map((sport) => DOING[sport]);
+  return `No ${words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`}`;
+}
+
 /** "1 session", "3 sessions" (the copy rules' count rule): the noun agrees with its number. */
 export function count(n, one, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;

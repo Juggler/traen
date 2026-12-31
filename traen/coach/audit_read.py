@@ -1,6 +1,7 @@
 """``plan_audit``'s DB-backed entry: it lays a ``put_sessions`` payload over the stored sessions
-(:func:`traen.coach.draft.overlay`, writing nothing), reads the executed history, the anchors and
-the commitments, and hands them to the audit's pure assembler (``traen.analytics.audit.dated``).
+(:func:`traen.coach.draft.overlay`, writing nothing), reads the executed history, the anchors, the
+commitments and the athlete's own week, and hands them to the audit's pure assembler
+(``traen.analytics.audit.dated``).
 
 It sits here, above the analytics, because the overlay parses each drafted item with the write
 path's own parser (``traen.plan.overlay`` holds the overlaid plan's types, below the analytics).
@@ -47,6 +48,7 @@ from traen.analytics.zones_view import day_inputs
 from traen.coach.draft import overlay, with_contents
 from traen.db.models import ActivityResult
 from traen.plan.dates import iso_week_of, week_monday
+from traen.plan.items_read import items_readable, own_week
 from traen.plan.overlay import PlanOverlay
 from traen.schemas.plan_sessions import PlanDraft
 from traen.timezone import utc_bounds_for_local_days
@@ -113,11 +115,12 @@ def build_write_audits(
     content, the plan after the write is the stored one and is assembled once.
 
     One read serves all three: the stored sessions, the executed history, the anchors, the anchors'
-    statuses, the commitments and the sessions already done, on one ``evidence_date``. So the two
-    plans around the write differ by its own sessions alone: an activity that synced while the write
-    ran is on both sides, and so is another writer's change since to a session this write did not
-    change; one to a session it did change is in neither, since both sides set that session to this
-    write's contents. Either change is in ``stored``, which the weeks are shown from."""
+    statuses, the commitments, the athlete's own week and the sessions already done, on one
+    ``evidence_date``. So the two plans around the write differ by its own sessions alone: an activity
+    that synced while the write ran is on both sides, and so is another writer's change since to a
+    session this write did not change; one to a session it did change is in neither, since both sides
+    set that session to this write's contents. Either change is in ``stored``, which the weeks are
+    shown from."""
     anchors = day_inputs(session)
     weeks = audit_weeks(start, end, today=evidence_date)
     span_start, last_sunday = _plan_span(weeks, evidence_date)
@@ -161,9 +164,9 @@ def _assembled(
     draft: PlanDraft | None = None,
 ) -> list[DatedAudit]:
     """Each of ``plans`` assembled over ``weeks``, from one read of the executed history, the
-    commitments, the anchors' statuses and the sessions already done. The first plan is the store's:
-    where two plans hold one session on different days, its day there is the one the done read asks
-    about, and a session done holds as done in every plan."""
+    commitments, the athlete's own week, the anchors' statuses and the sessions already done. The
+    first plan is the store's: where two plans hold one session on different days, its day there is
+    the one the done read asks about, and a session done holds as done in every plan."""
     profile, zone_sets = anchors.later
     first_monday = week_monday(weeks[0])
     span_start, last_sunday = _plan_span(weeks, evidence_date)
@@ -182,7 +185,9 @@ def _assembled(
         select(ActivityResult).where(ActivityResult.started_at >= history_from, ActivityResult.started_at <= history_to)
         .options(*defer_heavy_activity_columns())
     ).scalars())
-    occurrences = occurrences_for(session, start=span_start, end=last_sunday)
+    # On a role that cannot read the plan store no closure is known: every commitment counts, and the audit says so.
+    week = own_week(session, span_start, last_sunday) if items_readable(session) else None
+    occurrences = occurrences_for(session, start=span_start, end=last_sunday, closed=week.closed if week else {})
     # One status read on the evidence date: the stale-target flag and the anchors' statements
     # both come from it, so the audit says of each anchor what every other tool says.
     statuses = target_anchor_statuses(session, evidence_date=evidence_date)
@@ -217,6 +222,7 @@ def _assembled(
             plan=plan, weeks=list(weeks), evidence_date=evidence_date, activities=activities, profile=profile,
             zone_sets=zone_sets, day_inputs=anchors, anchor_staleness=stale_bands(statuses), occurrences=occurrences,
             draft=draft, done=done, anchors=anchor_uses, activity_kinds=kinds_of, speed_book=speed_book,
+            own_week=week,
         )
         for plan in plans
     ]

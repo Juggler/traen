@@ -19,7 +19,7 @@ Which activity completes a session is the week summary's (``analytics.week.get_p
 the completion rule in ``plan.completion``), which the screens, ``week_review`` and
 ``query_training_data``'s ``planned_sessions`` read too, so a day missed here is missed there. The
 summary sees its own ISO week only, so a Sunday session done on the Monday after reads missed, as it
-does there. A week whose summary fails claims no rest and no miss. A commitment (a commute, a club swim) is no plan
+does there. A week whose summary fails claims no rest and no miss. A commitment (a commute, a dog walk) is no plan
 session, so it makes no day missed. The illnesses are the snapshot's one read (``build_dashboard_snapshot``):
 a role that cannot read the plan store hands None, and the calendar has no ill day.
 

@@ -201,9 +201,9 @@ def plan_audit(
 ) -> dict:
     """Audits the planned sessions of the ISO weeks holding start to end against the
     athlete's history: per-sport volume vs last week and the 28-day average, longest run vs
-    the last 30 days, each session's prescription, hard sessions, recovery counts. Each
-    section names what it counts in exposure_scope. flags and warnings are advisory;
-    submission_blockers are content put_sessions would refuse."""
+    the last 30 days, each session's prescription, hard sessions, recovery counts, and the
+    days outside the athlete's own week. Each section names what it counts in exposure_scope.
+    flags and warnings are advisory; submission_blockers are content put_sessions would refuse."""
     from traen.coach.audit_read import build_dated_audit
     from traen.timezone import athlete_today
 

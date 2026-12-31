@@ -78,9 +78,11 @@ this module reads it and renders it, nothing more:
   strength session by its own workout type and authored difficulty (E-S209: no source sets a
   cut-off for "heavy"), rehab by its type alone, a past one ``done`` or ``missed``, the commitments
   named apart, then the day's minutes (their unit said on the week's first such line alone) and estimated
-  load, ``≥`` where a session's duration is unresolved (``?`` for that session). About the plan, not the
-  recording; no class is invented
-  from minutes;
+  load, ``≥`` where a session's duration is unresolved (``?`` for that session). A day from today on that
+  falls outside the athlete's own week says so last (``WeekAudit.outside_own_week``; on the day that was
+  written to, E-A104): the two numbers compared, where it holds more than their time, and a session's sport
+  that is closed. A day within its time says nothing, since the time is no target.
+  About the plan, not the recording; no class is invented from minutes;
 - **the estimate**: how many sessions' load is estimated at low confidence, by reason, on the week
   line;
 - **the audit's warnings** (``audit_flags``, D231), last: each warning code on the week once, with
@@ -141,7 +143,6 @@ from traen.analytics.audit.models import (
     PlannedDay,
     PlannedRunDistance,
     RampSection,
-    RecoverySection,
     SportRamp,
     WeekAudit,
 )
@@ -158,6 +159,7 @@ from traen.analytics.wellness_view import ROLLING_3D_DAYS
 from traen.output import tsv_table
 from traen.plan.dates import iso_week_of, session_date, week_monday, weekday_abbr
 from traen.plan.items_read import IllnessSpan, phase_holding
+from traen.schemas.own_week import DayOutside
 from traen.schemas.plan_items import DeviationCause, GoalFormat, PhaseFormat, ReviewFormat, WeekFormat
 
 _CFG = ConfigDict(extra="forbid")
@@ -497,7 +499,7 @@ def render_week(week: WeekAudit, *, item: WeekFormat | None, today: dt.date) -> 
         run_spike=_run_spike(ramp.sports),
         planned_time_in_zone=_intensity_text(week),
         hard=_hard_text(week),
-        days=day_lines(week.recovery),
+        days=day_lines(week),
         audit_flags=audit_flags_line(week),
     )
 
@@ -569,21 +571,50 @@ _DAY_LOAD = ", load "
 _UNIT_SAID = f"{DAY_UNIT}{_DAY_LOAD}"
 
 
-def _day_line(day: PlannedDay, *, unit: bool = True) -> str:
+#: The most of a name the athlete gave that a day line prints: it is cut nowhere else, and a line a day repeats it.
+NAME_MAX = 40
+
+
+def _outside(day: DayOutside, *, lower_bound: bool) -> str:
+    """What a day outside the athlete's own week says at the end of its line: `` · counts 80 min, over the athlete's
+    usual 60 min``, `` · swim is closed to the athlete``. The count stands apart from the day's minutes, which hold a
+    commitment outside the athlete's time too; it names what it holds that is not planned (``counts 135 min with Rowing
+    club 75 not planned``) and the stretch of days whose time it is over (``over the 45 min of Cabin week``), each by
+    its first :data:`NAME_MAX` characters."""
+    def name(title: str) -> str:
+        return title if len(title) <= NAME_MAX else title[:NAME_MAX - 1] + "…"
+
+    said = ""
+    if day.counted_min is not None:
+        said = f" · counts {_at_least(day.counted_min, lower_bound)} min"
+        if day.not_planned:
+            said += f" with {' and '.join(f'{name(e.title)} {e.minutes}' for e in day.not_planned)} not planned"
+        said += ", over " + (f"the athlete's usual {day.time_min} min" if day.stretch is None
+                             else f"the {day.time_min} min of {name(day.stretch)}")
+    if day.closed:
+        said += f" · {' and '.join(day.closed)} {'is' if len(day.closed) == 1 else 'are'} closed to the athlete"
+    return said
+
+
+def _day_line(day: PlannedDay, *, unit: bool = True, outside: DayOutside | None = None) -> str:
     """``Mon 2026-12-07 swim 60 easy · rehab 20 = 80 min, load 52``, the unit left out unless ``unit``
     (``= 80, load 52``); a rest day opens with ``rest``; a session whose duration is unresolved prints ``?`` and
-    the day's figures ``≥`` (:func:`_at_least`)."""
+    the day's figures ``≥`` (:func:`_at_least`); last, where it falls outside the athlete's own week
+    (:func:`_outside`)."""
     held = [*(_session_words(s) for s in day.sessions),
             *(f"{c.sport} {_n(c.minutes)} commitment" for c in day.commitments)]
     total = (f" = {_at_least(day.minutes, day.lower_bound)}{DAY_UNIT if unit else ''}{_DAY_LOAD}"
              f"{_at_least(day.load, day.lower_bound)}" if held else "")
+    if outside is not None:
+        total += _outside(outside, lower_bound=day.lower_bound)
     return f"{weekday_abbr(day.date)} {day.date.isoformat()} " + " · ".join(["rest"] * day.rest + held) + total
 
 
-def day_lines(recovery: RecoverySection) -> list[str]:
+def day_lines(week: WeekAudit) -> list[str]:
     """The planned rest days, what they held (each count left out at 0) and the training days in a row
     into the week, by its scope (``RecoverySection.max_consecutive_training_days_scope``); then a line a
     day (:func:`_day_line`), the minutes' unit (:data:`DAY_UNIT`) on the first with a total alone."""
+    recovery, outside = week.recovery, {day.date: day for day in week.outside_own_week or ()}
     held = ", ".join(f"{n} {words}" for n, words in (
         (recovery.rest_days_rehab_only, "with rehab only"), (recovery.rest_days_other, "with an other session"),
         (recovery.rest_days_with_commitments, "with a commitment")) if n)
@@ -591,7 +622,7 @@ def day_lines(recovery: RecoverySection) -> list[str]:
              + f" · training days in a row{STREAK_SCOPE}: " + _streak(recovery.max_consecutive_training_days)]
     said = False
     for day in recovery.days:
-        lines.append(_day_line(day, unit=not said))
+        lines.append(_day_line(day, unit=not said, outside=outside.get(day.date)))
         said = said or bool(day.sessions or day.commitments)
     return lines
 

@@ -51,8 +51,9 @@ from traen.opinion.store import latest_answers
 from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE, author_label, day_span
 from traen.pages.dashboard.cited import ID_TOKEN, cited_ids, cited_names, in_words, item_handle, week_name
 from traen.pages.dashboard.item_measures import Thresholds, a_day, hours_range, measure_views
-from traen.plan.dates import monday_of, week_monday
+from traen.plan.dates import WEEKDAY_CODES, WEEKDAY_INDEX, WEEKDAY_NAMES, monday_of, week_monday
 from traen.plan.items_read import RevisionRow, StoredItem, every_item, goal_stamps, latest_stamps, recent_revisions
+from traen.plan.my_week import time_text, week_text
 from traen.schemas.key_part import KeyPartFacts
 from traen.schemas.memory import (
     MemoryAnswer,
@@ -63,7 +64,7 @@ from traen.schemas.memory import (
     MemoryPayload,
     MemoryTouch,
 )
-from traen.schemas.plan_items import ITEM_FORMATS, NOT_STATED, RETIRED_KINDS
+from traen.schemas.plan_items import ITEM_FORMATS, NOT_STATED, RETIRED_KINDS, USUAL_TIME
 from traen.timezone import athlete_day
 
 #: The changes the read carries; the total is counted.
@@ -85,6 +86,7 @@ class Shape(NamedTuple):
 
 SHAPES: dict[str, Shape] = {
     "goal": Shape("title", "target", "on"),
+    "schedule": Shape("title", "note", "starts_on", "ends_on"),
     "rule": Shape("title", "limit"),
     "episode": Shape("site", "current_state", "onset", "closed_on", newest_first=True),
     "hypothesis": Shape("claim", "outcome", "check_on"),
@@ -118,6 +120,7 @@ FIELD_LABELS = {
     "after_the_fact": "Written afterwards",
     "hypotheses": "Tests", "facts": "What you said", "lessons": "Learned", "deviations": "Went otherwise",
     "next": "Next time", "next_note": "How", "goal_type": "Type", "supports": "Your coach builds",
+    "day_minutes": "At most", "minutes": "Time", "coached": "With a coach", "sports_closed": "Can't train",
 }
 #: Fields never listed by name: the envelope, and what the entry carries in a place of its own.
 QUIET_FIELDS = frozenset({"id", "kind", "measures", "activity_key"})
@@ -129,6 +132,7 @@ VALUE_WORDS: dict[str, Mapping[str, str]] = {
     "sports": {"all": "All sports"},
     "outcome": {key: _capital(said) for key, said in OUTCOME_WORDS.items()},
     "next": {key: _capital(said) for key, said in NEXT_WORDS.items()},
+    "minutes": {USUAL_TIME: "As usual"},
 }
 #: The profile values a fact declares, in words.
 DECLARED = {"descriptor": ("Who you are", ""), "born_on": ("Born", ""), "height_cm": ("Height", " cm"),
@@ -206,6 +210,8 @@ class _Words:
             return self._record(name, value)
         if isinstance(value, bool):
             return "Yes" if value else "No"
+        if isinstance(value, int) and name == "minutes":
+            return time_text(value) if value else "No time"
         if isinstance(value, int | float):
             return clock_text(value, hours=True) if name in ("official_time_s", "target_time_s") else f"{value:g}"
         text = str(value)
@@ -227,6 +233,8 @@ class _Words:
             return f"{span}, no {closed}" if closed else span
         if name == "declares" and (said := declared_text(value, self)) is not None:
             return said
+        if name == "day_minutes" and set(value) <= set(WEEKDAY_CODES) and all(type(v) is int for v in value.values()):
+            return week_text(value)
         if name == "lessons" and isinstance(value.get("text"), str):
             return self.prose(value["text"])
         if name == "supports":
@@ -247,8 +255,9 @@ class _Words:
 
 
 def _past(kind: str, content: dict, today: dt.date) -> bool:
-    """Whether an open item's own span has gone by: the week over, the phase ended, the fact's window ended
-    before this week. The brief reads the same items as history (``traen.coach.items.brief``, part 10)."""
+    """Whether an open item's own span has gone by: the week over, the phase ended, the fact's window or the athlete's
+    own stretch of days ended before this week. The brief reads the same items as history
+    (``traen.coach.items.brief``, part 10)."""
     monday = monday_of(today)
     if kind == "week":
         first = _monday(content)
@@ -257,6 +266,8 @@ def _past(kind: str, content: dict, today: dt.date) -> bool:
         return (a_day(content.get("ends_on")) or dt.date.max) < today
     if kind == "fact" and isinstance(content.get("window"), dict):
         return (a_day(content["window"].get("ends_on")) or dt.date.max) < monday
+    if kind == "schedule":
+        return (a_day(content.get("ends_on")) or dt.date.max) < monday
     return False
 
 
@@ -274,9 +285,9 @@ def _in_use(item: StoredItem, today: dt.date) -> bool:
 
 
 def _state(item: StoredItem, in_use: bool, today: dt.date) -> str | None:
-    """The one word that tells the entry apart: a week's role, an event's priority or an ongoing goal's type, the
-    phase that runs now, who
-    said what the athlete did not, an episode's state, and why an entry no longer counts."""
+    """The one word that tells the entry apart: a week's role, an event's priority or an ongoing goal's type, a fixed
+    session's weekday, the phase that runs now, who said what the athlete did not, an episode's state, and why an
+    entry no longer counts."""
     if item.status in PLAIN_STATUSES:
         if item.kind == "week":
             return _capital(str(item.content.get("role") or "")) or None
@@ -285,6 +296,8 @@ def _state(item: StoredItem, in_use: bool, today: dt.date) -> str | None:
         if item.kind == "goal":
             priority = item.content.get("priority")
             return f"Priority {priority}" if priority else _capital(str(item.content.get("goal_type") or "")) or None
+        if item.kind == "schedule" and (weekday := item.content.get("weekday")) in WEEKDAY_CODES:
+            return f"Every {WEEKDAY_NAMES[WEEKDAY_INDEX[weekday]]}"
         if item.kind == "phase":
             return "Now" if (a_day(item.content.get("starts_on")) or dt.date.max) <= today else None
         if item.kind == "fact" and item.content.get("said_by") != "athlete":
@@ -316,6 +329,8 @@ def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thre
         until = on + dt.timedelta(days=6) if on else None
     if item.kind == "goal" and content.get("goal_type") == "event":
         used.add("goal_type")
+    if item.kind == "schedule":  # what it states says its type; its weekday is its state
+        used |= {"schedule_type", "weekday"}
     if item.kind == "review" and not _ITEM_ID.fullmatch(str(content.get("about"))):
         used.add("about")
     judged = (stamp or {}).get("assessment") if item.kind == "assessment" else None

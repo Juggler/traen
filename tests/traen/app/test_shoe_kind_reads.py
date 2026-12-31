@@ -49,9 +49,11 @@ from traen.db.tenancy import provision_user
 #: (46 to 48; with no shoes 31 to 33).
 #: One more on the snapshot since the AI estimate cards (D318): the estimates (48 to 49; with no shoes 33 to 34).
 #: One more on the snapshot since the Profile shows the goals: the goal items (49 to 50; with no shoes 34 to 35).
-WITH_SHOES = {"today": 28, "session": 19, "snapshot": 50, "shoes": 15}
+#: One more on Today since a planned day is read against the athlete's own week, by the one builder it shares with the
+#: Calendar's weeks (28 to 29; with no shoes 24 to 25); the snapshot reads that week with the goals, in one statement.
+WITH_SHOES = {"today": 29, "session": 19, "snapshot": 50, "shoes": 15}
 #: The same pages for an athlete with no shoes.
-NO_SHOES = {"today": 24, "session": 16, "snapshot": 35, "shoes": 5}
+NO_SHOES = {"today": 25, "session": 16, "snapshot": 35, "shoes": 5}
 
 PAGES = {"today": "/api/today", "session": "/api/plan/sessions/s_fri0000042", "snapshot": "/api/snapshot",
          "shoes": "/api/shoes"}

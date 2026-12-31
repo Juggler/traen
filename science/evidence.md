@@ -2201,7 +2201,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A2 (pre; post 2026-12-09)
 - **Used in:** `traen/analytics/audit/common.py` (`is_rehab`, `row_sport`), `traen/analytics/audit/recovery.py` (rest
   days), `traen/analytics/audit/ramp.py` and `baselines.py` (the rehab row),
-  `traen/analytics/plan_measures.py::done_of_planned_between` (`rehab_apart`), the dose's `days`; **Status:** current
+  `traen/analytics/plan_measures.py::done_of_planned_between` (`rehab_apart`), the dose's `days`,
+  `traen/plan/my_week.py` (`days_outside`: a closed sport closes no rehab); **Status:** current
 
 ### E-S208: Fewer than 2 rest days a week went with about 5× overuse-injury odds in one retrospective survey; no source counts consecutive training days
 - **Claim:** 446 top-level Finnish endurance athletes (cross-country skiing, swimming, distance running; 15-35 y),
@@ -3677,7 +3678,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   [ACSM 2009](sources/acsm-2009-progression-models.md)
 - **Strength:** meta-analysis (defaults, another field, abstract); position stand (abstract); judgement: the rules
 - **Checked:** 2026-12-27, by sport-science-reviewer (D319, pre and post review)
-- **Used in:** `traen/analytics/strength_suggestion.py`, `web/src/lib/strength.js`; **Status:** current
+- **Used in:** `traen/analytics/strength_suggestion.py`, `web/src/lib/strength.js`, `web/src/lib/myWeek.js`
+  (`BLANK`: a new stretch's time starts not set); **Status:** current
 
 ### E-S310: How a set of reps held is read half against half, never first rep to last
 - **Claim:** the change from the first rep to the last is the least reliable score of a fade, and a last rep that rises
@@ -4120,3 +4122,37 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** two cohorts (abstracts); none for the rule
 - **Checked:** 2026-12-30, by sport-science-reviewer, looks between two weekly reviews (post)
 - **Used in:** `traen/plan/items_read.py` (`explained_days`), `traen/coach/events.py`; **Status:** current
+
+### E-S342: What an athlete's time for a day counts, and when a day is over it, are traen's conventions
+- **Claim:** no source was found that says what a day's training time counts, which of two statements about one day
+  holds, or how far over is over. traen counts the planned minutes of every session, strength and rehab included
+  (rehab takes time though its day stays a rest day, E-S207; loads are unchanged, E-S94); a standing commitment only
+  where the athlete put it inside their training time; and, by name and in this sum alone, a session tied to that
+  weekday, where no session of its sport is planned that day, its sport is not closed and no stretch states its own
+  time for the day. A closed sport closes no rehab (E-S207). A day nobody stated is unknown, never 0 and never another
+  day's (the principle of E-S26), and so is a day of a stretch that neither states minutes nor closes a sport, unless
+  another stretch over it states them. That the usual time holds over a stretch is a statement too: a form asks for it
+  and never assumes it (E-S309). Of two stretches that state minutes the shorter holds, a tie the lesser, so an older
+  short one stands over a later, stricter long one. Over is said from 5 whole minutes, on today and later days. An
+  unresolved session, planned swim minutes (E-S138) and a club night hidden by another session of its sport (rehab
+  hides a strength class) err low; one planned under another sport counts twice, and the line names it. Looking back,
+  an ended stretch holds to the day before it was ended, one added and ended on one day never did, nor did a withdrawn
+  one; a day a stretch leaves with no time explains an empty day, a weekday whose usual time is 0 does not.
+- **Source:** none; E-S26, E-S94, E-S138, E-S207, E-S309
+- **Strength:** none (convention)
+- **Checked:** 2026-12-31, by sport-science-reviewer, the athlete's own week (pre and post)
+- **Used in:** `traen/plan/my_week.py` (`time_on`, `days_outside`, `closed_on`, `without_time`, `OVER_FROM_MIN`),
+  `traen/plan/items_read.py` (`_entries_as_held`), `traen/coach/events.py` (`no_trace`, `gap`),
+  `web/src/lib/myWeek.js` (`BLANK`); **Status:** current
+
+### E-S343: The time an athlete has bounds a day and says nothing of the load they tolerate; whether planners fill it is untested
+- **Claim:** the load signal traen flags for running is a session over 10 % beyond the 30-day longest (E-S07); weekly
+  change did not separate injury rates overall (E-S20, E-S194). None of them reads the hours available, so more time on a day
+  or a trip changes no load figure and quiets no flag. No study was found that tests, in coaches or language models,
+  whether a training plan grows to the time stated. That "a limit, never a target" prevents it is traen's claim and
+  untested: the paired run that would test it had not been run on 2026-12-31. Until it has, no reader sums the time
+  over a week or says how much of a day's the plan uses or leaves.
+- **Source:** E-S07, E-S20, E-S194; none for the filling
+- **Strength:** as graded in those entries; none for the filling
+- **Checked:** 2026-12-31, by sport-science-reviewer, the athlete's own week (pre and post; web search summaries only)
+- **Used in:** `traen/plan/my_week.py`, `docs/mcp/authoring-contract.md` ("Plan items", `schedule`); **Status:** current

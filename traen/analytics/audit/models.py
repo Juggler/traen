@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from traen.analytics.audit.baselines import DistanceReference, PreviousWeekBasis
 from traen.analytics.threshold_state.models import AnchorUse
 from traen.plan.validation import SubmissionBlocker
+from traen.schemas.own_week import DayOutside
 
 _CFG = ConfigDict(extra="forbid")
 
@@ -456,6 +457,8 @@ class WeekAudit(BaseModel):
     prescription: PrescriptionSection = Field(default_factory=PrescriptionSection)
     spacing: SpacingSection
     recovery: RecoverySection
+    #: The days from today on whose plan falls outside the athlete's own week; None where none does.
+    outside_own_week: list[DayOutside] | None = None
     flags: list[AuditFlag] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
 

@@ -1,9 +1,11 @@
 <script>
-  // The Profile's overview: what the athlete trains for (GoalsCard, where they change it), their body as it stands,
-  // their shoes, and their injuries and illnesses, a card each (DESIGN.md, principle 1). The payload is `ProfilePayload`
-  // (traen/pages/dashboard/profile.py). The body is Garmin's newest readings, the figures Stats leads with, or what the
-  // athlete said where nothing newer was measured; the thresholds are on Zones, beside the tables they set.
+  // The Profile's overview: what the athlete trains for (GoalsCard) and what they can do when (MyWeekCard), each changed
+  // where it stands, their body, their shoes, and their injuries and illnesses, a card each (DESIGN.md, principle 1). The
+  // payload is `ProfilePayload` (traen/pages/dashboard/profile.py). The body is Garmin's newest readings, the figures
+  // Stats leads with, or what the athlete said where nothing newer was measured; the thresholds are on Zones, beside the
+  // tables they set.
   import GoalsCard from "./GoalsCard.svelte";
+  import MyWeekCard from "./MyWeekCard.svelte";
   import SectionHeader from "./SectionHeader.svelte";
   import ShoesCard from "./ShoesCard.svelte";
   import { spanLabel } from "../dates.js";
@@ -49,6 +51,7 @@
     {:else}
       <div class="col">
         <GoalsCard {profile} />
+        {#if profile.my_week}<MyWeekCard {profile} />{/if}
 
         {#if body.length || profile.you}
           <section class="card" aria-labelledby="{uid}-body">
@@ -111,8 +114,8 @@
      WebKit (see Today.svelte .page for the full rationale). */
   .page { width: 100%; max-width: 1040px; margin: 0 auto; min-width: 0; container-type: inline-size; }
   /* The screen's cards 16 px apart in one column, and from an 880 px page in two stacks (DESIGN.md, "Desktop"),
-     keyed on the page's own width: what the athlete trains for and their body, then their shoes and injuries, so the
-     order down the columns is the phone's. */
+     keyed on the page's own width: what the athlete trains for, their week and their body, then their shoes and
+     injuries, so the order down the columns is the phone's. */
   .cols, .col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
   @container (min-width: 880px) {
     .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); align-items: start; }

@@ -20,6 +20,7 @@ import structlog
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from traen.analytics.audit.common import is_rehab, session_minutes
 from traen.analytics.commitment_view import occurrences_for
 from traen.analytics.execution import build_matched_session_report, build_week_execution_report
 
@@ -65,9 +66,10 @@ from traen.pages.dashboard.session_changes import session_changes
 from traen.pages.dashboard.week_roles import week_roles
 from traen.plan.commitment_read import list_commitments
 from traen.plan.dates import iso_week_of, monday_of, week_monday, weekday_abbr
-from traen.plan.items_read import set_weeks
+from traen.plan.items_read import own_week, set_weeks
 from traen.plan.loader import load_weeks, stored_week_labels
 from traen.plan.match_source import day_of_week
+from traen.plan.my_week import NOTHING_SAID, Planned, days_outside
 from traen.plan.schema import PlannedSession, WeekFile
 from traen.schemas.dashboard import (
     BlockView,
@@ -1432,14 +1434,13 @@ def _week_views(
     weeks_sorted = sorted(weeks, key=lambda w: w.iso_week)
     occurrences_by_iso: dict[str, list] = {}
     commitment_rows = list_commitments(session)
-    if commitment_rows and weeks_sorted:
-        for occ in occurrences_for(
-            session,
-            start=week_monday(weeks_sorted[0].iso_week),
-            end=week_monday(weeks_sorted[-1].iso_week) + dt.timedelta(days=6),
-            commitments=commitment_rows,
-        ):
-            occurrences_by_iso.setdefault(iso_week_of(occ.day), []).append(occ)
+    # What the athlete can do when: a closed sport's commitment does not happen, and a planned day from today on that
+    # falls outside their week says so.
+    first_day = week_monday(weeks_sorted[0].iso_week)
+    last_day = week_monday(weeks_sorted[-1].iso_week) + dt.timedelta(days=6)
+    own = own_week(session, first_day, last_day) if commitment_rows or last_day >= as_of else NOTHING_SAID
+    for occ in occurrences_for(session, start=first_day, end=last_day, commitments=commitment_rows, closed=own.closed):
+        occurrences_by_iso.setdefault(iso_week_of(occ.day), []).append(occ)
     # The expected line reads the prediction on each session's latest revision (W2c): one
     # query for every session shown, handed to every week's execution report too (it read
     # its own week's revisions — one round trip per stored week).
@@ -1491,13 +1492,17 @@ def _week_views(
                                          metrics=metrics, zone_sets=zone_sets, executed=ps.id in executed,
                                          speed_book=speed_book)
             sessions_out.append(view)
+        occurrences = occurrences_by_iso.get(iso, [])
+        planned = [Planned(monday + dt.timedelta(days=day_of_week(ps.day)), ps.sport, session_minutes(ps), is_rehab(ps))
+                   for ps in week_file.sessions]
         week_view = WeekSummaryView if summary_only else WeekView
         weeks_out.append(week_view(
             iso_week=iso, start_date=monday, end_date=monday + dt.timedelta(days=6),
             notes=week_file.notes, role=roles.get(iso), sessions=sessions_out,
             rollup=_week_rollup(sessions_out, report),
-            commitments=_commitment_day_views([o for o in occurrences_by_iso.get(iso, []) if o.day >= as_of]),
-            commitment_minutes=_commitment_minutes(occurrences_by_iso.get(iso, [])),
+            commitments=_commitment_day_views([o for o in occurrences if o.day >= as_of]),
+            commitment_minutes=_commitment_minutes(occurrences),
+            outside_own_week=days_outside(own, planned, occurrences, today=as_of),
             unplanned=_unplanned_views(
                 report,
                 activity_key_by_uuid=activity_key_by_uuid,

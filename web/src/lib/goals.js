@@ -4,7 +4,7 @@
 // The athlete edits their part of a goal there: its name, day and priority, the target and the target time. A form is
 // the goal as the page has it with what the athlete has touched laid over it (`draft`): when the goal moves meanwhile,
 // the page's new values show through everywhere else and what was typed stays.
-import { fetchJson } from "./api.js";
+import { writeJson } from "./api.js";
 import { withoutIds } from "./words.js";
 
 /** What kind of goal the athlete adds, by the name its row has (planScreen.js, `goalLine`), each with what it is. */
@@ -24,9 +24,6 @@ export function withRacesBefore(goals) {
   return goals.filter((g) => !shown.has(g.leads_to))
     .map((goal) => ({ goal, before: goals.filter((g) => g.leads_to === goal.id) }));
 }
-
-/** What the last change of a goal was (`GoalTouch`), in a word. */
-export const changeWord = (touched) => (touched.added ? "Added" : touched.was.length ? "Changed" : "Brought back");
 
 // ── the form ────────────────────────────────────────────────────────────────
 
@@ -100,15 +97,11 @@ export function goalBody(values, { goal = null, today }) {
 // Each answers with every goal as it then stands (`ProfileGoals`), and each is safe to send again: a goal that already
 // says the same is not added twice, and a change already made is answered as it is (traen/coach/items/goal_edit.py).
 
-const send = (path, method, body) => fetchJson(path, {
-  method, headers: { "content-type": "application/json" }, body: JSON.stringify(body), retry: true,
-});
-
 /** Add a goal: `goalBody`'s body. */
-export const addGoal = (body) => send("/api/goals", "POST", body);
+export const addGoal = (body) => writeJson("/api/goals", "POST", body);
 
 /** Change a goal as the page shows it, drop it (`{ dropped: true }`) or bring it back (`{ dropped: false }`). */
-export const changeGoal = (goal, changes) => send(`/api/goals/${goal.id}`, "PATCH", { revision: goal.revision, ...changes });
+export const changeGoal = (goal, changes) => writeJson(`/api/goals/${goal.id}`, "PATCH", { revision: goal.revision, ...changes });
 
 /** Take the goal's last change back, whoever made it. */
-export const undoGoalChange = (goal) => send(`/api/goals/${goal.id}/undo`, "POST", { revision: goal.revision });
+export const undoGoalChange = (goal) => writeJson(`/api/goals/${goal.id}/undo`, "POST", { revision: goal.revision });

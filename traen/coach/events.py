@@ -31,8 +31,10 @@ below. What stands behind each kind:
   rule's and a dated ask wait for the weekly review.
 - ``late``: a recording or a log that arrived for a session an earlier look was told had none.
 
-``no_trace`` and ``gap`` leave out a day a recorded illness or injury explains (``items_read.explained_days``) and a
-session whose sport a stated constraint closes: the coach knows why nothing is there. Neither counts for what is usual.
+``no_trace`` and ``gap`` leave out a day a recorded illness or injury explains (``items_read.explained_days``), a day
+the athlete said holds no training at all (``items_read.days_without_time``) and a session of a sport that was closed to
+them (``items_read.closed_sports``): the coach knows why nothing is there. None of them counts for what is usual. A
+weekday whose usual time is 0 explains nothing: a session planned on it was meant to be done.
 
 **What is no event**, on purpose: a night or a run of nights of HRV, resting heart rate or sleep (E-S339, E-S80); load,
 form and their ratios (E-S35); a rating of effort alone, which moves by about a point on its own (E-S336); an easy
@@ -68,6 +70,7 @@ from traen.plan.dates import iso_week_of, weekday_name
 from traen.plan.items_read import (
     assessment_holders,
     closed_sports,
+    days_without_time,
     due_items,
     explained_days,
     open_goals,
@@ -285,7 +288,7 @@ def _record_events(
 
     past = [p for p in planned if p.day < today]
     closed = closed_sports(s, first, today)
-    explained = explained_days(s, first, today, today=today)
+    explained = explained_days(s, first, today, today=today) | days_without_time(s, first, today)
     # What tells whether something was trained: a recording, or an empty session nothing explains.
     telling = [p for p in past if p.id in done or (p.day not in explained and p.sport not in closed.get(p.day, ()))]
     latest = _latest_recorded(s)
@@ -327,7 +330,8 @@ def _latest_recorded(s: Session) -> dt.date:
 
 def _gap(empty: Sequence[dt.date], trace: _Trace, *, today: dt.date, now: dt.datetime) -> Event | None:
     """The planned days with nothing recorded that run up to today (``empty``), once there are :data:`GAP_DAYS` of
-    them. Any activity ends it, planned or not, and so does a day an episode explains. Its ref and day are its first
+    them. Any activity ends it, planned or not, and so does a day an episode or the athlete's own week
+    explains. Its ref and day are its first
     day, so it stays one event as it grows; it is no longer raised once its last counted day is a week old."""
     if len(empty) < GAP_DAYS or empty[GAP_DAYS - 1] < today - dt.timedelta(days=WORD_DAYS):
         return None

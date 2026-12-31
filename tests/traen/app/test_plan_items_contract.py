@@ -1,6 +1,6 @@
-"""The contract's "Plan items" part (package 4, B): the eleven formats as the athlete's Claude reads them.
+"""The contract's "Plan items" part (package 4, B): the twelve formats as the athlete's Claude reads them.
 
-Each kind has one example that the write takes as served (written here for real, through the
+Each kind has an example of each of its shapes that the write takes as served (written here for real, through the
 published tools, and checked without a database by ``authoring-contract-examples``). The lists the
 part states (fields, statuses, values, measures, caps, codes) are read off the code, so a format
 that gains a value fails here until the contract says it. Invented text only.
@@ -29,6 +29,7 @@ from traen.db.context import use_athlete
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user, use_subject
 from traen.plan.dates import iso_week_of
+from traen.plan.my_week import OVER_FROM_MIN
 from traen.schemas import plan_items as pi
 from traen.schemas.anchor_names import AnchorName
 
@@ -56,11 +57,13 @@ def test_the_tool_says_it_holds_both_formats():
 
 
 def test_there_is_one_example_per_kind():
-    """And two of a goal: the event, and one with no day to race on, whose fields differ."""
+    """And two of a goal: the event, and one with no day to race on; and three of the athlete's own week, one a type.
+    The fields of each differ."""
     examples = _examples()
-    assert sorted(example["kind"] for example in examples) == sorted([*KINDS, "goal"])
+    assert sorted(example["kind"] for example in examples) == sorted([*KINDS, "goal", "schedule", "schedule"])
     assert [e.get("goal_type", "event") for e in examples if e["kind"] == "goal"] == ["event", "skill"]
-    assert len(KINDS) == 11
+    assert [e["schedule_type"] for e in examples if e["kind"] == "schedule"] == list(get_args(pi.ScheduleType))
+    assert len(KINDS) == 12 and "one of twelve kinds" in _part()
 
 
 def test_a_retired_kind_is_named_nowhere_and_its_refusal_says_where_its_text_goes():
@@ -76,8 +79,26 @@ def test_a_retired_kind_is_named_nowhere_and_its_refusal_says_where_its_text_goe
 def test_a_rule_is_set_by_the_athlete_or_a_clinician():
     """D259: the part names the two setters, and no planner (what belongs in a rule is the skill's)."""
     part = _flat(_part())
-    assert "A limit or arrangement that applies again until lifted, set by the athlete or a clinician." in part
+    assert ("A limit or a way to plan that applies again until lifted, set by the athlete or a clinician. What the "
+            "athlete can do when is a `schedule` item, never a rule.") in part
     assert "planner" not in part
+
+
+def test_the_athletes_week_is_taught_as_the_code_reads_it():
+    """The parts a coach cannot see from the fields: whose it is, that the time is a limit and never a target (E-S343),
+    what a silence reads as, how far over a day is before it is said (``my_week.OVER_FROM_MIN``), and that a sport an
+    injury stops stays a rule whatever closure stands beside it (the science review of 2026-12-31)."""
+    own = _flat(_part().split("\n### schedule\n", 1)[1].split("\n### ", 1)[0])
+    for said in ("They edit it on their Profile (My week); you change it only to record what they said.",
+                 "A limit, never a target. A day left out is not stated; 0 is no time at all",
+                 "until then its day counts it, but not in a stretch that says its own time.",
+                 "without it a closure leaves the usual time, and a stretch that closes no sport leaves the time not "
+                 "stated",
+                 f"A planned day {OVER_FROM_MIN} minutes or more over its time, or holding a closed sport, is said to "
+                 "you and to them; nothing is refused.",
+                 "A sport an injury or a clinician stops is a rule; a closure beside it lifts nothing when it ends."):
+        assert said in own, said
+    assert not re.search(r"\b(?:total|per week|a week's time|fill|left over)\b", own)
 
 
 @pytest.mark.parametrize("sentence", [
@@ -93,6 +114,7 @@ def test_the_science_reviews_sentences_are_there(sentence):
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_every_field_and_status_of_a_kind_is_named(kind):
+    """A fact's ``window`` too, which no new fact takes: its refusal's line names it."""
     part = _part()
     for field in pi.ITEM_FORMATS[kind].model_fields:
         assert re.search(rf"(?<!\w){field}(?!\w)", part), field
@@ -100,7 +122,7 @@ def test_every_field_and_status_of_a_kind_is_named(kind):
         assert re.search(rf"(?<!\w){status}(?!\w)", part), status
 
 
-@pytest.mark.parametrize("model", [pi.HoursRange, pi.FactWindow, pi.Deviation, pi.Lesson, *pi.MEASURE_FORMATS.values()],
+@pytest.mark.parametrize("model", [pi.HoursRange, pi.Deviation, pi.Lesson, *pi.MEASURE_FORMATS.values()],
                          ids=lambda model: model.__name__)
 def test_every_nested_field_is_named(model):
     for field in model.model_fields:
@@ -110,7 +132,8 @@ def test_every_nested_field_is_named(model):
 def test_every_listed_value_is_named():
     values = [*pi.MEASURE_NAMES, *get_args(AnchorName), *get_args(pi.WeekRole),
               *get_args(pi.SportName), *get_args(pi.ReviewedProtocol), *get_args(pi.BikeEffort),
-              *get_args(pi.RunEffort), *get_args(pi.DeviationCause), *get_args(checks.Code),
+              *get_args(pi.RunEffort), *get_args(pi.DeviationCause), *get_args(pi.ScheduleType),
+              *get_args(pi.Weekday), pi.USUAL_TIME, *get_args(checks.Code),
               *get_args(checks.WarningCode)]
     part = _part()
     assert [value for value in values if not re.search(rf"(?<!\w){re.escape(value)}(?!\w)", part)] == []
@@ -141,6 +164,8 @@ def test_the_restriction_and_the_fact_are_the_ones_the_science_review_allows():
     (rule,) = [e for e in _examples() if e["kind"] == "rule"]
     assert (rule["rule_class"], rule["set_by"], rule["missing_report"]) == ("restriction", "athlete", pi.NOT_STATED)
     assert rule["sports"] != "all" and dt.date.fromisoformat(rule["review_on"])
+    # A limit on training itself, and no evening kept free: an example of a rule is no example of the athlete's week.
+    assert rule["limit"] == "No treadmill runs."
     (fact,) = [e for e in _examples() if e["kind"] == "fact"]
     assert dt.date.fromisoformat(fact["said_on"])
     (episode,) = [e for e in _examples() if e["kind"] == "episode"]
@@ -155,7 +180,8 @@ def test_the_examples_are_written_as_served_through_the_tools():
     athlete = provision_user(SUBJECT)
     noon = dt.datetime.combine(dt.date.fromisoformat(served_text.CONTRACT_ITEMS_DAY), dt.time(12), tzinfo=dt.UTC)
 
-    by_kind = {example["kind"]: example for example in _examples()}
+    by_kind = {example["kind"]: example for example in _examples() if example["kind"] != "schedule"}
+    week = [example for example in _examples() if example["kind"] == "schedule"]
     judged, day = by_kind["assessment"]["session"], noon - dt.timedelta(days=4)
     with time_machine.travel(noon - dt.timedelta(days=9), tick=False), use_subject(SUBJECT):
         seed_week(week_yaml(iso_week_of(day.date()), [endurance_session(
@@ -167,7 +193,13 @@ def test_the_examples_are_written_as_served_through_the_tools():
     parents = ("fact", "goal", "phase")
     with time_machine.travel(noon, tick=False):
         token = mcp_call(SUBJECT, "plan_brief")["brief_token"]
-        for kinds in (parents, tuple(kind for kind in KINDS if kind not in parents)):
+        out = mcp_call(SUBJECT, "put_plan_items", {
+            "items": [{"item_yaml": yaml.safe_dump(example, sort_keys=False), "base_revision": "new"}
+                      for example in week],
+            "brief": token, "reason": "the contract's examples of the athlete's own week"})
+        assert [item["status"] for item in out["items"]] == ["created"] * 3 and out["warnings"] == []
+        token = out["brief_token"]
+        for kinds in (parents, tuple(kind for kind in by_kind if kind not in parents)):
             items = []
             for kind in kinds:
                 text = yaml.safe_dump(by_kind[kind], sort_keys=False)
@@ -185,7 +217,9 @@ def test_the_examples_are_written_as_served_through_the_tools():
 @pytest.mark.parametrize("old, new, said", [
     ("kind: note\nstatus: open", "kind: note\nstatus: unread", "FORMAT"),
     ("ends_on: 2027-03-28", "ends_on: 2027-03-27", "PHASE_WEEKS"),
-    ("protects: The family evening.\n", "", "REQUIRED_TEXT"),
+    ("protects: Running outdoors, which they enjoy.\n", "", "REQUIRED_TEXT"),
+    ("limit: No treadmill runs.", "limit: Tue and Thu at most 50 minutes.", "SCHEDULE_ELSEWHERE"),
+    ("schedule_type: fixed\ntitle: Rowing club\n", "schedule_type: fixed\n", "FORMAT"),
     ("measure: done_of_planned", "measure: acwr", "MEASURE_NOT_ON_LIST"),
     ("rests_on: i_examplefact2", "rests_on: i_examplephase", "EPISODE_NO_FACT"),
     ("rests_on: i_examplefact2", "rests_on: i_exampleabsent", "FORMAT"),
@@ -209,7 +243,6 @@ def test_the_examples_check_fails_a_broken_example(old, new, said):
     " episode)",
     "a withdrawn past week recorded after the fact is corrected by an update of that item",
     "an anchor, alias or merge key",
-    "`after` set to it",
 ])
 def test_the_fix_rounds_rules_are_there(sentence):
     assert sentence in _flat(_part())
@@ -220,8 +253,14 @@ def test_the_bounds_are_the_codes():
     said = [f"at most {pi.PHASE_MAX_DAYS} days", f"{pi.DAY_FIRST.year} to {pi.DAY_LAST.year}",
             f"sports {pi.SPORTS_MAX}", f"activity_keys {pi.ACTIVITY_KEYS_MAX}", f"facts {pi.REVIEW_FACTS_MAX}",
             f"hypotheses {pi.ASK_HYPOTHESES_MAX}", f"hours {pi.WEEK_HOURS_MAX}",
-            f"target_time_s and official_time_s {pi.OFFICIAL_TIME_MAX_S:,}", f"pages of {plan_store.PAGE_ITEMS}"]
+            f"target_time_s and official_time_s {pi.OFFICIAL_TIME_MAX_S:,}"]
     assert [words for words in said if words not in part] == []
+
+
+def test_the_pages_are_said_where_the_read_is_defined():
+    """Once: the contract repeated them until 2026-12-31."""
+    described = _flat(description_for(plan_store.plan_items))
+    assert f"{plan_store.PAGE_ITEMS} a page: while next is returned, call again with after=next." in described
 
 
 def test_the_part_says_which_of_a_goals_fields_are_the_athletes():
@@ -234,5 +273,8 @@ def test_the_part_says_which_of_a_goals_fields_are_the_athletes():
 
 def test_the_part_stays_bounded():
     """Served whole on every read of the contract: bounded apart from the session contract's 18,000. It was 12,500
-    until a goal could be ongoing (2026-12-30): a second goal example and two measures."""
-    assert len(_part()) <= 14_200
+    until a goal could be ongoing (2026-12-30): a second goal example and two measures. It was 14,200 until the
+    athlete's own week had a kind (2026-12-31): 1,760 characters with three examples, one for each of its shapes, less
+    what the part said that ``plan_brief`` and ``plan_items`` define themselves. The kind stands 71 % into the contract
+    and is 5 % of it."""
+    assert len(_part()) <= 15_900

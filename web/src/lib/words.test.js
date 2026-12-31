@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { asLine, athleteNotes, count, displayTitle, roleLabel, rowTitle, unbroken, withoutIds } from "./words.js";
+import { asLine, athleteNotes, count, displayTitle, noneOf, roleLabel, rowTitle, unbroken, withoutIds } from "./words.js";
 
 describe("displayTitle", () => {
   test("strips plan codenames and AM/PM halves", () => {
@@ -46,6 +46,13 @@ describe("count", () => {
     expect(count(1, "session")).toBe("1 session");
     expect(count(3, "session")).toBe("3 sessions");
     expect(count(2, "new activity", "new activities")).toBe("2 new activities");
+  });
+});
+
+describe("noneOf", () => {
+  test("says what can't be done, however many sports that is", () => {
+    expect([["swim"], ["swim", "bike"], ["swim", "bike", "run"], ["strength", "other"]].map(noneOf)).toEqual([
+      "No swimming", "No swimming or cycling", "No swimming, cycling or running", "No strength work or other training"]);
   });
 });
 

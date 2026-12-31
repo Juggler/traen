@@ -11,7 +11,8 @@ import time_machine
 from tests.traen.plan_items.examples import MINIMAL, ONGOING_GOAL
 from tests.traen.plan_items.item_writes import CLOCK, create, item_row, new, put, revisions, state
 from tests.traen.plan_items.seed import seed_item, seed_stored
-from traen.coach.items.goal_edit import GoalRefused, add_goal, change_goal, undo_goal_change
+from traen.coach.items.goal_edit import add_goal, change_goal, undo_goal_change
+from traen.coach.items.own_edit import OwnEditRefused
 from traen.db.session import session_scope
 from traen.interactions.input_log import APP
 from traen.plan.items_read import goal_stamps, revision_count
@@ -59,7 +60,7 @@ def _coach_writes(engine, goal_id: str, **fields) -> None:
 def _refused(engine, code: str, call) -> str:
     """``call`` is refused with ``code`` and wrote nothing; the sentence."""
     before = state(engine)
-    with pytest.raises(GoalRefused) as caught:
+    with pytest.raises(OwnEditRefused) as caught:
         call()
     assert caught.value.code == code, str(caught.value)
     assert state(engine) == before
