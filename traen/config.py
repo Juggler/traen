@@ -188,6 +188,10 @@ class TraenSettings(BaseSettings):
     # on the same model reads traen and the draft (an estimated 0.8 to 1 USD each, at most three in a week, under the
     # monthly cap). Off, both coaches' tool for it refuses and nothing else changes.
     coach_opinion: bool = True
+    # The coach's subagent (traen.chat.subagent): when the coach asks for one, one fresh reader on the same model looks
+    # into the athlete's data or the literature and reports (an estimated 0.5 to 1 USD each, at most three in a reply,
+    # under the monthly cap). Off, the tool refuses and nothing else changes.
+    coach_subagent: bool = True
     # A look between two weekly reviews (traen.chat.looks): when something happens, by fixed rules, the in-app coach
     # checks whether it changes the days ahead (an estimated 0.5 to 1 USD each, under the monthly cap). Off, no
     # athlete gets one, whatever their own switch says.

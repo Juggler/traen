@@ -21,13 +21,8 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-import time
 from typing import Any
 
-import anyio
-from pydantic import ValidationError
-
-from traen.app.mcp.calls import INVALID_ARGUMENTS, CallClient, record_call
 from traen.app.mcp.toolspec import ToolExecutionResult, ToolSpec
 from traen.chat import prompt, reading
 from traen.chat.tools import CHAT_DEFINITIONS, ReadTrainingEvidence
@@ -169,30 +164,21 @@ def _evidence_tool(subject: str, opened: set[str]) -> ToolSpec:
     """The chat's own evidence read, under this reader's caller; ``opened`` gathers the themes it read."""
     (stated,) = [d for d in CHAT_DEFINITIONS if d["name"] == EVIDENCE_TOOL]
 
-    async def handler(arguments: dict[str, Any]) -> ToolExecutionResult:
-        started = time.perf_counter()
-
-        def record(outcome: str, code: str | None = None) -> None:
-            record_call(subject, tool=EVIDENCE_TOOL, caller=OPINION_READER, outcome=outcome,  # type: ignore[arg-type]
-                        duration_ms=round((time.perf_counter() - started) * 1000), client=CallClient(),
-                        refusal_code=code)
-
-        try:
-            theme = ReadTrainingEvidence.model_validate(arguments).theme
-        except ValidationError as exc:
-            await anyio.to_thread.run_sync(record, "refused", INVALID_ARGUMENTS)
-            return ToolExecutionResult(output=f"ERROR: invalid arguments for {EVIDENCE_TOOL}: {exc}", is_error=True)
+    async def run(arguments: dict[str, Any]) -> ToolExecutionResult:
+        theme = ReadTrainingEvidence.model_validate(arguments).theme
         opened.add(theme)
-        await anyio.to_thread.run_sync(record, "ok")
         return ToolExecutionResult(output=prompt.evidence_text(theme))
 
-    return ToolSpec(name=EVIDENCE_TOOL, description=stated["description"], json_schema=stated["input_schema"],
-                    handler=handler)
+    return reading.chat_tool(stated, run, subject=subject, caller=OPINION_READER)
 
 
 def tools(subject: str, opened: set[str]) -> dict[str, ToolSpec]:
     """What the reader can do: the published reads and the evidence themes. No tool that writes, none that asks."""
     return {**reading.read_tools(subject, OPINION_READER), EVIDENCE_TOOL: _evidence_tool(subject, opened)}
+
+
+def _read(result) -> Answer | str:
+    return reading.read_answer(result, Answer)
 
 
 async def run(subject: str, asked: Asked, opening: str, *, settings: TraenSettings, client: Any,
@@ -202,10 +188,10 @@ async def run(subject: str, asked: Asked, opening: str, *, settings: TraenSettin
     opened: set[str] = set()
     reader = reading.Reading(subject=subject, shape=shape(), tools=tools(subject, opened), settings=settings,
                              client=client, stop=stop, max_requests=MAX_REQUESTS)
-    own = await reader.ask(opening, Answer)
+    own = await reader.ask(opening, _read)
     if isinstance(own, str):
         return own
-    compared = await reader.ask(second(asked), Answer)
+    compared = await reader.ask(second(asked), _read)
     if isinstance(compared, str):
         return compared
     points, reasons_read = sift(compared.points, decision=asked.decision, opened=opened), True
@@ -220,6 +206,6 @@ async def run(subject: str, asked: Asked, opening: str, *, settings: TraenSettin
 async def _reasons(reader: reading.Reading, asked: Asked, points: list[KeptPoint]) -> Answer | str:
     """The third step's answer, or a code: a provider that fails here costs the step, not the report."""
     try:
-        return await reader.ask(third(asked, points), Answer)
+        return await reader.ask(third(asked, points), _read)
     except ChatCallFailed as exc:
         return exc.code

@@ -35,11 +35,12 @@ class NoSurfaceError(Refused):
 
 
 # Which SURFACE is calling a tool (step 7): "mcp" for the athlete's own Claude through the
-# traen plugin, "coach" for the in-app coach chat (traen.chat.tools), "check" for the reader
-# that checks its weekly review (traen.chat.check). None off a tool call (the dashboard's own
-# routes, the CLI), where no tool
-# write is made. Captured in the tool handler's closure (like the subject), because
-# contextvars set around a call do not reliably reach a callback the server schedules.
+# traen plugin, "coach" for the in-app coach chat (traen.chat.tools), and for a reader that writes
+# nothing its own name: "check", of the weekly review (traen.chat.check), "opinion" (traen.opinion)
+# and "subagent", which the coach starts (traen.chat.subagent). None off a tool call (the
+# dashboard's own routes, the CLI), where no tool write is made. Captured in the tool handler's
+# closure (like the subject), because contextvars set around a call do not reliably reach a
+# callback the server schedules.
 _current_tool_caller: ContextVar[str | None] = ContextVar("current_tool_caller", default=None)
 
 

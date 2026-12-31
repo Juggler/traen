@@ -312,6 +312,24 @@ describe("the rows the screen draws", () => {
   });
 });
 
+describe("a subagent's call", () => {
+  const event = { turn_id: "t1", message_id: "c1", part_index: 1, name: "run_subagent" };
+
+  it("keeps the brief and the report the stream brings", () => {
+    const thread = createThread();
+    applyEvent(thread, "tool", { ...event, label: "Research", status: "running" });
+    expect(thread.messages[0].parts[1]).toEqual({ type: "tool", name: "run_subagent", label: "Research", status: "running" });
+    applyEvent(thread, "tool", { ...event, label: "Research: Drift", status: "done", brief: "Look.", report: "Less." });
+    expect(thread.messages[0].parts[1]).toMatchObject({ label: "Research: Drift", brief: "Look.", report: "Less." });
+  });
+
+  it("stands as a line of its own between the other calls", () => {
+    const call = (name) => ({ type: "tool", name, label: name, status: "done" });
+    const groups = groupParts(["a", "b", "run_subagent", "run_subagent", "c", "d"].map(call));
+    expect(groups.map((g) => g.tools.map((t) => t.name))).toEqual([["a", "b"], ["run_subagent"], ["run_subagent"], ["c", "d"]]);
+  });
+});
+
 describe("the words for days, times and refusals", () => {
   it("names a day as today, yesterday or its date, with the year when it is another", () => {
     const now = new Date("2026-12-19T12:00:00");

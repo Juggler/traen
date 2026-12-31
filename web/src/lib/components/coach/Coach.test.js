@@ -194,6 +194,36 @@ describe("the tool calls", () => {
   });
 });
 
+describe("a subagent's call", () => {
+  const call = (status, more = {}) => ({ type: "tool", name: "run_subagent", label: "Research: Drift on long runs", status,
+                                         brief: "Look at **five** runs.", ...more });
+  const opened = (props) => {
+    app = mount(ToolCalls, { target, props });
+    flushSync();
+    const head = target.querySelector("button.head");
+    expect(head.textContent).toContain("Research: Drift on long runs");
+    expect(target.querySelector(".calls")).toBeNull();
+    head.click();
+    flushSync();
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    return target.querySelector(".calls").textContent.replace(/\s+/g, " ").trim();
+  };
+
+  it("opens to what the coach asked and the report, each as Markdown", () => {
+    expect(opened({ tools: [call("done", { report: "Less drift: `3 %`." })] })).toBe(
+      "What the coach asked Look at five runs. Report Less drift: 3 %.");
+    expect(target.querySelector(".calls strong").textContent).toBe("five");
+  });
+
+  it("opens to the question alone while it runs", () => {
+    expect(opened({ tools: [call("running")], live: true })).toBe("What the coach asked Look at five runs.");
+  });
+
+  it("says so when no report came back", () => {
+    expect(opened({ tools: [call("error")] })).toBe("What the coach asked Look at five runs. No report came back.");
+  });
+});
+
 describe("the Coach screen", () => {
   // A message `minutes` ago: the screen folds what came before an hour's quiet.
   const ago = (message, minutes = 5) => ({ ...message, created_at: new Date(Date.now() - minutes * 60_000).toISOString() });

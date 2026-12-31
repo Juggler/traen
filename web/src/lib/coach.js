@@ -5,7 +5,8 @@
 //
 // The server's contract (GET /api/coach, the stream at /api/coach/stream): a message is
 // {id, seq, role: "athlete" | "review" | "check" | "look" | "coach", created_at, turn_id, state, parts}; a coach message's
-// parts are text ({type: "text", text}) and tool calls ({type: "tool", name, label, status}), in order. A review is
+// parts are text ({type: "text", text}) and tool calls ({type: "tool", name, label, status}), in order; a subagent's
+// call (traen/chat/subagent.py) also holds the coach's `brief` and, once it has reported, the `report`. A review is
 // the weekly review traen sends in the night after Sunday (traen/chat/review.py), a check what traen sends when a
 // check of that review found something (traen/chat/check.py): no parts, the screen names them. A look is what traen
 // sends between two reviews when something happened (traen/chat/looks.py): no parts, `about` (what it was, in the
@@ -195,7 +196,8 @@ export function applyEvent(thread, name, data, now = new Date()) {
       const message = coachMessage(thread, data, now);
       if (message.state !== "streaming") return false;
       partAt(message, data.part_index);
-      message.parts[data.part_index] = { type: "tool", name: data.name, label: data.label, status: data.status };
+      const { name, label, status, brief, report } = data;
+      message.parts[data.part_index] = { type: "tool", name, label, status, ...(brief && { brief }), ...(report && { report }) };
       return true;
     }
     case "note":
@@ -207,13 +209,18 @@ export function applyEvent(thread, name, data, now = new Date()) {
   }
 }
 
-/** A coach message's parts as the screen draws them: each text, and each run of tool calls as one group. */
+// The call that starts a subagent: a line of its own, never folded among others, since the athlete can open it.
+const SUBAGENT = "run_subagent";
+
+/** A coach message's parts as the screen draws them: each text, each run of tool calls as one group, and each
+ * subagent's call as a group of its own. */
 export function groupParts(parts) {
   const out = [];
   (parts ?? []).forEach((part, index) => {
     if (part?.type === "tool") {
       const last = out[out.length - 1];
-      if (last?.kind === "tools") last.tools.push(part);
+      const joins = last?.kind === "tools" && ![part, last.tools[0]].some((t) => t.name === SUBAGENT);
+      if (joins) last.tools.push(part);
       else out.push({ kind: "tools", key: `t${index}`, tools: [part] });
     } else if (part?.type === "text" && part.text) {
       out.push({ kind: "text", key: `x${index}`, text: part.text });

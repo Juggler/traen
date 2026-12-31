@@ -7,7 +7,8 @@ Four kinds, in this fixed order in every epoch's list:
   call record), so the coach's plan writes are labelled ``coach``;
 - **the chat's own**: ``search_conversation`` and ``read_conversation``, over this thread; ``wake_ups``, when the
   coach is woken to look again (``traen.coach.wake_ups``); ``close_look``, which ends a look (``traen.chat.looks``);
-- **read_training_evidence**: one theme of the plugin's evidence skill (``traen.chat.prompt``);
+- **read_training_evidence**: one theme of the plugin's evidence skill (``traen.chat.prompt``); and
+  **run_subagent**: a fresh model that reads and reports (``traen.chat.subagent``);
 - **PubMed** (``traen.chat.pubmed``), when its server answered as the epoch began.
 
 A call names its tool; a tool the epoch lists but this release no longer has answers an error, and the coach
@@ -20,6 +21,7 @@ from __future__ import annotations
 import datetime as dt
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
 import anyio
@@ -83,6 +85,7 @@ LABELS = {
     "search_conversation": "Searching our conversation",
     "read_conversation": "Reading earlier messages",
     "read_training_evidence": "Reading training evidence",
+    "run_subagent": "Research",
     "wake_ups": "Updating follow-ups",
     "close_look": "Finishing the look",
     "pubmed_search_articles": "Searching PubMed",
@@ -144,6 +147,23 @@ class ReadTrainingEvidence(BaseModel):
         "When life or the body interferes: interruptions (short weeks, breaks, comebacks), motivation, "
         "recovery-readiness (HRV, resting HR, sleep, feel), illness, injury."
     ))
+
+
+#: The tool that starts a subagent. The screen draws its call as a line of its own (``traen.chat.display``).
+SUBAGENT_TOOL = "run_subagent"
+
+
+class RunSubagent(BaseModel):
+    """run_subagent's input."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=80, description=(
+        "What it looks into, in a few words in the athlete's language: they read it while it runs."))
+    brief: str = Field(min_length=1, max_length=10_000, description=(
+        "Everything it needs, since it sees nothing else: the question and what the answer is for; what you know "
+        "already, with dates, ids and figures; what the athlete said that bears on it; what to leave out; what the "
+        "report should hold. Give it the question, not the answer you expect."))
 
 
 class WakeUp(BaseModel):
@@ -223,6 +243,22 @@ CHAT_DEFINITIONS: list[dict[str, Any]] = [
             "evidence stops. Read the theme before a decision or an answer rests on it."
         ),
         "input_schema": schema_of(ReadTrainingEvidence),
+    },
+    {
+        "name": SUBAGENT_TOOL,
+        "description": (
+            "Hand one piece of research to a subagent: a fresh model that reads and reports, and can change nothing. "
+            "It has traen's reading tools, read_training_evidence and the pubmed tools, and nothing of this "
+            "conversation; you get its report, and what it read stays out of this conversation. Use it for work that "
+            "reads much and answers little: a deep look into the athlete's recordings, such as laps or samples across "
+            "many sessions, or a question to the literature that takes several searches and papers. A run takes "
+            "minutes while the athlete waits, and its cost counts in the month's budget, so do yourself what a "
+            "handful of calls would answer. Up to three run in one reply, one after the other, and a run ends after "
+            "15 minutes. The report is another model's reading: build on it without reading it all again, and look up "
+            "a figure yourself before a change to the plan rests on it. Before a new block, a taper or a return, "
+            "ask_second_opinion is what looks at your draft."
+        ),
+        "input_schema": schema_of(RunSubagent),
     },
     {
         "name": "wake_ups",
@@ -389,13 +425,16 @@ def _close_look(thread_id: uuid.UUID, args: CloseLook) -> dict[str, Any]:
 
 
 class CoachTools:
-    """One athlete's tools for one epoch: definitions in, calls out."""
+    """One athlete's tools for one epoch: definitions in, calls out. ``subagent`` runs ``run_subagent``: the running
+    turn's own (``traen.chat.subagent.Subagents``), None where only the definitions are read."""
 
-    def __init__(self, *, athlete_id: uuid.UUID, subject: str | None, thread_id: uuid.UUID, pubmed_url: str):
+    def __init__(self, *, athlete_id: uuid.UUID, subject: str | None, thread_id: uuid.UUID, pubmed_url: str,
+                 subagent: Callable[[RunSubagent], Awaitable[ToolOutcome]] | None = None):
         self.athlete_id = athlete_id
         self.subject = subject
         self.thread_id = thread_id
         self.pubmed_url = pubmed_url
+        self.subagent = subagent
         self._specs: dict[str, ToolSpec] | None = None
 
     def traen_specs(self) -> dict[str, ToolSpec]:
@@ -457,6 +496,8 @@ class CoachTools:
         if name == "read_training_evidence":
             args = ReadTrainingEvidence.model_validate(arguments)
             return ToolOutcome(text=prompt.evidence_text(args.theme))
+        if name == SUBAGENT_TOOL and self.subagent is not None:
+            return await self.subagent(RunSubagent.model_validate(arguments))
         if name == "wake_ups":
             return ToolOutcome(text=served_json(await self._scoped(_wake_ups, WakeUps.model_validate(arguments))))
         if name == "close_look":
