@@ -70,9 +70,12 @@ def test_said_on_and_closed_on_take_not_stated_and_nothing_else_that_is_no_day()
 
 
 def test_an_undated_fact_round_trips_and_prints_and_is_never_given_a_day(engine):
+    # A window is no longer written (``SCHEDULE_ELSEWHERE``); a stored one still reads, with no day given to its fact.
     content = {**MINIMAL["fact"], "said_on": NOT_STATED,
                "window": {"starts_on": "2026-11-24", "sports_closed": ["run"]}}
-    fact, token = create(engine, content)
+    fact, token = "i_undatedfact1", "i:i_undatedfact1@1"
+    with session_scope(engine) as s:
+        seed_item(s, fact, content)
     assert item_row(engine, fact).content["said_on"] == NOT_STATED
     assert put(engine, ({**content, "id": fact}, token)).items[0].status == "unchanged"
     line = next(line for line in _brief(engine).split("\n") if f"{fact} fact" in line)

@@ -2,7 +2,8 @@
 // (DESIGN.md, Copy; m003 UX-002): "45 min" under an hour, "1:30 h" from an hour (`fmtDuration`),
 // never a bare "1:30" and never "45m", which reads as metres on a swim. A chart that names its unit
 // once may write bare h:mm (`hhmm`); a recording's clock is h:mm:ss (`hms`); a step of a session is
-// "45 s", "1:30 min", "10 min" (`stepDuration`); the hours a week aims for are "8–9:30 h" (`hoursText`).
+// "45 s", "1:30 min", "10 min" (`stepDuration`); the hours a week aims for are "8–9:30 h" (`hoursText`),
+// and the most a day holds "2 h", "1:30 h", "45 min" (`timeText`).
 const DASH = "—";
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -64,6 +65,16 @@ export const hoursPart = (h) => {
   const rest = minutes % 60;
   return rest ? `${Math.floor(minutes / 60)}:${pad(rest)}` : String(minutes / 60);
 };
+
+/** A day's time as the athlete gives it, its figure and unit apart: "2" h, "1:30" h, "45" min, "0" min. */
+export const timeParts = (minutes) => (minutes < 60 ? { value: String(minutes), unit: "min" }
+  : { value: hoursPart(minutes / 60), unit: "h" });
+
+/** The same as one text, as the server writes it (traen/plan/my_week.py, `time_text`): "2 h", "1:30 h", "45 min". */
+export function timeText(minutes) {
+  const { value, unit } = timeParts(minutes);
+  return `${value} ${unit}`;
+}
 
 /** The hours a week aims for as one figure ("5–6", unit "h"), or null without both bounds. */
 export function hoursRange(min, max) {

@@ -248,6 +248,7 @@ def build_app():
     from traen.app.notifications_api import router as notifications_router
     from traen.app.refusals import RefusalAnswer, invalid_request_response, refusal_answer_response
     from traen.app.rest import router as rest_router
+    from traen.app.schedule_api import router as schedule_router
     from traen.app.shoes_api import router as shoes_router
     from traen.app.strength_api import router as strength_router
     from traen.app.telemetry import RequestTelemetryMiddleware
@@ -360,6 +361,7 @@ def build_app():
     app.include_router(feedback_router)
     app.include_router(shoes_router)
     app.include_router(goals_router)
+    app.include_router(schedule_router)
     app.include_router(strength_router)
     app.include_router(coach_router)
     app.include_router(garmin_router)

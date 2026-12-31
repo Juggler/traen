@@ -27,8 +27,10 @@ from traen.analytics.latest_readings import LatestReadings, Rated, Reading
 from traen.coach import dose
 from traen.enums import SportType
 from traen.intensity_domains import band_at, domain_bands
-from traen.plan.dates import session_date, week_monday
+from traen.plan.commitments import CommitmentOccurrence
+from traen.plan.dates import WEEKDAY_CODES, session_date, week_monday
 from traen.plan.items_read import IllnessSpan
+from traen.plan.my_week import OwnWeek
 from traen.plan.overlay import OverlaidSession, PlanOverlay
 from traen.plan.schema import WeekFile
 from traen.schemas.plan_items import parse_item
@@ -55,7 +57,8 @@ def _week(iso: str, sessions: dict[str, tuple[str, float, str]], *, percent: flo
 
 def _audit(weeks: Sequence[str], plan: Sequence[WeekFile], *, activities: Sequence = (),
            today: dt.date = TODAY, speed_book: SpeedBook | None = None,
-           anchor_staleness: dict[str, str] | None = None) -> DatedAudit:
+           anchor_staleness: dict[str, str] | None = None, own_week: OwnWeek = OwnWeek(),
+           occurrences: Sequence[CommitmentOccurrence] = ()) -> DatedAudit:
     overlaid = [
         OverlaidSession(session=s, iso_week=w.iso_week, date=session_date(w.iso_week, s.day), ordinal=i)
         for w in plan for i, s in enumerate(w.sessions)
@@ -68,6 +71,7 @@ def _audit(weeks: Sequence[str], plan: Sequence[WeekFile], *, activities: Sequen
     return assemble_dated_audit(
         plan=overlay, weeks=list(weeks), evidence_date=today, activities=list(activities), profile={}, zone_sets={},
         speed_book=(lambda: speed_book) if speed_book is not None else None, anchor_staleness=anchor_staleness,
+        own_week=own_week, occurrences=occurrences,
     )
 
 
@@ -378,6 +382,67 @@ def test_the_brief_says_the_day_lines_unit_on_the_first_week_with_a_total():
     totals = [line for line in lines if " = " in line and ", load " in line]
     assert totals == ["Sat 2026-07-11 run 70 easy long = 70 min, load 57", "Sun 2026-07-12 bike 60 easy = 60, load 49",
                       "Sat 2026-07-18 run 70 easy long = 70, load 57"]
+
+
+# ── a day outside the athlete's own week (E-S342, E-S343) ─────────────────────
+
+
+def _time(**minutes: int) -> object:
+    return parse_item({"kind": "schedule", "status": "standing", "schedule_type": "time", "day_minutes": minutes})
+
+
+CLUB = parse_item({"kind": "schedule", "status": "standing", "schedule_type": "fixed", "title": "Rowing club",
+                   "weekday": "fri", "sport": "other", "minutes": 75})
+CABIN = parse_item({"kind": "schedule", "status": "standing", "schedule_type": "dates", "title": "Cabin week",
+                    "starts_on": "2026-07-05", "ends_on": "2026-07-12", "minutes": 45})
+
+
+def test_a_day_outside_the_athletes_own_week_says_so_last_on_its_line():
+    """Wednesday is today: the two numbers compared stand apart from the day's own, which count the ride to work too.
+    Friday counts a club night nobody planned, by name; Saturday's sport is closed; Sunday is over the trip's own time.
+    Monday is past, and Thursday is within its time, so neither says a thing."""
+    plan = [_week("2026-W27", {
+        "mon": ("run", 90, "easy"), "wed": ("run", 80, "easy"), "thu": ("run", 60, "easy"), "fri": ("run", 40, "easy"),
+        "sat": ("swim", 45, "aerobic_endurance"), "sun": ("run", 60, "easy")})]
+    commute = CommitmentOccurrence(label="Ride to the office", sport="bike", day=TODAY, ordinal=1, load_basis="none",
+                                   duration_minutes=40, consumes_availability=False)
+    own_week = OwnWeek([_time(**dict.fromkeys(WEEKDAY_CODES, 61)), CLUB, CABIN], {dt.date(2026, 7, 4): ["swim"]})
+    (week,) = _audit(["2026-W27"], plan, own_week=own_week, occurrences=[commute]).weeks
+    said = {line.split()[0]: line.partition(" · counts ")[2] or line.partition(" · swim is ")[2]
+            for line in dose.day_lines(week)[1:]}
+    assert said == {
+        "Mon": "", "Tue": "", "Wed": "80 min, over the athlete's usual 61 min", "Thu": "",
+        "Fri": "115 min with Rowing club 75 not planned, over the athlete's usual 61 min",
+        "Sat": "closed to the athlete", "Sun": "60 min, over the 45 min of Cabin week"}
+    wednesday = next(line for line in dose.day_lines(week) if line.startswith("Wed"))
+    assert " = 120, load " in wednesday, "the day's own minutes hold the ride to work"
+
+
+def test_a_session_of_unknown_length_makes_the_count_the_least_it_can_be():
+    week = _week("2026-W27", {"fri": ("run", 80, "easy")})
+    untimed = week.sessions[0].model_copy(deep=True, update={"id": "s_drunknown01"})
+    untimed.prescription.general_info.estimated_duration_minutes = None
+    week.sessions.append(untimed)
+    (audited,) = _audit(["2026-W27"], [week], own_week=OwnWeek([_time(fri=60)])).weeks
+    assert dose.day_lines(audited)[5].endswith(" · counts ≥80 min, over the athlete's usual 60 min")
+
+
+@pytest.mark.parametrize("entries", [
+    [_time(**dict.fromkeys(WEEKDAY_CODES, 240))], [_time(**dict.fromkeys(WEEKDAY_CODES, 0))], [CLUB]],
+    ids=["four hours a day", "no time", "a club night"])
+def test_the_athletes_own_week_moves_no_load_no_minute_and_quiets_no_warning(entries):
+    """More time is no reason a longer run is safe (E-S07), and a club night nobody planned is no training yet: the
+    week reads the same but for its days outside, the running spike and the rehab-only rest day among it (E-S207)."""
+    plan = [_week("2026-W28", {"tue": ("run", 40, "easy"), "sat": ("run", 100, "long")})]
+    plan[0].sessions.append(parse_week_text(week_yaml("2026-W28", [
+        strength_session(day="fri", minutes=20, workout_type="rehab", sid="s_drrehab001")])).sessions[0])
+    done = [_activity("run", TODAY - dt.timedelta(days=9), 80)]
+    (alone,) = _audit(["2026-W28"], plan, activities=done).weeks
+    (beside,) = _audit(["2026-W28"], plan, activities=done, own_week=OwnWeek(entries)).weeks
+    assert "LONG_RUN_SPIKE" in {flag.code for flag in alone.flags}
+    assert alone.recovery.rest_days_rehab_only == 1
+    assert beside.model_copy(update={"outside_own_week": None}) == alone
+    assert alone.outside_own_week is None
 
 
 def test_the_seam_is_the_previous_weeks_last_hard_session():

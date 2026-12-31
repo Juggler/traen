@@ -8,10 +8,10 @@ changes did, 352 ids in all (2026-12-03). A screen sets such a text through :fun
   i_… and i_…; phase i_…)"): the sentence reads without it.
 - **An id in a sentence reads as what it names**: a shown item's handle and a session's title, in
   quotes; an item of a kind the page never reads (a fact, a note, a review, an assessment, a question, an
-  injury or illness note) as that kind's word, so none of its text reaches the page, and a kind word written
-  before it ("note i_…") is taken into it ("a note"); a session the plan no longer holds as "a removed
-  session", an item the page cannot name as "an item", and a check-in and a wake-up, which no stored page reads, as
-  "a check-in" and "a follow-up".
+  injury or illness note, an entry in the athlete's week) as that kind's word, so none of its text reaches the
+  page, and a kind word written before it ("note i_…") is taken into it ("a note"); a session the plan no longer
+  holds as "a removed session", an item the page cannot name as "an item", and a check-in and a wake-up, which no
+  stored page reads, as "a check-in" and "a follow-up".
 
 The names come from :func:`cited_names`, one read of the ids a page's reasons cite: an item's kind and
 its content only for a kind the page shows (``items_read.cited_items``), and a session's title. Memory, which
@@ -38,7 +38,8 @@ _IN_SENTENCE = re.compile(rf"(?:\b(?P<word>[A-Za-z]+(?:-in|-up)?)\s+)?(?P<id>(?<
 
 #: The word a kind the page never reads stands as; its text is not read at all.
 HIDDEN_KIND_WORDS = {"fact": "a fact", "note": "a note", "review": "a review", "ask": "a question",
-                     "assessment": "an assessment", "episode": "an injury or illness note"}
+                     "assessment": "an assessment", "episode": "an injury or illness note",
+                     "schedule": "an entry in your week"}
 #: A word Claude writes before an id, and the stand-in it folds into ("note i_…" reads "a note").
 _FOLDS = {**HIDDEN_KIND_WORDS, "question": "a question", "session": "a removed session", "item": "an item",
           "check-in": "a check-in", "wake-up": "a follow-up"}
@@ -75,9 +76,11 @@ def week_name(iso_week: object) -> str:
 
 def item_handle(kind: str, content: dict) -> str:
     """An item's handle on screen, from its content: a title, a claim, a question, an episode's site, a fact's
-    words, or a week's number and year."""
+    words, a week's number and year, or, for the athlete's time each weekday, what the Profile calls it."""
     if kind == "week":
         return week_name(content.get("week"))
+    if kind == "schedule" and content.get("schedule_type") == "time":
+        return "Time per day"
     for name in ("title", "claim", "question", "site", "quote"):
         if isinstance(content.get(name), str):
             return " ".join(content[name].split())

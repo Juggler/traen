@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Iterable, Mapping, Sequence
-from itertools import pairwise
-from typing import Any, Final, NamedTuple
+from typing import Any, Final
 
 from traen.clock_text import clock_text
+from traen.plan import own_changes
+from traen.plan.own_changes import ItemVersion, OwnChange, said_day
 from traen.schemas.plan_items import GOAL_OWN_FIELDS
 
 #: The statuses the athlete moves a goal between. The others say how it ended, which a coach records.
@@ -28,28 +29,6 @@ _NAMES: Final = {"on": "day", "priority": "priority", "target_time_s": "target t
 _TEXTS: Final = frozenset({"title", "target"})
 
 
-class GoalVersion(NamedTuple):
-    """One revision of a goal: its number, who wrote it and when (naive UTC), its content as stored, and what the goal's
-    measures stood at then (its stamp), None where it has none."""
-
-    revision: int
-    author: str
-    ts: dt.datetime
-    content: Mapping[str, Any]
-    stamp: dict[str, Any] | None = None
-
-
-class OwnChange(NamedTuple):
-    """The last change of the athlete's part of a goal: who made it and when, the fields it changed and the goal's
-    content before it. With nothing changed since the goal was first written, that writing: no field, and nothing
-    before."""
-
-    author: str
-    ts: dt.datetime
-    fields: tuple[str, ...]
-    before: Mapping[str, Any] | None
-
-
 def changed_fields(before: Mapping[str, Any], after: Mapping[str, Any]) -> tuple[str, ...]:
     """The athlete's fields that differ between two contents of a goal, ``status`` last and only where the goal went
     from planned to dropped or back. A field the format gained since a content was stored reads as not stated."""
@@ -58,23 +37,9 @@ def changed_fields(before: Mapping[str, Any], after: Mapping[str, Any]) -> tuple
     return (*differs, "status") if stood != stands and {stood, stands} <= STANDS else tuple(differs)
 
 
-def last_change(versions: Sequence[GoalVersion]) -> OwnChange:
+def last_change(versions: Sequence[ItemVersion]) -> OwnChange:
     """The last change of the athlete's part of a goal, over its ``versions``, the newest first."""
-    for newer, older in pairwise(versions):
-        if fields := changed_fields(older.content, newer.content):
-            return OwnChange(newer.author, newer.ts, fields, older.content)
-    first = versions[-1]
-    return OwnChange(first.author, first.ts, (), None)
-
-
-def dropped_by(versions: Sequence[GoalVersion]) -> GoalVersion:
-    """The version that dropped a goal which is dropped now: the oldest of its latest run of dropped ones."""
-    dropping = versions[0]
-    for version in versions:
-        if version.content.get("status") != "dropped":
-            break
-        dropping = version
-    return dropping
+    return own_changes.last_change(versions, changed_fields)
 
 
 def day_is_over(fields: Iterable[str], after: Mapping[str, Any], today: dt.date) -> bool:
@@ -85,7 +50,7 @@ def day_is_over(fields: Iterable[str], after: Mapping[str, Any], today: dt.date)
     return moved and after.get("on") is not None and dt.date.fromisoformat(after["on"]) < today
 
 
-def before_change(versions: Sequence[GoalVersion], *, today: dt.date) -> dict[str, Any] | None:
+def before_change(versions: Sequence[ItemVersion], *, today: dt.date) -> dict[str, Any] | None:
     """The goal's newest content with the last change of the athlete's part taken back, the coach's part as it is now.
     None where that cannot be: nothing was changed since the goal was first written, it was of another type before,
     or its day is past (:func:`day_is_over`)."""
@@ -102,10 +67,7 @@ def said(name: str, value: Any) -> str | None:
         return None
     if name == "target_time_s":
         return clock_text(value, hours=True)
-    if name == "on":
-        day = dt.date.fromisoformat(value)
-        return f"{day:%a} {day.day} {day:%b} {day.year}"
-    return str(value)
+    return said_day(value) if name == "on" else str(value)
 
 
 def was(change: OwnChange) -> list[tuple[str, str | None]]:

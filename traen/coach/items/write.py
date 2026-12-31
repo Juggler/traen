@@ -20,11 +20,11 @@ run in this order:
    revisions counted, ``read.revision_count``, then their input mark,
    ``traen.interactions.input_log.input_mark``, a moved one raised as ``input_log.InputMoved`` with
    the new input and the marks read here); per item, its id and token (``STALE_ITEM``,
-   ``UNKNOWN_ID``), its refs (``checks.refs_exist``), its episode's fact, then against its stored
-   content ``SEALED``, ``VERDICT_REWRITTEN`` and the frozen-past guard (``frozen.refusal``,
-   ``FROZEN_PAST``); over the state after the whole call, one week item per ISO week
-   (``STALE_ITEM``) and no two set phases sharing a day (``PHASE_OVERLAP``); the ``confirm`` ids
-   and the ids the reason names (``UNKNOWN_ID``).
+   ``UNKNOWN_ID``), its refs (``checks.refs_exist``), its episode's fact and a schedule written as a rule or
+   a fact (``checks.schedule_elsewhere``), then against its stored content ``SEALED``, ``VERDICT_REWRITTEN``
+   and the frozen-past guard (``frozen.refusal``, ``FROZEN_PAST``); over the state after the whole call, one
+   week item per ISO week (``STALE_ITEM``) and no two set phases sharing a day (``PHASE_OVERLAP``); the
+   ``confirm`` ids and the ids the reason names (``UNKNOWN_ID``).
 
 **The day is the athlete's, read here** (``athlete_today()``): the write takes no ``today`` and no
 override, so no caller can hand the guard an earlier day.
@@ -67,7 +67,7 @@ from traen.db.session import session_scope
 from traen.interactions.input_log import InputMoved, input_mark, input_news
 from traen.memo import analytics_memo, carry_in, carry_out, memo_active
 from traen.plan.dates import iso_week_of, session_date, week_span
-from traen.plan.items_read import StoredItems, assessment_holders, revision_count, set_phases
+from traen.plan.items_read import StoredItems, assessment_holders, revision_count, set_phases, time_holder
 from traen.plan.revision import NEW, item_token, normalize, stale_reason
 from traen.refusal import CodedRefused
 from traen.schemas.anchor_names import AnchorName
@@ -182,6 +182,8 @@ REPAIRS: dict[str, str] = {
     "FROZEN_PAST": "",
     "TEXT_CAP": "Shorten the text to its cap.",
     "UNDO_CHAIN": "Restore the items one at a time to the revision you want instead.",
+    "SCHEDULE_ELSEWHERE": "Write it as a schedule item: time (the most each weekday holds), fixed (a session tied to a "
+                          "weekday) or dates (a trip, a closure).",
 }
 
 
@@ -416,9 +418,9 @@ def after_call_fault(session: Session, placed: Sequence[Placed]) -> tuple[Fault,
     """The first fault of the state after every item in ``placed`` lands, with its item: one week item
     per ISO week (``STALE_ITEM``, a withdrawn week keeps its key), no week that another item of the
     same call frees (``FORMAT``: the rows land one by one under the week's unique key, so an exchange
-    cannot), no two set phases sharing a day (``PHASE_OVERLAP``) and one written assessment per session
-    (``STALE_ITEM``; a withdrawn one frees it). Read under the athlete's lock, so the stored state cannot
-    move in between."""
+    cannot), no two set phases sharing a day (``PHASE_OVERLAP``), one written assessment per session
+    (``STALE_ITEM``; a withdrawn one frees it) and one standing time per day (``STALE_ITEM``; an ended one
+    frees it). Read under the athlete's lock, so the stored state cannot move in between."""
     weeks = week_holders(session)
     moving = {p.item_id for p in placed if p.item.kind == "week"}
     for p in placed:
@@ -457,7 +459,17 @@ def after_call_fault(session: Session, placed: Sequence[Placed]) -> tuple[Fault,
             return Fault(code="STALE_ITEM", message=(
                 f"session {p.item.session} already has assessment {holder}; read it with "
                 f"plan_items(ids=[\"{holder}\"]) and write that item with its base_revision")), p
+    timing = next((p for p in placed if _holds_time(p.item)), None)
+    holder = time_holder(session) if timing is not None else None
+    if holder is not None and holder not in {p.item_id for p in placed}:
+        return Fault(code="STALE_ITEM", message=(
+            f"the athlete's time per day is already item {holder}; read it with plan_items(ids=[\"{holder}\"]) and "
+            "write that item with its base_revision")), timing
     return None
+
+
+def _holds_time(item: ItemFormat) -> bool:
+    return item.kind == "schedule" and item.schedule_type == "time" and item.status == "standing"
 
 
 # ── the write ────────────────────────────────────────────────────────────────
@@ -660,7 +672,7 @@ def _warnings(session: Session, written: Sequence[_Prepared], print_measure: Mea
     for p in written:
         item = p.item.model_copy(update={"id": p.item_id})
         found = (checks.restates_threshold(item, anchors) + checks.interval_patterns(item)
-                 + checks.duplicate_texts(item, others))
+                 + checks.duplicate_texts(item, others) + checks.schedule_in_a_restriction(item, p.before))
         out += [w.model_copy(update={"index": p.index, "id": p.item_id}) for w in found]
     return out
 
@@ -758,6 +770,8 @@ def put_items(
     if twice:
         raise refuse(Fault(code="FORMAT", message=(
             f"two assessments of {', '.join(twice)} in one call; one per session")))
+    if sum(_holds_time(p.item) for p in prepared) > 1:
+        raise refuse(Fault(code="FORMAT", message="two schedule items of schedule_type time in one call; one stands"))
 
     ahead = _stamps_ahead(engine, prepared, confirm, stamp_measures) if memo_active() else None
     with session_scope(engine) as s:
@@ -835,7 +849,8 @@ def put_items(
                              index=p.index, item_id=p.item.id)
             fault = (checks.episode_fact(s, p.item) or checks.goal_fact(s, p.item)
                      or checks.reached_by_today(p.item, today=today)
-                     or checks.born_before_today(p.item, today=today))
+                     or checks.born_before_today(p.item, today=today)
+                     or checks.schedule_elsewhere(p.item, p.before))
             if fault is None and p.before is not None:
                 after = canonical(p.item)
                 fault = (checks.sealed(p.before, after, kind=p.item.kind)

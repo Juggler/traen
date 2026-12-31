@@ -12,7 +12,8 @@
   // A day: its date ("1 Dec" on a month's first; today's with a filled "Today" mark, its cell in the
   // accent's area tint: nothing else orange), then its items in the phone's order:
   // sessions, activities no session claimed, standing commitments (GridTile, and a quiet two-line row
-  // for a commitment still expected). An empty day draws nothing; a week with nothing planned says the
+  // for a commitment still expected), then, as the phone's, where the plan of the day falls outside the
+  // athlete's own week (`outsideLines`). An empty day draws nothing; a week with nothing planned says the
   // phone's line once across its days. A session's tile opens it in the side sheet (SideSheet, the
   // session page itself, `embedded`), which marks it selected and gives focus back to it when it closes;
   // an activity's opens the activity, as the phone's row does. Under the grid, once, the load chart's
@@ -34,7 +35,7 @@
     tileFigures, weekColumn,
   } from "../gridView.js";
   import { quietLine } from "../weekView.js";
-  import { displayTitle } from "../words.js";
+  import { displayTitle, unbroken } from "../words.js";
 
   let { grid, refreshVersion = 0, loading = false } = $props();
   const uid = $props.id();
@@ -148,7 +149,7 @@
                 {#if row.ill}
                   <span class="lane" class:on={day.ill} aria-hidden="true">{#if day.illFirst}Ill{/if}</span>
                 {/if}
-                {#if day.sessions.length || day.unplanned.length || day.commitments.length}
+                {#if day.sessions.length || day.unplanned.length || day.commitments.length || day.outside.length}
                   <div class="items">
                     {#each day.sessions as s (s.id)}
                       {@const fig = tileFigures(s, week.session_loads?.[s.id])}
@@ -169,6 +170,7 @@
                         <span class="ctext"><span class="ctitle">{c.label}</span><span class="sr">{", "}</span><span class="cline tnum">{commitmentLine(c)}</span></span>
                       </div>
                     {/each}
+                    {#each day.outside as line (line)}<p class="outside tnum">{unbroken(line)}</p>{/each}
                   </div>
                 {/if}
               </li>
@@ -261,5 +263,6 @@
   .ctext { display: flex; flex-direction: column; min-width: 0; }
   .ctitle { font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
   .cline { font: 500 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2); }
+  .outside { margin: 0; padding: 0 2px; font: 600 var(--fs-meta)/1.35 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
   .note { margin: 0; font: 500 var(--fs-caption)/1.4 var(--font-ui); color: var(--ink-2); }
 </style>

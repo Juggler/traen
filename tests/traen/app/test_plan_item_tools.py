@@ -69,8 +69,7 @@ def _ridden_session(subject: str) -> str:
 
 
 def test_every_kind_read_and_written_back_as_it_came_is_unchanged(subject):
-    first = _put(subject, (MINIMAL["phase"], "new"), ({**MINIMAL["fact"], "relayed": True,
-                 "window": {"starts_on": "2026-11-20", "sports_closed": ["run"]}}, "new"))
+    first = _put(subject, (MINIMAL["phase"], "new"), ({**MINIMAL["fact"], "relayed": True}, "new"))
     phase, fact = (o["id"] for o in first["items"])
     hypothesis = _put(subject, (MINIMAL["hypothesis"], "new"))["items"][0]["id"]
     second = _put(
@@ -83,6 +82,7 @@ def test_every_kind_read_and_written_back_as_it_came_is_unchanged(subject):
         ({**MINIMAL["note"], "on": "2026-11-24"}, "new"),
         ({**MINIMAL["ask"], "hypotheses": [hypothesis], "due_on": "2026-11-30"}, "new"),
         ({**MINIMAL["assessment"], "session": _ridden_session(subject), "next_note": "made up"}, "new"),
+        ({**MINIMAL["schedule"], "minutes": "usual", "note": "made up"}, "new"),
     )
     ids = [phase, fact, hypothesis] + [o["id"] for o in second["items"]]
     with as_caller(subject):

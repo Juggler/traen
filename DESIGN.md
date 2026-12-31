@@ -221,8 +221,8 @@ A phone is unchanged, and below 1280 px a screen keeps its one column unless its
   track. From 1500 px three (the rules stand alone), from 2100 four, so no column is narrower than about 480 px. An
   entry opened from here keeps the Plan's tab, and Back returns to its line. A plan with only one of the two halves
   keeps the phone's centred column.
-- **The Profile**: what the athlete trains for and their body as it stands today, then their shoes, injuries and
-  illnesses, a card each; two columns from an 880 px page, in the phone's order. A goal says its name, its day, how
+- **The Profile**: what the athlete trains for, what they can do when and their body as it stands today, then their
+  shoes, injuries and illnesses, a card each; two columns from an 880 px page, in the phone's order. A goal says its name, its day, how
   far off it is, and the target, its time as a figure before the athlete's words, or what the goal is for while they
   have set none; then where its measures stand, the newest figure first. An A race leads with its weeks as a key
   figure; the others say theirs in the text. The races that lead to an A race stand under it, set in behind a line.
@@ -230,8 +230,14 @@ A phone is unchanged, and below 1280 px a screen keeps its one column unless its
   above it who changed that part last, what it was and Undo; under it the coach's part, read here and kept in Memory.
   What must be put right is said at its field, and what was typed stays while the page is read again under it. A
   dropped goal folds under the list, with its way back; a race whose day has passed offers no drop, since it could
-  not come back. Body holds one figure a measure, the newest there is, with its day: Garmin's, the number its Stats
-  card leads with, or the athlete's own where nothing newer was measured.
+  not come back.
+  My week draws the most each weekday holds as seven bars on one floor, the day's time over each and its fixed sessions
+  filling it from below in the data blue; a day nothing was said of has a dash and no bar. Those sessions follow, then
+  what lies ahead (trips, closures), a row each with its day in a column of its own. It is edited by the goals' rules:
+  a row, or Edit for the bars, opens in place with who changed it last and Undo, and what was removed folds under the
+  card. A day's time is a limit and no target, so no screen says how much of it is used or left.
+  Body holds one figure a measure, the newest there is, with its day: Garmin's, the number its Stats card leads with, or
+  the athlete's own where nothing newer was measured.
   Whose they are is said once at the card's head, and a row that differs says so. The Profile keeps no copy of a
   measured value (the owner, 12-30: a stated weight went stale while Garmin had the data). A threshold stands on
   Zones alone, over the table it sets, with its day, its W/kg and the sport's maximum heart rate.
@@ -265,7 +271,9 @@ A phone is unchanged, and below 1280 px a screen keeps its one column unless its
   week", shown when away from it, comes first, so the two steps never move under the pointer; today's
   cell carries the accent's area tint and its date a filled "Today" mark. A day's sessions are quiet
   cards with a hairline edge, the control's 3:1 edge on hover: a tile is a card named by its own text,
-  like Today's cards. The week column reads name and role, count and standing, Trained and Planned as
+  like Today's cards. A day planned over the time the athlete has, or in a sport closed to them then, says so in a line
+  of ink under what it holds ("26 min over your 45 min", "No swimming this day"), on a phone too: a fact, so no colour,
+  no mark and nothing in the week's figures. The week column reads name and role, count and standing, Trained and Planned as
   figures, the week's TSS ("72 of ≈ 531 TSS"), CTL, ATL and TSB with their bands, then the intent.
 - **Stats**: the grid takes the whole width. A card wide enough sets its chips beside its title and
   figure, in at most two lines, rather than under them, so a desktop's cards are shorter. The size sets a

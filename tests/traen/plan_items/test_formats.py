@@ -35,7 +35,8 @@ def _refused(kind: str, **changes) -> str:
 
 def test_the_kinds_are_the_counts_views_spellings():
     assert list(pi.ITEM_FORMATS) == [
-        "week", "goal", "phase", "rule", "fact", "hypothesis", "episode", "review", "assessment", "note", "ask"
+        "week", "goal", "schedule", "phase", "rule", "fact", "hypothesis", "episode", "review", "assessment", "note",
+        "ask",
     ]
     assert list(typing.get_args(pi.ItemKind)) == list(pi.ITEM_FORMATS)
     # The counts view names seven spellings, the retired `gate` among them, and folds the rest into
@@ -67,6 +68,7 @@ def test_the_statuses_are_the_specifications_and_every_kind_can_be_withdrawn():
     assert dict(pi.STATUSES) == {
         "week": ("set", "withdrawn"),
         "goal": ("planned", "done", "did_not_finish", "did_not_start", "dropped", "withdrawn"),
+        "schedule": ("standing", "ended", "withdrawn"),
         "phase": ("set", "withdrawn"),
         "rule": ("in_force", "lifted", "superseded", "withdrawn"),
         "fact": ("standing", "superseded", "withdrawn"),
@@ -196,7 +198,7 @@ def test_the_typed_fields_that_admit_not_stated():
 
 
 @pytest.mark.parametrize(("kind", "field"), [
-    ("goal", "on"), ("goal", "priority"), ("phase", "starts_on"),
+    ("goal", "on"), ("goal", "priority"), ("schedule", "starts_on"), ("phase", "starts_on"),
     ("rule", "rule_class"), ("fact", "said_by"), ("episode", "episode_type"),
     ("episode", "rests_on"), ("review", "on"), ("ask", "due_on"), ("week", "role"), ("week", "week"),
 ])
@@ -327,7 +329,8 @@ def _cap(model: type[BaseModel], field: str) -> int | None:
 
 def test_the_caps_are_the_specifications():
     f = pi.ITEM_FORMATS
-    assert {_cap(f[k], "title") for k in ("goal", "phase", "rule", "note")} == {120}
+    assert {_cap(f[k], "title") for k in ("goal", "schedule", "phase", "rule", "note")} == {120}
+    assert (_cap(f["schedule"], "note"), _cap(f["schedule"], "when")) == (300, 120)
     assert _cap(f["episode"], "site") == 120
     assert _cap(f["phase"], "method") == 4_000 and _cap(f["note"], "text") == 4_000
     assert _cap(f["review"], "what_happened") == 3_000
@@ -567,7 +570,7 @@ def _all_models() -> list[type[BaseModel]]:
 def test_the_walk_reaches_the_nested_models():
     names = {m.__name__ for m in _all_models()}
     assert {"HoursRange", "FactWindow", "Deviation", "Lesson", "WPerKgMeasure", "BestEffortMeasure"} <= names
-    assert len(names) == 11 + 5 + 17 + 6  # the kinds, the nested models, the measures, the declared values (D167)
+    assert len(names) == 12 + 5 + 17 + 6  # the kinds, the nested models, the measures, the declared values (D167)
 
 
 def test_no_field_has_a_banned_name():
@@ -624,8 +627,8 @@ def test_a_day_is_never_a_number():
 
 
 def test_a_day_is_never_a_digit_string_or_a_short_form():
-    for kind, field in [("goal", "on"), ("fact", "said_on"), ("rule", "review_on"), ("hypothesis", "check_on"),
-                        ("ask", "due_on"), ("episode", "next_check_on"), ("review", "on")]:
+    for kind, field in [("goal", "on"), ("schedule", "starts_on"), ("fact", "said_on"), ("rule", "review_on"),
+                        ("hypothesis", "check_on"), ("ask", "due_on"), ("episode", "next_check_on"), ("review", "on")]:
         for written in ("1764547200", "0", "20261206", "2026-1-5", "2026-12-01T00:00:00"):
             _refused(kind, **{field: written})
         assert getattr(_item(kind, **{field: "2026-12-01"}), field) == date(2026, 12, 1)

@@ -188,8 +188,9 @@ def test_each_protocol_test_stream_is_read_once_per_request(seed_coach_db, page)
 #: reads the maxes the athlete typed (the strength logs were read already). Stats 44 since D318: the
 #: AI agents' estimates; the all-out efforts beside them are read only where there are some. Stats 45
 #: since the Profile shows the goals: one read of the goal items (their revisions only where there are goals,
-#: and today's thresholds only where one names a measure; this fixture has none).
-CEILINGS = {"today": 29, "week": 28, "session_run_test": 24, "session_w26": 24,
+#: and today's thresholds only where one names a measure; this fixture has none). Today 30 since the athlete's own
+#: week: one read of it, with the closures older facts hold, for the days still to come; the Calendar's makes 28.
+CEILINGS = {"today": 30, "week": 28, "session_run_test": 24, "session_w26": 24,
             "activity_run_test": 30, "activity_ftp": 26, "stats": 45}
 
 

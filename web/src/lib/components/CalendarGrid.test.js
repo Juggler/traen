@@ -177,6 +177,17 @@ describe("the grid", () => {
     expect(row("2026-W50").querySelector(".lane")).toBeNull();
   });
 
+  it("a day planned over the athlete's time says so under what it holds, and no other day does", async () => {
+    payload.weeks.find((w) => w.iso_week === "2026-W51").outside_own_week = [
+      { date: "2026-12-16", counted_min: 105, time_min: 50, stretch: null, not_planned: [{ title: "Rowing club", minutes: 45 }],
+        closed: null }];
+    await show();
+    const lines = [...target.querySelectorAll(".day .outside")];
+    expect(lines.map((line) => [line.closest("li").dataset.day, seen(line)]))
+      .toEqual([["2026-12-16", "55 min over your 50 min, with Rowing club"]]);
+    expect(lines[0].nextElementSibling).toBeNull(); // the day's last word, after the commute it counts beside
+  });
+
   it("TSB's swatch never stands without its band's words, and a projected week has neither", async () => {
     await show();
     const swatches = [...target.querySelectorAll(".lw .sw")];

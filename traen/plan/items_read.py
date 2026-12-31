@@ -1,7 +1,8 @@
 """The item store's reads: counts by status, the items the measure printers need, the weeks and phases
 Today and the Calendar show, what the Plan page and Memory show (the items, their stamps and recent
-revisions, and the Plan tab's flag), each item's token and the athlete's revision count, and the days a recorded
-illness covers (:func:`illness_spans`, :func:`ill_days`, :func:`illness_window`).
+revisions, and the Plan tab's flag), each item's token and the athlete's revision count, the athlete's own week
+(:func:`own_week`, :func:`closed_sports`, :func:`days_without_time`), and the days a recorded illness covers
+(:func:`illness_spans`, :func:`ill_days`, :func:`illness_window`).
 
 Every read runs as the athlete the session is scoped to (row-level security); nothing here filters
 by athlete. The tool that issues item tokens is ``plan_items`` (``traen/app/tools/plan_store.py``);
@@ -19,11 +20,13 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, ValidationError
-from sqlalchemy import and_, exists, func, select, tuple_
+from sqlalchemy import and_, exists, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
-from traen.plan.goal_own import GoalVersion
+from traen.memo import memoized, tenant_key
+from traen.plan.my_week import OwnWeek, closed_on, in_order, without_time
+from traen.plan.own_changes import ItemVersion
 from traen.plan.revision import NEW, item_token
 from traen.schemas.plan_items import (
     NOT_STATED,
@@ -31,10 +34,12 @@ from traen.schemas.plan_items import (
     DueVerdict,
     EpisodeFormat,
     FactFormat,
+    FactWindow,
     GoalFormat,
     ItemFormat,
     PhaseFormat,
     ReviewFormat,
+    ScheduleFormat,
     WeekFormat,
     parse_item,
 )
@@ -189,19 +194,20 @@ def goal_stamps(session: Session, goal_ids: list[str]) -> dict[str, list[dict]]:
     return out
 
 
-def goal_versions(session: Session, goal_ids: list[str]) -> dict[str, list[GoalVersion]]:
-    """Every revision of each of ``goal_ids``, the newest first: who last changed what is the athlete's own in a goal
-    and what it was (``traen.plan.goal_own``), and what its measures stood at (:func:`goal_stamps`)."""
-    if not goal_ids:
+def item_versions(session: Session, item_ids: Iterable[str]) -> dict[str, list[ItemVersion]]:
+    """Every revision of each of ``item_ids``, the newest first: who last changed what is the athlete's own in it and
+    what it was (``traen.plan.own_changes``), and what a goal's measures stood at (:func:`goal_stamps`)."""
+    ids = sorted(set(item_ids))
+    if not ids:
         return {}
-    out: dict[str, list[GoalVersion]] = {}
+    out: dict[str, list[ItemVersion]] = {}
     for item_id, revision, author, ts, content, measures in session.execute(
         select(PlanItemRevision.item_id, PlanItemRevision.revision, PlanItemRevision.author, PlanItemRevision.ts,
                PlanItemRevision.content, PlanItemRevision.measures)
-        .where(PlanItemRevision.item_id.in_(sorted(set(goal_ids))))
+        .where(PlanItemRevision.item_id.in_(ids))
         .order_by(PlanItemRevision.item_id, PlanItemRevision.revision.desc())):
         out.setdefault(item_id, []).append(
-            GoalVersion(revision, author, ts, _object(content) or {}, _object(measures)))
+            ItemVersion(revision, author, ts, _object(content) or {}, _object(measures)))
     return out
 
 
@@ -227,6 +233,14 @@ def assessment_holders(session: Session, session_ids: Iterable[str]) -> dict[str
     judged = PlanItem.content["session"].astext
     return {session_id: item_id for session_id, item_id in session.execute(select(judged, PlanItem.id).where(
         PlanItem.kind == "assessment", PlanItem.status == "written", judged.in_(ids)))}
+
+
+def time_holder(session: Session) -> str | None:
+    """The id of the standing ``schedule`` item that holds the athlete's time per day, or None: the item write keeps
+    it to one (``traen.coach.items.write.after_call_fault``)."""
+    return session.execute(select(PlanItem.id).where(
+        PlanItem.kind == "schedule", PlanItem.status == "standing",
+        PlanItem.content["schedule_type"].astext == "time").order_by(PlanItem.id)).scalars().first()
 
 
 class StoredAssessment(BaseModel):
@@ -340,6 +354,9 @@ class ItemRow(BaseModel):
     is_open: bool
     due_on: dt.date | None
     revision: int
+    created_at: dt.datetime
+    #: When it was last written (naive UTC, as ``created_at``).
+    written_at: dt.datetime
     item: ItemFormat
 
 
@@ -353,23 +370,50 @@ class PageItems(BaseModel):
     unreadable: list[str]
 
 
+class OwnItems(PageItems):
+    """What the athlete changes on their Profile: their goals and the entries of their week, those that stand and
+    those they can bring back. And the closures of the standing facts stored before that week held them: no new one is
+    written (``traen.coach.items.checks.schedule_elsewhere``)."""
+
+    windows: list[FactWindow]
+
+
+def own_items(session: Session) -> OwnItems:
+    """The athlete's :class:`OwnItems`, by id: one statement for every part of a page that asks (``traen.memo``)."""
+    def read() -> OwnItems:
+        theirs = and_(PlanItem.kind.in_(("goal", "schedule")),
+                      PlanItem.status.in_(("dropped", "ended", "planned", "standing")))
+        closing = and_(PlanItem.kind == "fact", PlanItem.status == "standing",
+                       func.jsonb_typeof(PlanItem.content["window"]) == "object")
+        rows = session.scalars(select(PlanItem).where(or_(theirs, closing)).order_by(PlanItem.id)).all()
+        facts = [f for f in _parsed(row for row in rows if row.kind == "fact") if isinstance(f, FactFormat)]
+        items = _page_items(row for row in rows if row.kind != "fact")
+        return OwnItems(rows=items.rows, unreadable=items.unreadable, windows=[f.window for f in facts if f.window])
+
+    return memoized(("own_items", tenant_key()), read)
+
+
 def items_of_kinds(session: Session, kinds: tuple[str, ...], *, statuses: tuple[str, ...] | None = None) -> PageItems:
     """The items of ``kinds``, by id, of every status or of ``statuses`` alone: the Plan page's one read
-    of the store's content, and the Profile's of the goals. A kind left out is never read, so its text
-    cannot reach a page."""
+    of the store's content. A kind left out is never read, so its text cannot reach a page."""
     wanted = select(PlanItem).where(PlanItem.kind.in_(kinds)).order_by(PlanItem.id)
     if statuses is not None:
         wanted = wanted.where(PlanItem.status.in_(statuses))
+    return _page_items(session.scalars(wanted))
+
+
+def _page_items(found: Iterable[PlanItem]) -> PageItems:
     rows: list[ItemRow] = []
     unreadable: list[str] = []
-    for row in session.execute(wanted).scalars():
+    for row in found:
         try:
             item = _format(row)
         except (ValidationError, TypeError):
             unreadable.append(row.status)
             continue
         rows.append(ItemRow(id=row.id, kind=row.kind, status=row.status, is_open=row.is_open,
-                            due_on=row.due_on, revision=row.revision, item=item))
+                            due_on=row.due_on, revision=row.revision, created_at=row.created_at,
+                            written_at=row.updated_at, item=item))
     return PageItems(rows=rows, unreadable=unreadable)
 
 
@@ -569,21 +613,49 @@ def declared_values(session: Session) -> dict[str, DeclaredValue]:
     return out
 
 
+def own_week(session: Session, start: dt.date, end: dt.date) -> OwnWeek:
+    """What the athlete can do when, for a reader of the planned days of ``start`` … ``end``
+    (``traen.plan.my_week.days_outside``): their week's entries as they stand, in the order they read them, and the
+    sports closed on each day."""
+    read = own_items(session)
+    return OwnWeek(_standing_entries(read), _closed_sports(read, start, end))
+
+
 def closed_sports(session: Session, start: dt.date, end: dt.date) -> dict[dt.date, list[str]]:
-    """The sports a standing fact's ``window`` closes, per day of ``start`` … ``end`` (both ends
-    counted; a window with no ``ends_on`` runs on): the union over every window covering the day,
-    sorted. A day no window closes anything on is absent. What the commitment filter reads
-    (``traen.analytics.commitment_view``)."""
-    out: dict[dt.date, set[str]] = {}
-    for fact in _standing_facts(session):
-        window = fact.window
-        if window is None or not window.sports_closed:
-            continue
-        day, last = max(window.starts_on, start), min(window.ends_on or end, end)
-        while day <= last:
-            out.setdefault(day, set()).update(window.sports_closed)
-            day += dt.timedelta(days=1)
-    return {day: sorted(sports) for day, sports in sorted(out.items())}
+    """The sports closed to the athlete, per day of ``start`` … ``end`` (both ends counted), sorted: by a stretch of
+    days in their schedule, or by an older fact (:class:`OwnItems`). A day nothing is closed on is absent."""
+    return _closed_sports(own_items(session), start, end)
+
+
+def days_without_time(session: Session, start: dt.date, end: dt.date) -> set[dt.date]:
+    """The days of ``start`` … ``end`` (both ends counted) that a stretch of days in the athlete's schedule left with
+    no time at all (``traen.plan.my_week.without_time``)."""
+    return without_time(_entries_as_held(own_items(session)), start, end)
+
+
+def _standing_entries(read: OwnItems) -> list[ScheduleFormat]:
+    return sorted((row.item for row in read.rows if row.kind == "schedule" and row.is_open), key=in_order)
+
+
+def _entries_as_held(read: OwnItems) -> list[ScheduleFormat]:
+    """The entries that stand, and each stretch of days since ended, up to the day before it was last written: what a
+    reader that looks back answers from, so ending a trip that is under way does not open the days before. One added
+    and ended on one day was a mistake put right, and never held."""
+    ended = []
+    for row in read.rows:
+        if row.kind == "schedule" and row.status == "ended" and row.item.starts_on is not None:
+            written = athlete_day(row.written_at)
+            if row.revision > 1 and athlete_day(row.created_at) == written:
+                continue
+            last = written - dt.timedelta(days=1)
+            if row.item.starts_on <= last:
+                ended.append(row.item.model_copy(update={"ends_on": min(last, row.item.ends_on or last)}))
+    return [*_standing_entries(read), *ended]
+
+
+def _closed_sports(read: OwnItems, start: dt.date, end: dt.date) -> dict[dt.date, list[str]]:
+    closed = closed_on([*_entries_as_held(read), *read.windows], start, end)
+    return {day: sorted(sports) for day, sports in sorted(closed.items())}
 
 
 class EpisodeView(BaseModel):
@@ -635,8 +707,9 @@ def items_readable(session: Session) -> bool:
     return bool(session.execute(select(func.has_table_privilege(PlanItem.__tablename__, "SELECT"))).scalar())
 
 
-#: What a read returns in place of the illnesses, or of the sessions' assessments, when this connection's role
-#: cannot read the item store (:func:`items_readable`): it says they were left out, never that there were none.
+#: What a read returns in place of the illnesses, the sessions' assessments or the days outside the athlete's own week,
+#: when this connection's role cannot read the item store (:func:`items_readable`): it says they were left out, never
+#: that there were none.
 STORE_NOT_READ = "not read: this connection's role cannot read the plan store"
 
 #: The statuses of an illness that is still open: with no dated ``closed_on``, it runs through today.

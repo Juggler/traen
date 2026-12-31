@@ -35,10 +35,10 @@ def _day(value: object) -> date:
 
 
 def _past(content: dict, kind: str, today: date) -> bool:
-    """A week whose Sunday is before today, a phase whose ``ends_on`` is before today."""
+    """A week whose Sunday is before today, a phase or a stretch of days whose ``ends_on`` is before today."""
     if kind == "week":
         return week_span(content["week"])[1] < today
-    if kind == "phase":
+    if kind == "phase" or (kind == "schedule" and content.get("ends_on") is not None):
         return _day(content["ends_on"]) < today
     return False
 
@@ -48,8 +48,8 @@ def _changed(before: dict, after: dict) -> list[str]:
 
 
 def _history(content: dict, kind: str, today: date) -> bool:
-    """Whether a create is a record of history: a week already past, a phase already ended, a
-    concluded hypothesis, a goal over (:data:`GOAL_OVER`) and dated before today, a review dated
+    """Whether a create is a record of history: a week already past, a phase or a stretch of days already
+    ended, a concluded hypothesis, a goal over (:data:`GOAL_OVER`) and dated before today, a review dated
     before today."""
     if kind == "hypothesis":
         return content.get("status") in VERDICT_STATUSES[kind]
@@ -67,9 +67,9 @@ def after_the_fact_refusal(after: dict, *, kind: str, today: date) -> str | None
     stamp for good (the write's ``FORMAT``)."""
     if not after.get("after_the_fact") or _history(after, kind, today):
         return None
-    return ("after_the_fact: true marks history when it is created (a past week, an ended phase, a concluded "
-            "hypothesis, a goal over or a review dated before today); this one is none of these, so leave "
-            "the flag out")
+    return ("after_the_fact: true marks history when it is created (a past week, an ended phase or stretch of "
+            "days, a concluded hypothesis, a goal over or a review dated before today); this one is none of "
+            "these, so leave the flag out")
 
 
 def corrects_undone_week(before: dict | None, after: dict, *, kind: str) -> bool:
@@ -86,10 +86,11 @@ def corrects_undone_week(before: dict | None, after: dict, *, kind: str) -> bool
 def refusal(before: dict | None, after: dict, *, kind: str, today: date) -> str | None:
     """Why ``after`` may not replace ``before`` (None: a create) on ``today``, or None.
 
-    - A **create** of a past week or an ended phase is refused unless ``after_the_fact`` is true
-      (the import's way to record history: no stamp, labelled).
+    - A **create** of a past week, an ended phase or an ended stretch of days (a ``schedule`` item) is refused
+      unless ``after_the_fact`` is true (the import's way to record history: no stamp, labelled).
     - A **week** whose Sunday is before today, and a **phase** whose ``ends_on`` is, change in
       nothing; an update that would move either into the past is refused too.
+    - A **stretch of days** that is over changes in nothing. One that ended early takes its real last day.
     - A **fact**: only ``status`` (to ``superseded`` or ``withdrawn``), ``superseded_by`` and
       ``context`` change.
     - A **hypothesis**: its ``claim`` never changes; once closed, nothing does.
@@ -99,7 +100,8 @@ def refusal(before: dict | None, after: dict, *, kind: str, today: date) -> str 
     """
     if before is None:
         if _past(after, kind, today) and not after.get("after_the_fact"):
-            what = f"week {after['week']}" if kind == "week" else f"a phase that ended on {after['ends_on']}"
+            what = f"week {after['week']}" if kind == "week" else (
+                f"a {'phase' if kind == 'phase' else 'stretch of days'} that ended on {after['ends_on']}")
             return (f"{what} is in the past; history is recorded with after_the_fact: true (no stamp), "
                     "or the plan goes in the week to come.")
         return None
@@ -109,6 +111,8 @@ def refusal(before: dict | None, after: dict, *, kind: str, today: date) -> str 
     if kind in ("week", "phase") and (_past(before, kind, today) or _past(after, kind, today)):
         what = "a week" if kind == "week" else "a phase"
         return f"{what} in the past changes in nothing (changed: {', '.join(changed)}). {_REPAIR}"
+    if kind == "schedule" and _past(before, kind, today):
+        return f"a stretch of days that is over changes in nothing (changed: {', '.join(changed)}). {_REPAIR}"
     if kind == "fact":
         fixed = [name for name in changed if name not in FACT_MUTABLE]
         if fixed:

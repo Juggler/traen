@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BLANK, GOAL_KINDS, addGoal, changeGoal, changeWord, formOf, goalBody, secondsOf, timeFields, undoGoalChange,
+import { BLANK, GOAL_KINDS, addGoal, changeGoal, formOf, goalBody, secondsOf, timeFields, undoGoalChange,
   withRacesBefore } from "./goals.js";
 import { fullProfile } from "./fixtures/profile.js";
 import { json } from "./testing.js";
@@ -77,11 +77,6 @@ describe("the goals as the card lists them", () => {
     const shown = withRacesBefore([g("spring"), g("sprint", "spring"), g("relay", "spring"), g("autumn"), g("late", "gone"), g("habit")]);
     expect(shown.map(({ goal, before }) => [goal.id, before.map((b) => b.id)]))
       .toEqual([["spring", ["sprint", "relay"]], ["autumn", []], ["late", []], ["habit", []]]);
-  });
-
-  it("says what the last change was", () => {
-    expect([{ added: true, was: [] }, { added: false, was: [{ label: "Day", text: null }] }, { added: false, was: [] }].map(changeWord))
-      .toEqual(["Added", "Changed", "Brought back"]);
   });
 
   it("offers every kind of goal the plan knows, a race first", () => {

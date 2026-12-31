@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { durationParts, fmtDuration, hhmm, hm, hms, hoursText, stepDuration } from "./durations.js";
+import { durationParts, fmtDuration, hhmm, hm, hms, hoursText, stepDuration, timeParts, timeText } from "./durations.js";
 
 describe("fmtDuration (m003 UX-002)", () => {
   test("carries its unit: minutes under an hour, h:mm from an hour", () => {
@@ -48,6 +48,11 @@ describe("a duration in each of its other forms", () => {
     expect(stepDuration(600)).toBe("10 min");
     expect(stepDuration(630)).toBe("10:30 min");
     expect(stepDuration(275 * 60)).toBe("4:35 h");
+  });
+
+  it("the most a day holds: whole hours bare, and no time at all is said", () => {
+    expect([0, 45, 60, 90, 240].map(timeText)).toEqual(["0 min", "45 min", "1 h", "1:30 h", "4 h"]);
+    expect(timeParts(90)).toEqual({ value: "1:30", unit: "h" });
   });
 
   it("the hours a week aims for", () => {

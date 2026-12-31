@@ -16,7 +16,7 @@ DAY = date(2026, 12, 1)
 
 #: Per kind: the field that sets ``due_on`` (None: the kind is never due) and a value that is a date.
 DUE_SOURCE: dict[str, str | None] = {
-    "week": None, "goal": "on", "phase": None, "rule": "review_on", "fact": None,
+    "week": None, "goal": "on", "schedule": None, "phase": None, "rule": "review_on", "fact": None,
     "hypothesis": "check_on", "episode": "next_check_on", "review": None, "assessment": None, "note": None,
     "ask": "due_on",
 }
@@ -57,7 +57,7 @@ def test_the_open_statuses_named_in_the_specification():
     open_by_kind = {kind: {s for s in statuses if envelope_for(_item(kind, s)).is_open}
                     for kind, statuses in pi.STATUSES.items()}
     assert open_by_kind == {
-        "week": {"set"}, "goal": {"planned"}, "phase": {"set"}, "rule": {"in_force"},
+        "week": {"set"}, "goal": {"planned"}, "schedule": {"standing"}, "phase": {"set"}, "rule": {"in_force"},
         "fact": {"standing"}, "hypothesis": {"open"}, "episode": {"active", "monitoring"}, "review": set(),
         "assessment": set(), "note": {"open"}, "ask": {"open"},
     }

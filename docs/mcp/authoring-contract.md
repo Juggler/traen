@@ -348,23 +348,19 @@ One object per set the athlete reports, only when `sport` is
 
 ## Plan items
 
-Everything about the plan but its sessions is a plan item, one of eleven kinds:
-`week`, `goal`, `phase`, `rule`, `fact`, `hypothesis`, `episode`, `review`,
-`assessment`, `note`, `ask`. A step that waits on a check is a line in a week's
-`intent` or a phase's `method`; a claim to test is a hypothesis.
+Everything about the plan but its sessions is a plan item, one of twelve kinds:
+`week`, `goal`, `schedule`, `phase`, `rule`, `fact`, `hypothesis`, `episode`,
+`review`, `assessment`, `note`, `ask`. A step that waits on a check is a line in
+a week's `intent` or a phase's `method`; a claim to test is a hypothesis.
 
 Examples are invented and teach format only; their values recommend nothing.
 
 ### Read before write
 
 - `plan_brief` first: its `brief_token` is `put_plan_items`'s and `put_sessions`'s
-  `brief`, good for 24 hours and until the next plan-item write or the athlete's
-  next input in the app. A session write leaves it good; an item write that
-  changed something returns a fresh one.
-- `plan_items` returns items whole, each `{item_yaml, base_revision}`. Change that
-  YAML and send it with that token, never a copy from recall: an item is replaced
-  whole. By kind or open it answers in pages of 100: while it returns `next`,
-  call again with `after` set to it.
+  `brief`. A session write leaves it good.
+- An item is replaced whole: change the YAML `plan_items` returned and send it
+  with its `base_revision`, never a copy from recall.
 - `put_plan_items` writes at most 50 items, all or none. A create has no `id` and
   `base_revision` "new"; a repeated create returns the item already there
   (`existing`). An id that another item of the same call would get is unknown
@@ -410,10 +406,10 @@ The brief lists drift one finding a line, kind first, ten at most.
 
 ### Texts and their caps
 
-A text is at most 600 characters, with these exceptions: `title` and `site` 120;
-a phase's `method` 4,000 over all its entries; `what_happened` 3,000; a note's
-`text` 4,000; a deviation's `note` and a lesson's `text` 300. A reason is at most
-2,000. A measured number is never restated in a text: name the measure. A
+A text is at most 600 characters, with these exceptions: `title`, `site` and
+`when` 120; a phase's `method` 4,000 over all its entries; `what_happened` 3,000;
+a note's `text` 4,000; a schedule's or a deviation's `note` and a lesson's `text`
+300. A reason is at most 2,000. A measured number is never restated in a text: name the measure. A
 session's sets and rests go in the session. At most: sports 5, activity_keys 8,
 facts 50, hypotheses 30, hours 168, target_time_s and official_time_s 2,592,000.
 Days lie in 1900 to 2200.
@@ -483,6 +479,60 @@ supports:               # what the coach develops for it, at most 6
 # skill: the athlete's own word)
 ```
 
+### schedule
+
+The athlete's own week: what they can do when. They edit it on their Profile (My
+week); you change it only to record what they said. `status`: standing | ended |
+withdrawn. `schedule_type`:
+
+- `time`: the most training each weekday holds, in minutes, strength and rehab
+  included, travel and changing not. A limit, never a target. A day left out is
+  not stated; 0 is no time at all, and a rest day they asked for is a rule. One
+  stands at a time.
+- `fixed`: a session tied to a weekday, such as a club night. Plan it as a
+  session; until then its day counts it, but not in a stretch that says its own
+  time.
+- `dates`: a trip, a closure or another stretch of days, from `starts_on`, or with
+  `when` in their words while no day is set. `minutes` is the most each of its
+  days holds, or `usual`; without it a closure leaves the usual time, and a
+  stretch that closes no sport leaves the time not stated. `sports_closed` takes
+  a standing commitment of those sports off too.
+
+A planned day 5 minutes or more over its time, or holding a closed sport, is said
+to you and to them; nothing is refused. A sport that fits only some weekdays or
+hours goes in `note`. A sport an injury or a clinician stops is a rule; a closure
+beside it lifts nothing when it ends.
+
+```yaml
+kind: schedule
+status: standing
+schedule_type: time
+day_minutes: {mon: 50, tue: 50, wed: 50, thu: 50, fri: 50, sat: 240, sun: 240}
+# optional in all three: note
+```
+
+```yaml
+kind: schedule
+status: standing
+schedule_type: fixed
+title: Rowing club
+weekday: tue
+sport: other
+minutes: 75
+coached: true           # someone else sets the work
+```
+
+```yaml
+kind: schedule
+status: standing
+schedule_type: dates
+title: Cabin week
+starts_on: 2027-04-05
+ends_on: 2027-04-11     # left out: open-ended
+minutes: 45
+sports_closed: [swim]
+```
+
 ### phase
 
 Whole weeks, `starts_on` a Monday and `ends_on` a Sunday, at most 732 days; set
@@ -503,23 +553,24 @@ method:                 # keys: run | bike | swim | strength | other | all
 
 ### rule
 
-A limit or arrangement that applies again until lifted, set by the athlete or a
-clinician. `status`: in_force | lifted | superseded | withdrawn. A `restriction` holds training back;
-a `plan` rule says how training is planned. A restriction also states `protects`
-and `missing_report`; a plan rule states neither.
+A limit or a way to plan that applies again until lifted, set by the athlete or a
+clinician. What the athlete can do when is a `schedule` item, never a rule.
+`status`: in_force | lifted | superseded | withdrawn. A `restriction` holds
+training back; a `plan` rule says how training is planned. A restriction also
+states `protects` and `missing_report`; a plan rule states neither.
 
 ```yaml
 kind: rule
 status: in_force
-title: Friday evenings
+title: Treadmill
 rule_class: restriction # restriction | plan
 set_by: athlete         # athlete | clinician | not stated
-sports: [swim]          # a list of run, bike, swim, strength, other | all | not stated
+sports: [run]           # a list of run, bike, swim, strength, other | all | not stated
 review_on: 2027-06-30   # a date | standing | not stated
-limit: No swims on Friday evenings.
-reason: The athlete keeps that evening for family.
+limit: No treadmill runs.
+reason: The athlete asked to keep this.
 lifts_when: The athlete says so.
-protects: The family evening.
+protects: Running outdoors, which they enjoy.
 missing_report: not stated
 # optional: phase, episode (item ids); a phase that is not current takes the
 # rule out of the brief's in-full part
@@ -545,7 +596,7 @@ said_by: athlete        # athlete | clinician
 relayed: false          # true: a paraphrase, not word for word
 quote: I weigh 68 kg now.
 declares: {name: weight_kg, value: 68}
-# optional: context; window: {starts_on, ends_on, sports_closed} (no ends_on: open-ended)
+# optional: context
 ```
 
 ### hypothesis
@@ -677,7 +728,7 @@ neither held nor changed.
 One fault refuses the whole call, named with its repair; nothing is written.
 
 - `NO_BRIEF`: no token sent. `STALE_BRIEF`: not a current one.
-- `STALE_ITEM`: the item moved, or the week or session has its item.
+- `STALE_ITEM`: the item moved, or the week, session or time each day has its item.
 - `FORMAT`: a field or value outside the format, or YAML with an anchor, alias
   or merge key. `TEXT_CAP`: a text too long.
 - `REQUIRED_TEXT`: a required text left out. `UNKNOWN_ID`: an id names nothing.
@@ -689,8 +740,10 @@ One fault refuses the whole call, named with its repair; nothing is written.
   session with no recording and no word from the athlete, or a skill done without
   the athlete's word.
 - `VERDICT_REWRITTEN`: a verdict changed. `EPISODE_NO_FACT`: no fact under one.
+- `SCHEDULE_ELSEWHERE`: a plan rule, or a fact's `window`, that says what the
+  athlete can do when.
 - `UNDO_CHAIN`: too many undos of undos.
 - `BUSY`: another write is still running. Send the same call again.
 
 Warned and still written: `RESTATES_THRESHOLD`, `INTERVAL_PATTERN`,
-`DUPLICATE_TEXT`.
+`DUPLICATE_TEXT`, and `SCHEDULE_ELSEWHERE` in a restriction.

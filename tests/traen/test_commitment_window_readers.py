@@ -1,17 +1,19 @@
-"""C3, a characterization test of the plan-store redesign: a standing fact's
-``window.sports_closed`` hides a standing commitment's occurrences in each of the four
-readers that expand them, each read against the database.
+"""C3, a characterization test of the plan-store redesign: a sport closed on a day hides a
+standing commitment's occurrences in each of the four readers that expand them, each read
+against the database.
 
-The four readers each call ``commitment_view.occurrences_for``, which reads the closures from
-the standing facts' windows (``traen.plan.items_read.closed_sports``; until plan-store package 5
-the season row's ``availability_windows``): the Calendar's plan view
+The four readers each call ``commitment_view.occurrences_for`` with the closures of the
+athlete's own week, or of a standing fact stored before that week held them
+(``traen.plan.items_read.closed_sports``; until plan-store package 5 the season row's
+``availability_windows``): the Calendar's plan view
 (``plan_view.build_plan_payload``),
 the dated audit (``coach.audit_read.build_dated_audit``), the Stats context
 (``dashboard.stats_context.build_stats_context``) and the forecast
 (``coach.forecast_read.build_forecast``). The pure helper is covered in
 ``test_commitment_readers.py``; this module holds the wiring of each reader to the stored
-window. Pinned before package 5 with the window on the season row, kept green by package 5 with
-the window moved to a standing fact (the season row, still holding a window, closes nothing).
+closure. Pinned before package 5 with the window on the season row, kept green by package 5 with
+the window moved to a standing fact (the season row, still holding a window, closes nothing), and
+since for an entry of the athlete's own week too.
 
 One fixed week, 2026-W33 (Monday 10 August 2026), on a pinned clock and zone: a Monday-to-Friday
 bike commute, one leg a day, and a window closing the bike on Wednesday and Thursday. Every
@@ -47,16 +49,22 @@ _MACRO = (
     "availability_windows:\n"
     "  - {start_date: 2026-08-10, end_date: 2026-08-16, unavailable_sports: [bike], reason: old row}\n"
 )
-#: The standing fact that closes the bike on Wednesday and Thursday.
-_WINDOW_FACT = {
-    "kind": "fact", "status": "standing", "said_on": "2026-08-09", "said_by": "athlete",
-    "quote": "The bike is in the shop Wednesday and Thursday.",
-    "window": {"starts_on": "2026-08-12", "ends_on": "2026-08-13", "sports_closed": ["bike"]},
+#: What closes the bike on Wednesday and Thursday: an entry of the athlete's own week, or an older fact's window.
+_CLOSURES = {
+    "schedule": {
+        "kind": "schedule", "status": "standing", "schedule_type": "dates", "title": "Bike in the shop",
+        "starts_on": "2026-08-12", "ends_on": "2026-08-13", "sports_closed": ["bike"],
+    },
+    "fact": {
+        "kind": "fact", "status": "standing", "said_on": "2026-08-09", "said_by": "athlete",
+        "quote": "The bike is in the shop Wednesday and Thursday.",
+        "window": {"starts_on": "2026-08-12", "ends_on": "2026-08-13", "sports_closed": ["bike"]},
+    },
 }
 
 
-@pytest.fixture(autouse=True)
-def _week_commute_and_window():
+@pytest.fixture(autouse=True, params=sorted(_CLOSURES))
+def _week_commute_and_window(request):
     """The stored week (a Sunday run, so the Stats and forecast horizons reach the week's end),
     the commute, and the window closing the bike on Wednesday and Thursday."""
     with use_athlete_zone("Europe/Copenhagen"), time_machine.travel(CLOCK, tick=False):
@@ -64,7 +72,7 @@ def _week_commute_and_window():
                                                     sid="s_cwread0001", title="Long run")]))
         seed_macro(_MACRO, reason="the old season row")
         with session_scope(get_engine()) as s:
-            seed_item(s, "i_c3window0001", _WINDOW_FACT)
+            seed_item(s, "i_c3window0001", _CLOSURES[request.param])
             put_commitment(s, StandingCommitment.model_validate({
                 "id": "c_00000000c3",
                 "label": "Bike commute",

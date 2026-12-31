@@ -1,4 +1,4 @@
-"""The item write's checks: the refusals with their codes, and the three warnings (P2-FORMATS-SPEC §3).
+"""The item write's checks: the refusals with their codes, and the warnings (P2-FORMATS-SPEC §3).
 
 Each check reads one item (or two contents of it, before and after) and returns a :class:`Fault`, or
 None; the write (``traen.coach.items.write``) runs them in a fixed order, names the item, adds the
@@ -20,12 +20,14 @@ read them. What each code means is the specification's table; here, which check 
   :func:`reached_by_today`, rules a stored item must keep parsing without.
 - ``UNKNOWN_ID``: :func:`refs_exist` (inside the athlete's scope: another athlete's id is unknown).
 - ``EPISODE_NO_FACT``: :func:`episode_fact`. A goal's fact (``VERDICT_NO_EVIDENCE``): :func:`goal_fact`.
+- ``SCHEDULE_ELSEWHERE``: :func:`schedule_elsewhere`, for what the athlete can do when written as a plan rule or as a
+  fact's window. A restriction that says it is written and warned (:func:`schedule_in_a_restriction`).
 - ``SEALED``: :func:`sealed` and :func:`closing_dated`. ``VERDICT_REWRITTEN``: :func:`verdict_rewritten`.
   All run before the frozen guard (``traen.coach.items.frozen``), whose refusal is ``FROZEN_PAST``.
 
 Warnings never refuse: ``RESTATES_THRESHOLD`` (:func:`restates_threshold`), ``INTERVAL_PATTERN``
-(:func:`interval_patterns`, the session gate's own patterns) and ``DUPLICATE_TEXT``
-(:func:`duplicate_texts`).
+(:func:`interval_patterns`, the session gate's own patterns), ``DUPLICATE_TEXT`` (:func:`duplicate_texts`) and a
+restriction's ``SCHEDULE_ELSEWHERE``.
 """
 
 from __future__ import annotations
@@ -53,6 +55,7 @@ from traen.schemas.plan_items import (
     VERDICT_STATUSES,
     VERDICT_TEXTS,
     ItemFormat,
+    clip,
     is_item_id,
     item_texts,
     measure_faults,
@@ -65,10 +68,10 @@ from traen.schemas.plan_vocabulary import is_session_id, session_ids_in
 Code = Literal[
     "FORMAT", "NO_BRIEF", "STALE_BRIEF", "STALE_ITEM", "UNKNOWN_ID", "MEASURE_NOT_ON_LIST", "PHASE_WEEKS",
     "PHASE_OVERLAP", "SEALED", "VERDICT_NO_EVIDENCE", "VERDICT_REWRITTEN", "EPISODE_NO_FACT",
-    "REQUIRED_TEXT", "FROZEN_PAST", "TEXT_CAP", "UNDO_CHAIN",
+    "REQUIRED_TEXT", "FROZEN_PAST", "TEXT_CAP", "UNDO_CHAIN", "SCHEDULE_ELSEWHERE",
     "BUSY",
 ]
-WarningCode = Literal["RESTATES_THRESHOLD", "INTERVAL_PATTERN", "DUPLICATE_TEXT"]
+WarningCode = Literal["RESTATES_THRESHOLD", "INTERVAL_PATTERN", "DUPLICATE_TEXT", "SCHEDULE_ELSEWHERE"]
 
 #: An item id standing as its own token in a text (as ``plan_vocabulary``'s session id token).
 _ITEM_ID_TOKEN = re.compile(rf"(?<!\w){ITEM_ID_PATTERN.strip('^$')}(?!\w)")
@@ -362,6 +365,94 @@ def assessment_fault(item: ItemFormat, stamp: dict | None) -> Fault | None:
     return None
 
 
+# ── the athlete's own week, which has a kind of its own ──────────────────────
+
+#: A length of training as a text writes it: "90 min", "1.5 hours", "1:30 h", "a 45-minute …", "half an hour".
+_LENGTH = (r"(?:\d+(?:[.,]\d+)?\s*-?\s*(?:min(?:ute)?s?|hrs?|hours?|h)\b|\b\d{1,2}:\d{2}\s*h\b"
+           r"|\b(?:half(?:\s+an)?|an?|one|two|three|four)\s+(?:and\s+a\s+half\s+)?hours?\b)")
+#: A length that is the gap between two sessions and says nothing of a day: "within 48 hours of", "24 h after". Before
+#: or after work is the time a day has.
+_GAP = re.compile(rf"\bwithin\s+{_LENGTH}\s+of\b"
+                  rf"|{_LENGTH}['’]?\s+(?:of\s+)?(?:rest|recovery|between|apart|from|since|clear"
+                  r"|(?:after|before)(?!\s+(?:work|school)))\b", re.IGNORECASE)
+#: An amount taken in every hour, which is no length: "60 g of carbohydrate an hour".
+_RATE = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:g|mg|kg|ml|cl|dl|l|kcal|kJ|km|grams?|lit(?:er|re)s?|gels?|bottles?)\b"
+                   r"(?:\s+(?:of\s+)?[\w-]+){0,3}?\s+an?\s+hour\b", re.IGNORECASE)
+_HAS_LENGTH = re.compile(_LENGTH, re.IGNORECASE)
+#: A day of the week. Its short form counts with a capital only: "sat" and "sun" are words of their own.
+_NAMES_WEEKDAY = re.compile(r"\b(?i:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|week(?:day|end|night)s?"
+                            r"|work(?:ing)?\s?days?)\b|\b(?:Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)\b")
+_PER_DAY = re.compile(r"\b(?:(?:a|any|each|every|one|per)\s+(?:single\s+)?day|daily)\b|/\s*day\b", re.IGNORECASE)
+_AT_MOST = re.compile(r"\b(?:at\s+most|more\s+than|longer\s+than|max(?:imum)?|up\s+to|over|above|beyond"
+                      r"|exceed(?:s|ing)?|cap(?:s|ped)?|limit(?:s|ed)?)\b|[≤<]", re.IGNORECASE)
+#: A test keeps its own day and its own minutes, whatever the athlete's week holds.
+_ON_A_TEST = re.compile(r"\b(?:re-?)?tests?\b|\bprotocols?\b", re.IGNORECASE)
+_SENTENCE_END = re.compile(r"(?<=[.;!?])\s+|\n+")
+_ENDURANCE: frozenset[str] = frozenset({"bike", "run", "swim"})
+
+
+def _time_of_a_day(text: str, *, every_sport: bool) -> str | None:
+    """The first sentence of ``text`` that says how much of a day the athlete has: a weekday with a length of training
+    ("Tue and Thu 50 min", "an hour on weekdays"), or, where the text is about ``every_sport``, the most a day holds
+    ("at most 80 minutes a day"). One sport's most is a limit on that sport. None for a gap between two sessions, an
+    amount an hour, a test, a weekday with no length and a length with no day."""
+    for sentence in _SENTENCE_END.split(text):
+        said = _RATE.sub(" ", _GAP.sub(" ", sentence))
+        if _ON_A_TEST.search(said) or not _HAS_LENGTH.search(said):
+            continue
+        if _NAMES_WEEKDAY.search(said) or (every_sport and _PER_DAY.search(said) and _AT_MOST.search(said)):
+            return " ".join(sentence.split())
+    return None
+
+
+def _schedule_in(item: ItemFormat, before: dict | None) -> tuple[str, str] | None:
+    """The text of a rule in force, its ``title`` or its ``limit``, that says what the athlete can do when, and the
+    sentence that does. Only of a rule the athlete set: a clinician's, one nobody known set and one an injury sets
+    (``episode``) limit training itself, whatever days they name. Only where this write states it: a stored rule may
+    be reviewed, or lifted, as it stands. Its ``reason`` is not read, which may name the week it is for."""
+    if item.kind != "rule" or item.status != "in_force" or item.set_by != "athlete" or item.episode is not None:
+        return None
+    if before is not None and before.get("status") == "in_force" and (
+            before.get("title"), before.get("limit")) == (item.title, item.limit):
+        return None
+    every_sport = isinstance(item.sports, str) or len(_ENDURANCE.intersection(item.sports)) > 1
+    for path in ("title", "limit"):
+        said = _time_of_a_day(getattr(item, path), every_sport=every_sport)
+        if said is not None:
+            return path, said
+    return None
+
+
+def schedule_elsewhere(item: ItemFormat, before: dict | None) -> Fault | None:
+    """``SCHEDULE_ELSEWHERE``: what the athlete can do when, on an item no reader of a planned day can count from. A
+    ``plan`` rule that says it (:func:`_schedule_in`), and a new fact's ``window``, whose sports were closed there
+    before the athlete's week had a kind of its own (a stored one still closes them: ``items_read.OwnItems``; it is
+    never changed: the frozen guard)."""
+    if item.kind == "fact" and before is None and item.window is not None:
+        return Fault(code="SCHEDULE_ELSEWHERE", message=(
+            "a fact holds the athlete's words, and no window: a stretch of days goes where a planned day is read "
+            "against it"))
+    found = _schedule_in(item, before)
+    if found is None or item.rule_class != "plan":
+        return None
+    path, said = found
+    return Fault(code="SCHEDULE_ELSEWHERE", message=(
+        f"{path} says what the athlete can do when ({clip(said)!r}), which is no plan rule; a limit on training itself "
+        "is a restriction, and one an injury sets names its episode"))
+
+
+def schedule_in_a_restriction(item: ItemFormat, before: dict | None) -> list[ItemWarning]:
+    """``SCHEDULE_ELSEWHERE`` as a warning, for a restriction that names days and minutes: a limit on training itself
+    may (never more than so long on a weekday, whatever time there is), and refusing it would keep a protection out."""
+    found = _schedule_in(item, before)
+    if found is None or item.rule_class != "restriction":
+        return []
+    path, said = found
+    return [ItemWarning(code="SCHEDULE_ELSEWHERE", path=path, message=(
+        f"{path} may say what the athlete can do when ({clip(said)!r}); if it does, write that as a schedule item and "
+        "lift this rule, and if it limits training itself, leave it"))]
+
+
 # ── two contents of one item: before and after ──────────────────────────────
 
 #: A fact's words and who said them when; a hypothesis's claim; the session an assessment judges. Sealed from
@@ -507,9 +598,12 @@ def interval_patterns(item: ItemFormat) -> list[ItemWarning]:
 
 def duplicate_texts(item: ItemFormat, others: Mapping[str, str]) -> list[ItemWarning]:
     """``DUPLICATE_TEXT``: a text equal to a text of another open item (``others``: text to that
-    item's id). The exact "not stated" is left out: it is the one text meant to repeat."""
+    item's id). The exact "not stated" is left out, being meant to repeat, and so is the name of an entry in the
+    athlete's week: a club that meets twice a week is two entries."""
     out: list[ItemWarning] = []
     for path, text in item_texts(item):
+        if item.kind == "schedule" and path == "title":
+            continue
         other = others.get(text.strip())
         if other is not None and other != item.id and text.strip() != NOT_STATED:
             out.append(ItemWarning(code="DUPLICATE_TEXT", path=path, message=f"{path} repeats a text of {other}"))

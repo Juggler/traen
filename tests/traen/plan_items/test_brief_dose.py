@@ -11,6 +11,7 @@ hours went too. Invented text only.
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 import pytest
 from sqlalchemy import text
@@ -176,4 +177,4 @@ def test_a_fallback_after_both_reads_raised_says_the_week_items_roles_went_too(e
     assert LEFT_OUT in one.text.split("\n\n")[0] and "\n2026-W48\thold\t" in one.text
     assert LEFT_OUT_UNREAD in unread.text.split("\n\n")[0] and LEFT_OUT not in unread.text
     assert "the week items (role, hours, intent)" in LEFT_OUT_UNREAD
-    assert "hold" not in unread.text
+    assert not re.search(r"\bhold\b", unread.text)

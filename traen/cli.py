@@ -188,7 +188,7 @@ app.add_typer(
     name="commitments",
     help=(
         "Standing commitments: recurring activity the athlete does regardless of "
-        "training — a commute, a dog walk, a weekly club ride, a physical job. "
+        "training — a commute, a dog walk, a physical job. "
         "Declared once here and expanded on read; the plan accounts for them and "
         "may never author or modify one. Ended, never deleted."
     ),

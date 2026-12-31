@@ -258,3 +258,8 @@ export async function fetchJson(path, opts = {}) {
     measured(response);
   }
 }
+
+/** Send one JSON body whose handler changes nothing the second time, so a write whose answer was lost goes out once more. */
+export const writeJson = (path, method, body) => fetchJson(path, {
+  method, headers: { "content-type": "application/json" }, body: JSON.stringify(body), retry: true,
+});

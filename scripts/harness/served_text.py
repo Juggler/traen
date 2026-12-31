@@ -355,8 +355,9 @@ CONTRACT_ITEMS_SECTION = "## Plan items"
 #: The day its examples are judged on (an ISO date): they carry fixed dates, and the write's
 #: frozen-past guard needs a today that does not move.
 CONTRACT_ITEMS_DAY = "2027-03-01"
-#: How many examples a kind serves, where not one: a goal is an event or ongoing, and the fields of the two differ.
-CONTRACT_ITEM_EXAMPLES = {"goal": 2}
+#: How many examples a kind serves, where not one: a goal is an event or ongoing, and an entry in the athlete's own week
+#: one of three types; the fields of each differ.
+CONTRACT_ITEM_EXAMPLES = {"goal": 2, "schedule": 3}
 #: A placeholder id in those examples says its kind: `i_examplephase`, `i_examplefact2`.
 _PLACEHOLDER_ID = re.compile(r"i_example([a-z]+?)\d*")
 
@@ -581,6 +582,8 @@ def _plan_item_example_problems(text: str, fences: list[tuple[str, int, str]]) -
                 fault = checks.Fault(code="UNKNOWN_ID", message=f"{', '.join(unknown)} says no kind")
             elif kind == "episode" and named.get(item.rests_on) != "fact":
                 fault = checks.Fault(code="EPISODE_NO_FACT", message=f"{item.rests_on} is no fact's placeholder")
+            elif elsewhere := checks.schedule_elsewhere(item, None):
+                fault = elsewhere
             elif message := frozen.refusal(None, content, kind=kind, today=today):
                 fault = checks.Fault(code="FROZEN_PAST", message=message)
             elif message := frozen.after_the_fact_refusal(content, kind=kind, today=today):
@@ -588,7 +591,8 @@ def _plan_item_example_problems(text: str, fences: list[tuple[str, int, str]]) -
         if fault is not None:
             problems.append(f"{where}: the write refuses it: {fault.code}: {fault.message}")
             continue
-        problems += [f"{where}: the write warns: {w.code}: {w.message}" for w in checks.interval_patterns(item)]
+        problems += [f"{where}: the write warns: {w.code}: {w.message}"
+                     for w in checks.interval_patterns(item) + checks.schedule_in_a_restriction(item, None)]
     return problems
 
 
@@ -598,7 +602,7 @@ def check_authoring_contract_examples() -> CheckResult:
     Reads `docs/mcp/authoring-contract.md` itself. Every `yaml` fence parses through the plan's strict loader
     (a duplicate key fails).
     In the part "Plan items" (`CONTRACT_ITEMS_SECTION`) each kind of `ItemKind` serves exactly one example
-    (`CONTRACT_ITEM_EXAMPLES` names the kind with two shapes), which runs through the item write's checks
+    (`CONTRACT_ITEM_EXAMPLES` names the kinds with more than one shape), which runs through the item write's checks
     (`_plan_item_example_problems`).
     `CONTRACT_ENVELOPE_SECTION` serves exactly one example, and each `CONTRACT_PRESCRIPTION_SECTIONS` heading
     exactly one complete prescription, which is pasted into the envelope, validated as a `PlannedSession` of

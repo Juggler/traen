@@ -21,9 +21,12 @@ What the week audit read from the season plan is gone with it: no block and no p
 availability budget, no race targets, no key-session links, no stated acceptances and no
 declared week structure. The standing commitments stay (the owner's D1, option B): they are
 counted on the ramp's side of the comparison as before, because the 28-day executed baseline
-already holds every commute (``exposure_scope``). The season plan, when one is on record,
-is read for one thing only: the sport closures its availability windows declare, which
-suppress a commitment's occurrences exactly as the week audit did.
+already holds every commute (``exposure_scope``). A sport the athlete's own week closes on a day
+suppresses that day's occurrences of it (``traen.analytics.commitment_view``).
+
+**The athlete's own week** (``traen.plan.my_week``) is no budget: a day from today on that holds more than
+they say it does is listed with both numbers, and one with a session of a closed sport names it
+(``outside_own_week``). Nothing is flagged, summed over the week or said of the time that is left (E-S343).
 
 **Two clocks**, as in the week audit (issue #226): the audited weeks frame every number,
 and ``evidence_date`` — the athlete's today, resolved by the boundary — is what an anchor's
@@ -52,7 +55,7 @@ from collections.abc import Callable, Mapping, Sequence
 
 from traen.analytics.audit.anchors import build_anchor_flags
 from traen.analytics.audit.baselines import PlannedExposure, SportBaselines, compute_baselines, previous_week
-from traen.analytics.audit.common import SessionInputs, row_sport, session_minutes, unresolved_duration
+from traen.analytics.audit.common import SessionInputs, is_rehab, row_sport, session_minutes, unresolved_duration
 from traen.analytics.audit.constants import ENDURANCE_SPORTS
 from traen.analytics.audit.distribution import build_distribution_section
 from traen.analytics.audit.models import (
@@ -78,6 +81,8 @@ from traen.analytics.threshold_state.status import AnchorUse
 from traen.db.models import ActivityResult
 from traen.plan.commitments import CommitmentOccurrence
 from traen.plan.dates import iso_week_of, iso_weeks_between, session_date, week_monday, week_span
+from traen.plan.items_read import STORE_NOT_READ
+from traen.plan.my_week import NOTHING_SAID, OwnWeek, Planned, days_outside
 from traen.plan.overlay import OverlaidSession, PlanOverlay
 from traen.plan.schema import PlannedSession, WeekFile
 from traen.plan.validation import (
@@ -156,12 +161,13 @@ def _week_audit(
     planned: Sequence[PlannedExposure] = (),
     executed_now: dict[str, SportBaselines] | None = None,
     speed_book: SpeedBookReader | None = None,
+    own_week: OwnWeek = NOTHING_SAID,
 ) -> WeekAudit:
     """One week's numbers and flags, from the week audit's own builders, each session read on
     ``inputs_of(session)``. ``planned`` is what a projected baseline counts after ``today``
     (:func:`planned_exposures`); ``executed_now`` is the executed history alone as of ``today``,
     which a projected week's ramp prints beside the projected 28-day average; ``training_days``,
-    ``rehab_ids`` and ``done`` are :func:`assemble_dated_audit`'s."""
+    ``rehab_ids``, ``done`` and ``own_week`` are :func:`assemble_dated_audit`'s."""
     monday, sunday = week_span(week.iso_week)
     in_week = [o for o in occurrences if monday <= o.day <= sunday]
     in_prev = [o for o in occurrences if monday - dt.timedelta(days=7) <= o.day < monday]
@@ -216,9 +222,13 @@ def _week_audit(
     if low:
         notes.append(f"{len(low)} session(s) load-estimated at low confidence: " + ", ".join(low))
 
+    outside = days_outside(
+        own_week, [Planned(session_date(week.iso_week, s.day), s.sport, session_minutes(s), is_rehab(s))
+                   for s in week.sessions], in_week, today=today)
     return WeekAudit(
         iso_week=week.iso_week, ramp=ramp, distribution=distribution, prescription=prescription,
         spacing=spacing, recovery=recovery,
+        outside_own_week=outside or None,
         flags=[*ramp_flags, *prescription_flags, *anchor_flags],
         notes=notes,
     )
@@ -346,6 +356,7 @@ def assemble_dated_audit(
     day_inputs: DayInputs | None = None,
     activity_kinds: ActivityKinds | None = None,
     speed_book: SpeedBookReader | None = None,
+    own_week: OwnWeek | None = NOTHING_SAID,
 ) -> DatedAudit:
     """Audit ``weeks`` (consecutive ISO weeks) of ``plan``, the overlaid sessions, which
     must span the week before the first one too: its sessions are each first week's
@@ -362,7 +373,8 @@ def assemble_dated_audit(
     ``zone_sets`` being its ``later``); without it every session is read on ``profile`` and
     ``zone_sets``. ``speed_book`` (the athlete's laps, read when first called:
     ``forecast.distance.speed_book_reader``) lets the running spike read each planned run's estimated
-    distance; without it the spike reads minutes alone.
+    distance; without it the spike reads minutes alone. ``own_week`` is what the athlete can do when
+    (``items_read.own_week``), None where the connection's role could not read it, which a note says.
 
     ``evidence_date`` is required, as on the week audit: an anchor's staleness is judged on
     the athlete's today, never on the audited weeks (#226)."""
@@ -419,6 +431,7 @@ def assemble_dated_audit(
             anchor_staleness=anchor_staleness or {}, occurrences=occurrences, estimates=estimates,
             analyses=analyses, today=evidence_date, inputs_of=of, planned=planned, training_days=training_days,
             rehab_ids=recorded.rehab_ids, done=done, executed_now=executed_now, speed_book=speed_book,
+            own_week=own_week or NOTHING_SAID,
         ))
 
     in_weeks = set(weeks)
@@ -429,7 +442,7 @@ def assemble_dated_audit(
     warnings, blockers = _session_findings([*audited, *outside])
 
     # Which anchors the estimates used is `anchors`: each with its one status (item 9).
-    notes: list[str] = []
+    notes: list[str] = [] if own_week is not None else [f"outside_own_week {STORE_NOT_READ}"]
     for o in plan.drafted:
         if o.existing is not None:
             notes.append(

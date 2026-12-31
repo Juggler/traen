@@ -11,8 +11,8 @@ operator's channel). Example::
     Your open wake-ups: wake_0a1b2c3d4e (Friday 2026-12-25 at the latest, sooner with session s_x, the athlete waits).
 
 **What is counted** (:data:`COUNTS`) is what the coach would plan on without knowing: activities received,
-activities ticked, logged or taken back in the app, plan changes, the athlete's own changes of a goal on their
-Profile, check-in answers, session comments and session reports. What this coach did itself is not news to it
+activities ticked, logged or taken back in the app, plan changes, the athlete's own changes of a goal or of their week
+on their Profile, check-in answers, session comments and session reports. What this coach did itself is not news to it
 and is left out, by its two marks (:data:`COACH_CALLER`, :data:`COACH_CHANNEL`).
 
 **What the line may claim.** With nothing counted it names what was counted (``no new activity, plan change by
@@ -110,8 +110,9 @@ def _plan_changes(s: Session, since: dt.datetime) -> int:
     return changes_by_others(s, since, than=(COACH_CALLER, APP))
 
 
-def _goal_changes(s: Session, since: dt.datetime) -> int:
-    """The athlete's own writes in the plan store: a goal, the one item the app lets them change."""
+def _own_changes(s: Session, since: dt.datetime) -> int:
+    """The athlete's own writes in the plan store: a goal or an entry in their week, the items the app lets them
+    change."""
     return item_changes_by(s, since, APP)
 
 
@@ -150,8 +151,9 @@ COUNTS = (
     Counted("activity ticked, logged or taken back in the app", "activities ticked, logged or taken back in the app",
             "activity", _activities_in_the_app),
     Counted("plan change by others", "plan changes by others", "plan change by others", _plan_changes),
-    Counted("change of a goal by the athlete in the app", "changes of a goal by the athlete in the app",
-            "change of a goal by the athlete", _goal_changes),
+    Counted("change of a goal or their week by the athlete in the app",
+            "changes of a goal or their week by the athlete in the app",
+            "change of a goal or their week by the athlete", _own_changes),
     Counted("check-in answer", "check-in answers", "check-in answer", _check_in_answers),
     Counted("session comment", "session comments", "session comment", _session_comments),
     Counted("session report", "session reports", "session report", _session_reports),

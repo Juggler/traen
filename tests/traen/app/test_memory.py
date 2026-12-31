@@ -35,6 +35,9 @@ CSS = {"measure": "threshold", "anchor": "css"}
 
 #: One item of each kind, every field of its format filled; "SAYS …" is a text that must reach the screen.
 FULL: dict[str, dict] = {
+    "schedule": {"kind": "schedule", "status": "standing", "schedule_type": "dates", "title": "SAYS schedule title",
+                 "starts_on": "2026-11-20", "ends_on": "2026-12-02", "minutes": 45, "sports_closed": ["swim", "bike"],
+                 "note": "SAYS schedule note"},
     "week": {"kind": "week", "status": "set", "after_the_fact": True, "week": "2026-W48", "role": "hold",
              "hours": {"min": 8, "max": 9.5}, "intent": "SAYS week intent"},
     "goal": {"kind": "goal", "status": "done", "after_the_fact": True, "title": "SAYS goal title", "on": "2026-10-04",
@@ -77,6 +80,16 @@ FULL: dict[str, dict] = {
                    "why": "SAYS assessment why", "next_note": "SAYS assessment next"},
 }
 
+#: The rest of the athlete's own week, whose types hold different fields: the most each day holds, a session tied to a
+#: weekday, and days not set yet.
+OWN_WEEK: list[dict] = [
+    {"kind": "schedule", "status": "standing", "after_the_fact": True, "schedule_type": "time",
+     "day_minutes": {"mon": 60, "tue": 60, "wed": 0, "sun": 150}},
+    {"kind": "schedule", "status": "standing", "schedule_type": "fixed", "title": "Rowing club", "weekday": "tue",
+     "sport": "other", "minutes": 75, "coached": True},
+    {"kind": "schedule", "status": "ended", "schedule_type": "dates", "title": "Lake warm enough",
+     "when": "some time in May", "minutes": "usual"},
+]
 #: A goal with no event: the fields an event has none of (no goal has both).
 FULL_ONGOING: dict = {
     "kind": "goal", "status": "done", "title": "Swim 400 m without a stop", "goal_type": "skill", "on": "2026-11-20",
@@ -127,7 +140,7 @@ def full(mine):
 @pytest.mark.parametrize("kind", list(ITEM_FORMATS))
 def test_every_field_of_every_kind_reaches_the_screen(full, kind):
     content, entry = FULL[kind], _entry(full, IDS[kind])
-    filled = set(content) | (set(FULL_ONGOING) if kind == "goal" else set())
+    filled = set(content).union(*({"goal": [FULL_ONGOING], "schedule": OWN_WEEK}.get(kind, [])))
     assert filled == set(ITEM_FORMATS[kind].model_fields) - {"id"}, "a new field: fill it in FULL"
     shown = entry.model_dump_json()
     for text in re.findall(r"SAYS [a-z ]+", json.dumps(content)):
@@ -135,6 +148,7 @@ def test_every_field_of_every_kind_reaches_the_screen(full, kind):
     assert entry.changed.reason == f"SAYS {kind} change"
     # The words of the fields that are no text: none reads as it is stored.
     assert _fields(entry).items() >= {
+        "schedule": {"Time": "45 min", "Can't train": "Swim, bike"},
         "week": {"Hours": "8–9:30 h", "Written afterwards": "Yes"},
         "goal": {"Priority": "A", "Target time": "4:30:00", "Official time": "4:36:12", "Written afterwards": "Yes",
                  "Your coach builds": "SAYS goal capability: SAYS goal why"},
@@ -173,9 +187,38 @@ def test_an_ongoing_goal_says_its_type_its_review_and_its_outcome(mine):
     assert "Type" not in _fields(_entry(page, "i_goalrace0001"))
 
 
+def test_the_athletes_own_week_reads_as_their_profile_says_it(mine):
+    """Each type by the fields it has: the usual week as runs of days that hold the same, a fixed session told apart
+    by its weekday, days not set yet in the athlete's words."""
+    with session_scope(mine) as s:
+        for n, content in enumerate(OWN_WEEK):
+            seed_item(s, f"i_ownweek0000{n}", content)
+    page = _read(mine)
+    usual, club, lake = (_entry(page, f"i_ownweek0000{n}") for n in range(3))
+    assert (usual.title, usual.state, usual.in_use) == ("Time per day", None, True)
+    assert _fields(usual) == {"At most": "Mon and Tue 1 h, Wed 0 min, Sun 2:30 h", "Written afterwards": "Yes"}
+    assert (club.title, club.state) == ("Rowing club", "Every Tuesday")
+    assert _fields(club) == {"Sport": "Other", "Time": "1:15 h", "With a coach": "Yes"}
+    assert (lake.title, lake.state, lake.in_use, lake.on) == ("Lake warm enough", "Ended", False, None)
+    assert _fields(lake) == {"When": "Some time in May", "Time": "As usual"}
+
+
+def test_a_stretch_of_the_athletes_days_is_past_once_its_week_is(mine):
+    """As the brief reads it: this week's Monday is the line."""
+    stretch = {**FULL["schedule"], "starts_on": "2026-11-16"}
+    with session_scope(mine) as s:
+        seed_item(s, "i_stretch00001", {**stretch, "ends_on": "2026-11-22"})
+        seed_item(s, "i_stretch00002", {**stretch, "ends_on": "2026-11-23", "minutes": 0})
+    page = _read(mine)
+    gone, on = _entry(page, "i_stretch00001"), _entry(page, "i_stretch00002")
+    assert (gone.in_use, gone.state) == (False, "Past") and (on.in_use, on.state) == (True, None)
+    assert _fields(on)["Time"] == "No time"
+
+
 def test_a_kinds_own_day_state_and_recording(full):
     seen = {e.kind: (e.on and str(e.on), e.until and str(e.until), e.state, e.in_use) for e in full.entries}
     assert seen == {
+        "schedule": ("2026-11-20", "2026-12-02", None, True),
         "week": ("2026-11-23", "2026-11-29", "Hold", True),
         "goal": ("2026-10-04", None, "Done", False),
         "phase": ("2026-11-16", "2026-12-20", "Now", True),

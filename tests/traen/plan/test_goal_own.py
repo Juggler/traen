@@ -8,18 +8,18 @@ import datetime as dt
 import pytest
 
 from traen.plan import goal_own
-from traen.plan.goal_own import GoalVersion
+from traen.plan.own_changes import ItemVersion, left_by
 
 TODAY = dt.date(2026, 11, 25)
 RACE = {"status": "planned", "goal_type": "event", "title": "Lakeside half", "on": "2027-06-12", "priority": "A",
         "target": "not stated", "target_time_s": None, "role": "not stated"}
 
 
-def _versions(*changes: tuple[str, dict]) -> list[GoalVersion]:
+def _versions(*changes: tuple[str, dict]) -> list[ItemVersion]:
     """The revisions of one goal, the newest first: ``RACE`` as a coach wrote it, then each change laid on the last."""
-    out = [GoalVersion(1, "mcp", dt.datetime(2026, 11, 1, 8), RACE)]
+    out = [ItemVersion(1, "mcp", dt.datetime(2026, 11, 1, 8), RACE)]
     for number, (author, change) in enumerate(changes, start=2):
-        out.append(GoalVersion(number, author, dt.datetime(2026, 11, number, 8), {**out[-1].content, **change}))
+        out.append(ItemVersion(number, author, dt.datetime(2026, 11, number, 8), {**out[-1].content, **change}))
     return out[::-1]
 
 
@@ -76,17 +76,17 @@ def test_how_a_race_ended_is_no_change_of_the_athletes_part():
 def test_a_content_stored_before_a_field_existed_reads_as_not_stating_it():
     old = {name: value for name, value in RACE.items() if name not in ("target_time_s", "goal_type")}
     assert goal_own.changed_fields(old, RACE) == ()
-    versions = [GoalVersion(2, "dashboard", dt.datetime(2026, 11, 2, 8), {**RACE, "target_time_s": 18_600}),
-                GoalVersion(1, "mcp", dt.datetime(2026, 11, 1, 8), old)]
+    versions = [ItemVersion(2, "dashboard", dt.datetime(2026, 11, 2, 8), {**RACE, "target_time_s": 18_600}),
+                ItemVersion(1, "mcp", dt.datetime(2026, 11, 1, 8), old)]
     assert goal_own.before_change(versions, today=TODAY) == RACE
 
 
 def test_the_version_that_dropped_a_goal_is_not_the_one_that_last_wrote_it():
     versions = _versions(("dashboard", {"status": "dropped"}), ("mcp", {}), ("coach", {"status": "dropped"}),
                          ("mcp", {"role": "Kept for the record."}))
-    assert goal_own.dropped_by(versions).revision == 2
+    assert left_by(versions, "dropped").revision == 2
     again = _versions(("mcp", {"status": "dropped"}), ("mcp", {"status": "planned"}), ("coach", {"status": "dropped"}))
-    assert goal_own.dropped_by(again).revision == 4
+    assert left_by(again, "dropped").revision == 4
 
 
 @pytest.mark.parametrize("change, undoing, said", [

@@ -4,9 +4,9 @@
 // and "This week" always exists. Everything the screen counts comes from the sessions' structured
 // fields (`duration_min`, `status`, `key`), never from a description.
 import { DOW_LONG, DOW_STRIP, MON, addDays, dayNumber, fmtDate, isoWeekLabel, isoWeekNumber, mondayForWeek, mondayOf } from "./dates.js";
-import { durationParts, fmtDuration, hoursRange } from "./durations.js";
+import { durationParts, fmtDuration, hoursRange, timeText } from "./durations.js";
 import { doneAsPlanned, isExecuted } from "./status.js";
-import { SPORT_LABEL, count } from "./words.js";
+import { SPORT_LABEL, count, noneOf } from "./words.js";
 import { estimatedDistance, mainSet, planDistance } from "./sessionView.js";
 
 /** A week the plan does not store: nothing planned, nothing recorded against it. */
@@ -47,7 +47,25 @@ export function weekTitle(week, today) {
   return `Week ${isoWeekNumber(week.start_date)}`;
 }
 
-/** The week's seven days, Monday first, each with what it holds, in the old agenda's order. */
+/**
+ * What a planned day runs into in the athlete's own week (`DayOutside`, traen/schemas/own_week.py), a line each: how
+ * far it is over the time they have that day, whose time it is where that is not the usual week's, and the fixed session
+ * it counts though the plan has none; then what they can't do that day. Facts, said in plain words and never as a
+ * warning: nothing is moved or refused for them (the owner, 2026-12-30).
+ */
+export function outsideLines({ counted_min: counted, time_min: time, stretch, not_planned: fixed, closed }) {
+  const lines = [];
+  if (counted != null) {
+    const over = time === 0 ? `${timeText(counted)} on a day with no time${stretch ? `: ${stretch}` : ""}`
+      : `${timeText(counted - time)} over ${stretch ? `the ${timeText(time)} of ${stretch}` : `your ${timeText(time)}`}`;
+    lines.push([over, ...(fixed ?? []).map((f) => `with ${f.title}`)].join(", "));
+  }
+  if (closed?.length) lines.push(`${noneOf(closed)} this day`);
+  return lines;
+}
+
+/** The week's seven days, Monday first, each with what it holds, in the old agenda's order, and what the plan of it
+ *  runs into (`outside`). */
 export function weekDays(week, today) {
   const out = [];
   for (let i = 0; i < 7; i++) {
@@ -58,9 +76,10 @@ export function weekDays(week, today) {
     // included), then the standing commitments the athlete expects.
     const unplanned = (week.unplanned ?? []).filter((u) => u.date === iso);
     const commitments = (week.commitments ?? []).filter((c) => c.date === iso);
+    const outside = (week.outside_own_week ?? []).filter((d) => d.date === iso).flatMap(outsideLines);
     out.push({
       iso, dow: DOW_STRIP[i], weekday: DOW_LONG[i], num: d, month: MON[m - 1], isToday: iso === today,
-      rest: !sessions.length && !unplanned.length && !commitments.length, sessions, unplanned, commitments,
+      rest: !sessions.length && !unplanned.length && !commitments.length, sessions, unplanned, commitments, outside,
     });
   }
   return out;

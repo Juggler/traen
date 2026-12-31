@@ -8,6 +8,7 @@ import { capitalised } from "./words.js";
  *  names stands in the last, so nothing kept is left out. */
 export const GROUPS = [
   { id: "goals", label: "Goals", kinds: ["goal"] },
+  { id: "schedule", label: "My week", kinds: ["schedule"] },
   { id: "rules", label: "Rules", kinds: ["rule"] },
   { id: "health", label: "Injuries and illnesses", kinds: ["episode"] },
   { id: "facts", label: "What you told your coach", kinds: ["fact"] },
@@ -45,15 +46,16 @@ export function pageAt(at, entries) {
   return entries.some((e) => groupOf(e.kind) === at) ? { group: at, entry: null } : null;
 }
 
-// What an entry's day is, where the day alone does not say it.
-const DAY_IS = { hypothesis: "Check", ask: "Due", episode: "Since", wake_up: "By", conversation: "Written" };
+// What an entry's day is, where the day alone does not say it; a span with both its ends says it.
+const DAY_IS = { hypothesis: "Check", ask: "Due", episode: "Since", schedule: "From", wake_up: "By", conversation: "Written" };
+const SPANS = ["episode", "schedule"];
 
 /** A row's quiet line: its state, and its day or span. */
 export function entryMeta(entry, today) {
   const { kind, on, until, changed } = entry;
   const span = on ? spanLabel(on, until ?? on, today) : null;
   let day = span;
-  if (entry.in_use && span && !(kind === "episode" && until) && DAY_IS[kind]) day = `${DAY_IS[kind]} ${span}`;
+  if (entry.in_use && span && !(until && SPANS.includes(kind)) && DAY_IS[kind]) day = `${DAY_IS[kind]} ${span}`;
   if (!span && changed && (kind === "note" || !entry.in_use)) day = `Changed ${spanLabel(changed.on, changed.on, today)}`;
   return [entry.state, day].filter(Boolean).join(" · ");
 }
