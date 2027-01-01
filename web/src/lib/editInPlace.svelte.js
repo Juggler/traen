@@ -15,7 +15,7 @@ const CONTROLS = "input, select, textarea, button";
  * - `uid`: the card's `$props.id()`. An element that takes the focus has the id `idOf(name)`: what opens a form is
  *   `by-<the form's name>`, the way back of an entry taken out `back-<its id>`, and a field goes by its own name.
  * - `page()`: the card's part of the page. A write answers with that part as it then stands, which is `shown` until
- *   the page is read again.
+ *   the page is read again: App takes no read asked for before the write, which would put the card back.
  */
 export function editInPlace(uid, page) {
   let shown = $derived(page());
