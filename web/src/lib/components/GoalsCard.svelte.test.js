@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from "svelte";
 import GoalsCard from "./GoalsCard.svelte";
 import { fullProfile, newProfile } from "../fixtures/profile.js";
 import { interactions } from "../interactions.svelte.js";
-import { json } from "../testing.js";
+import { all, answer, button, field, json, press, sent, settled, type, words } from "../testing.js";
 
 let app;
 let page; // the card's props: a new `page.profile` is the page read again
@@ -24,24 +24,10 @@ function show(profile) {
   flushSync();
   return document.querySelector("section.card");
 }
-const words = (el) => el.textContent.replace(/\s+/g, " ").trim();
-const all = (el, selector) => [...el.querySelectorAll(selector)];
 const rows = (card) => all(card, "button.goal").map(words);
 const row = (card, title) => all(card, "button.goal").find((b) => b.querySelector(".gtitle").textContent === title);
-const button = (card, label) => all(card, "button").find((b) => words(b) === label);
-const field = (card, label) => all(card, "label").find((l) => words(l).startsWith(label))?.control;
-const press = (el) => { el.click(); flushSync(); };
-function type(input, value) {
-  input.value = value;
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  flushSync();
-}
 /** What a write answers: every goal as it then stands. */
 const goalsNow = ({ goals, dropped, goals_unreadable, thresholds_note }) => ({ goals, dropped, goals_unreadable, thresholds_note });
-const answer = (data, status) => fetch.mockImplementationOnce(async () => json(data, status));
-const sent = () => fetch.mock.calls.map(([url, init]) => [init.method, url, JSON.parse(init.body)]);
-/** Until the write pressed is answered and what it changed is drawn. */
-const settled = (check) => vi.waitFor(() => { flushSync(); check(); });
 
 describe("the Profile's goals", () => {
   it("say the name, how far off the day is, and the target, or what the goal is for where none was stated", () => {
@@ -203,7 +189,7 @@ describe("a goal's row", () => {
     const card = show(fullProfile());
     press(row(card, "Half-distance triathlon"));
     answer(goalsNow(after));
-    press(button(card, "Undo"));
+    press(button(card, "Undo the last change of Half-distance triathlon"));
     await settled(() => expect(rows(card)[0]).toContain("Sat 12 Jun"));
     expect(sent()).toEqual([["POST", "/api/goals/i_a/undo", { revision: 3 }]]);
     expect(field(card, "Day").value).toBe("2027-06-12"); // the form left open shows the goal as it now is
@@ -270,7 +256,7 @@ describe("dropping a goal and adding one", () => {
     press(fold);
     const passed = "That day has passed, so the goal stays dropped.";
     answer({ code: "GOAL_DAY_PAST", detail: passed }, 422);
-    press(button(card, "Bring back"));
+    press(button(card, `Bring back ${relay.title}`));
     await settled(() => expect(words(list.querySelector('[role="alert"]'))).toBe(passed));
   });
 

@@ -38,10 +38,18 @@ from traen.db.context import current_athlete_id
 from traen.db.identity import Athlete
 from traen.db.session import open_session
 from traen.memo import analytics_memo, bounded_reads
-from traen.plan import items_read
+from traen.plan import items_read, profile_own
 from traen.plan.dates import WEEKDAY_ABBRS, WEEKDAY_INDEX, iso_week_of, monday_of, weekday_name
 from traen.plan.my_week import in_order, is_over, time_text, week_text
-from traen.schemas.plan_items import NOT_STATED, OPEN_STATUSES, USUAL_TIME, GoalFormat, ScheduleFormat
+from traen.schemas.plan_items import (
+    NOT_STATED,
+    OPEN_STATUSES,
+    OWN_NOTE_MAX_CHARS,
+    USUAL_TIME,
+    GoalFormat,
+    ProfileFormat,
+    ScheduleFormat,
+)
 from traen.timezone import athlete_day, athlete_local
 
 #: The name its builds are recorded under (``tool_calls.tool``).
@@ -49,7 +57,7 @@ CARD_TOOL = "athlete_card"
 logger = structlog.get_logger(__name__)
 
 #: The parts a card is not worth sending without.
-ESSENTIAL = frozenset({"What they want", "Now", "Limits in force"})
+ESSENTIAL = frozenset({"What they want", "Now", "Their own limits", "Limits in force"})
 #: What a part says when its read failed.
 UNREAD = "(could not be read now)"
 #: The most of each kind the card names; the rest are counted.
@@ -327,6 +335,32 @@ def _when(s: Session, today: dt.date) -> list[str]:
     return [*_some(lines, ENTRIES_SHOWN, "entries"), *_unread(unread, "entry", "entries")] or ["They have not said."]
 
 
+def _own(s: Session, *types: str) -> tuple[list[str], int]:
+    """The athlete's own ``profile`` entries of ``types``, as the Profile lists them, a line each with its note whole;
+    and how many of any type no longer read."""
+    rows, unread = _open(s, "profile")
+    entries: list[ProfileFormat] = [row.item for row in sorted(rows, key=lambda r: profile_own.in_order(
+        r.item, r.created_at)) if row.item.profile_type in types]
+    lines = [f"- {_one(e.title)}" + (f" ({_one(e.note, OWN_NOTE_MAX_CHARS)})" if e.note else "") for e in entries]
+    return lines, unread
+
+
+def _their_limits(s: Session, _today: dt.date) -> list[str]:
+    lines, unread = _own(s, "limit")
+    return [*_some(lines, RULES_SHOWN, "limits"), *_unread(unread, "entry", "entries")] or ["They have not said."]
+
+
+def _their_ways(s: Session, _today: dt.date) -> list[str]:
+    """How they want things done and what they have to train with. An entry that cannot be read is counted with their
+    limits; here a silence beside one is never read as theirs (E-S26)."""
+    parts = []
+    for name, kind in (("Preferences", "preference"), ("Equipment", "equipment")):
+        lines, unread = _own(s, kind)
+        none = "none that could be read." if unread else "they have not said."
+        parts += [f"{name}:", *_some(lines, ENTRIES_SHOWN, "entries")] if lines else [f"{name}: {none}"]
+    return parts
+
+
 def _limits(s: Session, today: dt.date) -> list[str]:
     """The open episodes, then the rules in force: a clinician's first, then the restrictions, so the cut never hides
     one behind a way to plan. One tied to a phase that is not current says so."""
@@ -337,7 +371,8 @@ def _limits(s: Session, today: dt.date) -> list[str]:
         rule = row.item
         sports = rule.sports if isinstance(rule.sports, str) else ", ".join(rule.sports)
         sports = "sports not stated" if sports == NOT_STATED else sports
-        by = {"athlete": "the athlete's own", "clinician": "a clinician's"}.get(rule.set_by, "who set it is not stated")
+        by = {"athlete": "set by the athlete", "clinician": "a clinician's"}.get(
+            rule.set_by, "who set it is not stated")
         line = f"- {_one(rule.limit)} ({sports}; {by}) Lifts when: {_one(rule.lifts_when).rstrip('.')}."
         if rule.missing_report is not None:
             line += f" If no report: {_one(rule.missing_report).rstrip('.')}."
@@ -400,6 +435,7 @@ def _also(s: Session, _today: dt.date) -> list[str]:
 
 _PARTS: tuple[tuple[str, Callable[[Session, dt.date], list[str]]], ...] = (
     ("Who", _who), ("What they want", _goals), ("The road there", _road), ("Thresholds", _thresholds), ("Now", _now),
-    ("Key sessions", _last_key), ("When they can train", _when), ("Limits in force", _limits),
+    ("Key sessions", _last_key), ("When they can train", _when), ("Their own limits", _their_limits),
+    ("Limits in force", _limits), ("What they prefer and have", _their_ways),
     ("Latest check-in answers", _check_ins), ("Your own page on them", _page), ("Also in memory", _also),
 )

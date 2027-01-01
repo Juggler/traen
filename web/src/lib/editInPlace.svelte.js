@@ -1,12 +1,13 @@
-// A card whose rows open in place to a form of what the athlete told traen and can change there: their goals
-// (GoalsCard) and their week (MyWeekCard). One form is open at a time and one write is under way. What must be put
-// right is said at its field, or where the write that did not land was pressed, with everything typed still there.
-// What a form asks and what it sends are the card's own module's (goals.js, myWeek.js).
+// A card that opens in place to a form of what the athlete told traen and can change there: their goals (GoalsCard),
+// their week and what they say of themselves (ownEntries.svelte.js), and their own values (BodyCard). One form is open
+// at a time and one write is under way. What must be put right is said at its field, or where the write that did not
+// land was pressed, with everything typed still there. What a form asks and what it sends are the card's own module's
+// (goals.js, myWeek.js, ownProfile.js).
 import { tick } from "svelte";
 import { writeError } from "./api.js";
 import { interactions } from "./interactions.svelte.js";
 
-const CONTROLS = "input, select, textarea";
+const CONTROLS = "input, select, textarea, button";
 
 /**
  * What such a card holds, and what moves it.
@@ -14,7 +15,7 @@ const CONTROLS = "input, select, textarea";
  * - `uid`: the card's `$props.id()`. An element that takes the focus has the id `idOf(name)`: what opens a form is
  *   `by-<the form's name>`, the way back of an entry taken out `back-<its id>`, and a field goes by its own name.
  * - `page()`: the card's part of the page. A write answers with that part as it then stands, which is `shown` until
- *   the page is read again.
+ *   the page is read again: App takes no read asked for before the write, which would put the card back.
  */
 export function editInPlace(uid, page) {
   let shown = $derived(page());
@@ -25,12 +26,16 @@ export function editInPlace(uid, page) {
     error: null, // { at, text }: a field's name, or where a write was pressed
   });
   const idOf = (name) => `${uid}-${name}`;
-  const node = (name) => document.getElementById(idOf(name));
+  // What takes the focus for a name: the control that goes by it, or the first in the group that does.
+  function control(name) {
+    const at = document.getElementById(idOf(name));
+    return at?.matches(CONTROLS) ? at : at?.querySelector(CONTROLS);
+  }
 
   /** Give the focus to an element once what changed is drawn. */
   async function focus(name) {
     await tick();
-    node(name)?.focus();
+    control(name)?.focus();
   }
   /** Open a form, or close it where it is open. Another that was open gives way, with what was typed in it. */
   function toggle(name) {
@@ -45,8 +50,7 @@ export function editInPlace(uid, page) {
   /** Say what to put right at a field, and go there; nothing is sent. */
   function fault(field, text) {
     view.error = { at: field, text };
-    const at = node(field);
-    (at?.matches(CONTROLS) ? at : at?.querySelector(`${CONTROLS}, button`))?.focus();
+    control(field)?.focus();
   }
   /** What a control carries beside its value: whether it is to be put right, and the sentence that says how. */
   const marks = (field) => (view.error?.at === field

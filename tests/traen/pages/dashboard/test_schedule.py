@@ -12,13 +12,15 @@ from sqlalchemy.engine import Engine
 from tests.traen.plan_items.examples import FIXED_SESSION, MINIMAL, WEEK_TIME
 from tests.traen.plan_items.item_writes import CLOCK, create, item_row, put
 from tests.traen.plan_items.seed import seed_item, seed_stored
-from traen.coach.items.schedule_edit import change_entry
+from traen.coach.items.entry_edit import change_entry
+from traen.coach.items.schedule_edit import SCHEDULE
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.session import session_scope
 from traen.interactions.input_log import APP
 from traen.pages.dashboard.cited import ID_TOKEN
 from traen.pages.dashboard.schedule import build_my_week
-from traen.schemas.schedule_edits import ScheduleChange, ScheduleEntry
+from traen.schemas.entry_edits import EntryChange
+from traen.schemas.schedule_edits import ScheduleEntry
 
 TODAY = dt.date(2026, 11, 25)
 TRIP = MINIMAL["schedule"]
@@ -33,8 +35,8 @@ def _week(engine, *, as_of: dt.date = TODAY):
 
 def _athlete(engine, entry_id: str, **change) -> None:
     with time_machine.travel(CLOCK, tick=False):
-        change_entry(engine, entry_id, ScheduleChange(revision=item_row(engine, entry_id).revision, **change),
-                     author=APP)
+        change_entry(engine, SCHEDULE, entry_id, EntryChange[ScheduleEntry](
+            revision=item_row(engine, entry_id).revision, **change), author=APP)
 
 
 def _dated(engine, entry_id: str, *days: dt.date) -> None:

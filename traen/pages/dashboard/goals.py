@@ -102,6 +102,6 @@ def build_goals(session: Session, *, as_of: dt.date) -> ProfileGoals:
                                    thresholds, after_the_fact=item.after_the_fact,
                                    since_start=stamped if item.ongoing else ()),
         ))
-    return ProfileGoals(goals=shown, goals_unreadable=read.unreadable.count("planned"),
+    return ProfileGoals(goals=shown, goals_unreadable=read.unreadable.count(("goal", "planned")),
                         dropped=[_dropped(goal, versions[goal.id]) for goal in dropped if goal.id in versions],
                         thresholds_note=THRESHOLDS_UNREADABLE if thresholds.unreadable else None)

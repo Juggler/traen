@@ -247,9 +247,13 @@
   const snapshotResource = readResource(async (current) => {
     if (!auth.email) return false;
     const version = auth.version;
+    const written = interactions.planVersion;
     try {
       const data = await loadSnapshot();
       if (version !== auth.version || !current()) return false;
+      // Older than a write answered meanwhile, whose card shows what it was answered (editInPlace.svelte.js): not
+      // taken over a page on screen. The refresh that write asked for waits its turn and reads the page again.
+      if (snap && written !== interactions.planVersion) return false;
       // A server ahead of this bundle (a deploy since the tab opened): the new bundle draws it.
       if (reloadForNewerSchema(data, tabStorage(), () => window.location.reload())) return false;
       snap = data;
@@ -575,7 +579,7 @@
           {:else if profileSub === "zones"}
             <Zones profile={snap.profile} />
           {:else}
-            <Profile profile={snap.profile} shoes={snap.shoes ?? null} onzones={() => (profileSub = "zones")} />
+            <Profile profile={snap.profile} shoes={snap.shoes ?? null} />
           {/if}
         {/if}
       {/snippet}

@@ -83,6 +83,7 @@ def test_every_kind_read_and_written_back_as_it_came_is_unchanged(subject):
         ({**MINIMAL["ask"], "hypotheses": [hypothesis], "due_on": "2026-11-30"}, "new"),
         ({**MINIMAL["assessment"], "session": _ridden_session(subject), "next_note": "made up"}, "new"),
         ({**MINIMAL["schedule"], "minutes": "usual", "note": "made up"}, "new"),
+        ({**MINIMAL["profile"], "note": "made up"}, "new"),
     )
     ids = [phase, fact, hypothesis] + [o["id"] for o in second["items"]]
     with as_caller(subject):

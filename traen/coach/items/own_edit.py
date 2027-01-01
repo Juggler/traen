@@ -1,5 +1,5 @@
-"""What the athlete's own writes of a plan item share: a goal (``goal_edit``) and an entry of their week
-(``schedule_edit``), each changed on their Profile.
+"""What the athlete's own writes of a plan item share, each made on their Profile: a goal (``goal_edit``), an entry of
+their week or of their profile (``entry_edit``), and a value of their own such as their height (``profile_edit``).
 
 Such a write is a plan item's like a coach's: one transaction under the athlete's item lock, one revision with its
 author and reason, through the item's format and the frozen guard. It differs in what it rests on:
@@ -48,11 +48,9 @@ def own_row(session: Session, item_id: str, kind: str) -> PlanItem | None:
     return session.scalars(select(PlanItem).where(PlanItem.id == item_id, PlanItem.kind == kind)).one_or_none()
 
 
-def land_own(session: Session, item_id: str, item: ItemFormat, *, exists: bool, why: str, author: str,
-             today: dt.date) -> None:
-    """Cut one revision of the athlete's own write, with no measure stamp (the module docstring)."""
-    land(session, [Landing(item_id=item_id, item=item, exists=exists)], author=author, reason=why, links=None,
-         stamp_measures=_unstamped, today=today)
+def land_own(session: Session, *landings: Landing, why: str, author: str, today: dt.date) -> None:
+    """Cut one revision of each item of the athlete's own write, with no measure stamp (the module docstring)."""
+    land(session, landings, author=author, reason=why, links=None, stamp_measures=_unstamped, today=today)
 
 
 def _unstamped(session: Session, item: ItemFormat, *, today: dt.date, items: object) -> None:

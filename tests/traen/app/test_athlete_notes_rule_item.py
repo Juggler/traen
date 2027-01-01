@@ -1,5 +1,5 @@
-"""The skill's rule item: a rule holds what the coach cannot decide, changes without an approval round,
-and a clinician's limit on training still moves only on the clinician's word (WORKLOG D259; the owner's
+"""The skill's rule item: a rule holds what an injury, an illness or a clinician sets, changes without an approval
+round, and a clinician's limit on training still moves only on the clinician's word (WORKLOG D259; the owner's
 answers of 2026-11-22 for the clinician's part). The gate kind is retired (D260), so the skill names none."""
 
 from __future__ import annotations
@@ -14,7 +14,8 @@ def _rule_item() -> str:
     """The numbered point on rules, found by its opening words, so a renumbering of the list moves it whole."""
     body = SKILL.read_text(encoding="utf-8")
     points = [" ".join(p.split()) for p in re.split(r"\n\d+\. ", body)[1:]]
-    (item,) = [p for p in points if p.startswith("Write a rule only for what you cannot decide yourself:")]
+    (item,) = [p for p in points if p.startswith("The athlete's `schedule` and `profile` items are theirs:")]
+    assert "Write a rule only for what an injury, an illness or a clinician sets." in item
     return item
 
 

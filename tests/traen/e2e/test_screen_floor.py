@@ -529,9 +529,9 @@ _CARD_OVERLAPS = """() => {
 
 
 def test_the_profile_without_a_season_profile_is_the_athletes_own(page_factory, dashboard_url):
-    """An athlete with nothing written yet sees their Profile, not "not set up": the Goals, My week and Shoes cards
-    take one, the Injuries and illnesses card says whom to tell, and Body, with nothing to show, is not drawn; at
-    390 x 844 within the floor (no horizontal scroll, no two cards overlapping, every control named and 44 px)."""
+    """An athlete with nothing written yet sees their Profile, not "not set up": every card but the injuries' takes what
+    they say, and that one says whom to tell; at 390 x 844 within the floor (no horizontal scroll, no two cards
+    overlapping, every control named and 44 px)."""
     from traen.db.tenancy import provision_user
 
     provision_user(SMOKE_EMAIL, name="Ada Okafor")
@@ -540,7 +540,8 @@ def test_the_profile_without_a_season_profile_is_the_athletes_own(page_factory, 
     expect(page.get_by_role("button", name="Add a goal")).to_be_visible(timeout=TIMEOUT)
     expect(page.get_by_text("No goals yet. Add what you are training for, or tell your coach.")).to_be_visible()
     expect(page.get_by_text("not set up yet")).to_have_count(0)
-    assert page.locator("main.content h2").all_inner_texts() == ["Goals", "My week", "Shoes", "Injuries and illnesses"]
+    assert page.locator("main.content h2").all_inner_texts() == [
+        "Goals", "My week", "Body", "Limits and preferences", "Equipment", "Injuries and illnesses"]
     expect(page.get_by_text("None on record. Tell your coach when something hurts or you are ill.")).to_be_visible()
     page.wait_for_load_state("networkidle")
 
@@ -632,18 +633,18 @@ def _memory_meets_the_floor(page, where: str) -> None:
 
 def test_memory_meets_the_floor_and_keeps_its_place(page_factory, dashboard_url, shared_seed):
     """Memory on a 375 px phone, every group filled: no horizontal scroll, every control named and at least
-    44 px, on the overview, on each group's page with every row open, and in a search; and Back from a group's
-    page is the overview where it was left."""
+    44 px, on the overview, on each page it leads to with every row open, and in a search over all of it; and Back from
+    a group's page is the overview where it was left."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, plan_items=True, memory=True)
     page = page_factory(viewport={"width": 375, "height": 812})
     requests: list[str] = []
     page.on("request", lambda req: requests.append(req.url))
     sign_in(page, dashboard_url, "#/profile/memory")
-    expect(page.locator("#group-goals")).to_be_visible(timeout=TIMEOUT)
+    expect(page.locator("#group-facts")).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
     groups = page.locator("main.content section h2").all_inner_texts()
-    assert groups == ["Goals", "Rules", "Injuries and illnesses", "What you told your coach", "Notes", "Reviews",
-                      "Tests and questions", "Phases and weeks", "Check-ins", "Coach chat", "Older items", "Changes"]
+    assert groups == ["What you told your coach", "Notes", "Reviews", "Tests and questions", "Phases and weeks",
+                      "Check-ins", "Coach chat", "Older items", "Changes", "No longer in use"]
     _memory_meets_the_floor(page, "overview")
 
     search = page.get_by_role("searchbox")
@@ -652,7 +653,7 @@ def test_memory_meets_the_floor_and_keeps_its_place(page_factory, dashboard_url,
     expect(page.locator("mark").first).to_have_text("Thursday")
     _memory_meets_the_floor(page, "a search")
     search.fill("")
-    expect(page.locator("#group-goals")).to_be_visible(timeout=TIMEOUT)
+    expect(page.locator("#group-facts")).to_be_visible(timeout=TIMEOUT)
 
     for more in [a.get_attribute("href") for a in page.locator("a.more").all()]:
         link = page.locator(f'a.more[href="{more}"]')
@@ -668,7 +669,7 @@ def test_memory_meets_the_floor_and_keeps_its_place(page_factory, dashboard_url,
           .filter((b, i) => i < 3 || !b.closest('.chg')).forEach((b) => b.click())""")
         _memory_meets_the_floor(page, more)
         page.get_by_role("button", name="Back to Memory").click()
-        expect(page.locator("#group-goals")).to_be_visible(timeout=TIMEOUT)
+        expect(page.locator("#group-facts")).to_be_visible(timeout=TIMEOUT)
         page.wait_for_function("(y) => Math.abs(window.scrollY - y) <= 1", arg=left, timeout=TIMEOUT)
 
     foreign = _foreign_hosts(requests, dashboard_url)
@@ -678,7 +679,7 @@ def test_memory_meets_the_floor_and_keeps_its_place(page_factory, dashboard_url,
 @pytest.mark.parametrize("width", [pytest.param(375, id="phone"), pytest.param(1280, id="desktop")])
 def test_a_goal_on_the_profile_opens_its_entry_and_back_returns(page_factory, dashboard_url, shared_seed, width):
     """The Profile's cards filled, on a phone and in a desktop's two columns: within the floor, no two cards
-    overlapping, the goals, the week and the body before the shoes and the injuries. An opened goal's link opens its
+    overlapping, the goals, the week and the body before the rest. An opened goal's link opens its
     entry in Memory, open and focused, and Back is the Profile it was opened from, not Memory's overview."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, plan_items=True, memory=True)
     page = page_factory(viewport={"width": width, "height": 812})
@@ -688,7 +689,7 @@ def test_a_goal_on_the_profile_opens_its_entry_and_back_returns(page_factory, da
     expect(race).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
     assert page.locator("main.content h2").all_inner_texts() == [
-        "Goals", "My week", "Body", "Shoes", "Injuries and illnesses"]
+        "Goals", "My week", "Body", "Limits and preferences", "Equipment", "Injuries and illnesses"]
     assert_floor(page, f"the filled Profile at {width} px")
     assert not page.evaluate(_CARD_OVERLAPS), f"two of the Profile's cards overlap at {width} px"
     small = page.evaluate(_ALL_SMALL_TARGETS)

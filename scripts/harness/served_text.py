@@ -582,7 +582,7 @@ def _plan_item_example_problems(text: str, fences: list[tuple[str, int, str]]) -
                 fault = checks.Fault(code="UNKNOWN_ID", message=f"{', '.join(unknown)} says no kind")
             elif kind == "episode" and named.get(item.rests_on) != "fact":
                 fault = checks.Fault(code="EPISODE_NO_FACT", message=f"{item.rests_on} is no fact's placeholder")
-            elif elsewhere := checks.schedule_elsewhere(item, None):
+            elif elsewhere := checks.wrong_kind(item, None):
                 fault = elsewhere
             elif message := frozen.refusal(None, content, kind=kind, today=today):
                 fault = checks.Fault(code="FROZEN_PAST", message=message)
@@ -592,7 +592,8 @@ def _plan_item_example_problems(text: str, fences: list[tuple[str, int, str]]) -
             problems.append(f"{where}: the write refuses it: {fault.code}: {fault.message}")
             continue
         problems += [f"{where}: the write warns: {w.code}: {w.message}"
-                     for w in checks.interval_patterns(item) + checks.schedule_in_a_restriction(item, None)]
+                     for w in (checks.interval_patterns(item) + checks.schedule_in_a_profile(item, None)
+                               + checks.setter_not_stated(item, None))]
     return problems
 
 

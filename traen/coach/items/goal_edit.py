@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from traen.coach.items import frozen
 from traen.coach.items.own_edit import OwnEditRefused, land_own, own_row
-from traen.coach.items.write import lock_items, new_item_id, stored_content
+from traen.coach.items.write import Landing, lock_items, new_item_id, stored_content
 from traen.db.plan_item_models import PlanItem
 from traen.db.session import session_scope
 from traen.plan.goal_own import OWN, STANDS, before_change, changed_fields, day_is_over, reason
@@ -60,7 +60,8 @@ def _write(session: Session, goal_id: str, before: Mapping[str, Any] | None, aft
             "GOAL_INVALID", "This goal can't be saved like this. Tell your coach what it should say.") from None
     if before is not None and frozen.refusal(dict(before), canonical(item), kind="goal", today=today) is not None:
         raise OwnEditRefused("GOAL_CLOSED", _CLOSED)
-    land_own(session, goal_id, item, exists=before is not None, why=why, author=author, today=today)
+    land_own(session, Landing(item_id=goal_id, item=item, exists=before is not None), why=why, author=author,
+             today=today)
 
 
 def add_goal(engine: Engine, new: NewGoal, *, author: str) -> str:

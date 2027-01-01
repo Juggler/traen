@@ -1,11 +1,9 @@
-// The athlete's own week on the Profile (components/MyWeekCard.svelte): what its rows say, what its forms ask and send,
-// and the writes of an entry (traen/app/schedule_api.py). Pure but for the requests, so vitest reads it without a
-// component.
+// The athlete's own week on the Profile (components/MyWeekCard.svelte): what its rows say, and what its forms ask and
+// send (traen/app/schedule_api.py). Pure, so vitest reads it without a component.
 //
 // An entry (`WeekEntry`, traen/schemas/dashboard.py) is their time per day, a session tied to a weekday, or a stretch of
 // days. It is the athlete's whole, so a form sends it whole. A form is the entry as the page has it with what the athlete
 // has touched laid over it, as a goal's is (goals.js).
-import { writeJson } from "./api.js";
 import { DOW_LONG, DOW_STRIP, dayNumber, spanLabel } from "./dates.js";
 import { timeText } from "./durations.js";
 import { SPORT_LABEL, capitalised, noneOf } from "./words.js";
@@ -183,19 +181,3 @@ export function readForm(type, values, { was = null, today }) {
   const same = was && JSON.stringify(entry) === JSON.stringify(entryOf(type, formOf(was)));
   return same ? { same: true } : { entry };
 }
-
-// ── the writes ──────────────────────────────────────────────────────────────
-// Each answers with the week as it then stands (`MyWeek`), and each is safe to send again: an entry that already says the
-// same is not added twice, and a change already made is answered as it is (traen/coach/items/schedule_edit.py).
-
-/** Add an entry: `readForm`'s. */
-export const addEntry = (entry) => writeJson("/api/schedule", "POST", entry);
-
-const change = (was, body) => writeJson(`/api/schedule/${was.id}`, "PATCH", { revision: was.revision, ...body });
-/** Have an entry of the page (`was`) read as `entry` from now on. */
-export const changeEntry = (was, entry) => change(was, { entry });
-/** Take an entry out of the week, or bring it back (`removed` false). */
-export const removeEntry = (was, removed = true) => change(was, { removed });
-
-/** Take an entry's last change back, whoever made it. */
-export const undoEntryChange = (was) => writeJson(`/api/schedule/${was.id}/undo`, "POST", { revision: was.revision });

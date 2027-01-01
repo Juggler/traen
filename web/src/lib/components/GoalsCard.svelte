@@ -7,10 +7,11 @@
   import Button from "./Button.svelte";
   import Fold from "./Fold.svelte";
   import Parts from "./Parts.svelte";
-  import SectionHeader from "./SectionHeader.svelte";
+  import ProfileCard from "./ProfileCard.svelte";
   import Choice from "./edit/Choice.svelte";
   import EditError from "./edit/EditError.svelte";
   import EditForm from "./edit/EditForm.svelte";
+  import Field from "./edit/Field.svelte";
   import LastChange from "./edit/LastChange.svelte";
   import { spanLabel } from "../dates.js";
   import { hms } from "../durations.js";
@@ -119,7 +120,7 @@
     {@render goalForm()}
     <div class="coachs">
       {#if g.role && (g.target || g.target_time_s)}<p><span class="lbl">What it is for</span> {asLine(g.role)}</p>{/if}
-      <a href={routeHash({ kind: "profile", sub: "memory", at: g.id })}>More about this goal in Memory<span aria-hidden="true">{" →"}</span></a>
+      <a class="more" href={routeHash({ kind: "profile", sub: "memory", at: g.id })}>More about this goal in Memory<span aria-hidden="true">{" →"}</span></a>
     </div>
   </div>
 {/snippet}
@@ -149,20 +150,11 @@
         <span class="help">{GOAL_KINDS.find((k) => k.id === values.goal_type).line}</span>
       </div>
     {/if}
-    <div class="field">
-      <label class="flabel" for={idOf("title")}>Name</label>
-      <input id={idOf("title")} type="text" maxlength="120" autocomplete="off" {...edit.marks("title")}
-             bind:value={() => values.title, (text) => (view.draft.title = text)} />
-      <EditError {edit} at="title" />
-    </div>
+    <Field {edit} name="title" label="Name" maxlength={120} bind:value={() => values.title, (text) => (view.draft.title = text)} />
     {#if race}
       <div class="pair">
-        <div class="field">
-          <label class="flabel" for={idOf("on")}>Day</label>
-          <input id={idOf("on")} type="date" min={profile.today} {...edit.marks("on")}
-                 bind:value={() => values.on, (iso) => (view.draft.on = iso)} />
-          <EditError {edit} at="on" />
-        </div>
+        <Field {edit} name="on" label="Day" type="date" min={profile.today}
+               bind:value={() => values.on, (iso) => (view.draft.on = iso)} />
         <div class="field" id={idOf("priority")} role="group" aria-labelledby={idOf("priorityname")}>
           <span class="flabel" id={idOf("priorityname")}>Priority <small>A matters most</small></span>
           <Choice options={PRIORITIES} chosen={values.priority} onchoose={(p) => (view.draft.priority = p)} />
@@ -179,17 +171,13 @@
         <EditError {edit} at="time" />
       </div>
     {/if}
-    <div class="field">
-      <label class="flabel" for={idOf("target")}>Target, in your own words <small>optional</small></label>
-      <textarea id={idOf("target")} rows="2" maxlength="600" aria-describedby={race ? undefined : idOf("targethelp")}
-                bind:value={() => values.target, (text) => (view.draft.target = text)}></textarea>
-      {#if !race}<span class="help" id={idOf("targethelp")}>What counts as reaching it.</span>{/if}
-    </div>
+    <Field {edit} name="target" label="Target, in your own words" type="note" optional maxlength={600}
+           help={race ? null : "What counts as reaching it."}
+           bind:value={() => values.target, (text) => (view.draft.target = text)} />
   </EditForm>
 {/snippet}
 
-<section class="card" aria-labelledby="{uid}-goals">
-  <SectionHeader title="Goals" id="{uid}-goals" />
+<ProfileCard title="Goals" id="{uid}-goals">
   {#if rows.length}
     <ul class="goals">
       {#each rows as { goal, before } (goal.id)}
@@ -206,9 +194,9 @@
   {:else if !edit.shown.goals_unreadable}
     <p class="hint">No goals yet. Add what you are training for, or tell your coach.</p>
   {/if}
-  {#if edit.shown.thresholds_note}<p class="hint">{edit.shown.thresholds_note}</p>{/if}
+  {#if edit.shown.thresholds_note}<p class="hint gap">{edit.shown.thresholds_note}</p>{/if}
   {#if edit.shown.goals_unreadable}
-    <p class="hint">{count(edit.shown.goals_unreadable, "goal")} could not be read and {edit.shown.goals_unreadable === 1 ? "is" : "are"} left out.</p>
+    <p class="hint gap">{count(edit.shown.goals_unreadable, "goal")} could not be read and {edit.shown.goals_unreadable === 1 ? "is" : "are"} left out.</p>
   {/if}
 
   <div class="add">
@@ -242,12 +230,9 @@
       </ul>
     </div>
   {/if}
-</section>
+</ProfileCard>
 
 <style>
-  .card { padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; }
-  .hint { margin: var(--space-3) 0 0; font: 500 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
-
   /* A goal's row, the whole of it one control that opens it: the title and how far off it is on one line, the rest
      under the title, and the chevron at the row's middle. */
   .goals { list-style: none; margin: 0; padding: 0; }
@@ -288,9 +273,6 @@
   .opened { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-1) 0 var(--space-3); }
   .coachs { font: 400 var(--fs-small)/1.5 var(--font-ui); color: var(--ink-1); }
   .coachs p { margin: 0; overflow-wrap: anywhere; }
-  .coachs a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font: 600 var(--fs-meta) var(--font-ui);
-              color: var(--ink-0); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  .coachs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
   /* Three equal boxes, each with its unit inside at its end. */
   .clock { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); max-width: 300px; }
   .unitwrap { position: relative; min-width: 0; }
@@ -306,6 +288,5 @@
   /* Under a pointer alone: a tap leaves its hover behind on a phone. */
   @media (hover: hover) and (pointer: fine) {
     .goal:hover .gtitle { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-    .coachs a:hover { text-decoration-thickness: 2px; }
   }
 </style>

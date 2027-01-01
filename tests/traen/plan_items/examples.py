@@ -16,12 +16,13 @@ MINIMAL: dict[str, dict] = {
         "kind": "schedule", "status": "standing", "schedule_type": "dates", "title": "Cabin week",
         "starts_on": "2027-02-06", "ends_on": "2027-02-14",
     },
+    "profile": {"kind": "profile", "status": "standing", "profile_type": "limit", "title": "No open water alone"},
     "phase": {
         "kind": "phase", "status": "set", "title": "Base", "starts_on": "2026-11-23", "ends_on": "2026-12-20",
         "purpose": "aerobic volume", "rhythm": "3 up, 1 down", "method": {"run": "easy mileage", "all": "sleep"},
     },
     "rule": {
-        "kind": "rule", "status": "in_force", "title": "No hills", "rule_class": "plan", "set_by": "athlete",
+        "kind": "rule", "status": "in_force", "title": "No hills", "rule_class": "plan", "set_by": "clinician",
         "sports": ["run"], "review_on": "2026-12-01", "limit": "flat routes", "reason": "calf",
         "lifts_when": "four weeks pain free",
     },
@@ -77,12 +78,13 @@ YAML_EXAMPLES: dict[str, str] = {
         "kind: schedule\nstatus: standing\nschedule_type: dates\ntitle: Cabin week\nstarts_on: 2027-02-06\n"
         "ends_on: 2027-02-14\n"
     ),
+    "profile": "kind: profile\nstatus: standing\nprofile_type: limit\ntitle: No open water alone\n",
     "phase": (
         "kind: phase\nstatus: set\ntitle: Base\nstarts_on: 2026-11-23\nends_on: 2026-12-20\n"
         "purpose: aerobic volume\nrhythm: 3 up, 1 down\nmethod:\n  run: easy mileage\n  all: sleep\n"
     ),
     "rule": (
-        "kind: rule\nstatus: in_force\ntitle: No hills\nrule_class: plan\nset_by: athlete\nsports: [run]\n"
+        "kind: rule\nstatus: in_force\ntitle: No hills\nrule_class: plan\nset_by: clinician\nsports: [run]\n"
         "review_on: 2026-12-01\nlimit: flat routes\nreason: calf\nlifts_when: four weeks pain free\n"
     ),
     "fact": "kind: fact\nstatus: standing\nsaid_on: 2026-11-20\nsaid_by: athlete\nquote: made-up words\n",

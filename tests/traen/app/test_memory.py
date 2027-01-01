@@ -38,6 +38,8 @@ FULL: dict[str, dict] = {
     "schedule": {"kind": "schedule", "status": "standing", "schedule_type": "dates", "title": "SAYS schedule title",
                  "starts_on": "2026-11-20", "ends_on": "2026-12-02", "minutes": 45, "sports_closed": ["swim", "bike"],
                  "note": "SAYS schedule note"},
+    "profile": {"kind": "profile", "status": "ended", "after_the_fact": True, "profile_type": "limit",
+                "title": "SAYS profile title", "note": "SAYS profile note"},
     "week": {"kind": "week", "status": "set", "after_the_fact": True, "week": "2026-W48", "role": "hold",
              "hours": {"min": 8, "max": 9.5}, "intent": "SAYS week intent"},
     "goal": {"kind": "goal", "status": "done", "after_the_fact": True, "title": "SAYS goal title", "on": "2026-10-04",
@@ -149,6 +151,7 @@ def test_every_field_of_every_kind_reaches_the_screen(full, kind):
     # The words of the fields that are no text: none reads as it is stored.
     assert _fields(entry).items() >= {
         "schedule": {"Time": "45 min", "Can't train": "Swim, bike"},
+        "profile": {"Type": "Limit", "Written afterwards": "Yes"},
         "week": {"Hours": "8–9:30 h", "Written afterwards": "Yes"},
         "goal": {"Priority": "A", "Target time": "4:30:00", "Official time": "4:36:12", "Written afterwards": "Yes",
                  "Your coach builds": "SAYS goal capability: SAYS goal why"},
@@ -203,6 +206,37 @@ def test_the_athletes_own_week_reads_as_their_profile_says_it(mine):
     assert _fields(lake) == {"When": "Some time in May", "Time": "As usual"}
 
 
+def test_a_limit_a_preference_and_equipment_say_which_they_are(mine):
+    """Once, as the entry's state, while it counts."""
+    own = {"limit": "No open water alone", "preference": "Long sessions before lunch", "equipment": "Rowing machine"}
+    with session_scope(mine) as s:
+        for n, (kind, title) in enumerate(own.items()):
+            seed_item(s, f"i_ownentry000{n}", {"kind": "profile", "status": "standing", "profile_type": kind,
+                                               "title": title})
+    page = _read(mine)
+    for n, (kind, title) in enumerate(own.items()):
+        entry = _entry(page, f"i_ownentry000{n}")
+        assert (entry.title, entry.state, entry.in_use, _fields(entry)) == (title, kind.capitalize(), True, {})
+
+
+def test_a_value_alone_is_told_apart_from_the_athletes_words(mine):
+    """A typed height is a figure on the Profile. Who the athlete is, is said on no other screen, and a quote that
+    states a value may say more beside it: both stay among their words."""
+    values = {"height_cm": (181, "Height: 181 cm"), "weight_kg": (70.5, "Weight: 70.5 kg"),
+              "born_on": ("1990-02-01", "Born on: 1990-02-01"), "resting_hr": (50, "Resting HR: 50 bpm"),
+              "hrv_ms": (60, "HRV: 60 ms")}
+    words = {"descriptor": ("Made-up rower", "Made-up rower"),
+             "weight_kg": (70.5, "I weigh 70.5 kg, and my calf has been sore since Tuesday.")}
+    said = [(name, *what, "stated_value") for name, what in values.items()]
+    said += [(name, *what, "fact") for name, what in words.items()]
+    with session_scope(mine) as s:
+        for n, (name, value, quote, _) in enumerate(said):
+            seed_item(s, f"i_saidvalue00{n}", {**MINIMAL["fact"], "quote": quote,
+                                               "declares": {"name": name, "value": value}})
+    page = _read(mine)
+    assert [_entry(page, f"i_saidvalue00{n}").kind for n in range(len(said))] == [kind for *_, kind in said]
+
+
 def test_a_stretch_of_the_athletes_days_is_past_once_its_week_is(mine):
     """As the brief reads it: this week's Monday is the line."""
     stretch = {**FULL["schedule"], "starts_on": "2026-11-16"}
@@ -219,6 +253,7 @@ def test_a_kinds_own_day_state_and_recording(full):
     seen = {e.kind: (e.on and str(e.on), e.until and str(e.until), e.state, e.in_use) for e in full.entries}
     assert seen == {
         "schedule": ("2026-11-20", "2026-12-02", None, True),
+        "profile": (None, None, "Ended", False),
         "week": ("2026-11-23", "2026-11-29", "Hold", True),
         "goal": ("2026-10-04", None, "Done", False),
         "phase": ("2026-11-16", "2026-12-20", "Now", True),

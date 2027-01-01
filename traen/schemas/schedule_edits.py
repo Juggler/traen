@@ -1,22 +1,18 @@
-"""What the athlete sends when they add or change an entry of their own week on their Profile
-(``traen.app.schedule_api``).
-
-An entry is theirs whole, so a change sends it whole, as it should read from now on, with the revision they were
-looking at. What each type of entry states is the format's rule (``plan_items.ScheduleFormat``).
+"""An entry of their own week as the athlete sends it from their Profile (``traen.app.schedule_api``), to add it or as
+it should read after a change (``entry_edits``). What each type of entry states is the format's rule
+(``plan_items.ScheduleFormat``).
 """
 
 from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field, StringConstraints, model_validator
+from pydantic import ConfigDict, Field, StringConstraints
 
-from traen.schemas.goal_edits import Revision
+from traen.schemas.entry_edits import EntryNote, EntryTitle
 from traen.schemas.plan_items import (
-    SCHEDULE_NOTE_MAX_CHARS,
     SCHEDULE_WHEN_MAX_CHARS,
     SPORTS_MAX,
-    TITLE_MAX_CHARS,
     Day,
     DayMinutes,
     ScheduleType,
@@ -25,8 +21,6 @@ from traen.schemas.plan_items import (
 )
 from traen.schemas.storable import StorableBody
 
-EntryTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=TITLE_MAX_CHARS)]
-EntryNote = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=SCHEDULE_NOTE_MAX_CHARS)]
 EntryWhen = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=SCHEDULE_WHEN_MAX_CHARS)]
 
 
@@ -47,28 +41,3 @@ class ScheduleEntry(StorableBody):
     when: EntryWhen | None = None
     sports_closed: Annotated[list[SportName], Field(max_length=SPORTS_MAX)] = []
     note: EntryNote | None = None
-
-
-class ScheduleChange(StorableBody):
-    """One change of an entry: ``entry`` is how it reads from now on; or ``removed``, true to take it out of the week
-    and false to bring it back."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    revision: Revision
-    entry: ScheduleEntry | None = None
-    removed: bool | None = None
-
-    @model_validator(mode="after")
-    def _one_change(self) -> ScheduleChange:
-        if (self.entry is None) == (self.removed is None):
-            raise ValueError("a change states either the entry or whether it is removed")
-        return self
-
-
-class ScheduleUndo(StorableBody):
-    """Take back the last change of an entry."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    revision: Revision

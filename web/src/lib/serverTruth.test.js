@@ -7,7 +7,8 @@ import { activityStore } from "./activity.svelte.js";
 import { isRunning, refreshNow, setRefreshHandler } from "./refresh.svelte.js";
 import { showWeek } from "./weekNav.svelte.js";
 import { sync } from "./sync.svelte.js";
-import { json, navigate } from "./testing.js";
+import { fullEntries, newProfile } from "./fixtures/profile.js";
+import { all, button, field, json, navigate, press, type, words } from "./testing.js";
 
 // What the dashboard shows after a refresh is what the server holds then, judged on the athlete's
 // own day. Invented payloads in the shapes of traen/schemas/dashboard.py and traen/app/rest.py.
@@ -171,6 +172,57 @@ describe("a mark holds on a page still showing its older copy", () => {
     release(json(server.today()));
     await settled();
     expect(box().getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("a page read asked for before a change never takes that change back", () => {
+  // Three changes in a row on a slow line: the read the first one asked for landed once the second was answered, the
+  // card stepped back to the first, and the third was refused as if someone else had changed the entry (a browser test
+  // on CI, 2027-01-01). Each read is held here until the test lands it, and what was seen is judged once all have.
+  it("a card of the Profile keeps what it was answered until a read asked for later brings it", async () => {
+    const entries = (title, revision, more = []) => (
+      { standing: [{ ...fullEntries().standing[1], title, revision }, ...more], removed: [], unreadable: 0 });
+    const reads = [];
+    const from = [];  // the revision each change was made from
+    const fallback = fetch;
+    vi.stubGlobal("fetch", vi.fn((url, init) => {
+      if (url === "/api/snapshot") {
+        return new Promise((land) => { reads.push((held) => land(json({ views: {}, profile: { ...newProfile(), entries: held } }))); });
+      }
+      if (init?.method !== "PATCH") return fallback(url, init);
+      const { revision, entry } = JSON.parse(init.body);
+      from.push(revision);
+      return Promise.resolve(json(entries(entry.title, revision + 1)));
+    }));
+    const card = () => all(target, "section.card").find((el) => words(el).startsWith("Limits and preferences"));
+    const names = () => (card() ? all(card(), ".rows button.row .name").map(words) : []);
+    const asked = (n) => vi.waitFor(() => expect(reads).toHaveLength(n), { timeout: 5000 });
+    const rename = async (title) => {
+      press(card().querySelector(".rows button.row"));
+      type(field(card(), "In a few words"), title);
+      press(button(card(), "Save"));
+      await vi.waitFor(() => expect(names()).toEqual([title]));
+    };
+    navigate("profile");
+    app = mount(App, { target });
+    await asked(1);
+    reads[0](entries("Nothing hard after 8 pm", 1));
+    await vi.waitFor(() => expect(names()).toEqual(["Nothing hard after 8 pm"]));
+
+    await rename("Nothing hard after 9 pm");
+    await asked(2);
+    await rename("Nothing hard after 7 pm");
+    reads[1](entries("Nothing hard after 9 pm", 2));
+    await asked(3);
+    const stood = names();
+    await rename("Nothing hard after 6 pm");
+    reads[2](entries("Nothing hard after 7 pm", 3));
+    await asked(4);
+    reads[3](entries("Nothing hard after 6 pm", 4, [fullEntries().standing[2]]));
+    await settled();
+    expect(stood).toEqual(["Nothing hard after 7 pm"]);
+    expect(from).toEqual([1, 2, 3]);
+    expect(names()).toEqual(["Nothing hard after 6 pm", "Long rides by feel"]);  // the last read's own news is taken
   });
 });
 

@@ -52,6 +52,8 @@ CHARS = {"fact": 3_936, "episode": 1_049, "goal": 1_927, "phase": 10_053, "rule"
          "week": 849, "hypothesis": 2_287, "ask": 1_243, "review": 1_428, "note": 5_785}
 #: Paper test 1's gates' characters of text, written into the phases' methods.
 GATE_CHARS = 6_235
+#: What an import is warned of and written with: texts said twice, and rules whose setter the old plan did not state.
+EXPECTED_WARNINGS = {"DUPLICATE_TEXT", "SETTER_NOT_STATED"}
 #: Of the 78 rules: 38 in force holding 7,646 characters (13 restrictions), the rest closed history.
 RULES_IN_FORCE, RESTRICTIONS, RULES_IN_FORCE_CHARS = 38, 13, 7_646
 
@@ -131,7 +133,7 @@ def _rules() -> list[dict]:
         title, sports, limit = named.get(n, (f"Rule {n}", ["run"], _text(size, f"limit {n}")))
         out.append({
             "kind": "rule", "status": "in_force" if in_force else "lifted", "title": title, "sports": sports,
-            "rule_class": "restriction" if restriction else "plan", "set_by": "athlete" if n % 4 else NOT_STATED,
+            "rule_class": "restriction" if restriction else "plan", "set_by": "clinician" if n % 4 else NOT_STATED,
             "review_on": ("standing", NOT_STATED, "2026-11-25")[n % 3], "limit": limit,
             "reason": _text(size, f"why {n}"), "lifts_when": _text(size, f"lifts {n}"),
             **({"protects": _text(size, f"protects {n}"), "missing_report": NOT_STATED} if restriction else {}),
@@ -216,7 +218,7 @@ class _Import:
             }
             out = self.call("put_plan_items", self.last)
             assert [item["status"] for item in out["items"]] == ["created"] * len(self.last["items"])
-            assert not [w for w in out["warnings"] if w["code"] != "DUPLICATE_TEXT"], out["warnings"]
+            assert not [w for w in out["warnings"] if w["code"] not in EXPECTED_WARNINGS], out["warnings"]
             self.writes.append(out["write_id"])
             self.token = out["brief_token"]
             ids += [item["id"] for item in out["items"]]

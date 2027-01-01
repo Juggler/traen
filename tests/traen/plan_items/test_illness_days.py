@@ -20,7 +20,7 @@ from tests.traen.plan_items.examples import MINIMAL
 from tests.traen.plan_items.seed import digest, seed_item
 from tests.traen.wellness_fixtures import add_garmin_day
 from traen.analytics import plan_measures as pm
-from traen.analytics.wellness_view import get_wellness_view
+from traen.analytics.wellness_view import get_wellness_view, reference_days
 from traen.coach.items.checks import closing_order
 from traen.coach.items.write import PlanItemsRefused, put_items
 from traen.db.plan_item_models import PlanItem
@@ -28,6 +28,7 @@ from traen.db.session import get_engine, open_session, session_scope
 from traen.plan import items_read
 from traen.plan.items_read import (
     IllnessSpan,
+    explained_days,
     ill_days,
     illness_spans,
     illness_window,
@@ -191,6 +192,26 @@ def test_a_stored_episode_closed_before_its_onset_still_parses_and_is_read():
     assert span.counted(TODAY) == (_day(3), _day(3))
     assert _days(_day(10), TODAY) == {_day(3): "i_illbackw0001"}
     assert [s.id for s in _spans(start=_day(3), end=_day(3))] == ["i_illbackw0001"]
+
+
+# ── a condition that does not end ────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("condition", "explained", "nights"), [
+    ({"kind": "profile", "status": "standing", "profile_type": "limit", "title": "No training in hard frost",
+      "note": "My airways, every winter."}, 0, 28),
+    (_illness("active", _day(90)), 7, 0),
+    (_illness("active", _day(54)), 7, 1),
+    (_illness("active", _day(55)), 7, 0),
+], ids=["their-own-limit", "an-active-illness", "one-night-left-in-reach", "the-whole-reach-covered"])
+def test_a_lasting_condition_is_the_athletes_own_limit_and_no_illness(condition, explained, nights):
+    """E-S344: as an illness that never ends it would explain every empty day, and cover every night a reference may
+    reach back to. As a limit of theirs it takes nothing from either."""
+    _seed(i_illfact00001=MINIMAL["fact"], i_condition001=condition)
+    with open_session() as s:
+        assert len(explained_days(s, _day(6), TODAY, today=TODAY)) == explained
+    covered = _days(_day(90), TODAY)
+    assert len(reference_days(TODAY, 28, covered)[0]) == nights
 
 
 # ── the read-only role: left out, said, never failing ────────────────────────

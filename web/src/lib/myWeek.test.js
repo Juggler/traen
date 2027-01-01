@@ -1,10 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  BLANK, addEntry, changeEntry, entryParts, formOf, readForm, removeEntry, standing, timeChoices, undoEntryChange, weekBars,
-  weekText, whenText,
-} from "./myWeek.js";
+import { describe, expect, it } from "vitest";
+import { BLANK, entryParts, formOf, readForm, standing, timeChoices, weekBars, weekText, whenText } from "./myWeek.js";
 import { fullWeek } from "./fixtures/profile.js";
-import { json } from "./testing.js";
 
 const today = "2026-11-25";
 const week = fullWeek();
@@ -131,25 +127,5 @@ describe("what a form sends", () => {
     }
     // A trip under way, and one whose last day is today, are still ahead.
     expect(read("dates", { ...trip, starts_on: "2026-11-20", ends_on: today }).entry.ends_on).toBe(today);
-  });
-});
-
-describe("the writes of an entry", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("name the entry and the revision that was shown", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json(week)));
-    const { entry } = read("fixed", { ...formOf(track), minutes: "75" }, track);
-    await addEntry(entry);
-    await changeEntry(week.time, entry);
-    await removeEntry(track);
-    await removeEntry(track, false);
-    await undoEntryChange(week.time);
-    expect(fetch.mock.calls.map(([url, init]) => [init.method, url, JSON.parse(init.body)])).toEqual([
-      ["POST", "/api/schedule", entry],
-      ["PATCH", "/api/schedule/i_time", { revision: 2, entry }],
-      ["PATCH", "/api/schedule/i_track", { revision: 1, removed: true }],
-      ["PATCH", "/api/schedule/i_track", { revision: 1, removed: false }],
-      ["POST", "/api/schedule/i_time/undo", { revision: 2 }]]);
   });
 });

@@ -397,6 +397,39 @@ def _anchors(**kw):
     return out
 
 
+def test_what_the_athlete_types_about_themselves_moves_no_zone_and_no_mean():
+    """E-S348: a typed weight is one dated reading, shown while nothing newer was measured, and age and height are
+    read by no formula. Only a W/kg whose week has no weigh-in takes it, and says so (the test above)."""
+    import time_machine
+
+    from traen.analytics.weight_measures import print_body_weight
+    from traen.schemas.plan_items import BodyWeightMeasure
+    from traen.timezone import use_athlete_zone
+
+    today = date(2026, 4, 1)
+
+    def read():
+        with open_session() as session:
+            payload = _payload(session, today)
+            mean = print_body_weight(session, BodyWeightMeasure(measure="body_weight"), on=today)
+        return payload, (payload.zones, mean)
+
+    with use_athlete_zone("Europe/Copenhagen"), time_machine.travel(datetime(2026, 4, 1, 12, 0, tzinfo=UTC),
+                                                                     tick=False):
+        with open_session() as session:
+            _ftp_test_on_april_first(session)
+            seed_weights(session, {date(2026, 3, 29): 70.0, date(2026, 3, 30): 70.0})
+        before, measured = read()
+        with open_session() as session:
+            for name, value in (("weight_kg", 80), ("height_cm", 171), ("born_on", "1990-05-20")):
+                seed_item(session, f"i_{name.replace('_', ''):0<12}"[:14], _fact("2026-04-01", name, value))
+        after, measured_since = read()
+    assert (_rows(before)[0][1:], _rows(after)[0][1:]) == (
+        ("70.0", "kg", date(2026, 3, 30), False), ("80", "kg", today, True))
+    assert (before.you, after.you) == (None, "35 years, 171 cm")
+    assert measured_since == measured and _scale(after.zones, "bike", "power").per_kg.text == "4.07 W/kg"
+
+
 def _scale(scales, sport, metric):
     return next(z for z in scales if z.sport == sport and z.metric == metric)
 

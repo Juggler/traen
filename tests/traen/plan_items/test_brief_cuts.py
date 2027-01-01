@@ -352,7 +352,7 @@ def test_the_cut_index_keeps_the_newest_lines_that_fit_and_counts_the_rest(engin
     whole = _brief_on(engine, TODAY, stub=True)
     assert not whole.cut and all(item_id in whole.text for item_id in opened)
     given_back = set()
-    for size in range(whole.chars - 1, 800, -23):
+    for size in range(whole.chars - 1, 900, -23):  # below it nothing but the never-cut part is left to shorten
         brief = _brief_on(engine, TODAY, size, stub=True)
         if brief.over_budget:
             assert brief.cut == [FALLBACK] and brief.fixed_chars > size

@@ -22,7 +22,7 @@ pytestmark = pytest.mark.fail_closed  # reaches the server (fail-closed-tests; t
 BANNED = ("best", "right", "recommended", "recommend", "suits", "suit", "protects", "protect", "faster", "better",
           "lasts longer", "lasts", "grip", "risk", "wear", "unsuitable", "rotation", "rotate", "needs", "need")
 WEB = Path(__file__).resolve().parents[2] / "web" / "src" / "lib"
-SCREENS = (WEB / "components" / "ShoesCard.svelte", WEB / "components" / "ShoePick.svelte")
+SCREENS = (WEB / "components" / "Shoes.svelte", WEB / "components" / "ShoePick.svelte")
 SCRIPTS = (WEB / "shoes.svelte.js",)
 
 

@@ -113,13 +113,13 @@ def test_each_refusal_has_its_status_and_a_sentence_for_the_athlete(client, rowe
     (club,) = _add(client, CLUB)["fixed"]
     past = {**TRIP, "starts_on": "2026-10-03", "ends_on": "2026-10-04"}
     assert "Choose today or a later day" in _refused(client.post("/api/schedule", json=past), 422, "SCHEDULE_DAY_PAST")
-    _refused(client.post("/api/schedule", json={**CLUB, "weekday": None}), 422, "SCHEDULE_INVALID")
+    _refused(client.post("/api/schedule", json={**CLUB, "weekday": None}), 422, "ENTRY_INVALID")
     _refused(client.patch("/api/schedule/i_absent000001", json={"revision": 1, "removed": True}), 404,
-             "NO_SUCH_SCHEDULE")
-    _refused(client.post(f"/api/schedule/{club['id']}/undo", json={"revision": 1}), 409, "SCHEDULE_NOT_UNDONE")
+             "NO_SUCH_ENTRY")
+    _refused(client.post(f"/api/schedule/{club['id']}/undo", json={"revision": 1}), 409, "ENTRY_NOT_UNDONE")
     assert _change(client, club, {**CLUB, "minutes": 60}).status_code == 200
     assert "changed while you had it open" in _refused(
-        _change(client, club, {**CLUB, "minutes": 90}), 409, "SCHEDULE_CHANGED")
+        _change(client, club, {**CLUB, "minutes": 90}), 409, "ENTRY_CHANGED")
     with use_athlete(rower), open_session() as s:
         seed_item(s, "i_schedover001", {**MINIMAL["schedule"], "starts_on": "2026-10-03", "ends_on": "2026-10-04"})
     _refused(client.patch("/api/schedule/i_schedover001", json={"revision": 1, "removed": True}), 409,
@@ -164,7 +164,7 @@ def test_another_athletes_entry_is_not_found_and_not_touched(client, rower):
     for answer in (client.patch("/api/schedule/i_schedother01", json={"revision": 1, "entry": CLUB}),
                    client.patch("/api/schedule/i_schedother01", json={"revision": 1, "removed": True}),
                    client.post("/api/schedule/i_schedother01/undo", json={"revision": 1})):
-        _refused(answer, 404, "NO_SUCH_SCHEDULE")
+        _refused(answer, 404, "NO_SUCH_ENTRY")
     assert _add(client, CLUB)["fixed"][0]["id"] != "i_schedother01"
     with use_athlete(other), open_session() as s:
         assert s.execute(select(PlanItem.id, PlanItem.revision)).all() == [("i_schedother01", 1)]

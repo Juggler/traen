@@ -1,5 +1,9 @@
 """Memory (``GET /api/memory``, the owner's ask 12-25): everything the coaching Claudes keep about the athlete and
-read back, on one screen of the athlete's own.
+read back.
+
+The read holds all of it, for the search and for a link to an entry. The screen's overview lists the coach's own work
+and the athlete's words (``web/src/lib/memoryScreen.js``): what the athlete has on their Profile, and a rule, which the
+Plan lists, have no card there (the owner, 2026-12-30).
 
 **What it holds**, one :class:`~traen.schemas.memory.MemoryEntry` each:
 
@@ -54,6 +58,7 @@ from traen.pages.dashboard.item_measures import Thresholds, a_day, hours_range, 
 from traen.plan.dates import WEEKDAY_CODES, WEEKDAY_INDEX, WEEKDAY_NAMES, monday_of, week_monday
 from traen.plan.items_read import RevisionRow, StoredItem, every_item, goal_stamps, latest_stamps, recent_revisions
 from traen.plan.my_week import time_text, week_text
+from traen.plan.profile_own import says_only_a_value
 from traen.schemas.key_part import KeyPartFacts
 from traen.schemas.memory import (
     MemoryAnswer,
@@ -87,6 +92,7 @@ class Shape(NamedTuple):
 SHAPES: dict[str, Shape] = {
     "goal": Shape("title", "target", "on"),
     "schedule": Shape("title", "note", "starts_on", "ends_on"),
+    "profile": Shape("title", "note"),
     "rule": Shape("title", "limit"),
     "episode": Shape("site", "current_state", "onset", "closed_on", newest_first=True),
     "hypothesis": Shape("claim", "outcome", "check_on"),
@@ -100,7 +106,6 @@ SHAPES: dict[str, Shape] = {
     # Retired (D260): its rows are history.
     "gate": Shape("title", "check"),
 }
-
 
 
 def _capital(text: str) -> str:
@@ -120,8 +125,8 @@ FIELD_LABELS = {
     "after_the_fact": "Written afterwards",
     "hypotheses": "Tests", "facts": "What you said", "lessons": "Learned", "deviations": "Went otherwise",
     "next": "Next time", "next_note": "How", "goal_type": "Type", "supports": "Your coach builds",
-    "day_minutes": "At most", "minutes": "Time", "coached": "With a coach",
-    "card": "Your coach's page about you", "sports_closed": "Can't train",
+    "day_minutes": "At most", "minutes": "Time", "coached": "With a coach", "sports_closed": "Can't train",
+    "card": "Your coach's page about you", "profile_type": "Type",
 }
 #: Fields never listed by name: the envelope, and what the entry carries in a place of its own.
 QUIET_FIELDS = frozenset({"id", "kind", "measures", "activity_key"})
@@ -138,6 +143,9 @@ VALUE_WORDS: dict[str, Mapping[str, str]] = {
 #: The profile values a fact declares, in words.
 DECLARED = {"descriptor": ("Who you are", ""), "born_on": ("Born", ""), "height_cm": ("Height", " cm"),
             "weight_kg": ("Weight", " kg"), "resting_hr": ("Resting HR", " bpm"), "hrv_ms": ("HRV", " ms")}
+#: The kind of an entry whose fact states a value the Profile shows and nothing else
+#: (``profile_own.says_only_a_value``): a figure, apart from what the athlete told their coach.
+STATED_VALUE = "stated_value"
 #: The statuses that go without saying while an item counts.
 PLAIN_STATUSES = frozenset({"set", "planned", "in_force", "standing", "open", "written"})
 ANSWERED_WITH = {"scale_0_10": "0 to 10", "bool": "Yes or no", "text": "Your words"}
@@ -287,8 +295,8 @@ def _in_use(item: StoredItem, today: dt.date) -> bool:
 
 def _state(item: StoredItem, in_use: bool, today: dt.date) -> str | None:
     """The one word that tells the entry apart: a week's role, an event's priority or an ongoing goal's type, a fixed
-    session's weekday, the phase that runs now, who said what the athlete did not, an episode's state, and why an
-    entry no longer counts."""
+    session's weekday, whether an entry of theirs is a limit, a preference or equipment, the phase that runs now, who
+    said what the athlete did not, an episode's state, and why an entry no longer counts."""
     if item.status in PLAIN_STATUSES:
         if item.kind == "week":
             return _capital(str(item.content.get("role") or "")) or None
@@ -299,6 +307,8 @@ def _state(item: StoredItem, in_use: bool, today: dt.date) -> str | None:
             return f"Priority {priority}" if priority else _capital(str(item.content.get("goal_type") or "")) or None
         if item.kind == "schedule" and (weekday := item.content.get("weekday")) in WEEKDAY_CODES:
             return f"Every {WEEKDAY_NAMES[WEEKDAY_INDEX[weekday]]}"
+        if item.kind == "profile":
+            return _capital(str(item.content.get("profile_type") or "")) or None
         if item.kind == "phase":
             return "Now" if (a_day(item.content.get("starts_on")) or dt.date.max) <= today else None
         if item.kind == "fact" and item.content.get("said_by") != "athlete":
@@ -332,6 +342,8 @@ def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thre
         used.add("goal_type")
     if item.kind == "schedule":  # what it states says its type; its weekday is its state
         used |= {"schedule_type", "weekday"}
+    if item.kind == "profile" and in_use:  # its type is its state while it counts
+        used.add("profile_type")
     if item.kind == "review" and not _ITEM_ID.fullmatch(str(content.get("about"))):
         used.add("about")
     judged = (stamp or {}).get("assessment") if item.kind == "assessment" else None
@@ -347,7 +359,7 @@ def _entry(item: StoredItem, words: _Words, stamp: dict | None, thresholds: Thre
         fields["mentions"] = MemoryField(label="Mentions", items=mentions)
     refs = [m for m in content.get("measures") or [] if isinstance(m, dict)]
     return MemoryEntry(
-        id=item.id, kind=item.kind,
+        id=item.id, kind=STATED_VALUE if item.kind == "fact" and says_only_a_value(content) else item.kind,
         title=_capital(words.prose(str(title))) if title else words.handles[item.id],
         body=words.prose(str(body)) if body else None,
         state=_state(item, in_use, words.today), in_use=in_use, on=on, until=until, fields=list(fields.values()),
@@ -386,7 +398,8 @@ def _ids(content: dict) -> list[str]:
 def _listed(entries: list[MemoryEntry]) -> list[MemoryEntry]:
     """The entries as the screen lists them: a kind's in SHAPES' order; in it what still counts by its day (the
     kind's own direction, an undated one last), then the rest, the latest changed first."""
-    kinds = {kind: n for n, kind in enumerate([*SHAPES, "second_opinion", "wake_up", "check_in", "conversation"])}
+    kinds = {kind: n for n, kind in enumerate(
+        [*SHAPES, STATED_VALUE, "second_opinion", "wake_up", "check_in", "conversation"])}
 
     def key(entry: MemoryEntry) -> tuple:
         shape = SHAPES.get(entry.kind, Shape(newest_first=entry.kind != "wake_up"))

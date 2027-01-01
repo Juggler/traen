@@ -72,8 +72,8 @@ sessions and races; tested and not shown to work; untested; where the evidence s
 
 - **Moderate.** Athletes who feel their coach explains, listens and offers choice train more for their own reasons
   (correlation 0.39 with autonomous motivation) and report a little less burnout (-0.27) and better performance
-  (0.21), over 131 samples and 38,844 athletes; three quarters of the studies are cross-sectional (Mossman 2022,
-  DOI 10.1080/1750984X.2022.2031252).
+  (0.21), over 131 samples and 38,844 athletes and exercisers; three quarters of the studies are cross-sectional
+  (Mossman 2022, DOI 10.1080/1750984X.2022.2031252).
 - **Moderate.** Programmes built on this style change behaviour a little: d 0.23, at least 0.15 after correction for
   bias, over 65 trials in health settings, not in sport (Sheeran 2020, PMID 32437175).
 - **Weak.** A plan with built-in choice and a rigid one were followed equally well by 30 sedentary adults (15 in each,

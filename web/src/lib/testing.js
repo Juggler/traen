@@ -52,3 +52,27 @@ export function memoryStorage() {
     keys: () => [...values.keys()],
   };
 }
+
+// A mounted screen read and used as its reader does. `el` is the screen, or the card the test is about.
+
+/** An element's words, one space between two. */
+export const words = (el) => el.textContent.replace(/\s+/g, " ").trim();
+export const all = (el, selector) => [...el.querySelectorAll(selector)];
+/** The button of this name, and the control whose label starts with these words. */
+export const button = (el, name) => all(el, "button").find((b) => (b.getAttribute("aria-label") ?? words(b)) === name);
+export const field = (el, label) => all(el, "label").find((l) => words(l).startsWith(label))?.control;
+/** What is to be put right, as it is said. */
+export const alerts = (el) => all(el, '[role="alert"]').map(words);
+
+export const press = (el) => { el.click(); flushSync(); };
+export function type(input, value) {
+  input.value = value;
+  input.dispatchEvent(new Event(input.matches("select") ? "change" : "input", { bubbles: true }));
+  flushSync();
+}
+
+/** With `fetch` a mock: have its next request answered so, and what every request so far sent. */
+export const answer = (data, status) => fetch.mockImplementationOnce(async () => json(data, status));
+export const sent = () => fetch.mock.calls.map(([url, init]) => [init.method, url, JSON.parse(init.body)]);
+/** Until the write pressed is answered and what it changed is drawn. */
+export const settled = (check) => vi.waitFor(() => { flushSync(); check(); });

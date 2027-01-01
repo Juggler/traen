@@ -2,41 +2,39 @@
   // Profile's My week: what the athlete can do when, which they change here and a coach writes only as they said it
   // (`MyWeek`, traen/pages/dashboard/schedule.py). The most each weekday holds, drawn as seven bars with the fixed
   // sessions filling them from below; those sessions, a row each; and what lies ahead, trips and closures. The bars'
-  // form opens from Edit and an entry's from its row, in place (editInPlace.svelte.js), each with who changed it last
-  // and a way to take that back. An entry taken out folds under the card with its way back. What a form asks and sends
+  // form opens from Edit and an entry's from its row, in place, each with who changed it last and a way to take that
+  // back; an entry taken out folds under the card with its way back (ownEntries.svelte.js). What a form asks and sends
   // is myWeek.js's; what it all means for a planned day is said on the Calendar.
   import Button from "./Button.svelte";
-  import Fold from "./Fold.svelte";
-  import Parts from "./Parts.svelte";
-  import SectionHeader from "./SectionHeader.svelte";
+  import OpenRow from "./OpenRow.svelte";
+  import ProfileCard from "./ProfileCard.svelte";
   import Choice from "./edit/Choice.svelte";
   import EditError from "./edit/EditError.svelte";
   import EditForm from "./edit/EditForm.svelte";
+  import Field from "./edit/Field.svelte";
   import LastChange from "./edit/LastChange.svelte";
-  import { spanLabel } from "../dates.js";
+  import Removed from "./edit/Removed.svelte";
   import { timeParts, timeText } from "../durations.js";
-  import { editInPlace } from "../editInPlace.svelte.js";
   import {
-    BLANK, LIES, SPORTS, WEEKDAYS, addEntry, changeEntry, entryParts, formOf, readForm, removeEntry, standing, timeChoices,
-    undoEntryChange, weekBars, weekText, whenText,
+    BLANK, LIES, SPORTS, WEEKDAYS, entryParts, formOf, readForm, standing, timeChoices, weekBars, weekText, whenText,
   } from "../myWeek.js";
+  import { ownEntries } from "../ownEntries.svelte.js";
   import { count, unbroken } from "../words.js";
 
   /** The Profile's payload (`ProfilePayload`), whose `my_week` this is; a write answers with that part as it then stands. */
   let { profile } = $props();
   const uid = $props.id();
-  const edit = editInPlace(uid, () => profile.my_week);
+  // The form that is open: the time per day's ("time", which stands once at most), a new entry's by its type ("fixed",
+  // "dates"), or an entry's by its id.
+  const own = ownEntries(uid, () => profile.my_week, {
+    route: "/api/schedule", standing, removed: (week) => week.removed, adds: Object.keys(BLANK),
+    formName: (entry) => (entry.schedule_type === "time" ? "time" : entry.id),
+  });
+  const { edit } = own;
   const { view, idOf } = edit;
   const week = $derived(edit.shown);
   const bars = $derived(weekBars(week));
-  let removedOpen = $state(false);
-
-  // The form that is open: the time per day's ("time", which stands once at most), a new entry's by its type ("fixed",
-  // "dates"), or an entry's by its id.
-  const formOfEntry = (entry) => (entry.schedule_type === "time" ? "time" : entry.id);
-  const editing = $derived(standing(week).find((e) => formOfEntry(e) === view.open) ?? null);
-  // The entry whose form was open is gone: the coach took it out meanwhile, and its row went with the page read again.
-  const lost = $derived(view.open != null && !editing && !(view.open in BLANK));
+  const editing = $derived(own.editing);
   const type = $derived(editing?.schedule_type ?? view.open);
   const values = $derived.by(() => {
     const base = editing ? formOf(editing) : BLANK[type];
@@ -50,81 +48,17 @@
     view.draft.minutes = { ...view.draft.minutes, ...Object.fromEntries(WORKDAYS.map((day) => [day, values.minutes.mon])) };
   }
 
-  async function openNew(name) {
-    edit.toggle(name);
-    if (view.open) await edit.focus("title");
-  }
-  /** Go to an entry where a write left it: what opens its form, or its way back among the ones taken out. */
-  function goTo(entry) {
-    const gone = week.removed.some((e) => e.id === entry.id);
-    if (gone) removedOpen = true;
-    return edit.focus(gone ? `back-${entry.id}` : `by-${formOfEntry(entry)}`);
-  }
-
-  async function submit(event) {
-    event.preventDefault();
-    const was = editing;
-    const read = readForm(type, values, { was, today: profile.today });
-    if (read.error) {
-      edit.fault(read.field, read.error);
-      return;
-    }
-    if (read.removed) {
-      await remove("save", was);
-      return;
-    }
-    const before = new Set(standing(week).map((e) => e.id));
-    if (!read.same && !(await edit.write("save", () => (was ? changeEntry(was, read.entry) : addEntry(read.entry))))) return;
-    view.open = null;
-    // The entry added, or the one that already said the same and was answered instead.
-    const now = standing(week);
-    const at = was ?? now.find((e) => !before.has(e.id))
-      ?? now.find((e) => e.schedule_type === read.entry.schedule_type && e.title === read.entry.title);
-    if (at) goTo(at);
-  }
-  async function change(at, entry, send) {
-    if (await edit.write(at, send)) goTo(entry);
-  }
-  /** Take the entry of the open form out of the week, its form closed with it. */
-  async function remove(at, was) {
-    if (!(await edit.write(at, () => removeEntry(was)))) return;
-    view.open = null;
-    goTo(was);
-  }
+  /** What an entry taken out said, in a line. */
+  const saidOf = (e) => (e.schedule_type === "time" ? weekText(e.day_minutes)
+    : e.schedule_type === "fixed" ? `${WEEKDAYS.find((d) => d.id === e.weekday).label}, ${timeText(e.minutes)}` : whenText(e, profile.today));
 </script>
 
 {#snippet lastChange(entry, of)}
-  {#if entry.touched}
-    <LastChange touched={entry.touched} {of} today={profile.today} {edit}
-                onundo={() => change("undo", entry, () => undoEntryChange(entry))} />
-  {/if}
+  {#if entry.touched}<LastChange touched={entry.touched} {of} today={profile.today} {edit} onundo={() => own.undo(entry)} />{/if}
 {/snippet}
 
-{#snippet noteField()}
-  <div class="field">
-    <label class="flabel" for={idOf("note")}>Note <small>optional</small></label>
-    <textarea id={idOf("note")} rows="2" maxlength="300"
-              bind:value={() => values.note, (text) => (view.draft.note = text)}></textarea>
-  </div>
-{/snippet}
-
-{#snippet textField(name, label, length, help = null)}
-  <div class="field">
-    <label class="flabel" for={idOf(name)}>{label}</label>
-    <input id={idOf(name)} type="text" maxlength={length} autocomplete="off" {...edit.marks(name)}
-           bind:value={() => values[name], (text) => (view.draft[name] = text)} />
-    {#if help}<span class="help">{help}</span>{/if}
-    <EditError {edit} at={name} />
-  </div>
-{/snippet}
-
-{#snippet dayField(name, label, min)}
-  <div class="field">
-    <label class="flabel" for={idOf(name)}>{label}</label>
-    <input id={idOf(name)} type="date" {min} {...edit.marks(name)}
-           bind:value={() => values[name], (iso) => (view.draft[name] = iso)} />
-    <EditError {edit} at={name} />
-  </div>
+{#snippet field(name, label, more = {})}
+  <Field {edit} {name} {label} {...more} bind:value={() => values[name], (said) => (view.draft[name] = said)} />
 {/snippet}
 
 {#snippet choiceField(name, label, options)}
@@ -163,15 +97,10 @@
 {/snippet}
 
 {#snippet fixedFields()}
-  {@render textField("title", "Name", 120)}
+  {@render field("title", "Name", { maxlength: 120 })}
   {@render choiceField("weekday", "Day", WEEKDAYS)}
   {@render choiceField("sport", "Sport", SPORTS)}
-  <div class="field">
-    <label class="flabel" for={idOf("minutes")}>How long, in minutes</label>
-    <input id={idOf("minutes")} class="short" type="text" inputmode="numeric" autocomplete="off" maxlength="4" {...edit.marks("minutes")}
-           bind:value={() => values.minutes, (text) => (view.draft.minutes = text)} />
-    <EditError {edit} at="minutes" />
-  </div>
+  {@render field("minutes", "How long, in minutes", { inputmode: "numeric", maxlength: 4, short: true })}
   <label class="check">
     <input type="checkbox" bind:checked={() => values.coached, (on) => (view.draft.coached = on)} />
     <span>With a coach, who sets the work</span>
@@ -180,15 +109,15 @@
 
 {#snippet datesFields()}
   {@const stated = editing?.minutes ?? null}
-  {@render textField("title", "Name", 120)}
+  {@render field("title", "Name", { maxlength: 120 })}
   {@render choiceField("lies", "When", LIES)}
   {#if values.lies === "words"}
-    {@render textField("when", "Roughly when", 120, "It counts on no day until you set the dates.")}
+    {@render field("when", "Roughly when", { maxlength: 120, help: "It counts on no day until you set the dates." })}
   {:else}
     <div class="pair">
-      {@render dayField("starts_on", "First day")}
+      {@render field("starts_on", "First day", { type: "date" })}
       {#if values.lies === "days"}
-        {@render dayField("ends_on", "Last day", values.starts_on > profile.today ? values.starts_on : profile.today)}
+        {@render field("ends_on", "Last day", { type: "date", min: values.starts_on > profile.today ? values.starts_on : profile.today })}
       {/if}
     </div>
   {/if}
@@ -209,40 +138,27 @@
   </div>
 {/snippet}
 
-{#snippet entryForm(label, takeaway = "Remove")}
+{#snippet entryForm(label)}
   {@const was = editing}
-  <EditForm {edit} {label} save={was || type === "time" ? "Save" : "Add"} onsave={submit}
-            takeaway={was ? { label: takeaway, act: () => remove("remove", was) } : null}
+  <EditForm {edit} {label} save={was || type === "time" ? "Save" : "Add"}
+            onsave={(event) => own.submit(event, readForm(type, values, { was, today: profile.today }))}
+            takeaway={was ? { label: "Remove", act: () => own.takeOut("remove", was) } : null}
             foot={was ? "Planned sessions stay as they are. Your coach sees the change when it next plans."
               : "Your coach sees it when it next plans."}>
     {#if type === "time"}{@render timeFields()}{:else if type === "fixed"}{@render fixedFields()}{:else}{@render datesFields()}{/if}
-    {@render noteField()}
+    {@render field("note", "Note", { type: "note", optional: true, maxlength: 300 })}
   </EditForm>
 {/snippet}
 
-<!-- An entry's row, the whole of it one control that opens its form: when it is, its name, and what there is to know. -->
+<!-- An entry's row: when it is, its name, and what there is to know. -->
 {#snippet entryRow(e)}
-  {@const open = view.open === e.id}
   {@const weekday = WEEKDAYS.find((d) => d.id === e.weekday)}
-  {@const parts = entryParts(e)}
-  <li>
-    <button type="button" class="row" id={idOf(`by-${e.id}`)} aria-expanded={open} aria-controls={idOf(`open-${e.id}`)}
-            onclick={() => edit.toggle(e.id)}>
-      <span class="when tnum">{#if weekday}<span aria-hidden="true">{weekday.label}</span><span class="sr">{weekday.name}</span>{:else}{whenText(e, profile.today)}{/if}</span>
-      <span class="what">
-        <span class="name">{e.title}{#if weekday}<span class="tnum">{unbroken(`, ${timeText(e.minutes)}`)}</span>{/if}</span>
-        {#if parts.length}<span class="sub tnum"><Parts {parts} /></span>{/if}
-        {#if e.note}<span class="sub clamp">{e.note}</span>{/if}
-      </span>
-      <svg class="chev" class:up={open} viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-    </button>
-    {#if open}
-      <div class="opened" id={idOf(`open-${e.id}`)}>
-        {@render lastChange(e, e.title)}
-        {@render entryForm(`Change ${e.title}`)}
-      </div>
-    {/if}
-  </li>
+  <OpenRow id={idOf(`by-${e.id}`)} controls={idOf(`open-${e.id}`)} open={view.open === e.id} ontoggle={() => edit.toggle(e.id)}
+           when={weekday?.label ?? whenText(e, profile.today)} whenSaid={weekday?.name}
+           name={weekday ? unbroken(`${e.title}, ${timeText(e.minutes)}`) : e.title} parts={entryParts(e)} note={e.note}>
+    {@render lastChange(e, e.title)}
+    {@render entryForm(`Change ${e.title}`)}
+  </OpenRow>
 {/snippet}
 
 <!-- One kind of entry: its name with Add beside it, its rows, or what goes here while there are none. -->
@@ -251,7 +167,7 @@
     <div class="head">
       <h3 class="title" id={idOf(`${name}-title`)}>{#if name === "fixed" && week.time}<span class="swatch" aria-hidden="true"></span>{/if}{title}</h3>
       <Button id={idOf(`by-${name}`)} variant="quiet" chevron={false} aria-label={add} aria-expanded={view.open === name}
-              onclick={() => openNew(name)}>Add</Button>
+              onclick={() => own.openNew(name, "title")}>Add</Button>
     </div>
     {#if view.open === name}<div class="opened">{@render entryForm(add)}</div>{/if}
     {#if entries.length}
@@ -262,14 +178,13 @@
   </div>
 {/snippet}
 
-<section class="card" aria-labelledby={idOf("name")}>
-  <div class="head">
-    <SectionHeader title="My week" id={idOf("name")} />
+<ProfileCard title="My week" id={idOf("name")}>
+  {#snippet beside()}
     {#if week.time}
       <Button id={idOf("by-time")} variant="quiet" chevron={false} aria-label="Edit your time per day" aria-expanded={view.open === "time"}
               onclick={() => edit.toggle("time")}>Edit</Button>
     {/if}
-  </div>
+  {/snippet}
 
   {#if view.open === "time"}
     <div class="opened">
@@ -298,46 +213,18 @@
                      "A club night or a class that is on the same day every week.")}
   {@render entryList("dates", "Coming up", "Add a trip or a closure", week.dates, "Trips, holidays, and days a pool or a gym is closed.")}
 
-  {#if lost}<p class="hint gap" role="status">What you had open is no longer in your week.</p>{/if}
+  {#if own.lost}<p class="hint gap" role="status">What you had open is no longer in your week.</p>{/if}
   {#if week.unreadable}
     <p class="hint gap">{count(week.unreadable, "entry", "entries")} could not be read and {week.unreadable === 1 ? "is" : "are"} left out.</p>
   {/if}
 
-  {#if week.removed.length}
-    <div class="removed">
-      <Fold open={removedOpen} controls={idOf("removed")} ontoggle={() => (removedOpen = !removedOpen)}>
-        Removed ({week.removed.length})
-      </Fold>
-      <ul class="rows" id={idOf("removed")} hidden={!removedOpen} aria-label="Removed">
-        {#each week.removed as e (e.id)}
-          {@const name = e.title ?? "Time per day"}
-          {@const said = e.schedule_type === "time" ? weekText(e.day_minutes)
-            : e.schedule_type === "fixed" ? `${WEEKDAYS.find((d) => d.id === e.weekday).label}, ${timeText(e.minutes)}` : whenText(e, profile.today)}
-          <li>
-            <div class="gone">
-              <div class="what">
-                <span class="name">{name}</span>
-                <span class="sub tnum">{said}</span>
-                <span class="sub tnum">Removed {spanLabel(e.removed_on, e.removed_on, profile.today)}, {e.by}</span>
-              </div>
-              <Button id={idOf(`back-${e.id}`)} variant="quiet" chevron={false} busy={view.busy === e.id} aria-label="Bring back {name}"
-                      onclick={() => change(e.id, e, () => removeEntry(e, false))}>Bring back</Button>
-            </div>
-            <EditError {edit} at={e.id} />
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
-</section>
+  <Removed {own} today={profile.today} nameOf={(e) => e.title ?? "Time per day"} {saidOf} />
+</ProfileCard>
 
 <style>
-  .card { padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; }
-  .card > .head { margin-top: calc(-1 * var(--space-2)); }
   .title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font: 600 var(--fs-ui)/1.3 var(--font-ui); color: var(--ink-0); }
-  .hint { margin: 0; font: 500 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
-  .hint + :global(.btn), .gap { margin-top: var(--space-3); }
+  .hint + :global(.btn) { margin-top: var(--space-3); }
 
   /* The week as seven bars on one floor, each as tall as the day's time, its fixed sessions filling it from below. A
      day not stated has a dash and no bar; one with no time keeps the floor's line. */
@@ -358,22 +245,6 @@
   .note { margin: var(--space-3) 0 0; font: 400 var(--fs-small)/1.5 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
 
   .group { margin-top: var(--space-3); }
-  .rows { list-style: none; margin: 0; padding: 0; }
-  .rows[hidden] { display: none; }
-  .rows > li { min-width: 0; border-top: 1px solid var(--divider); }
-  /* A row: when it is in a column of its own, so the days stand under one another; then what it is. */
-  .row { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 56px; padding: var(--space-2) 0;
-         border: none; background: none; color: inherit; text-align: left; cursor: pointer; }
-  .row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tag); }
-  .when { flex: 0 0 72px; font: 600 var(--fs-meta)/1.35 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
-  .what { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .name { font: 600 var(--fs-ui)/1.35 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
-  .sub { font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
-  /* A long note says its first lines; its field says it all. */
-  .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-  .chev { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round;
-          stroke-linejoin: round; transition: transform var(--dur-1) var(--ease); }
-  .chev.up { transform: rotate(180deg); }
   .opened { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 0 var(--space-3); }
 
   /* The time per day's form: the working week down one column, the weekend down the other; one column where a phone is
@@ -388,17 +259,6 @@
     .days { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); }
     .same { grid-column: auto; grid-row: auto; }
   }
-  .short { max-width: 120px; }
   .check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font: 500 var(--fs-small) var(--font-ui); color: var(--ink-1); cursor: pointer; }
   .check input { flex: 0 0 auto; width: 20px; height: 20px; margin: 0; accent-color: var(--accent-text); }
-
-  .removed { margin-top: var(--space-3); }
-  .gone { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; }
-  .gone > :global(.btn) { flex: 0 0 auto; white-space: nowrap; }
-  .gone .name { color: var(--ink-1); }
-
-  /* Under a pointer alone: a tap leaves its hover behind on a phone. */
-  @media (hover: hover) and (pointer: fine) {
-    .row:hover .name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  }
 </style>

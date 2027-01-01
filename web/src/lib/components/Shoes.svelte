@@ -1,19 +1,20 @@
 <script>
-  // Profile's Shoes card (WP45 PR 2): the athlete's running shoes, each with its distance in whole km, its runs
-  // and its warning sentence as the server gives it; the retired ones apart, folded. Add a shoe; a shoe's row opens
-  // its edit, which also marks the first choice of its type and retires it; bring one back. No shoe is ever deleted. Below the list, the
+  // The athlete's running shoes, a row of Profile's Equipment that opens in place to all there is to do with them. Shut,
+  // it names the shoes in use and says a warning as the server gives it. Open: each shoe with its distance in whole km
+  // and its runs; the retired ones apart, folded. Add a shoe; a shoe's row opens its edit, which also marks the first
+  // choice of its type and retires it; bring one back. No shoe is ever deleted. Below the list, the
   // kilometres in runs with no shoe, with those runs one tap away (read on demand) and a shoe to put on each,
   // and the self-reports that may count a run twice. Changes show at once and are taken back on a refusal;
   // after each one the list is read again and the pages refresh (shoes.svelte.js). Under the shoes, "Which shoe
   // for which run" (WP46 PR 2): every kind of run with the shoe traen uses, as the server computes it, and a
   // control per row to set another active shoe or go back to traen's order; after a shoe is added or retired,
-  // the rows whose shoe changed are marked until the card is read again. A row says its kind and shoe, and
+  // the rows whose shoe changed are marked until the shoes are read again. A row says its kind and shoe, and
   // opens to its control: eleven open selects took 1,500 px of the phone's Profile and nine said "traen's
   // order" (the design critic of 2026-12-03; DESIGN.md principle 6).
   import Button from "./Button.svelte";
   import Fold from "./Fold.svelte";
   import LoadError from "./LoadError.svelte";
-  import SectionHeader from "./SectionHeader.svelte";
+  import OpenRow from "./OpenRow.svelte";
   import ShoeWarning from "./ShoeWarning.svelte";
   import { openActivity } from "../activityNav.svelte.js";
   import { fmtDate } from "../dates.js";
@@ -24,10 +25,12 @@
     shoeBody, shoeWrites, splitShoes, tableWithPin, typeLabel, wholeKm,
   } from "../shoes.svelte.js";
 
+  /** `card`: the shoes as the snapshot has them (`ShoesCard`, traen/schemas/shoes.py); null where it has none. */
   let { card = null } = $props();
   const uid = $props.id();
+  let open = $state(false);
 
-  // The list as shown: the snapshot's, or what this card has read or changed since (until a new snapshot).
+  // The list as shown: the snapshot's, or what was read or changed here since (until a new snapshot).
   let local = $state(null);
   let lastCard = null;
   $effect.pre(() => {
@@ -36,6 +39,7 @@
   const list = $derived(local ?? card);
   const types = $derived(card?.types ?? []);
   const groups = $derived(splitShoes(list?.shoes));
+  const warned = $derived(groups.active.filter((s) => s.warning));
   const wordOf = $derived(Object.fromEntries(types.map((t) => [t.shoe_type, t.word])));
 
   let retiredOpen = $state(false);
@@ -79,7 +83,7 @@
   }
 
   // "Which shoe for which run": the rows whose shoe an add or a retirement changed, kind -> mark. Kept while
-  // this card stays mounted: the snapshot's refetch after a write does not read the change again.
+  // the shoes stay mounted: the snapshot's refetch after a write does not read the change again.
   let changed = $state({});
   // The one row whose control is open, by its kind.
   let editing = $state(null);
@@ -90,13 +94,13 @@
     document.getElementById(`${uid}-k-${kind}`)?.focus();
   }
   const table = $derived(list?.table ?? []);
-  // When the athlete set every kind that can be set, the card says so once and the rows carry no mark: ten
+  // When the athlete set every kind that can be set, that is said once and the rows carry no mark: ten
   // "Set by you" in a column said one thing ten times (read back on production, 12-03). Otherwise a set
   // row is marked, and its shoe stands out in weight among traen's.
   const allSet = $derived(table.some((r) => r.kind !== "test") && table.every((r) => r.kind === "test" || r.set_by_you));
   // The table folds (DESIGN.md, principle 6: a long list folds): eleven rows always open were more than half the
   // phone's Profile (the critic of round 25). It opens by itself while a row carries news, a retirement's note
-  // or a change this card made, and the athlete's own press wins from then on.
+  // or a change made here, and the athlete's own press wins from then on.
   let kindsPressed = $state(null);
   const kindsNews = $derived(table.some((r) => r.retired_note || changed[r.kind]));
   const kindsOpen = $derived(kindsPressed ?? kindsNews);
@@ -176,12 +180,16 @@
   const runOptions = $derived(runs?.options ?? []);
 </script>
 
-<!-- A card carries its own title, as every card's heading sits inside it (DESIGN.md, principle 5). -->
-<section class="card" aria-labelledby="{uid}-cap">
-  <SectionHeader title="Shoes" id="{uid}-cap" />
-  {#if !list}
-    <p class="quiet">Your shoes could not be read with this page. Pull to refresh.</p>
-  {:else}
+{#if !list}
+  <li class="unread"><p class="quiet">Your shoes could not be read with this page. Pull to refresh.</p></li>
+{:else}
+  <!-- Kept alive while shut, so what a write changed stays marked, and a run list once read is not read again. -->
+  <OpenRow id="{uid}-by" controls="{uid}-all" {open} ontoggle={() => (open = !open)} name="Shoes" kept
+           note={groups.active.map((s) => s.name).join(", ") || "None yet"}>
+    {#snippet shut()}
+      {#if warned.length}<div class="warned">{#each warned as s (s.id)}<ShoeWarning warning={s.warning} />{/each}</div>{/if}
+    {/snippet}
+    <div class="all">
     {#if groups.active.length === 0}
       <p class="quiet">No shoes yet. Add the shoes you run in; a run's distance counts on its shoe from the day you add it.</p>
     {/if}
@@ -355,8 +363,9 @@
         </p>
       {/if}
     </div>
-  {/if}
-</section>
+    </div>
+  </OpenRow>
+{/if}
 
 {#snippet shoeForm(id = undefined)}
   <form class="form" {id} onsubmit={submit} aria-label={form?.mode === "edit" ? "Edit the shoe" : "Add a shoe"} novalidate>
@@ -410,9 +419,9 @@
 {/snippet}
 
 <style>
-  .card { padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; gap: var(--space-4);
-          container-type: inline-size; }
-  .card > :global(.sh) { margin-bottom: calc(-1 * var(--space-1)); }
+  .all { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding-top: var(--space-1); container-type: inline-size; }
+  .warned { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-3); }
+  .unread { padding: var(--space-3) 0; border-top: 1px solid var(--divider); }
   .quiet { margin: 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
   .shoes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   .shoes[hidden] { display: none; }
@@ -459,7 +468,7 @@
   select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .pick select { flex: 1; width: auto; }
   .run { min-width: 0; }
-  /* Wide: a run and its shoe control on one line, by the card's own width: a desktop's card is half the page. */
+  /* Wide: a run and its shoe control on one line, by the list's own width: a desktop's card is half the page. */
   @container (min-width: 600px) {
     .run { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); align-items: center; column-gap: var(--space-4); }
     .run .err { grid-column: 1 / -1; }
@@ -478,7 +487,7 @@
   .doubles { color: var(--ink-2); }
   /* Which shoe for which run: a row per kind; on a phone the control under the kind, wide beside it. */
   .ktable { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--divider); padding-top: var(--space-3); min-width: 0; }
-  /* The card's three folds share one look, the small type in ink (Fold.svelte). */
+  /* The three folds here share one look, the small type in ink (Fold.svelte). */
   .ktitle { margin: 0; font: inherit; }
   .khelp { margin: 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
   .kinds[hidden] { display: none; }

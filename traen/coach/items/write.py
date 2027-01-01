@@ -20,8 +20,8 @@ run in this order:
    revisions counted, ``read.revision_count``, then their input mark,
    ``traen.interactions.input_log.input_mark``, a moved one raised as ``input_log.InputMoved`` with
    the new input and the marks read here); per item, its id and token (``STALE_ITEM``,
-   ``UNKNOWN_ID``), its refs (``checks.refs_exist``), its episode's fact and a schedule written as a rule or
-   a fact (``checks.schedule_elsewhere``), then against its stored content ``SEALED``, ``VERDICT_REWRITTEN``
+   ``UNKNOWN_ID``), its refs (``checks.refs_exist``), its episode's fact and what belongs to another kind
+   (``checks.wrong_kind``), then against its stored content ``SEALED``, ``VERDICT_REWRITTEN``
    and the frozen-past guard (``frozen.refusal``, ``FROZEN_PAST``); over the state after the whole call, one
    week item per ISO week (``STALE_ITEM``) and no two set phases sharing a day (``PHASE_OVERLAP``); the
    ``confirm`` ids and the ids the reason names (``UNKNOWN_ID``).
@@ -182,8 +182,7 @@ REPAIRS: dict[str, str] = {
     "FROZEN_PAST": "",
     "TEXT_CAP": "Shorten the text to its cap.",
     "UNDO_CHAIN": "Restore the items one at a time to the revision you want instead.",
-    "SCHEDULE_ELSEWHERE": "Write it as a schedule item: time (the most each weekday holds), fixed (a session tied to a "
-                          "weekday) or dates (a trip, a closure).",
+    "WRONG_KIND": "",
 }
 
 
@@ -682,7 +681,8 @@ def _warnings(session: Session, written: Sequence[_Prepared], print_measure: Mea
     for p in written:
         item = p.item.model_copy(update={"id": p.item_id})
         found = (checks.restates_threshold(item, anchors) + checks.interval_patterns(item)
-                 + checks.duplicate_texts(item, others) + checks.schedule_in_a_restriction(item, p.before))
+                 + checks.duplicate_texts(item, others) + checks.schedule_in_a_profile(item, p.before)
+                 + checks.setter_not_stated(item, p.before))
         out += [w.model_copy(update={"index": p.index, "id": p.item_id}) for w in found]
     return out
 
@@ -859,10 +859,11 @@ def put_items(
                 raise refuse(Fault(code="UNKNOWN_ID", message=(
                     f"{', '.join(unknown)} {'names' if len(unknown) == 1 else 'name'} nothing of this plan")),
                              index=p.index, item_id=p.item.id)
-            fault = (checks.episode_fact(s, p.item) or checks.goal_fact(s, p.item)
+            fault = (checks.episode_fact(s, p.item) or checks.rule_episode(s, p.item, p.before)
+                     or checks.goal_fact(s, p.item)
                      or checks.reached_by_today(p.item, today=today)
                      or checks.born_before_today(p.item, today=today)
-                     or checks.schedule_elsewhere(p.item, p.before))
+                     or checks.wrong_kind(p.item, p.before))
             if fault is None and p.before is not None:
                 after = canonical(p.item)
                 fault = (checks.sealed(p.before, after, kind=p.item.kind)

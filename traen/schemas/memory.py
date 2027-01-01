@@ -1,4 +1,4 @@
-"""What Memory shows (``GET /api/memory``, ``traen.app.memory``): everything the coaching Claudes keep about the
+"""What Memory reads (``GET /api/memory``, ``traen.app.memory``): everything the coaching Claudes keep about the
 athlete and read back."""
 
 from __future__ import annotations
@@ -43,7 +43,8 @@ class MemoryEntry(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     id: str
-    #: An item's kind as the store spells it, or ``check_in``, ``second_opinion``, ``wake_up`` or ``conversation``.
+    #: An item's kind as the store spells it, or ``check_in``, ``second_opinion``, ``wake_up`` or ``conversation``; and
+    #: ``stated_value`` for a fact that states a value the Profile shows and nothing else.
     kind: str
     title: str
     body: str | None = None

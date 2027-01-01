@@ -39,6 +39,7 @@ from traen.schemas.plan_items import (
     ItemFormat,
     PhaseFormat,
     ReviewFormat,
+    RuleFormat,
     ScheduleFormat,
     WeekFormat,
     parse_item,
@@ -370,19 +371,19 @@ class ItemRow(BaseModel):
 
 
 class PageItems(BaseModel):
-    """The items read (:func:`items_of_kinds`), and the status of each stored row among them that no
+    """The items read (:func:`items_of_kinds`), and the kind and status of each stored row among them that no
     longer parses as its kind's format (passed over, never raised)."""
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     rows: list[ItemRow]
-    unreadable: list[str]
+    unreadable: list[tuple[str, str]]
 
 
 class OwnItems(PageItems):
-    """What the athlete changes on their Profile: their goals and the entries of their week, those that stand and
-    those they can bring back. And the closures of the standing facts stored before that week held them: no new one is
-    written (``traen.coach.items.checks.schedule_elsewhere``)."""
+    """What the athlete changes on their Profile: their goals, the entries of their week and those of their profile,
+    those that stand and those they can bring back. And the closures of the standing facts stored before that week held
+    them: no new one is written (``traen.coach.items.checks.wrong_kind``)."""
 
     windows: list[FactWindow]
 
@@ -390,7 +391,7 @@ class OwnItems(PageItems):
 def own_items(session: Session) -> OwnItems:
     """The athlete's :class:`OwnItems`, by id: one statement for every part of a page that asks (``traen.memo``)."""
     def read() -> OwnItems:
-        theirs = and_(PlanItem.kind.in_(("goal", "schedule")),
+        theirs = and_(PlanItem.kind.in_(("goal", "schedule", "profile")),
                       PlanItem.status.in_(("dropped", "ended", "planned", "standing")))
         closing = and_(PlanItem.kind == "fact", PlanItem.status == "standing",
                        func.jsonb_typeof(PlanItem.content["window"]) == "object")
@@ -413,12 +414,12 @@ def items_of_kinds(session: Session, kinds: tuple[str, ...], *, statuses: tuple[
 
 def _page_items(found: Iterable[PlanItem]) -> PageItems:
     rows: list[ItemRow] = []
-    unreadable: list[str] = []
+    unreadable: list[tuple[str, str]] = []
     for row in found:
         try:
             item = _format(row)
         except (ValidationError, TypeError):
-            unreadable.append(row.status)
+            unreadable.append((row.kind, row.status))
             continue
         rows.append(ItemRow(id=row.id, kind=row.kind, status=row.status, is_open=row.is_open,
                             due_on=row.due_on, revision=row.revision, created_at=row.created_at,
@@ -670,7 +671,7 @@ def _closed_sports(read: OwnItems, start: dt.date, end: dt.date) -> dict[dt.date
 class EpisodeView(BaseModel):
     """One episode as the Profile shows it: its site, onset (a day as ISO text, or the text as
     stored), its end (``closed_on``, the last day with symptoms: a day as ISO text, or "not stated";
-    None while open), type, status and current state."""
+    None while open), type, status, current state and the rules in force that name it."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -681,6 +682,7 @@ class EpisodeView(BaseModel):
     episode_type: str
     status: str
     current_state: str
+    rules: list[RuleFormat]
 
 
 #: The Profile's order: the live record first.
@@ -689,18 +691,22 @@ _EPISODE_ORDER = {"active": 0, "monitoring": 1, "resolved": 2}
 
 def profile_episodes(session: Session) -> list[EpisodeView]:
     """The athlete's episodes but the withdrawn, active first, then monitoring, then resolved, each
-    by id: the Profile's injuries and illnesses. An onset given as text stays that text; none is
-    widened to a day (science pre-review of package 5, Must 4)."""
-    rows = session.execute(
-        select(PlanItem).where(PlanItem.kind == "episode", PlanItem.status != "withdrawn").order_by(PlanItem.id)
-    ).scalars()
-    episodes = [e for e in _parsed(rows) if isinstance(e, EpisodeFormat)]
+    by id: the Profile's injuries and illnesses, each with its rules, the first written first. An onset
+    given as text stays that text; none is widened to a day (science pre-review of package 5, Must 4)."""
+    rows = session.scalars(select(PlanItem).where(or_(
+        and_(PlanItem.kind == "episode", PlanItem.status != "withdrawn"),
+        and_(PlanItem.kind == "rule", PlanItem.status == "in_force"),
+    )).order_by(PlanItem.created_at, PlanItem.id))
+    items = list(_parsed(rows))
+    rules = [r for r in items if isinstance(r, RuleFormat)]
+    episodes = [e for e in items if isinstance(e, EpisodeFormat)]
     episodes.sort(key=lambda e: (_EPISODE_ORDER.get(e.status, 3), e.id or ""))
     return [
         EpisodeView(id=e.id or "", site=e.site,
                     onset=e.onset.isoformat() if isinstance(e.onset, dt.date) else (e.onset or NOT_STATED),
                     closed_on=e.closed_on.isoformat() if isinstance(e.closed_on, dt.date) else e.closed_on,
-                    episode_type=e.episode_type, status=e.status, current_state=e.current_state)
+                    episode_type=e.episode_type, status=e.status, current_state=e.current_state,
+                    rules=[r for r in rules if r.episode == e.id])
         for e in episodes
     ]
 
