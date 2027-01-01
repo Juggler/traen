@@ -55,10 +55,11 @@ def day_label(d: dt.date) -> str:
 def day_span(first: dt.date, last: dt.date, *, today: dt.date) -> str:
     """Days ``first`` to ``last`` as the screens write a span (``DESIGN.md``'s ranges, ``dates.js``'
     ``dayRange``): "8–11 Dec", "28 Nov – 2 Dec", one day as its label ("Tue 8 Dec"). A year is named
-    where it is not ``today``'s: "8–11 Mar 2025", "30 Dec 2025 – 2 Jan"."""
+    where it is not ``today``'s: "8–11 Mar 2025", "30 Dec 2025 – 2 Jan", and one day's year takes its
+    weekday's place ("8 Dec 2025"), so a card's sentence is no longer in January than in December."""
     year = f" {last.year}" if last.year != today.year else ""
     if first == last:
-        return f"{day_label(first)}{year}"
+        return f"{first.day} {first:%b}{year}" if year else day_label(first)
     if (first.year, first.month) == (last.year, last.month):
         return f"{first.day}–{last.day} {last:%b}{year}"
     lead = f"{first.day} {first:%b}" + (f" {first.year}" if first.year != last.year else "")

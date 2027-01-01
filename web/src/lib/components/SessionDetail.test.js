@@ -39,6 +39,7 @@ afterEach(async () => {
   if (app) await unmount(app);
   app = null;
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const show = () => {
@@ -307,6 +308,9 @@ describe("the sheet's sections", () => {
   });
 
   it("ends in a quiet foot: the note an underlined word, then the changes, neither a heading", () => {
+    // The session's own day: a change from another year than today's names its year.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-28T12:00:00"));
     app = mount(SessionDetail, { target, props: { session, embedded: true } });
     flushSync();
     const foot = target.querySelector("section.card.foot");
