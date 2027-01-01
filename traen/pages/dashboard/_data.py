@@ -38,10 +38,10 @@ def load_activities(session: Session, as_of: dt.date) -> list[ActivityResult]:
     )
 
 
-#: The wellness metrics a Stats card offers ranges on: the body cards' and the endurance score.
+#: The wellness metrics a Stats card offers ranges on: the body cards'.
 RANGED_METRICS = (
     WellnessMetric.OVERNIGHT_HRV, WellnessMetric.RESTING_HR, WellnessMetric.SLEEP_DURATION,
-    WellnessMetric.WEIGHT, WellnessMetric.ENDURANCE_SCORE,
+    WellnessMetric.WEIGHT,
 )
 
 

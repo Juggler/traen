@@ -462,7 +462,7 @@ class TrendPlot(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     kind: Literal[PlotKind.TREND] = PlotKind.TREND
-    unit: str | None = None  # "ms" · "bpm" · "h" · "kg" · "W per bpm"; a score has none
+    unit: str | None = None  # "ms" · "bpm" · "h" · "kg" · "W per bpm" · "ml/kg/min"
     start: date
     end: date
     step: Literal["day", "week"] = "day"

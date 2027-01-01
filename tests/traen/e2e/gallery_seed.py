@@ -58,8 +58,8 @@ reads relative (FEAT-004's "no threshold" state). Four options shape the Week sc
   and a strength session a week with its sets, with zones, heart rate, power and VO2max), the years before them by the
   month back to the tenth (the oldest four imported-style: a duration only, its load the flat per-hour
   fallback), peak efforts at five depths from three weeks to near three years back, thresholds that have
-  moved twice, two years of the body's readings (the nights before the wellness feed's, the 7-day HRV,
-  the endurance score and weight), and the coach's spend this month and last. Every value is invented.
+  moved twice, two years of the body's readings (the nights before the wellness feed's, the 7-day HRV
+  and weight), and the coach's spend this month and last. Every value is invented.
   Its weekly runs and rides are steady aerobic sessions (`STEADY_AEROBIC`), the only ones the Efficiency
   card counts.
 - `unplanned=True` adds a ride home with its stream on the board's rest day, which no session planned: what
@@ -889,7 +889,7 @@ def _stats_ai_estimates(s, today: dt.date) -> None:
 
 def _stats_body(s, today: dt.date) -> None:
     """The body's readings for ``BODY_DAYS``: the nights before the wellness feed's, and what the feed
-    leaves out (the 7-day HRV, the endurance score and weight), with a season's swell in them."""
+    leaves out (the 7-day HRV and weight), with a season's swell in them."""
     def add(day: dt.date, metric: WellnessMetric, value: float) -> None:
         unit, kind, tier = METRIC_ATTRIBUTES[metric]
         s.add(WellnessObservation(date=day, metric=metric, value=round(value, 1), unit=unit,
@@ -899,7 +899,6 @@ def _stats_body(s, today: dt.date) -> None:
     for back in range(0, BODY_DAYS):
         day = today - dt.timedelta(days=back)
         season = math.sin(2 * math.pi * back / 365)
-        add(day, WellnessMetric.ENDURANCE_SCORE, 6500.0 + 400 * season)
         add(day, WellnessMetric.HRV_7DAY_AVG, synth.BASELINE_HRV_MS + 3 * season)
         if back > synth.WELLNESS_HISTORY_DAYS:  # the feed holds the nights since
             add(day, WellnessMetric.OVERNIGHT_HRV, synth.BASELINE_HRV_MS + 3 * season + (back % 5) - 2)

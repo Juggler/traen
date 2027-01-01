@@ -890,8 +890,8 @@ def fetch_wellness_observations(
     which 9 050 predate the athlete's first wellness wearable (all-missing rows
     from a 2016-deep backfill; pipeline audit §2.15). A later caller asking for
     an earlier ``start`` extends the load from its own date — correct in any
-    call order, and in the dashboard the deepest window (the aerobic card's
-    year) is asked first, so the reload never happens there.
+    call order, and in the dashboard the deepest window (the body cards'
+    two years) is asked first, so the reload never happens there.
     """
     from traen.memo import bulk_memo_reads, memoized, tenant_key
 
