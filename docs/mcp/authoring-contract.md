@@ -632,10 +632,9 @@ missing_report: not stated
 ```
 
 `missing_report` says what to assume when the athlete has not reported; where it is
-"not stated", ask. A rule limits only the sports and the limit it names; where
-`sports` is "not stated", do not assume all or none: ask; where `set_by` is "not
-stated", ask before you loosen it. Past its `review_on` a rule still holds. A
-clinician's cue or advice is not a limit on training.
+"not stated", ask. Where `sports` is "not stated", do not assume all or none: ask;
+where `set_by` is "not stated", ask before you loosen it. Past its `review_on` a
+rule still holds. A clinician's cue or advice is not a limit on training.
 
 ### fact
 

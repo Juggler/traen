@@ -351,11 +351,13 @@ def _their_limits(s: Session, _today: dt.date) -> list[str]:
 
 
 def _their_ways(s: Session, _today: dt.date) -> list[str]:
-    """How they want things done and what they have to train with. One that cannot be read is said with their limits."""
+    """How they want things done and what they have to train with. An entry that cannot be read is counted with their
+    limits; here a silence beside one is never read as theirs (E-S26)."""
     parts = []
     for name, kind in (("Preferences", "preference"), ("Equipment", "equipment")):
-        lines, _unread_ones = _own(s, kind)
-        parts += [f"{name}:", *_some(lines, ENTRIES_SHOWN, "entries")] if lines else [f"{name}: they have not said."]
+        lines, unread = _own(s, kind)
+        none = "none that could be read." if unread else "they have not said."
+        parts += [f"{name}:", *_some(lines, ENTRIES_SHOWN, "entries")] if lines else [f"{name}: {none}"]
     return parts
 
 
@@ -369,7 +371,8 @@ def _limits(s: Session, today: dt.date) -> list[str]:
         rule = row.item
         sports = rule.sports if isinstance(rule.sports, str) else ", ".join(rule.sports)
         sports = "sports not stated" if sports == NOT_STATED else sports
-        by = {"athlete": "the athlete's own", "clinician": "a clinician's"}.get(rule.set_by, "who set it is not stated")
+        by = {"athlete": "set by the athlete", "clinician": "a clinician's"}.get(
+            rule.set_by, "who set it is not stated")
         line = f"- {_one(rule.limit)} ({sports}; {by}) Lifts when: {_one(rule.lifts_when).rstrip('.')}."
         if rule.missing_report is not None:
             line += f" If no report: {_one(rule.missing_report).rstrip('.')}."

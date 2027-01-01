@@ -313,4 +313,4 @@ def test_the_part_stays_bounded():
     written, from a text read with every message. It was 19,100 until what the athlete says of themselves had a kind
     (2027-01-01): 976 characters, 3 % of the contract, and 560 on what is no longer a rule, a fact beside it, and how
     the old rules move."""
-    assert len(_part()) <= 20_600
+    assert len(_part()) <= 20_550

@@ -4196,8 +4196,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** meta-analysis and one survey for the association, one small trial on choice (search summaries); none
   for the rule
 - **Checked:** 2027-01-01, by sport-science-reviewer, the athlete's own profile entries (pre and post)
-- **Used in:** `docs/mcp/authoring-contract.md` (`profile`), `traen/opinion/reader.py` (a preference set aside with its
-  reason is a `choice`); **Status:** current
+- **Used in:** `docs/mcp/authoring-contract.md` (`profile`), `traen/chat/prompt.py`, `traen/opinion/reader.py` (a
+  preference set aside with its reason is a `choice`); **Status:** current
 
 ### E-S346: Equipment an athlete has not listed is unknown; whether a listed item draws sessions onto it is untested
 - **Claim:** silence about equipment is no lack of it (the principle of E-S26 and E-S342), so the coach asks. No study
@@ -4207,8 +4207,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none (convention)
 - **Checked:** 2027-01-01, by sport-science-reviewer, the athlete's own profile entries (pre and post; one web
   search)
-- **Used in:** `docs/mcp/authoring-contract.md` (`profile`), `traen/coach/items/brief.py`
-  (`their_preferences_and_equipment`); **Status:** current
+- **Used in:** `docs/mcp/authoring-contract.md` (`profile`), `traen/chat/prompt.py`, `traen/app/athlete_card.py`,
+  `traen/coach/items/brief.py` (`their_preferences_and_equipment`); **Status:** current
 
 ### E-S347: Hopping and jumping load the Achilles tendon as much as running does; walking and heel raises less
 - **Claim:** peak tendon load in body weights. 11 studies: walking 2.7 to 3.95, running 4.15 to 7.71, strengthening

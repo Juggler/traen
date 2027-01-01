@@ -242,7 +242,16 @@ def test_what_the_athlete_says_of_themselves_is_on_the_card_as_theirs(athlete):
 def test_an_entry_of_theirs_that_cannot_be_read_is_said(athlete):
     with use_athlete(athlete), open_session() as s:
         seed_stored(s, "i_madeup000000", {"kind": "profile", "status": "standing", "title": "Old form"}, is_open=True)
-        assert _part(athlete_card.build(s, now=NOW)[0], "Their own limits") == "- 1 entry could not be read."
+        said = athlete_card.build(s, now=NOW)[0]
+    assert _part(said, "Their own limits") == "- 1 entry could not be read."
+    assert _part(said, "What they prefer and have") == (
+        "Preferences: none that could be read.\nEquipment: none that could be read.")
+
+
+def test_a_rule_for_an_injury_is_not_called_the_athletes_own(athlete):
+    """E-S344: the coach reads that a limit of the athlete's own closes only what it names; a rule's never says so."""
+    limits = _part(_built(athlete, {**RULE, "set_by": "athlete"}), "Limits in force")
+    assert "(run; set by the athlete)" in limits and "own" not in limits
 
 
 def test_the_latest_assessment_is_named_as_that_and_the_unjudged_are_counted(athlete, monkeypatch):
