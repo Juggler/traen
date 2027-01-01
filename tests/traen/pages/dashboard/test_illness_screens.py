@@ -148,6 +148,7 @@ def test_a_span_of_days_is_written_as_the_screens_write_one():
     assert day_span(dt.date(2025, 3, 8), dt.date(2025, 3, 11), today=today) == "8–11 Mar 2025"
     assert day_span(dt.date(2025, 12, 30), dt.date(2026, 1, 2), today=today) == "30 Dec 2025 – 2 Jan"
     assert day_span(dt.date(2026, 12, 8), dt.date(2026, 12, 8), today=today) == "Tue 8 Dec"
+    assert day_span(dt.date(2025, 12, 8), dt.date(2025, 12, 8), today=today) == "8 Dec 2025"
 
 
 # ── Stats, Body ──────────────────────────────────────────────────────────────
