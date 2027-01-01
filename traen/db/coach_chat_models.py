@@ -6,10 +6,12 @@
   before the conversation (the system prompt, the tool definitions, the model and its effort), so the
   prompt cache's prefix stays byte-identical across the span, and holds the ``compaction`` block it starts
   from (``summary``, NULL for the first epoch) and the first message its context replays (``first_seq``).
+  ``kept`` is the latest messages before it, words only, as the request sends them after the summary (NULL: none).
   A new epoch takes the release's prompt and tools only when it keeps no message (``traen.chat.compaction``).
 - ``coach_messages``: every Messages API message of the thread, in order (``seq``), exactly as it was sent
   or received (``content``, the wire JSON): the athlete's words, the clock line after each, the coach's
-  replies with their thinking and tool calls, the tool results, and the notes traen writes when a reply
+  replies with their thinking and tool calls, the tool results, the athlete card of a day's first message
+  (``traen.chat.card``), and the notes traen writes when a reply
   never came. Append-only: the app role holds no UPDATE or DELETE on it
   (``traen.db.readonly_grants.APPEND_ONLY_TABLES``), because a thinking block is bound to the exact history
   before it. ``search_text`` is the words ``search_conversation`` finds (the athlete's and the coach's, never
@@ -25,7 +27,7 @@
   is replaced is closed and a new one set. The app role cannot delete one (``NO_DELETE_TABLES``).
 
 The read-only role reads these by column only (``COLUMN_FENCED_TABLES``): structure, counts and token usage,
-never ``content``, ``search_text``, ``summary`` or a wake-up's ``note``. No page reads them
+never ``content``, ``search_text``, ``summary``, ``kept`` or a wake-up's ``note``. No page reads them
 (``traen.pages.cache.UNREAD_TABLES``).
 """
 
@@ -59,7 +61,7 @@ from traen.db.identity import AthleteScopedMixin
 
 #: A message's API role, and what traen made it from.
 MESSAGE_ROLES = ("user", "assistant", "system")
-MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note", "review", "check", "look")
+MESSAGE_KINDS = ("athlete", "clock", "reply", "results", "note", "review", "check", "look", "card")
 #: What traen sends in the night after Sunday: the weekly review (``traen.chat.review``), and what the check of it
 #: found (``traen.chat.check``).
 REVIEW_KINDS = ("review", "check")
@@ -123,6 +125,7 @@ class CoachEpoch(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
     #: A digest of model, effort, system prompt and tools: equal digests send the same prefix.
     release: Mapped[str] = mapped_column(String(64), nullable=False)
     summary: Mapped[dict | None] = mapped_column(NullableJSONB)
+    kept: Mapped[str | None] = mapped_column(Text)
     first_seq: Mapped[int] = mapped_column(Integer, nullable=False)
 
     __table_args__ = (

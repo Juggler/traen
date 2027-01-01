@@ -276,5 +276,7 @@ def test_the_part_stays_bounded():
     until a goal could be ongoing (2026-12-30): a second goal example and two measures. It was 14,200 until the
     athlete's own week had a kind (2026-12-31): 1,760 characters with three examples, one for each of its shapes, less
     what the part said that ``plan_brief`` and ``plan_items`` define themselves. The kind stands 71 % into the contract
-    and is 5 % of it."""
-    assert len(_part()) <= 15_900
+    and is 5 % of it. It was 15,900 until the in-app coach got a prompt of its own (2027-01-01): how a key session and
+    an ongoing goal are judged and what a rule's silences mean moved here, 3,100 characters read when a record is
+    written, from a text read with every message."""
+    assert len(_part()) <= 19_100

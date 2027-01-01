@@ -73,8 +73,66 @@ async def test_a_nightly_compaction_summarizes_everything_and_the_next_message_s
     await runtime.send(athlete, "Good morning")
     await settle(runtime)
     messages = fake.requests[-1]["messages"]
-    assert [m["role"] for m in messages] == ["assistant", "user", "system"]
+    assert [m["role"] for m in messages] == ["assistant", "user", "user", "system"]
     assert messages[0]["content"][0]["type"] == "compaction"
+    kept = messages[1]["content"][0]["text"]
+    assert kept.startswith("[From traen: the latest messages") and kept.endswith("(message 6):** Answer 2.")
+    assert [kept.index(said) for said in ("One", "Answer 1.", "Two", "Answer 2.")] == sorted(
+        kept.index(said) for said in ("One", "Answer 1.", "Two", "Answer 2."))
+
+
+def _said(s, thread, kind: str, words: str, turn: CoachTurn | None = None) -> None:
+    role = "assistant" if kind == "reply" else "user"
+    store.append(s, thread, role=role, kind=kind, content=[
+        {"type": "thinking", "thinking": "SECRET", "signature": "s"}, {"type": "text", "text": words},
+        {"type": "tool_use", "id": "t", "name": "plan_brief", "input": {}}], turn_id=turn.id if turn else None)
+
+
+def test_kept_messages_are_the_latest_in_words_only_and_within_their_size(athlete):
+    with use_athlete(athlete), open_session() as s:
+        thread = store.locked_thread(s, create=True)
+        assert compaction.kept_words(s, thread, before=1) is None
+        for n in range(compaction.KEPT_MESSAGES + 2):
+            _said(s, thread, "athlete", f"Said {n}.")
+        kept = compaction.kept_words(s, thread, before=store.last_seq(s, thread))
+        assert "Said 0." not in kept and "Said 1." in kept and "Said 11." not in kept  # ten, before the last
+        assert "SECRET" not in kept and "plan_brief" not in kept
+
+        turn = CoachTurn(thread_id=thread.id, athlete_seq=99, status="done")
+        s.add(turn)
+        s.flush()
+        _said(s, thread, "review", "The standing instruction")
+        _said(s, thread, "reply", "I look first.", turn)
+        _said(s, thread, "reply", "Here it is.", turn)
+        kept = compaction.kept_words(s, thread, before=store.last_seq(s, thread) + 1)
+        assert "I look first.\n\nHere it is." in kept and "[the weekly review's message]" in kept
+        assert "The standing instruction" not in kept and kept.count("**You,") == 1
+
+        long = CoachTurn(thread_id=thread.id, athlete_seq=100, status="done")
+        s.add(long)
+        s.flush()
+        _said(s, thread, "reply", "Let me look. " + "y" * compaction.KEPT_ONE_MAX, long)
+        _said(s, thread, "reply", "The verdict.", long)
+        store.append(s, thread, role="assistant", kind="note", content=[{"type": "text", "text": store.STOPPED_NOTE}],
+                     turn_id=long.id)
+        last = store.last_seq(s, thread)
+        kept = compaction.kept_words(s, thread, before=last + 1)
+        assert kept.endswith(f"The verdict.\n\n{store.STOPPED_NOTE}") and "Let me look." not in kept
+        assert f"what came before message {last}]" in kept
+
+        for _ in range(4):
+            _said(s, thread, "athlete", "x" * (compaction.KEPT_ONE_MAX + 1))
+        kept = compaction.kept_words(s, thread, before=store.last_seq(s, thread) + 1)
+        assert kept.count("read_conversation has message") == 2 and len(kept) < compaction.KEPT_MAX + 500
+
+
+async def test_a_release_that_swaps_an_empty_epoch_keeps_its_latest_messages(athlete, fake, make_runtime):
+    await _talk(make_runtime(), fake, athlete, "One")
+    fake.add(compaction_reply())
+    assert await make_runtime()._compact(athlete, "nightly")
+    await _talk(make_runtime(coach_effort="medium"), fake, athlete, "Two")
+    assert fake.requests[-1]["output_config"] == {"effort": "medium"}
+    assert "Answer 1." in fake.requests[-1]["messages"][1]["content"][0]["text"]
 
 
 async def test_a_new_model_waits_for_the_nightly_compaction_which_still_runs_on_the_old_one(

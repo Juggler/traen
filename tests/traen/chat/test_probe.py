@@ -23,7 +23,7 @@ from traen.db.tool_call_models import ToolCall
 from traen.llm.drivers import ChatCallFailed
 from traen.opinion import reader
 
-pytestmark = [pytest.mark.fail_closed, pytest.mark.anyio, pytest.mark.usefixtures("no_pubmed")]
+pytestmark = [pytest.mark.fail_closed, pytest.mark.anyio]
 
 EMPTY = '{"checked": 0, "findings": []}'
 

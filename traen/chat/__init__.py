@@ -14,10 +14,13 @@ third model call, its subagent the fourth and the check of its weekly review the
 - **The clock line** (``clock``): a ``role: "system"`` message after every athlete message, written by
   traen: the athlete's local date and time, how long since their previous message, what changed in traen
   since then, as counts, and the coach's open wake-ups. The coach therefore always knows the day and the gap.
+- **The athlete card** (``card``, built by ``traen.app.athlete_card``): with the day's first message, one page on who
+  the athlete is, what they want and where they stand, written by code from what is stored, before the clock line.
 - **Epochs and compaction** (``compaction``): an epoch freezes the system prompt, the tools and the model, so
   the cached prefix stays byte-identical. The conversation is compacted on demand (Anthropic's
   ``compaction`` parameter) every night when the athlete has been quiet for two hours, and in the
-  background once a request passes ``coach_compact_at_tokens``; the summary block starts the next epoch.
+  background once a request passes ``coach_compact_at_tokens``; the summary block starts the next epoch. After a
+  nightly one the latest messages follow it word for word, so the morning's answer meets what the coach wrote.
   A release's new prompt and tools land at the nightly compaction.
 - **The weekly review** (``review``): in the night after Sunday, after that night's compaction, traen sends
   the review the owner wrote as a turn of its own (a ``review`` message, not the athlete's words). Once it is
@@ -35,7 +38,7 @@ third model call, its subagent the fourth and the check of its weekly review the
   thread, with its date, so nothing the athlete said is lost to a summary.
 - **Tools**: the 35 published traen tools, called in process as the athlete (``caller="coach"``, same gates
   and row-level security), the two chat tools, ``read_training_evidence`` (the plugin's evidence skill),
-  ``run_subagent``, ``wake_ups``, ``close_look`` (how a look ends), and PubMed, which traen proxies (``pubmed``).
+  ``run_subagent``, ``wake_ups``, ``close_look`` (how a look ends), and two over PubMed (``pubmed``).
 - **A subagent** (``subagent``): work that reads much and answers little (a deep look into the athlete's recordings, a
   question to PubMed) the coach can hand to a fresh model that only reads. It waits for the report inside its own
   turn, and what the subagent read never enters the conversation.

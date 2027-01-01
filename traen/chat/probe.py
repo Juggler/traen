@@ -72,7 +72,7 @@ async def run(settings: TraenSettings, *, client: Any = None) -> list[str]:
 
     tools = CoachTools(athlete_id=uuid.uuid4(), subject=PROBE_SUBJECT, thread_id=uuid.uuid4(),
                        pubmed_url=settings.coach_pubmed_url)
-    definitions = await tools.definitions()
+    definitions = tools.definitions()
     config = compaction.release_config(model=settings.coach_model, effort=settings.coach_effort, name=None,
                                        zone="UTC", tools=definitions)
     epoch = CoachEpoch(model=config.model, effort=config.effort, system_prompt=config.system, tools=config.tools,
@@ -143,7 +143,7 @@ async def run(settings: TraenSettings, *, client: Any = None) -> list[str]:
         [{"role": "user", "content": [{"type": "text", "text": PROBE_OPINION}]}],
         effort=config.effort, max_tokens=2_000), partial(reading.read_answer, model=report.Answer)))
     lines.append(await one("subagent", reading.request(
-        subagent.shape(), subagent.tools(PROBE_SUBJECT, listed=listed, pubmed_url=settings.coach_pubmed_url),
+        subagent.shape(), subagent.tools(PROBE_SUBJECT, pubmed_url=settings.coach_pubmed_url),
         [{"role": "user", "content": [{"type": "text", "text": PROBE_BRIEF}]}],
         effort=config.effort, max_tokens=2_000), reading.read_words, said=("a report", "no report")))
     cost = sum(e.cost_usd or 0 for e in collected)

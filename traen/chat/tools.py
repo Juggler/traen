@@ -9,7 +9,7 @@ Four kinds, in this fixed order in every epoch's list:
   coach is woken to look again (``traen.coach.wake_ups``); ``close_look``, which ends a look (``traen.chat.looks``);
 - **read_training_evidence**: one theme of the plugin's evidence skill (``traen.chat.prompt``); and
   **run_subagent**: a fresh model that reads and reports (``traen.chat.subagent``);
-- **PubMed** (``traen.chat.pubmed``), when its server answered as the epoch began.
+- **PubMed** (``traen.chat.pubmed``): a search and a paper.
 
 A call names its tool; a tool the epoch lists but this release no longer has answers an error, and the coach
 goes on. Every call is recorded in ``tool_calls`` (caller ``coach``): traen's tools by their handler, the
@@ -88,6 +88,9 @@ LABELS = {
     "run_subagent": "Research",
     "wake_ups": "Updating follow-ups",
     "close_look": "Finishing the look",
+    "pubmed_search": "Searching PubMed",
+    "pubmed_read": "Reading a paper",
+    # Tools of earlier releases: the conversation holds their calls, which the screen still names.
     "pubmed_search_articles": "Searching PubMed",
     "pubmed_get_article_metadata": "Reading a paper's details",
     "pubmed_find_related_articles": "Finding related papers",
@@ -447,9 +450,9 @@ class CoachTools:
         return [{"name": spec.name, "description": spec.description, "input_schema": spec.json_schema}
                 for spec in self.traen_specs().values()]
 
-    async def definitions(self) -> list[dict[str, Any]]:
+    def definitions(self) -> list[dict[str, Any]]:
         """Every definition, in the fixed order: traen's, the chat's, PubMed's."""
-        return [*self.traen_definitions(), *CHAT_DEFINITIONS, *await pubmed.definitions(self.pubmed_url)]
+        return [*self.traen_definitions(), *CHAT_DEFINITIONS, *pubmed.DEFINITIONS]
 
     def _record(self, name: str, outcome: str, started: float, refusal_code: str | None = None) -> None:
         if not self.subject:
@@ -504,8 +507,8 @@ class CoachTools:
             closed = await self._scoped(_close_look, CloseLook.model_validate(arguments))
             return ToolOutcome(text=served_json(closed), is_error="error" in closed)
         if name.startswith(pubmed.PREFIX):
-            text, is_error = await pubmed.call(self.pubmed_url, name[len(pubmed.PREFIX):], arguments)
-            return ToolOutcome(text=text, is_error=is_error)
+            answer = await pubmed.call(self.pubmed_url, name, arguments)
+            return None if answer is None else ToolOutcome(text=answer[0], is_error=answer[1])
         return None
 
     async def _scoped(self, fn, args):

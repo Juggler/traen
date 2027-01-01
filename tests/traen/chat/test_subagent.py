@@ -35,7 +35,7 @@ pytestmark = [pytest.mark.fail_closed, pytest.mark.anyio]
 BRIEF = "BRIEFWORD Does heart rate drift less on the long runs since autumn?"
 ASKED = {"title": "Drift on long runs", "brief": BRIEF}
 REPORT = "REPORTWORD **Less drift.** Five runs, 2026-10-04 to 2026-12-20."
-SEARCH = {"name": "pubmed_search_articles", "description": "Search PubMed.",
+SEARCH = {"name": "pubmed_search", "description": "Search PubMed.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}}}
 
 
@@ -112,39 +112,28 @@ async def test_the_screen_is_told_what_it_looks_into_once_the_call_is_written(at
 
 
 async def test_it_can_read_and_nothing_else(athlete, monkeypatch):
-    async def listed(_url, *, client=None):
-        return [SEARCH]
-
     async def answered(_url, name, arguments, *, client=None):
         return f"{name}: {arguments['query']}", False
 
-    monkeypatch.setattr(pubmed, "definitions", listed)
     monkeypatch.setattr(pubmed, "call", answered)
     fake = FakeAnthropic([
         tool_call("put_sessions", {}), tool_call("run_subagent", ASKED), tool_call("ask_second_opinion", {}),
         tool_call("read_training_evidence", {"theme": "taper-racing"}),
         tool_call("read_training_evidence", {"theme": "no such"}),
-        tool_call("pubmed_search_articles", {"query": "drift"}), tool_call("pubmed_search_articles", {}), text(REPORT)])
+        tool_call("pubmed_search", {"query": "drift"}), tool_call("pubmed_search", {}), text(REPORT)])
     assert (await _runs(athlete, fake).run(RunSubagent(**ASKED))).text == REPORT
 
     given = {t["name"] for t in fake.requests[0]["tools"]}
     reads = {name for name, fn in app_tools.iter_tools() if app_tools.is_read_only(fn)}
-    assert given == reads - {"read_authoring_contract"} | {"read_training_evidence", "pubmed_search_articles"}
+    assert given == reads - {"read_authoring_contract"} | {"read_training_evidence", "pubmed_search", "pubmed_read"}
     assert "format" not in fake.requests[0]["output_config"]
     results = _results(fake.requests[-1])
     assert [b.get("is_error", False) for b in results] == [True, True, True, False, True, False, True]
     assert results[3]["content"] == prompt.evidence_text("taper-racing")
-    assert results[5]["content"] == "search_articles: drift"
+    assert results[5]["content"] == "pubmed_search: drift"
     assert _calls(athlete) == [
         ("read_training_evidence", "subagent", "ok"), ("read_training_evidence", "subagent", "refused"),
-        ("pubmed_search_articles", "subagent", "ok"), ("pubmed_search_articles", "subagent", "error")]
-
-
-async def test_it_is_told_when_pubmed_does_not_answer(athlete):
-    fake = FakeAnthropic([text(REPORT)])
-    await _runs(athlete, fake).run(RunSubagent(**ASKED))
-    assert fake.requests[0]["messages"][0]["content"][0]["text"].endswith(
-        "</brief>\n\nPubMed does not answer now, so there are no pubmed tools in this run.")
+        ("pubmed_search", "subagent", "ok"), ("pubmed_search", "subagent", "error")]
 
 
 async def test_a_run_near_its_last_request_is_asked_for_its_report(athlete, monkeypatch):
@@ -271,6 +260,6 @@ async def test_a_tool_that_breaks_is_an_error_it_reads_and_quotes_nothing(athlet
     tool = reading.chat_tool(SEARCH, breaks, subject=SUBJECT, caller=subagent.SUBAGENT_CALLER)
     with structlog.testing.capture_logs() as logs:
         result = await tool.handler({"query": "x"})
-    assert result.is_error and result.output == "ERROR: pubmed_search_articles failed (RuntimeError)."
+    assert result.is_error and result.output == "ERROR: pubmed_search failed (RuntimeError)."
     assert "SECRETWORD" not in json.dumps(logs, default=str)
-    assert _calls(athlete) == [("pubmed_search_articles", "subagent", "error")]
+    assert _calls(athlete) == [("pubmed_search", "subagent", "error")]

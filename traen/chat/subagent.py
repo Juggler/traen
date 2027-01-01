@@ -110,8 +110,8 @@ def question(asked: RunSubagent, *, now: dt.datetime) -> str:
             f"The coach's brief, \"{asked.title}\":\n<brief>\n{asked.brief}\n</brief>")
 
 
-def tools(subject: str, *, listed: list[dict[str, Any]], pubmed_url: str) -> dict[str, ToolSpec]:
-    """What the subagent can do: traen's published reads, the evidence themes, and the PubMed tools ``listed``."""
+def tools(subject: str, *, pubmed_url: str) -> dict[str, ToolSpec]:
+    """What the subagent can do: traen's published reads, the evidence themes, and PubMed."""
     (evidence,) = [d for d in CHAT_DEFINITIONS if d["name"] == EVIDENCE_TOOL]
 
     async def read_theme(arguments: dict[str, Any]) -> ToolExecutionResult:
@@ -119,12 +119,13 @@ def tools(subject: str, *, listed: list[dict[str, Any]], pubmed_url: str) -> dic
 
     def ask_pubmed(name: str):
         async def run(arguments: dict[str, Any]) -> ToolExecutionResult:
-            text, is_error = await pubmed.call(pubmed_url, name.removeprefix(pubmed.PREFIX), arguments)
-            return ToolExecutionResult(output=text, is_error=is_error)
+            answer = await pubmed.call(pubmed_url, name, arguments)
+            assert answer is not None, "only PubMed's own names are wired here"
+            return ToolExecutionResult(output=answer[0], is_error=answer[1])
 
         return run
 
-    own = [(evidence, read_theme), *((definition, ask_pubmed(definition["name"])) for definition in listed)]
+    own = [(evidence, read_theme), *((definition, ask_pubmed(definition["name"])) for definition in pubmed.DEFINITIONS)]
     return {**reading.read_tools(subject, SUBAGENT_CALLER),
             **{definition["name"]: reading.chat_tool(definition, run, subject=subject, caller=SUBAGENT_CALLER)
                for definition, run in own}}
@@ -169,9 +170,6 @@ class Subagents:
 
     async def _read(self, opening: str) -> reading.Words | str:
         url = self.settings.coach_pubmed_url
-        listed = await pubmed.definitions(url)
-        if not listed:
-            opening += "\n\nPubMed does not answer now, so there are no pubmed tools in this run."
         loop = asyncio.get_running_loop()
         over, soon = asyncio.Event(), asyncio.Event()
         timers = [loop.call_later(TIME_LIMIT.total_seconds(), over.set),
@@ -179,7 +177,7 @@ class Subagents:
         stopped = asyncio.ensure_future(self.stop.wait())
         stopped.add_done_callback(lambda _: over.set())
         reader = reading.Reading(
-            subject=self.subject, shape=shape(), tools=tools(self.subject, listed=listed, pubmed_url=url),
+            subject=self.subject, shape=shape(), tools=tools(self.subject, pubmed_url=url),
             settings=self.settings, client=self.client, stop=over, max_requests=MAX_REQUESTS,
             ending=reading.Ending(soon, REPORT_AT_TOKENS, LAST_WORDS))
         try:

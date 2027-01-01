@@ -966,15 +966,28 @@ class AssessmentFormat(ItemFormat):
         return self
 
 
+#: The most characters the coach's page holds: it is read with every day's first message.
+PAGE_MAX_CHARS: Final = 1_500
+
+
 class NoteFormat(ItemFormat):
-    """A free note, optionally about an item and a day."""
+    """A free note, optionally about an item and a day. With ``card`` it is the coach's page: who the athlete is and
+    how they are best coached, on the athlete card every day (``traen.chat.card``). One is open at a time
+    (``traen.coach.items.write.after_call_fault``)."""
 
     kind: Annotated[Literal["note"], _w("envelope_for")]
     status: Annotated[Literal["open", "closed", "withdrawn"], _w("envelope_for")]
     about: Annotated[ItemRef | None, _c("refs_exist")] = None
     on: Annotated[Day | None, _b("index")] = None
+    card: Annotated[Literal[True] | None, Reader(f"{_READS}:coach_page"), _w("_is_page")] = None
     title: Title
     text: Annotated[str, Prose(4_000)]
+
+    @model_validator(mode="after")
+    def _a_page_is_one_page(self) -> NoteFormat:
+        if self.card and len(self.text) > PAGE_MAX_CHARS:
+            raise ValueError(f"the page on the card holds {PAGE_MAX_CHARS} characters at most")
+        return self
 
 
 class AskFormat(ItemFormat):

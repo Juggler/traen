@@ -2,7 +2,8 @@
 
 **The prefix.** The render order is tools, system, messages. The tools and the system prompt are the epoch's,
 frozen, the system block carrying a 1-hour cache breakpoint; then the epoch's summary block, first, as an
-assistant message of its own; then every stored message of the epoch, verbatim, oldest first; and a top-level
+assistant message of its own, and the latest messages before it in words only (``kept``, the epoch's too); then
+every stored message of the epoch, verbatim, oldest first; and a top-level
 ``cache_control`` (automatic caching, 1 hour) puts the last breakpoint on the newest block. Nothing volatile sits
 above the newest message (the clock line is a message), so two consecutive requests are byte-identical up to the
 older one's end (``tests/traen/chat/test_request.py``) and each reads the cache the last wrote.
@@ -37,10 +38,13 @@ COMPACT_MAX_TOKENS = 32_000
 
 
 def wire_messages(epoch: CoachEpoch, rows: list[CoachMessage]) -> list[dict[str, Any]]:
-    """The epoch's summary block (when it has one), then each stored message as it was sent."""
+    """The epoch's summary block and the messages it keeps word for word (when it has them), then each stored message as
+    it was sent."""
     messages: list[dict[str, Any]] = []
     if epoch.summary:
         messages.append({"role": "assistant", "content": [epoch.summary]})
+    if epoch.kept:
+        messages.append({"role": "user", "content": [{"type": "text", "text": epoch.kept}]})
     messages.extend({"role": row.role, "content": row.content} for row in rows)
     return messages
 

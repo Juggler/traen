@@ -173,10 +173,12 @@ class TraenSettings(BaseSettings):
     # What a new thread may spend in a calendar month, in USD (the owner's choice: 60 for a friend);
     # `traen chat cap` sets one thread's cap, or lifts it.
     coach_monthly_cap_usd: float = 60.0
-    # A request this large starts a background compaction that keeps the latest turns; the owner's
-    # ceiling (400k) is where a turn waits for one rather than grow further.
-    coach_compact_at_tokens: int = 350_000
-    coach_ceiling_tokens: int = 400_000
+    # A request this large starts a background compaction that keeps the latest turns; the ceiling is where a
+    # turn waits for one rather than grow further. 350k and 400k until 2027-01-01: the logs of that week show
+    # night compactions alone, so no chat reached them, and one that resumes after the cache's hour writes all
+    # of it again (1.20 USD at 150k, 2.80 at 350k).
+    coach_compact_at_tokens: int = 150_000
+    coach_ceiling_tokens: int = 200_000
     # The nightly compaction, the size compaction and the adoption of a turn a restart interrupted run
     # in the app's background. Off only in the test suite (tests/traen/conftest.py), as the shoe sweep.
     coach_sweep: bool = True

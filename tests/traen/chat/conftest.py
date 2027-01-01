@@ -1,7 +1,8 @@
 """Shared fixtures for the coach chat's tests: a signed-in athlete, a runtime over a fake Anthropic client.
 
 The chat runs in the server, fail-closed (``tests/traen/conftest.py``), so every test here does too, and its own
-reads name their athlete with ``use_athlete``. PubMed is never reached: its definitions are stubbed to none.
+reads name their athlete with ``use_athlete``. The athlete card, which the day's first message
+brings, is left out: only ``test_card`` asks for it (``with_card``).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import datetime as dt
 import pytest
 
 from tests.traen.chat.fakes import FakeAnthropic
-from traen.chat import pubmed
+from traen.chat import card
 from traen.chat import runtime as runtime_module
 from traen.chat import tools as tools_module
 from traen.chat.runtime import ChatRuntime
@@ -23,16 +24,19 @@ from traen.notifications import dispatch
 SUBJECT = "coach-chat@example.com"
 
 
-@pytest.fixture
-def no_pubmed(monkeypatch):
-    async def none(_url, *, client=None):
-        return []
-
-    monkeypatch.setattr(pubmed, "definitions", none)
+@pytest.fixture(autouse=True)
+def no_card(request, monkeypatch):
+    if "with_card" not in request.fixturenames:
+        monkeypatch.setattr(card, "due", lambda *_, **__: False)
 
 
 @pytest.fixture
-def athlete(no_pubmed):
+def with_card():
+    """Asked for, the athlete card comes as it does in the app."""
+
+
+@pytest.fixture
+def athlete():
     return provision_user(SUBJECT)
 
 
