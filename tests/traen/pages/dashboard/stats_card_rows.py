@@ -15,7 +15,7 @@ ROWS = {
     "perf.ai_curve": {"sport": ["bike", "run"]},
     "perf.ai_zones": {"sport": ["bike", "run"]},
     "perf.efficiency": {"sport": ["bike", "run"]},
-    "perf.aerobic": {"metric": ["endurance", "vo2_run", "vo2_bike"]},
+    "perf.aerobic": {"metric": ["vo2_run", "vo2_bike"]},
     "tbl.bests": {"sport": ["bike", "run"]},
     "tbl.strength": {"part": ["lower", "upper"]},
     "vol.year_over_year": {"sport": ["all", "run", "bike", "swim"], "measure": ["hours", "km", "tss"]},
@@ -29,7 +29,7 @@ LABELS = {
     "all": "All", "run": "Run", "bike": "Bike", "swim": "Swim", "strength": "Strength",
     "tss": "TSS", "hours": "Hours", "km": "Km", "time": "Time",
     "ftp": "FTP", "threshold_pace": "Threshold pace", "css": "CSS",
-    "endurance": "Endurance", "vo2_run": "VO2 run", "vo2_bike": "VO2 bike",
+    "vo2_run": "VO2 run", "vo2_bike": "VO2 bike",
 }
 _ALL_RANGES = ["3m", "6m", "1y", "2y"]
 #: Each card's range row for an athlete with two years and more of everything (the gallery's), and the

@@ -55,7 +55,7 @@ CARDS = {
     "perf.ai_curve": ("ai_curve", "AI curve estimates"),
     "perf.ai_zones": ("ai_zones", "AI zone estimates"),
     "perf.efficiency": ("trend", "Efficiency"),
-    "perf.aerobic": ("trend", "Endurance score and VO2max"),
+    "perf.aerobic": ("trend", "VO2max"),
     "tbl.bests": ("bests", "Personal bests"),
     "tbl.strength": ("bests", "Strength"),
     "well.hrv": ("trend", "HRV"),
@@ -131,7 +131,6 @@ def _seed_full(seed_coach_db) -> DashboardSnapshot:
             add_wellness(s, day, WellnessMetric.HRV_7DAY_AVG, 51.0)
             add_wellness(s, day, WellnessMetric.RESTING_HR, 48.0 + back % 3)
             add_wellness(s, day, WellnessMetric.SLEEP_DURATION, 430.0 + back % 40)
-            add_wellness(s, day, WellnessMetric.ENDURANCE_SCORE, 6000.0 + back)
             if back % 10 == 0:
                 add_wellness(s, day, WellnessMetric.WEIGHT, 74.0 + back / 100)
         for sport, first, step, zones in (("bike", 800, -70, [140, 190, 225, 262]),

@@ -21,7 +21,7 @@ export const VIEWS = [
   { id: "perf.ai_curve", cat: "Progress", title: "AI curve estimates" },
   { id: "perf.ai_zones", cat: "Progress", title: "AI zone estimates" },
   { id: "perf.efficiency", cat: "Progress", title: "Efficiency" },
-  { id: "perf.aerobic", cat: "Progress", title: "Endurance score and VO2max" },
+  { id: "perf.aerobic", cat: "Progress", title: "VO2max" },
   { id: "tbl.bests", cat: "Progress", title: "Personal bests" },
   { id: "tbl.strength", cat: "Progress", title: "Strength" },
   { id: "well.hrv", cat: "Body", title: "HRV" },

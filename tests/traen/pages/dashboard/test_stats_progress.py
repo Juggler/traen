@@ -1,4 +1,4 @@
-"""Thresholds, best efforts, efficiency, endurance score and VO2max, personal bests.
+"""Thresholds, best efforts, efficiency, VO2max, personal bests.
 
 Read on Tue 2026-09-29. Thresholds read only through the selection pipeline; best efforts and
 personal bests read the duration curve with its plausibility filter.
@@ -396,31 +396,20 @@ def test_no_efficiency_reading_is_one_option_with_no_plot():
 # ── perf.aerobic ─────────────────────────────────────────────────────────────
 
 
-def test_endurance_score_is_daily_and_vo2max_is_each_activitys_reading():
+def test_vo2max_is_each_activitys_reading_and_the_card_opens_on_the_run():
     with open_session() as s:
-        add_wellness(s, dt.date(2025, 10, 1), WellnessMetric.ENDURANCE_SCORE, 5780.0)
-        add_wellness(s, dt.date(2026, 9, 27), WellnessMetric.ENDURANCE_SCORE, 6120.0)
-        add_wellness(s, dt.date(2025, 9, 1), WellnessMetric.ENDURANCE_SCORE, 5000.0)  # past 12 months: out
         add_activity(s, dt.date(2025, 11, 12), vo2max=50.0)
         add_activity(s, dt.date(2026, 9, 26), vo2max=52.0)
         add_activity(s, dt.date(2026, 9, 27))  # no reading
         add_activity(s, dt.date(2025, 8, 1), vo2max=47.0)  # past 12 months: out
+        add_activity(s, dt.date(2026, 9, 25), sport=SportType.BIKE, vo2max=55.0)
     snap = snapshot()
-    assert keys(snap, "perf.aerobic") == ["endurance", "vo2_run"]  # no ride with a reading: left out
+    assert keys(snap, "perf.aerobic") == ["vo2_run", "vo2_bike"]  # it opens on the first
     (row,) = snap.views["perf.aerobic"].rows
-    assert [(c.key, c.label) for c in row.chips] == [("endurance", "Endurance"), ("vo2_run", "VO2 run")]
-
-    endurance = option(snap, "perf.aerobic", "endurance")
-    plot = endurance.plot
-    assert plot.kind == "trend" and not plot.sparse and plot.unit is None
-    assert plot.start == TODAY - dt.timedelta(days=365) and plot.end == TODAY
-    assert len(trend_points(plot)) == 366  # daily, gaps as None
-    assert {p.date: p.value for p in trend_points(plot)}[dt.date(2026, 9, 27)] == 6120.0
-    assert (endurance.value, endurance.unit) == ("6,120", None)
-    assert endurance.caption == "Latest reading, Sun 27 Sep"
-    assert endurance.takeaway == "Up from 5,780 on 1 Oct 2025."
+    assert [(c.key, c.label) for c in row.chips] == [("vo2_run", "VO2 run"), ("vo2_bike", "VO2 bike")]
 
     vo2 = option(snap, "perf.aerobic", "vo2_run")
+    assert vo2.plot.start == TODAY - dt.timedelta(days=365) and vo2.plot.end == TODAY
     assert vo2.plot.sparse and vo2.plot.unit == "ml/kg/min"
     assert [(p.date, p.value) for p in trend_points(vo2.plot)] == [
         (dt.date(2025, 11, 12), 50.0), (dt.date(2026, 9, 26), 52.0)]
@@ -428,12 +417,21 @@ def test_endurance_score_is_daily_and_vo2max_is_each_activitys_reading():
     assert vo2.takeaway == "Up from 50 on 12 Nov 2025."
 
 
-@pytest.mark.parametrize(("first", "said"), [(6300.0, "Down from 6,300"), (6120.0, "Level with 6,120")])
+def test_the_endurance_score_is_on_no_card():
+    """Garmin's Personal API has none, so the stored scores end on 2026-12-10 and their last would read
+    as the latest for good. They stay stored; an athlete with nothing else has no VO2max to show."""
+    with open_session() as s:
+        add_wellness(s, dt.date(2026, 9, 27), WellnessMetric.ENDURANCE_SCORE, 6120.0)
+    card = option(snapshot(), "perf.aerobic")
+    assert card.plot is None and card.takeaway == no_data("VO2max")
+
+
+@pytest.mark.parametrize(("first", "said"), [(54.0, "Down from 54"), (52.0, "Level with 52")])
 def test_the_aerobic_sentence_says_which_way_it_moved(first, said):
     with open_session() as s:
-        add_wellness(s, dt.date(2025, 10, 1), WellnessMetric.ENDURANCE_SCORE, first)
-        add_wellness(s, dt.date(2026, 9, 27), WellnessMetric.ENDURANCE_SCORE, 6120.0)
-    assert option(snapshot(), "perf.aerobic", "endurance").takeaway == f"{said} on 1 Oct 2025."
+        add_activity(s, dt.date(2025, 10, 1), vo2max=first)
+        add_activity(s, dt.date(2026, 9, 27), vo2max=52.0)
+    assert option(snapshot(), "perf.aerobic", "vo2_run").takeaway == f"{said} on 1 Oct 2025."
 
 
 def test_a_single_reading_agrees_with_its_noun():
@@ -442,11 +440,6 @@ def test_a_single_reading_agrees_with_its_noun():
     card = option(snapshot(), "perf.aerobic", "vo2_bike")
     assert card.value == "55" and card.chips == {}  # one metric: no chips
     assert card.takeaway == "1 reading in the last 12 months."
-
-
-def test_no_aerobic_reading_is_one_option_with_no_plot():
-    card = option(snapshot(), "perf.aerobic")
-    assert card.plot is None and card.takeaway == no_data("endurance score or VO2max")
 
 
 def _select_count(run) -> int:

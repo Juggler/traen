@@ -220,15 +220,15 @@ def test_a_body_card_whose_nights_do_not_reach_six_months_has_no_row(seed_coach_
 def test_a_long_range_is_offered_by_the_first_reading_at_all_not_the_first_the_read_holds():
     """The body cards read their nights from two years' start, so their first night held says nothing of
     what lies before. A gap around that start, with older nights, still offers 2y; nothing before a
-    year back offers no more than 1y. The same for the endurance score."""
+    year back offers no more than 1y. The same for VO2max, whose activities are all loaded."""
     with open_session() as s:
         for back in [*range(0, 700), *range(745, 800)]:  # no night from 700 to 744 days back
             add_wellness(s, TODAY - dt.timedelta(days=back), WellnessMetric.OVERNIGHT_HRV, 50.0)
-            add_wellness(s, TODAY - dt.timedelta(days=back), WellnessMetric.ENDURANCE_SCORE, 6500.0)
         for back in range(0, 300):
             add_wellness(s, TODAY - dt.timedelta(days=back), WellnessMetric.RESTING_HR, 48.0)
         for back in (0, 200, 760):  # weighed two years and a month back, then not for nearly 20 months
             add_wellness(s, TODAY - dt.timedelta(days=back), WellnessMetric.WEIGHT, 74.0)
+            add_activity(s, TODAY - dt.timedelta(days=back), vo2max=52.0)
     snap = snapshot()
     assert _ranges(snap, "well.hrv") == ["3m", "6m", "1y", "2y"]
     assert _ranges(snap, "perf.aerobic") == ["3m", "6m", "1y", "2y"]

@@ -18,7 +18,7 @@ from traen.pages.dashboard.comparison import build_ctl_year_over_year, build_yea
 from traen.pages.dashboard.consistency import build_consistency_view
 from traen.pages.dashboard.intensity import build_intensity_view
 from traen.pages.dashboard.load import build_load_views
-from traen.pages.dashboard.performance import AEROBIC_DAYS, build_performance_views
+from traen.pages.dashboard.performance import build_performance_views
 from traen.pages.dashboard.plan_view import build_plan_payload, build_session_detail
 from traen.pages.dashboard.profile import build_profile_payload
 from traen.pages.dashboard.progress import build_progress_views, threshold_replays
@@ -27,7 +27,7 @@ from traen.pages.dashboard.stats_context import build_stats_context
 from traen.pages.dashboard.stats_plan import build_stats_plan
 from traen.pages.dashboard.strength import build_strength_view
 from traen.pages.dashboard.volume import build_volume_views
-from traen.pages.dashboard.wellness import build_wellness_views
+from traen.pages.dashboard.wellness import BODY_DAYS, build_wellness_views
 from traen.pages.dashboard.years import build_years_views
 from traen.plan.items_read import has_plan_items, illness_spans, items_readable, set_weeks
 from traen.plan.loader import next_session_week, stored_week_labels
@@ -43,7 +43,7 @@ def build_dashboard_snapshot(
     if bulk_memo_reads():
         # The deepest wellness window first: under a request memo the wellness fetch loads one
         # window and every later one is a slice of it, where a deeper read later would load again.
-        fetch_wellness_observations(session, as_of - dt.timedelta(days=AEROBIC_DAYS), as_of)
+        fetch_wellness_observations(session, as_of - dt.timedelta(days=BODY_DAYS - 1), as_of)
     acts = load_activities(session, as_of)
     ctx = build_stats_context(session, acts, as_of=as_of, plan=build_stats_plan(session, as_of=as_of))
     load = build_load_views(ctx)
@@ -51,7 +51,7 @@ def build_dashboard_snapshot(
     replays = threshold_replays(session, as_of, first_monday(as_of))
     progress = build_progress_views(session, ctx, replays)
     estimated = build_ai_views(session, ctx, replays)
-    performance = build_performance_views(session, acts, ctx)
+    performance = build_performance_views(acts, ctx)
     # The recorded illnesses, read once for the body cards and Consistency; None where this role
     # cannot read the plan store (`items_readable`), so neither shows illness and nothing fails.
     illnesses = illness_spans(session, today=as_of) if items_readable(session) else None
