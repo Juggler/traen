@@ -85,7 +85,7 @@ def test_the_stream_opens_with_what_the_screen_lacks(client, coach):
             if line.startswith("event: turn"):
                 break
     assert lines[0] == "retry: 3000"
-    assert "event: message" in lines and "id: 3" in lines  # the answer (seq 3), past the athlete's message (1)
+    assert "event: message" in lines and "id: 4" in lines  # the answer: after the message (1), the card and the clock
     assert not any('"role":"athlete"' in line for line in lines)
 
 
