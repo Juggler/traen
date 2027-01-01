@@ -1,48 +1,17 @@
 <script>
-  // The Profile's overview: what the athlete trains for (GoalsCard) and what they can do when (MyWeekCard), each changed
-  // where it stands, their body, their shoes, and their injuries and illnesses, a card each (DESIGN.md, principle 1). The
-  // payload is `ProfilePayload` (traen/pages/dashboard/profile.py). The body is Garmin's newest readings, the figures
-  // Stats leads with, or what the athlete said where nothing newer was measured; the thresholds are on Zones, beside the
-  // tables they set.
+  // The Profile's overview, a card for each thing (DESIGN.md, principle 1): what the athlete trains for, what they can do
+  // when and their body as it stands; then what they say of themselves, their limits and preferences and what they train
+  // with, and their injuries and illnesses, which the coach keeps. Each but the last is changed where it stands. The
+  // payload is `ProfilePayload` (traen/pages/dashboard/profile.py), the shoes their own beside it.
+  import BodyCard from "./BodyCard.svelte";
+  import EntriesCard from "./EntriesCard.svelte";
   import GoalsCard from "./GoalsCard.svelte";
+  import InjuriesCard from "./InjuriesCard.svelte";
   import MyWeekCard from "./MyWeekCard.svelte";
-  import SectionHeader from "./SectionHeader.svelte";
-  import ShoesCard from "./ShoesCard.svelte";
-  import { spanLabel } from "../dates.js";
-  import { capitalised, withoutIds } from "../words.js";
-  let { profile, shoes = null, onzones = null } = $props();
-  const uid = $props.id();
-
-  // A day in the athlete's own form, as every screen writes one: "1 Jul" this year, "12 Mar 2025" before it (it read
-  // "declared 2026-07-01" on each of five rows; the redesign's round 25).
-  const day = (iso) => spanLabel(iso, iso, profile.today);
-
-  // Where the body's figures come from is said once, at the card's head; a row that differs from it says so itself.
-  const body = $derived(profile?.body ?? []);
-  const measured = $derived(body.some((row) => !row.stated));
-
-  // Injuries and illnesses face the live record forward: the builder ordered them active, monitored, then resolved.
-  const episodes = $derived(profile?.injuries ?? []);
-  const statusLabel = { monitoring: "Monitoring", active: "Active", resolved: "Resolved" };
-  const kindLabel = { injury: "Injury", illness: "Illness" };
-  // An episode's onset or end as stored: a day in the screens' form, or the athlete's own words.
-  const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-  const episodeDay = (value) => (!value ? "" : ISO_DAY.test(value) ? day(value) : capitalised(value));
+  import Shoes from "./Shoes.svelte";
+  import { EQUIPMENT, LIMITS } from "../ownProfile.js";
+  let { profile, shoes = null } = $props();
 </script>
-
-<!-- An injury or illness: its site, its onset and its end (the last day with symptoms, D221) in the two
-     columns named once at the section's head (D214), its type and state in words under the site, and
-     what the coach last wrote of it. -->
-{#snippet episode(inj)}
-  <div class="injury {inj.status}">
-    <span class="injloc">{capitalised(inj.location)}</span>
-    <span class="on tnum">{episodeDay(inj.onset)}</span>
-    <span class="on tnum">{episodeDay(inj.ended)}</span>
-    <span class="injmeta">{#if inj.kind}{kindLabel[inj.kind] ?? capitalised(inj.kind)}{" · "}{/if}<span
-      class="injstatus {inj.status}">{statusLabel[inj.status] ?? inj.status}</span></span>
-    {#if inj.note}<p class="injnote serif">{withoutIds(inj.note)}</p>{/if}
-  </div>
-{/snippet}
 
 <div class="page">
   <div class="cols">
@@ -52,57 +21,17 @@
       <div class="col">
         <GoalsCard {profile} />
         {#if profile.my_week}<MyWeekCard {profile} />{/if}
-
-        {#if body.length || profile.you}
-          <section class="card" aria-labelledby="{uid}-body">
-            <!-- One grid: the label, the figure and the day it holds for, so the figures stand in one column and the
-                 days in another. What a figure is read against, or whose word it is, is a line under it. -->
-            <div class="table">
-              <div class="thead">
-                <SectionHeader title="Body" id="{uid}-body" />
-                {#if body.length}<span class="source">{measured ? "From Garmin" : "From you"}</span>{/if}
-              </div>
-              {#each body as row (row.label)}
-                <div class="stat">
-                  <span class="sl">{row.label}</span>
-                  <span class="sv tnum">{row.value}<span class="unit">{` ${row.unit}`}</span></span>
-                  <span class="on tnum">{row.on === profile.today ? "Today" : row.on ? day(row.on) : ""}</span>
-                  {#if row.usual}<span class="ssub tnum">Your usual is {row.usual}</span>
-                  {:else if row.stated && measured}<span class="ssub">From you</span>{/if}
-                </div>
-              {/each}
-              {#if profile.you}
-                <div class="stat">
-                  <span class="sl">You</span>
-                  <span class="who tnum">{profile.you}</span>
-                </div>
-              {/if}
-            </div>
-            <button class="zoneslink" type="button" onclick={() => onzones?.()}>
-              Thresholds and zones<span aria-hidden="true">{" →"}</span>
-            </button>
-          </section>
-        {/if}
+        <BodyCard {profile} />
       </div>
     {/if}
 
     <div class="col">
+      {#if profile?.entries}<EntriesCard card={LIMITS} entries={profile.entries} today={profile.today} />{/if}
       <!-- Always reachable, profile or not: the athlete's running shoes and how far each has run (WP45). -->
-      <ShoesCard card={shoes} />
-
-      {#if profile}
-        <section class="card inj" aria-labelledby="{uid}-inj">
-          <div class="episodes">
-            <div class="thead">
-              <SectionHeader title="Injuries and illnesses" id="{uid}-inj" />
-              {#if episodes.length}<span class="colhead onset">Onset</span><span class="colhead ended">Ended</span>{/if}
-            </div>
-            {#each episodes as inj (inj.id)}{@render episode(inj)}{/each}
-          </div>
-          <!-- Whom to go to: nothing on the card is changed here (the owner ruled out health forms, D5). -->
-          <p class="hint">{episodes.length ? "Kept by your coach. Tell it when something changes." : "None on record. Tell your coach when something hurts or you are ill."}</p>
-        </section>
-      {/if}
+      <EntriesCard card={EQUIPMENT} entries={profile?.entries ?? null} today={profile?.today}>
+        {#snippet first()}<Shoes card={shoes} />{/snippet}
+      </EntriesCard>
+      {#if profile}<InjuriesCard injuries={profile.injuries ?? []} today={profile.today} />{/if}
     </div>
   </div>
 </div>
@@ -114,68 +43,10 @@
      WebKit (see Today.svelte .page for the full rationale). */
   .page { width: 100%; max-width: 1040px; margin: 0 auto; min-width: 0; container-type: inline-size; }
   /* The screen's cards 16 px apart in one column, and from an 880 px page in two stacks (DESIGN.md, "Desktop"),
-     keyed on the page's own width: what the athlete trains for, their week and their body, then their shoes and
-     injuries, so the order down the columns is the phone's. */
+     keyed on the page's own width: what the athlete trains for, their week and their body, then what they say of
+     themselves and their injuries, so the order down the columns is the phone's. */
   .cols, .col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
   @container (min-width: 880px) {
     .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); align-items: start; }
   }
-  .card { padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; }
-  .hint { margin: var(--space-3) 0 0; font: 500 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
-
-  /* The body's figures: one grid, each row on it (subgrid). A row's second line spans the label's column and the
-     value's, ending under the value, so it never widens the value's column and squeezes the label. */
-  .table { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(3.5em, max-content); column-gap: var(--space-3); }
-  .thead, .stat { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; }
-  .thead { margin-bottom: var(--space-1); }
-  .table > .thead > :global(.sh) { grid-column: 1; }
-  .source { grid-column: 2 / -1; justify-self: end; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .colhead { justify-self: end; font: 500 var(--fs-caption) var(--font-ui); color: var(--ink-2); }
-  .stat { padding: 10px 0; }
-  .stat + .stat { border-top: 1px solid var(--divider); }
-  .sl { font: 500 var(--fs-small)/1.35 var(--font-ui); color: var(--ink-2); }
-  /* The athlete's figures lead (DESIGN.md, principle 2): the display width, as every key figure, in tabular
-     figures, on the same step as a shoe's distance. */
-  .sv { justify-self: end; text-align: right; font: 700 var(--fs-num)/1.2 var(--font-display);
-        font-stretch: var(--display-stretch); color: var(--ink-0); }
-  .unit { font: 500 var(--fs-meta) var(--font-ui); font-stretch: normal; color: var(--ink-2); }
-  .ssub { grid-column: 1 / span 2; justify-self: end; margin-top: 2px; text-align: right;
-          font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
-  .on { justify-self: end; font: 500 var(--fs-meta)/1.35 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-  .who { grid-column: 2 / -1; justify-self: end; font: 600 var(--fs-ui)/1.35 var(--font-ui); color: var(--ink-0); text-align: right; }
-
-  /* A quiet inline link into the Zones sub-tab: ink, underlined, as every link on a card. */
-  .zoneslink { align-self: flex-start; min-height: 44px; margin: var(--space-1) 0 calc(-1 * var(--space-3));
-               padding: 0 var(--space-2) 0 0; background: none; border: none; cursor: pointer;
-               font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-0); text-decoration: underline;
-               text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  .zoneslink:hover { text-decoration-thickness: 2px; }
-  .zoneslink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-
-  /* Injuries and illnesses: one grid, each episode a row on it (subgrid), so the onsets and the ends stand
-     in two columns named once at the head (D214). A row's type and state, and its note, span the site's
-     column, so they never widen a day's. Ended is empty while an episode is open. The title takes its own line and
-     the two days' names stand under it, over their columns, so it never wraps between them (the capture of 12-09
-     read "Injuries and / illnesses"). */
-  .episodes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(3.5em, max-content) minmax(3.5em, max-content);
-              column-gap: var(--space-3); }
-  .episodes > .thead > :global(.sh) { grid-column: 1 / -1; }
-  .episodes > .thead > .colhead { grid-row: 2; margin-top: var(--space-2); }
-  .episodes > .thead > .colhead.onset { grid-column: 2; }
-  .episodes > .thead > .colhead.ended { grid-column: 3; }
-  .injury { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; row-gap: 2px;
-            padding: 10px 0; }
-  .injury + .injury { border-top: 1px solid var(--divider); }
-  .injury:last-child { padding-bottom: 0; }
-  .injloc { font: 700 var(--fs-small)/1.35 var(--font-ui); color: var(--ink-0); min-width: 0; overflow-wrap: anywhere; }
-  .injury .on { max-width: 9em; white-space: normal; text-align: right; }
-  .injmeta { grid-column: 1; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
-  /* An episode's state is a word, never a chip nor an alarm (DESIGN.md): an active one in ink, one watched in
-     the second ink, a resolved one quiet. A resolved episode is quiet by its ink, never by fading (UX-014). */
-  .injstatus { font-weight: 600; }
-  .injstatus.active { color: var(--ink-0); }
-  .injstatus.monitoring { color: var(--ink-1); }
-  .injstatus.resolved { color: var(--ink-2); }
-  .injury.resolved .injloc { color: var(--ink-1); }
-  .injnote { grid-column: 1 / -1; margin: 6px 0 0; font-size: var(--fs-meta); color: var(--ink-2); }
 </style>

@@ -1,17 +1,17 @@
 """The last change of what is the athlete's own in a plan item, across its revisions. Pure, over stored contents.
 
-A goal's own part (``traen.plan.goal_own``) and an entry of the athlete's week, which is all theirs
-(``traen.plan.schedule_own``), are changed by the athlete in the app and by a coach who records what they said. Either
-way the screen says who changed it last, when and what it was, and the athlete may take that change back. Which fields
-are theirs is each module's; how a change is found in the revisions is here.
+A goal's own part (``traen.plan.goal_own``), and an entry of the athlete's week (``traen.plan.schedule_own``) or of
+their profile (``traen.plan.profile_own``), which is all theirs, are changed by the athlete in the app and by a coach
+who records what they said. Either way the screen says who changed it last, when and what it was, and the athlete may
+take that change back. Which fields are theirs is each module's; how a change is found in the revisions is here.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from itertools import pairwise
-from typing import Any, NamedTuple
+from typing import Any, Final, NamedTuple
 
 
 class ItemVersion(NamedTuple):
@@ -38,6 +38,17 @@ class OwnChange(NamedTuple):
 
 #: The athlete's fields that differ between two contents of an item, before and after.
 Changed = Callable[[Mapping[str, Any], Mapping[str, Any]], tuple[str, ...]]
+#: The statuses the athlete moves an entry that is all theirs between; ``withdrawn`` is a write taken back.
+ENTRY_STANDS: Final = frozenset({"standing", "ended"})
+
+
+def changed_of(fields: Iterable[str], stands: frozenset[str], before: Mapping[str, Any],
+               after: Mapping[str, Any]) -> tuple[str, ...]:
+    """Which of ``fields`` differ between two contents of an item, in that order, with ``status`` last and only where
+    it went from one of ``stands`` to another."""
+    differs = tuple(name for name in fields if before.get(name) != after.get(name))
+    stood, stands_now = before.get("status"), after.get("status")
+    return (*differs, "status") if stood != stands_now and {stood, stands_now} <= stands else differs
 
 
 def last_change(versions: Sequence[ItemVersion], changed: Changed) -> OwnChange:

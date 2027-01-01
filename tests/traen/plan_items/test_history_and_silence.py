@@ -70,7 +70,7 @@ def test_said_on_and_closed_on_take_not_stated_and_nothing_else_that_is_no_day()
 
 
 def test_an_undated_fact_round_trips_and_prints_and_is_never_given_a_day(engine):
-    # A window is no longer written (``SCHEDULE_ELSEWHERE``); a stored one still reads, with no day given to its fact.
+    # A window is no longer written (``WRONG_KIND``); a stored one still reads, with no day given to its fact.
     content = {**MINIMAL["fact"], "said_on": NOT_STATED,
                "window": {"starts_on": "2026-11-24", "sports_closed": ["run"]}}
     fact, token = "i_undatedfact1", "i:i_undatedfact1@1"

@@ -1311,6 +1311,20 @@ def shoe_ids(email: str) -> dict[str, str]:
         return {name: str(shoe_id) for name, shoe_id in s.execute(select(Shoe.name, Shoe.id)).all()}
 
 
+def claude_writes(email: str, content: dict, base: str = "new") -> str:
+    """``email``'s Claude writes an item of their plan, by its own write; the item's id."""
+    from traen.analytics import plan_measures as pm
+    from traen.coach.items.write import put_items
+    from traen.db.session import get_engine
+    from traen.schemas.plan_items import ItemPut
+
+    with use_athlete(provision_user(email)):
+        put = put_items(get_engine(), [ItemPut(item_yaml=yaml.safe_dump(content), base_revision=base)],
+                        reason="As the athlete said.", author="mcp", stamp_measures=pm.stamp,
+                        print_measure=pm.print_measure)
+    return put.items[0].id
+
+
 def week_monday(email: str, weeks: int = 0) -> str:
     """The Monday of this week (or ``weeks`` from it) for ``email``'s athlete, by the athlete's own
     clock, as the Week screen's route names a week (``#/calendar/<monday>``)."""

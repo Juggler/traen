@@ -1,8 +1,8 @@
 <script>
   // The panel of an open form (editInPlace.svelte.js): its fields one under another, then what saves it, Cancel, and at
-  // the far end what takes the entry away. How a field looks is this file's: a card writes `.field` (its `.flabel` over
-  // the control, its `.help` under it) and `.pair`, two fields beside each other where they fit. Every control is 44 px
-  // tall, with the control's edge and the body size, so a phone does not zoom.
+  // the far end what takes the entry away. How a field looks is this file's: a `Field`, or what a card writes itself as
+  // `.field` (its `.flabel` over the control, its `.help` under it), and `.pair`, two fields beside each other where they
+  // fit. Every control is 44 px tall, with the control's edge and the body size, so a phone does not zoom.
   import Button from "../Button.svelte";
   import EditError from "./EditError.svelte";
   /** `takeaway`: `{ label, act }`, where the entry can be taken away; `foot`: what happens once it is saved. */

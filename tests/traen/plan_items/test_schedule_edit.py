@@ -1,5 +1,6 @@
-"""The athlete's own write of their week (``traen.coach.items.schedule_edit``): what an entry reads after it, when it
-is refused, what is taken back, and what the coach reads of it. Made-up entries, on the made-up clock (25 November)."""
+"""The athlete's own write of their week (``traen.coach.items.entry_edit`` with ``schedule_edit``'s own rules): what an
+entry reads after it, when it is refused, what is taken back, and what the coach reads of it. Made-up entries, on the
+made-up clock (25 November)."""
 
 from __future__ import annotations
 
@@ -11,13 +12,15 @@ import time_machine
 from tests.traen.plan_items.examples import FIXED_SESSION, MINIMAL, WEEK_TIME
 from tests.traen.plan_items.item_writes import CLOCK, item_row, put, revisions, state
 from tests.traen.plan_items.seed import seed_item, seed_stored
+from traen.coach.items.entry_edit import add_entry, change_entry, undo_entry_change
 from traen.coach.items.own_edit import OwnEditRefused
-from traen.coach.items.schedule_edit import add_entry, change_entry, undo_entry_change
+from traen.coach.items.schedule_edit import SCHEDULE
 from traen.db.session import session_scope
 from traen.interactions.input_log import APP
 from traen.plan.items_read import revision_count
 from traen.plan.revision import item_token
-from traen.schemas.schedule_edits import ScheduleChange, ScheduleEntry
+from traen.schemas.entry_edits import EntryChange
+from traen.schemas.schedule_edits import ScheduleEntry
 
 CABIN = {**MINIMAL["schedule"], "sports_closed": ["swim"], "note": "No bike there."}
 
@@ -30,20 +33,20 @@ def _entry(content: dict, **fields) -> ScheduleEntry:
 
 def _add(engine, content: dict, *, clock=CLOCK, **fields) -> str:
     with time_machine.travel(clock, tick=False):
-        return add_entry(engine, _entry(content, **fields), author=APP)
+        return add_entry(engine, SCHEDULE, _entry(content, **fields), author=APP)
 
 
 def _send(engine, entry_id: str, *, revision: int | None = None, clock=CLOCK, **change) -> None:
     """The athlete's change, made on the entry as it now stands unless ``revision`` says which one they saw."""
     shown = item_row(engine, entry_id).revision if revision is None else revision
     with time_machine.travel(clock, tick=False):
-        change_entry(engine, entry_id, ScheduleChange(revision=shown, **change), author=APP)
+        change_entry(engine, SCHEDULE, entry_id, EntryChange[ScheduleEntry](revision=shown, **change), author=APP)
 
 
 def _undo(engine, entry_id: str, *, revision: int | None = None, clock=CLOCK) -> None:
     shown = item_row(engine, entry_id).revision if revision is None else revision
     with time_machine.travel(clock, tick=False):
-        undo_entry_change(engine, entry_id, shown, author=APP)
+        undo_entry_change(engine, SCHEDULE, entry_id, shown, author=APP)
 
 
 def _coach_writes(engine, entry_id: str, **fields) -> None:
@@ -90,20 +93,20 @@ def test_a_time_per_day_is_not_added_beside_the_one_that_stands(engine):
     """Two tabs, or a coach that recorded it while the form was open: the screen shows the one there is."""
     held = _add(engine, WEEK_TIME)
     assert "changed while you had it open" in _refused(
-        engine, "SCHEDULE_CHANGED", lambda: _add(engine, WEEK_TIME, day_minutes={"mon": 30}))
+        engine, "ENTRY_CHANGED", lambda: _add(engine, WEEK_TIME, day_minutes={"mon": 30}))
     _send(engine, held, removed=True)
     assert _add(engine, WEEK_TIME, day_minutes={"mon": 30}) != held
 
 
 @pytest.mark.parametrize("content, fields, code", [
     (CABIN, {"starts_on": "2026-11-14", "ends_on": "2026-11-24"}, "SCHEDULE_DAY_PAST"),
-    (CABIN, {"ends_on": "2027-02-05"}, "SCHEDULE_INVALID"),
-    (CABIN, {"when": "early in February"}, "SCHEDULE_INVALID"),
-    (CABIN, {"starts_on": None, "ends_on": None}, "SCHEDULE_INVALID"),
-    (FIXED_SESSION, {"weekday": None}, "SCHEDULE_INVALID"),
-    (FIXED_SESSION, {"minutes": 0}, "SCHEDULE_INVALID"),
-    (FIXED_SESSION, {"starts_on": "2027-02-06"}, "SCHEDULE_INVALID"),
-    (WEEK_TIME, {"day_minutes": {}}, "SCHEDULE_INVALID"),
+    (CABIN, {"ends_on": "2027-02-05"}, "ENTRY_INVALID"),
+    (CABIN, {"when": "early in February"}, "ENTRY_INVALID"),
+    (CABIN, {"starts_on": None, "ends_on": None}, "ENTRY_INVALID"),
+    (FIXED_SESSION, {"weekday": None}, "ENTRY_INVALID"),
+    (FIXED_SESSION, {"minutes": 0}, "ENTRY_INVALID"),
+    (FIXED_SESSION, {"starts_on": "2027-02-06"}, "ENTRY_INVALID"),
+    (WEEK_TIME, {"day_minutes": {}}, "ENTRY_INVALID"),
 ])
 def test_an_entry_that_cannot_stand_is_not_added(engine, content, fields, code):
     _refused(engine, code, lambda: _add(engine, content, **fields))
@@ -146,9 +149,9 @@ def test_a_change_made_on_an_entry_the_coach_has_moved_since_is_refused(engine):
     _coach_writes(engine, entry_id, weekday="thu")
     late = _entry(FIXED_SESSION, minutes=90)
     assert "changed while you had it open" in _refused(
-        engine, "SCHEDULE_CHANGED", lambda: _send(engine, entry_id, revision=1, entry=late))
-    _refused(engine, "SCHEDULE_CHANGED", lambda: _send(engine, entry_id, revision=1, removed=True))
-    _refused(engine, "SCHEDULE_CHANGED", lambda: _send(engine, entry_id, revision=9, entry=late))
+        engine, "ENTRY_CHANGED", lambda: _send(engine, entry_id, revision=1, entry=late))
+    _refused(engine, "ENTRY_CHANGED", lambda: _send(engine, entry_id, revision=1, removed=True))
+    _refused(engine, "ENTRY_CHANGED", lambda: _send(engine, entry_id, revision=9, entry=late))
     _send(engine, entry_id, entry=_entry(FIXED_SESSION, weekday="thu", minutes=90))
     assert (item_row(engine, entry_id).content["weekday"], item_row(engine, entry_id).revision) == ("thu", 3)
 
@@ -162,7 +165,7 @@ def test_a_coach_that_only_confirmed_the_entry_refuses_nothing(engine):
 
 def test_an_entry_never_becomes_one_of_another_type(engine):
     entry_id = _add(engine, FIXED_SESSION)
-    _refused(engine, "SCHEDULE_INVALID", lambda: _send(engine, entry_id, entry=_entry(CABIN)))
+    _refused(engine, "ENTRY_INVALID", lambda: _send(engine, entry_id, entry=_entry(CABIN)))
 
 
 def test_days_that_are_over_are_history_and_a_last_day_is_never_set_before_today(engine):
@@ -195,7 +198,7 @@ def test_an_old_time_per_day_does_not_come_back_beside_a_new_one(engine):
     old = _add(engine, WEEK_TIME)
     _send(engine, old, removed=True)
     _add(engine, WEEK_TIME, day_minutes={"mon": 30})
-    _refused(engine, "SCHEDULE_CHANGED", lambda: _send(engine, old, removed=False))
+    _refused(engine, "ENTRY_CHANGED", lambda: _send(engine, old, removed=False))
 
 
 @pytest.mark.parametrize("entry_id", ["i_absent000001", "i_fact00000001", "i_schedgone001", "not an id", "i_\x00"])
@@ -204,8 +207,8 @@ def test_what_is_no_entry_of_the_athletes_week_is_not_found(engine, entry_id):
     with session_scope(engine) as s:
         seed_item(s, "i_fact00000001", MINIMAL["fact"])
         seed_item(s, "i_schedgone001", {**FIXED_SESSION, "status": "withdrawn"})
-    _refused(engine, "NO_SUCH_SCHEDULE", lambda: _send(engine, entry_id, revision=1, removed=True))
-    _refused(engine, "NO_SUCH_SCHEDULE", lambda: _undo(engine, entry_id, revision=1))
+    _refused(engine, "NO_SUCH_ENTRY", lambda: _send(engine, entry_id, revision=1, removed=True))
+    _refused(engine, "NO_SUCH_ENTRY", lambda: _undo(engine, entry_id, revision=1))
 
 
 def test_an_entry_that_no_longer_reads_is_refused_and_no_crash(engine):
@@ -213,8 +216,8 @@ def test_an_entry_that_no_longer_reads_is_refused_and_no_crash(engine):
     with session_scope(engine) as s:
         seed_stored(s, "i_schedold0001", {"kind": "schedule", "status": "standing", "schedule_type": "fixed"},
                     is_open=True)
-    _refused(engine, "SCHEDULE_INVALID", lambda: _send(engine, "i_schedold0001", removed=True))
-    _refused(engine, "SCHEDULE_NOT_UNDONE", lambda: _undo(engine, "i_schedold0001"))
+    _refused(engine, "ENTRY_INVALID", lambda: _send(engine, "i_schedold0001", removed=True))
+    _refused(engine, "ENTRY_NOT_UNDONE", lambda: _undo(engine, "i_schedold0001"))
 
 
 # ── taken back ───────────────────────────────────────────────────────────────
@@ -243,21 +246,21 @@ def test_undo_takes_back_what_the_coach_recorded(engine):
 
 def test_undo_sent_again_undoes_nothing_more_and_one_made_too_late_is_refused(engine):
     entry_id = _add(engine, FIXED_SESSION)
-    _refused(engine, "SCHEDULE_NOT_UNDONE", lambda: _undo(engine, entry_id))  # only ever written once
+    _refused(engine, "ENTRY_NOT_UNDONE", lambda: _undo(engine, entry_id))  # only ever written once
     _send(engine, entry_id, entry=_entry(FIXED_SESSION, weekday="thu"))
     _undo(engine, entry_id, revision=2)
     before = state(engine)
     _undo(engine, entry_id, revision=2)
     assert state(engine) == before
     _coach_writes(engine, entry_id, minutes=60)
-    _refused(engine, "SCHEDULE_CHANGED", lambda: _undo(engine, entry_id, revision=2))
+    _refused(engine, "ENTRY_CHANGED", lambda: _undo(engine, entry_id, revision=2))
 
 
 def test_undo_never_gives_back_days_that_have_passed(engine):
     """The trip was lengthened; once the first last day has passed there is nothing to go back to."""
     entry_id = _add(engine, CABIN)
     _send(engine, entry_id, entry=_entry(CABIN, ends_on="2027-02-21"))
-    _refused(engine, "SCHEDULE_NOT_UNDONE",
+    _refused(engine, "ENTRY_NOT_UNDONE",
              lambda: _undo(engine, entry_id, clock=dt.datetime(2027, 2, 15, 12, tzinfo=dt.UTC)))
     _undo(engine, entry_id, clock=dt.datetime(2027, 2, 14, 12, tzinfo=dt.UTC))
     assert item_row(engine, entry_id).content["ends_on"] == "2027-02-14"
@@ -278,5 +281,5 @@ def test_a_change_moves_the_brief_token_and_a_refused_or_repeated_one_does_not(e
     _send(engine, entry_id, revision=1, entry=longer)
     assert stamp() == first + 1
     _send(engine, entry_id, revision=1, entry=longer)
-    _refused(engine, "SCHEDULE_INVALID", lambda: _send(engine, entry_id, entry=_entry(CABIN)))
+    _refused(engine, "ENTRY_INVALID", lambda: _send(engine, entry_id, entry=_entry(CABIN)))
     assert stamp() == first + 1

@@ -38,7 +38,7 @@ from traen.schemas.activity_detail import ActivityDetailPayload
 from traen.schemas.fuelling import FuellingPlan
 from traen.schemas.key_part import KeyPartFacts
 from traen.schemas.own_week import DayOutside
-from traen.schemas.plan_items import GoalType, ScheduleType
+from traen.schemas.plan_items import GoalType, ProfileType, ScheduleType
 from traen.schemas.plan_vocabulary import KEY_SESSION_RULE
 from traen.schemas.shoes import PlannedShoe, ShoesCard
 from traen.schemas.strength import StrengthExecutionSummary, StrengthSetComparison, StrengthSetStart
@@ -688,7 +688,7 @@ class DashboardSnapshot(BaseModel):
     generated_at: datetime
     views: dict[str, ViewPayload] = Field(default_factory=dict)
     profile: "ProfilePayload | None" = None
-    #: Profile's Shoes card (WP45), beside the profile: it shows with no athlete profile too.
+    #: Profile's shoes (WP45), beside the profile: they show with no athlete profile too.
     shoes: ShoesCard | None = None
 
 
@@ -1458,15 +1458,15 @@ class OwnWas(BaseModel):
 
 
 class OwnTouch(BaseModel):
-    """The last change of what is the athlete's own in a goal or in an entry of their week, by whoever made it
-    (``traen.plan.own_changes``), or its first writing when nothing was changed since (``added``)."""
+    """The last change of what is the athlete's own in a goal, or of an entry of their week or their profile, by whoever
+    made it (``traen.plan.own_changes``), or its first writing when nothing was changed since (``added``)."""
 
     model_config = ConfigDict(extra="forbid")
     by: str                      # "You" · "Your Claude"
     on: date
     added: bool = False
     was: list[OwnWas] = Field(default_factory=list)
-    #: Whether the athlete can take it back (``POST /api/goals/{id}/undo``, ``POST /api/schedule/{id}/undo``).
+    #: Whether the athlete can take it back (``POST …/{id}/undo``).
     undo: bool = False
 
 
@@ -1559,6 +1559,40 @@ class MyWeek(BaseModel):
     unreadable: int = 0
 
 
+class ProfileEntry(BaseModel):
+    """One entry of the athlete's own profile: a limit of theirs, a preference, or equipment
+    (``plan_items.ProfileFormat``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    #: The revision shown, which a change of the entry names.
+    revision: int
+    profile_type: ProfileType
+    title: str
+    note: str | None = None
+    touched: OwnTouch | None = None
+
+
+class RemovedProfileEntry(ProfileEntry):
+    """An entry the athlete took off their profile not long ago, which can still be brought back."""
+
+    #: Who took it off, and when.
+    by: str
+    removed_on: date
+
+
+class ProfileEntries(BaseModel):
+    """What the athlete says of themselves (``traen.pages.dashboard.profile_entries``): on the Profile, and as the
+    answer to a change of one entry (``traen.app.profile_api``), so the screen shows them as they stand after it."""
+
+    model_config = ConfigDict(extra="forbid")
+    #: The limits, then the preferences, then the equipment, each the oldest first (``profile_own.in_order``).
+    standing: list[ProfileEntry] = Field(default_factory=list)
+    removed: list[RemovedProfileEntry] = Field(default_factory=list)
+    #: Standing entries whose content no longer parses, so left out above.
+    unreadable: int = 0
+
+
 # ─── Profile view (the Overview and Zones tabs) ──────────────────────────────
 
 
@@ -1574,6 +1608,20 @@ class ProfileBodyRow(BaseModel):
     on: date | None = None
     usual: str | None = None     # "66 ms": the athlete's own usual, which the figure is read against
     stated: bool = False         # the athlete's own word, not a measurement (E-S126)
+
+
+class ProfileBody(BaseModel):
+    """The athlete's body as it stands (``traen.pages.dashboard.profile.build_body``): on the Profile, and as the answer
+    to a value they state there (``traen.app.profile_api``), so the screen shows it as it stands after it."""
+
+    model_config = ConfigDict(extra="forbid")
+    body: list[ProfileBodyRow] = Field(default_factory=list)
+    you: str | None = None       # "Female, 37 years, 180 cm"
+    #: What the athlete stated, as the form they change it in starts from: a weight only where it is today's, since
+    #: each is a reading of its day.
+    born_on: date | None = None
+    height_cm: float | None = None
+    weight_today: float | None = None
 
 
 class ProfilePerKg(BaseModel):
@@ -1639,6 +1687,15 @@ class ProfileZoneScale(BaseModel):
     zones: list[ProfileZone] = Field(default_factory=list)
 
 
+class InjuryRule(BaseModel):
+    """A rule in force that an injury or illness set: its name and the limit itself."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    title: str
+    limit: str
+
+
 class ProfileInjury(BaseModel):
     model_config = ConfigDict(extra="forbid")
     #: The episode's plan-item id: the one key the list has, since two episodes can share a site.
@@ -1651,17 +1708,17 @@ class ProfileInjury(BaseModel):
     ended: str | None = None
     kind: str | None = None
     note: str | None = None
+    rules: list[InjuryRule] = Field(default_factory=list)
 
 
-class ProfilePayload(ProfileGoals):
-    """The athlete's own page (``traen.pages.dashboard.profile``): the goals, their week, the body, the injuries and
-    illnesses, and the Zones tab's tables with the thresholds they are computed from."""
+class ProfilePayload(ProfileGoals, ProfileBody):
+    """The athlete's own page (``traen.pages.dashboard.profile``): the goals, their week, the body, what they say of
+    themselves, the injuries and illnesses, and the Zones tab's tables with the thresholds they are computed from."""
 
     #: The athlete's day, which "Today" and the weeks to a race are said from.
     today: date
     my_week: MyWeek = Field(default_factory=MyWeek)
-    body: list[ProfileBodyRow] = Field(default_factory=list)
-    you: str | None = None       # "Female, 37 years, 180 cm"
+    entries: ProfileEntries = Field(default_factory=ProfileEntries)
     zones: list[ProfileZoneScale] = Field(default_factory=list)
     injuries: list[ProfileInjury] = Field(default_factory=list)
 

@@ -1,5 +1,6 @@
 """The athlete's own week in the brief (``brief.their_week``): how each entry reads, what a silence reads as, and what
-is left out, cut or counted. Its size on the fullest day is ``test_brief``'s. Invented content only."""
+is left out, cut or counted. Their limits, which follow it, are ``test_brief_own_profile``'s, and its size on the
+fullest day is ``test_brief``'s. Invented content only."""
 
 from __future__ import annotations
 
@@ -28,7 +29,14 @@ def _sections(engine, *entries: dict) -> dict[str, list[str]]:
 
 
 def _week(engine, *entries: dict) -> list[str]:
-    return _sections(engine, *entries)[OWN_WEEK_HEADING]
+    return _of_the_week(_sections(engine, *entries))
+
+
+def _of_the_week(sections: dict[str, list[str]]) -> list[str]:
+    """The week's own lines: what follows them is the athlete's limits, none stated here."""
+    *week, limits = sections[OWN_WEEK_HEADING]
+    assert limits == "not stated: limits"
+    return week
 
 
 def test_each_entry_reads_as_one_line_the_usual_week_first(engine):
@@ -76,7 +84,7 @@ def test_a_stretch_reads_until_its_week_is_past_and_is_history_after_it(engine):
         {**STRETCH, "title": "Called off", "starts_on": "2026-11-28", "status": "ended"},
         MINIMAL["note"],
     )
-    assert [line.split(" · ")[0] for line in sections[OWN_WEEK_HEADING]] == [
+    assert [line.split(" · ")[0] for line in _of_the_week(sections)] == [
         "each day: not stated", "i_entry0000001 2026-11-20 to 2026-11-23: Up to Monday"]
     assert sections["index"] == ["i_entry0000004 note open · Shoes",
                                  "history: 1 past stretch of the athlete's days (plan_items, open or kind)"]
@@ -97,7 +105,7 @@ def test_the_lines_end_at_their_mark_the_nearest_first_and_the_index_lists_the_r
     entries = [{**STRETCH, "title": f"Trip {n}", "starts_on": f"2027-0{n}-01", "ends_on": f"2027-0{n}-03",
                 "minutes": 30, "note": "made-up words " * 20} for n in range(1, 10)]
     sections = _sections(engine, *entries)
-    _, *shown, more = sections[OWN_WEEK_HEADING]
+    _, *shown, more = _of_the_week(sections)
     assert sum(len(line) + 1 for line in shown) <= OWN_WEEK_CHARS
     assert [line.split(": ")[1].split(" · ")[0] for line in shown] == [f"Trip {n}" for n in range(1, len(shown) + 1)]
     assert more == f"{9 - len(shown)} more: plan_items, kind schedule" and len(shown) < 9

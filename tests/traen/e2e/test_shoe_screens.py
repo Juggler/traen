@@ -1,10 +1,10 @@
-"""The shoe screens in a real browser (WP45 PR 2): Profile's Shoes card, a planned run's shoe on Today and the
-session page, and a recorded run's on the activity page, against the built SPA and the real app.
+"""The shoe screens in a real browser (WP45 PR 2): the shoes in Profile's Equipment, a planned run's shoe on Today and
+the session page, and a recorded run's on the activity page, against the built SPA and the real app.
 
 Each write asserts the server's answer, not the optimistic screen (``reference_playwright_route_hold``), and each
 screen is read again after a reload. The seed is the gallery athlete with its shoes (``gallery_seed``,
 ``shoes=True``): the job's pick on today's run in a shoe past the limit set, the athlete's pick on tomorrow's
-tempo run, a test with none, and a self-report kept beside a watch run. Only the Shoes card's runs with no
+tempo run, a test with none, and a self-report kept beside a watch run. Only the Profile's runs with no
 shoe read the twelve weeks of self-reports behind it; the other tests seed without them (``history=False``).
 Every screen is held at 390 px to the floor the rest of the dashboard meets: no horizontal scroll, every
 visible control named.
@@ -19,7 +19,7 @@ from sqlalchemy import select, update
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import SMOKE_EMAIL
-from tests.traen.e2e.page_checks import FOCUS_RING, TIMEOUT, assert_floor, sign_in
+from tests.traen.e2e.page_checks import FOCUS_RING, TIMEOUT, assert_floor, open_shoes, sign_in, written
 from traen.db.coach_models import PlanSession
 from traen.db.context import use_athlete
 from traen.db.session import open_session
@@ -211,7 +211,7 @@ def test_the_offer_after_a_change_pins_the_kind_on_the_session_page(page_factory
     _floor(page, "the session page after the offer was taken")
 
     page.goto(f"{dashboard_url}/#/profile")
-    row = page.locator(".kinds .kind", has_text="Easy run").first
+    row = open_shoes(page).locator(".kinds .kind", has_text="Easy run").first
     expect(row).to_contain_text("Daily trainer", timeout=TIMEOUT)
     expect(row).to_contain_text("Set by you")
 
@@ -275,12 +275,12 @@ def test_the_kind_is_read_changed_and_given_back_to_traens_reading(page_factory,
     _floor(page, "a test with its kind")
 
 
-def test_the_shoes_card_table_pins_a_row_and_goes_back_to_the_order(page_factory, dashboard_url):
+def test_the_shoes_table_pins_a_row_and_goes_back_to_the_order(page_factory, dashboard_url):
     """The seed: a pinned row (fast intervals in the daily trainer), a stand-in (tempo: no tempo shoe) and a row
     whose pin ended when its shoe was retired (race: the old racer)."""
     seed.seed_gallery_athlete(SMOKE_EMAIL, shoes=True, history=False)
     page = _open(page_factory, dashboard_url, "#/profile")
-    card = page.get_by_role("region", name="Shoes")
+    card = open_shoes(page)
     table = card.get_by_role("list", name="Which shoe for which run")
     expect(table.locator(".kind")).to_have_count(11, timeout=TIMEOUT)  # ten kinds with an order, and test
     expect(card).to_contain_text("traen's order is a convention; your choice always wins.")
@@ -312,24 +312,26 @@ def test_the_shoes_card_table_pins_a_row_and_goes_back_to_the_order(page_factory
     control = long_row.get_by_role("combobox", name="Shoe for Long run")
     expect(control).to_be_focused()
     assert page.evaluate(FOCUS_RING), "the table's control shows no focus"
-    with _write(page, "PUT", "/api/shoes/kinds/long") as answer:
+    with written(page, "PUT", "/api/shoes/kinds/long") as answer:
         control.select_option(label="Cushion pair (max-cushion shoe)")
     assert answer.value.ok, answer.value.text()
     page.reload()
+    open_shoes(page)
     expect(long_row).to_contain_text("Cushion pair", timeout=TIMEOUT)
     expect(long_row).to_contain_text("Set by you")
     long_row.locator("button.khead").click()
-    with _write(page, "PUT", "/api/shoes/kinds/long") as answer:
+    with written(page, "PUT", "/api/shoes/kinds/long") as answer:
         long_row.get_by_role("combobox").select_option(label="traen's order")
     assert answer.value.ok
     page.reload()
+    open_shoes(page)
     expect(long_row).to_contain_text("Daily trainer", timeout=TIMEOUT)
     expect(long_row).not_to_contain_text("Set by you")
 
     # Retiring the daily trainer: the rows it held refill and are marked until the card is read again.
     shoe = card.locator(".shoe", has_text="Daily trainer").first
     shoe.get_by_role("button", name="Edit Daily trainer").click()  # retiring waits in the edit
-    with _write(page, "PATCH", "") as answer:
+    with written(page, "PATCH", "") as answer:
         shoe.get_by_role("button", name="Retire Daily trainer").click()
     assert answer.value.ok
     expect(long_row).to_contain_text("Cushion pair", timeout=TIMEOUT)
@@ -337,20 +339,21 @@ def test_the_shoes_card_table_pins_a_row_and_goes_back_to_the_order(page_factory
     fast = table.locator(".kind", has_text="Fast intervals off the track")
     expect(fast).not_to_contain_text("Set by you")
     page.reload()
+    open_shoes(page)
     expect(fast).to_contain_text("Changed: Daily trainer retired", timeout=TIMEOUT)  # its pin ended so
     expect(long_row).not_to_contain_text("Changed")
 
 
-def test_a_pin_set_on_the_card_shows_on_today_at_once(page_factory, dashboard_url):
+def test_a_pin_set_on_the_profile_shows_on_today_at_once(page_factory, dashboard_url):
     """The re-pick runs in the pin's own request: today's unconfirmed easy run shows the pinned shoe on Today,
     with no sweep in between (the test app runs no sweeper)."""
     seed.seed_gallery_athlete(SMOKE_EMAIL, shoes=True, history=False)
     page = _open(page_factory, dashboard_url, "#/profile")
-    table = page.get_by_role("region", name="Shoes").get_by_role("list", name="Which shoe for which run")
+    table = open_shoes(page).get_by_role("list", name="Which shoe for which run")
     easy = table.locator(".kind", has_text="Easy run").first
     expect(easy).to_contain_text("Cushion pair", timeout=TIMEOUT)
     easy.locator("button.khead").click()
-    with _write(page, "PUT", "/api/shoes/kinds/easy") as answer:
+    with written(page, "PUT", "/api/shoes/kinds/easy") as answer:
         easy.get_by_role("combobox").select_option(label="Daily trainer (daily shoe)")
     assert answer.value.ok, answer.value.text()
     page.goto(f"{dashboard_url}/#/session/{seed.TODAY_RUN}")
@@ -360,14 +363,14 @@ def test_a_pin_set_on_the_card_shows_on_today_at_once(page_factory, dashboard_ur
     expect(shoe).to_contain_text("Not confirmed")
 
 
-def _write(page, method: str, path: str):
-    return page.expect_response(lambda r: r.request.method == method and r.url.endswith(path), timeout=TIMEOUT)
-
-
-def test_the_shoes_card_adds_retires_and_shoes_the_runs_with_none(page_factory, dashboard_url):
+def test_the_shoes_row_adds_retires_and_shoes_the_runs_with_none(page_factory, dashboard_url):
     seed.seed_gallery_athlete(SMOKE_EMAIL, shoes=True)
     page = _open(page_factory, dashboard_url, "#/profile")
-    card = page.get_by_role("region", name="Shoes")
+    # Shut, the row names the shoes in use and says the warning; open, each shoe says its own.
+    row = page.get_by_role("region", name="Equipment").get_by_role("button", name=re.compile("^Shoes"))
+    expect(row).to_contain_text("Cushion pair", timeout=TIMEOUT)
+    expect(page.get_by_text(WARNING).filter(visible=True)).to_have_count(1)
+    card = open_shoes(page)
     names = card.get_by_role("list", name="Your shoes").locator(".name")
     expect(names).to_have_count(2, timeout=TIMEOUT)  # the seed adds them in one transaction: in id order
     assert sorted(names.all_inner_texts()) == ["Cushion pair", "Daily trainer"]
@@ -390,29 +393,32 @@ def test_the_shoes_card_adds_retires_and_shoes_the_runs_with_none(page_factory, 
     form.get_by_role("combobox").select_option(label="Trail shoe")
     expect(form).to_contain_text("Off-road terrain.")
     _floor(page, "Profile with the add form open")
-    with _write(page, "POST", "/api/shoes") as answer:
+    with written(page, "POST", "/api/shoes") as answer:
         form.get_by_role("button", name="Add shoe").click()
     assert answer.value.status == 201, answer.value.text()
     assert answer.value.json()["warn_at_km"] is None
     page.reload()
+    open_shoes(page)
     trail = card.locator(".shoe", has_text="Trail pair").first
     expect(trail).to_contain_text("Trail shoe", timeout=TIMEOUT)
 
     # Retire it, from its edit: it moves to the folded list, and comes back.
     trail.get_by_role("button", name="Edit Trail pair").click()
-    with _write(page, "PATCH", "") as answer:
+    with written(page, "PATCH", "") as answer:
         trail.get_by_role("button", name="Retire Trail pair").click()
     assert answer.value.ok and answer.value.json()["retired"] is True
     page.reload()
+    open_shoes(page)
     fold = card.get_by_role("button", name="Retired shoes (2)")
     expect(fold).to_be_visible(timeout=TIMEOUT)
     fold.click()
-    with _write(page, "PATCH", "") as answer:
+    with written(page, "PATCH", "") as answer:
         card.get_by_role("button", name="Bring Trail pair back").click()
     assert answer.value.ok and answer.value.json()["retired"] is False
 
     # The runs with no shoe, read when asked: put a shoe on the first, and it leaves the list.
     page.reload()
+    open_shoes(page)
     line = card.locator(".nofoot .line").first
     expect(line).to_contain_text("km in runs with no shoe", timeout=TIMEOUT)
     before = int(re.search(r"\((\d+) runs?\)", line.inner_text()).group(1))
@@ -421,9 +427,10 @@ def test_the_shoes_card_adds_retires_and_shoes_the_runs_with_none(page_factory, 
     runs = card.get_by_role("list", name="Runs with no shoe").locator(".run")
     expect(runs).to_have_count(before, timeout=TIMEOUT)
     _floor(page, "Profile with the runs with no shoe")
-    with _write(page, "PUT", "/shoe") as answer:
+    with written(page, "PUT", "/shoe") as answer:
         runs.first.get_by_role("combobox").select_option(label="Daily trainer (daily shoe)")
     assert answer.value.ok, answer.value.text()
     page.reload()
+    open_shoes(page)
     expect(card.locator(".nofoot .line").first).to_contain_text(
         f"({before - 1} run{'' if before - 1 == 1 else 's'})", timeout=TIMEOUT)

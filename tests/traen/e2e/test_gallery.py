@@ -40,7 +40,7 @@ from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import ROOT, SMOKE_EMAIL
-from tests.traen.e2e.page_checks import TIMEOUT, sign_in
+from tests.traen.e2e.page_checks import TIMEOUT, open_shoes, sign_in
 from traen.db.tenancy import provision_user
 
 pytestmark = pytest.mark.gallery
@@ -622,9 +622,17 @@ def _press(name: str, then=None):
     return act
 
 
+def _in_the_shoes(act):
+    """``act`` on the Profile once its shoes' row is open."""
+    def opened(page) -> None:
+        open_shoes(page)
+        act(page)
+    return opened
+
+
 def test_gallery_shoes(chromium, dashboard_url):
-    """The shoe screens (WP45 PR 2) at 390 px and 1280 px: Profile's Shoes card (the list with a shoe past its
-    limit, the add form open, the retired shoes unfolded, the runs with no shoe); Today with a planned run's
+    """The shoe screens (WP45 PR 2) at 390 px and 1280 px: the shoes in Profile's Equipment (the list with a shoe
+    past its limit, the add form open, the retired shoes unfolded, the runs with no shoe); Today with a planned run's
     shoe; the session page with the job's pick not confirmed, then confirmed, the athlete's own pick and a test
     with none; and the activity page with each origin of its shoe and a run before the shoe's first day."""
     import uuid
@@ -642,18 +650,19 @@ def test_gallery_shoes(chromium, dashboard_url):
     athlete = provision_user(SMOKE_EMAIL)
 
     def card(page):
-        return page.get_by_role("region", name="Shoes")
+        return page.get_by_role("region", name="Equipment")
 
     def shoe(page):
         return _shoe_choice(page)
 
-    _shoe_shots(chromium, dashboard_url, "profile-shoes", "#/profile", _into_view(card))
+    _shoe_shots(chromium, dashboard_url, "profile-shoes", "#/profile", _in_the_shoes(_into_view(card)))
     _shoe_shots(chromium, dashboard_url, "profile-shoes-add", "#/profile",
-                _press("Add a shoe", lambda page: page.get_by_role("form", name="Add a shoe")))
-    _shoe_shots(chromium, dashboard_url, "profile-shoes-retired", "#/profile", _press("Retired shoes (1)"))
+                _in_the_shoes(_press("Add a shoe", lambda page: page.get_by_role("form", name="Add a shoe"))))
+    _shoe_shots(chromium, dashboard_url, "profile-shoes-retired", "#/profile",
+                _in_the_shoes(_press("Retired shoes (1)")))
     _shoe_shots(chromium, dashboard_url, "profile-shoes-runs-with-no-shoe", "#/profile",
-                _press("Show the runs and put a shoe on each",
-                       lambda page: page.get_by_role("list", name="Runs with no shoe")))
+                _in_the_shoes(_press("Show the runs and put a shoe on each",
+                                     lambda page: page.get_by_role("list", name="Runs with no shoe"))))
     _shoe_shots(chromium, dashboard_url, "today-shoe", "#/today")
     _shoe_shots(chromium, dashboard_url, "session-not-confirmed", f"#/session/{seed.TODAY_RUN}", _into_view(shoe))
     _shoe_shots(chromium, dashboard_url, "session-athletes-pick", f"#/session/{seed.SHOE_TEMPO}", _into_view(shoe))
@@ -760,7 +769,8 @@ def test_gallery_shoe_table(chromium, dashboard_url):
     def shoe(page):
         return _shoe_choice(page)
 
-    _shoe_shots(chromium, dashboard_url, "table", "#/profile", _into_view(lambda page: page.locator(".ktable")))
+    _shoe_shots(chromium, dashboard_url, "table", "#/profile",
+                _in_the_shoes(_into_view(lambda page: page.locator(".ktable"))))
 
     def choosing(page) -> None:
         """The long run set to the cushion pair, its answer held: the row as the card shows it at once."""
@@ -770,7 +780,7 @@ def test_gallery_shoe_table(chromium, dashboard_url):
         row.locator("button.khead").click()
         row.get_by_role("combobox").select_option(label="Cushion pair (max-cushion shoe)")
         row.evaluate(_TO_TOP)
-    _shoe_shots(chromium, dashboard_url, "table-choosing", "#/profile", choosing)
+    _shoe_shots(chromium, dashboard_url, "table-choosing", "#/profile", _in_the_shoes(choosing))
 
     def run_back_to_the_jobs_pick() -> None:
         with use_athlete(athlete), open_session() as s:
@@ -803,14 +813,14 @@ def test_gallery_shoe_table(chromium, dashboard_url):
     _shoe_shots(chromium, dashboard_url, "offer-taken-session", f"#/session/{seed.TODAY_RUN}", take_the_offer,
                 before=no_easy_pin)
     _shoe_shots(chromium, dashboard_url, "offer-taken-table", "#/profile",
-                lambda page: table(page).locator(".kind", has_text="Easy run").first.evaluate(_TO_TOP))
+                _in_the_shoes(lambda page: table(page).locator(".kind", has_text="Easy run").first.evaluate(_TO_TOP)))
 
     def daily_back() -> None:
         with use_athlete(athlete), open_session() as s:
             s.execute(update(Shoe).where(Shoe.id == shoes["Daily trainer"]).values(retired_at=None))
 
     def retire(page) -> None:
-        card = page.get_by_role("region", name="Shoes")
+        card = open_shoes(page)
         card.get_by_role("button", name="Edit Daily trainer").click()  # retiring waits in the edit
         with page.expect_response(lambda r: r.request.method == "PATCH"):
             card.get_by_role("button", name="Retire Daily trainer").click()

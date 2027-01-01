@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from "svelte";
 import MyWeekCard from "./MyWeekCard.svelte";
 import { fullProfile, fullWeek, newProfile } from "../fixtures/profile.js";
 import { interactions } from "../interactions.svelte.js";
-import { json } from "../testing.js";
+import { all, alerts, answer, button, field, press, sent, settled, type, words } from "../testing.js";
 
 let app;
 let page; // the card's props: a new `page.profile` is the page read again
@@ -24,28 +24,13 @@ function show(week, profile = fullProfile()) {
   flushSync();
   return document.querySelector("section.card");
 }
-const words = (el) => el.textContent.replace(/\s+/g, " ").trim();
-const all = (el, selector) => [...el.querySelectorAll(selector)];
-const list = (card, title) => all(card, "ul.rows").find((ul) => {
+const list = (card, title) => all(card, "ul").find((ul) => {
   const named = ul.getAttribute("aria-labelledby");
   return (named ? words(document.getElementById(named)) : ul.getAttribute("aria-label")) === title;
 });
 const rows = (card, title) => all(list(card, title), ".row").map(words);
 const row = (card, title) => all(card, "button.row").find((b) => words(b.querySelector(".name")).startsWith(title));
-const button = (card, label) => all(card, "button").find((b) => (b.getAttribute("aria-label") ?? words(b)) === label);
-const field = (card, label) => all(card, "label").find((l) => words(l).startsWith(label))?.control;
 const day = (card, name) => card.querySelector(`select[aria-label="${name}"]`);
-const press = (el) => { el.click(); flushSync(); };
-function type(input, value) {
-  input.value = value;
-  input.dispatchEvent(new Event(input.matches("select") ? "change" : "input", { bubbles: true }));
-  flushSync();
-}
-const answer = (data, status) => fetch.mockImplementationOnce(async () => json(data, status));
-const sent = () => fetch.mock.calls.map(([url, init]) => [init.method, url, JSON.parse(init.body)]);
-/** Until the write pressed is answered and what it changed is drawn. */
-const settled = (check) => vi.waitFor(() => { flushSync(); check(); });
-const alerts = (card) => all(card, '[role="alert"]').map(words);
 
 describe("the athlete's week", () => {
   it("says the most each day holds, the fixed sessions in it, and what lies ahead", () => {
@@ -253,7 +238,7 @@ describe("a change made elsewhere meanwhile", () => {
     const card = show(fullWeek());
     press(row(card, "Rowing club"));
     type(field(card, "How long, in minutes"), "60");
-    answer({ code: "SCHEDULE_CHANGED", detail: moved }, 409);
+    answer({ code: "ENTRY_CHANGED", detail: moved }, 409);
     const read = interactions.planVersion;
     press(button(card, "Save"));
     await settled(() => expect(alerts(card)).toEqual([moved]));

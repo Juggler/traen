@@ -575,7 +575,7 @@
           {:else if profileSub === "zones"}
             <Zones profile={snap.profile} />
           {:else}
-            <Profile profile={snap.profile} shoes={snap.shoes ?? null} onzones={() => (profileSub = "zones")} />
+            <Profile profile={snap.profile} shoes={snap.shoes ?? null} />
           {/if}
         {/if}
       {/snippet}

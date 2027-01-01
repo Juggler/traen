@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
 from tests.traen.plan_items.item_writes import CLOCK, create, item_row, new, put, revisions, state
-from tests.traen.plan_items.seed import seed_gate, seed_stored
+from tests.traen.plan_items.seed import seed_gate, seed_item, seed_stored
 from traen.analytics import plan_measures as pm
 from traen.coach.items.undo import revert_item, undo_item_write
 from traen.coach.items.write import PlanItemsRefused
@@ -26,6 +26,7 @@ from traen.db.context import use_athlete
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.session import session_scope
 from traen.db.tenancy import provision_user
+from traen.plan.revision import item_token
 
 OTHER = "github|plan-items-undo-other"
 
@@ -89,6 +90,22 @@ def test_undo_withdraws_what_the_write_created_and_restores_what_it_changed(engi
     again = _undo(engine, write.write_id)
     assert not again.changed and again.write_id == undo.write_id
     assert state(engine) == before
+
+
+def test_moving_an_old_rule_to_the_athletes_own_profile_can_be_taken_back(engine):
+    """A rule the athlete set for themselves is written as a rule no more (``WRONG_KIND``), and one stored before that
+    stands again all the same when the write that moved it is undone."""
+    rule = {**MINIMAL["rule"], "set_by": "athlete"}
+    with session_scope(engine) as s:
+        seed_item(s, "i_ownrule00001", rule)
+    move = put(engine, new({"kind": "profile", "status": "standing", "profile_type": "limit", "title": "No hills"}),
+               ({**rule, "id": "i_ownrule00001", "status": "superseded"}, item_token("i_ownrule00001", 1)))
+    (entry,) = [o.id for o in move.items if o.status == "created"]
+    assert (item_row(engine, "i_ownrule00001").is_open, item_row(engine, entry).is_open) == (False, True)
+    _undo(engine, move.write_id)
+    row = item_row(engine, "i_ownrule00001")
+    assert (row.status, row.is_open, row.content["limit"]) == ("in_force", True, rule["limit"])
+    assert item_row(engine, entry).status == "withdrawn"
 
 
 def test_undo_is_refused_when_an_item_changed_since(engine):

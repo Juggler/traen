@@ -171,7 +171,7 @@ def recorded_shoe(db: Session, activity_key: str) -> RecordedShoe | None:
 
 
 def shoes_card(db: Session) -> ShoesCard:
-    """Profile's Shoes card: ``store.list_shoes`` and each type's word and line, in ``ShoeType``'s order. With no
+    """Profile's shoes: ``store.list_shoes`` and each type's word and line, in ``ShoeType``'s order. With no
     shoe yet no run is read: every figure is 0 (no shoe counts from any day)."""
     types = [ShoeTypeLine(shoe_type=t, word=SHOE_TYPE_WORDS[t], line=SHOE_TYPE_LINES[t]) for t in ShoeType]
     if not _shoes(db):

@@ -139,13 +139,13 @@ def _item_yaml(item_id: str, kind: str, status: str, content: dict) -> str:
 def plan_brief(
     max_chars: Annotated[int, Field(ge=4_000, le=24_000, description="Default 24000.")] = 24_000,
 ) -> dict:
-    """The plan as it stands. Read it first, before you plan or review. It holds the training dose (this
-    week, next week, the last 28 days), the weeks behind and ahead, what is due, the goals and current phase
-    measured then and now, the athlete's own week, the rules in force and open episodes in full (a rule of
-    another phase only by its id), the key sessions done and how each was assessed, drift (gaps, loose ends,
-    items overtaken by a change) and an index of the rest. Returns {brief, brief_token, chars, over_budget}.
-    put_sessions and put_plan_items need the brief_token. It is good for 24 h, and ends sooner when a plan item
-    is written or the athlete enters something in the app."""
+    """The plan as it stands. Read it before you plan or review. It holds the training dose (this week,
+    next week, last 28 days), the weeks behind and ahead, what is due, the goals and current phase measured then
+    and now, the athlete's own week, limits, preferences and equipment, the rules in force and open episodes in
+    full (a rule of another phase only by its id), key sessions done and their assessments, drift (gaps, loose
+    ends, items a change overtook) and an index of the rest. Returns {brief, brief_token, chars, over_budget}.
+    put_sessions and put_plan_items need the brief_token. It lasts 24 h, or until a plan item is written or the
+    athlete enters something in the app."""
     from traen.analytics.plan_measures import print_measure
     from traen.app.mcp.brief_token import sign
     from traen.coach.assessments import brief_key_sessions

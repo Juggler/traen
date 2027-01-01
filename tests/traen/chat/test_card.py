@@ -223,6 +223,28 @@ def test_a_clinicians_limit_comes_first_and_says_what_silence_means(athlete):
     assert limits[0].startswith("- Limit. ") and "If no report: Assume it hurts." in limits[0]
 
 
+def _said(profile_type: str, title: str, note: str | None = None) -> dict:
+    return {"kind": "profile", "status": "standing", "profile_type": profile_type, "title": title,
+            **({"note": note} if note else {})}
+
+
+def test_what_the_athlete_says_of_themselves_is_on_the_card_as_theirs(athlete):
+    """Their limits beside the rules and never among them, each whole; an entry they ended is not there."""
+    note = "x" * 300
+    said = _built(athlete, _said("equipment", "Rowing machine"), _said("limit", "No treadmill runs", note), RULE,
+                  {**_said("limit", "No night rides"), "status": "ended"})
+    assert _part(said, "Their own limits") == f"- No treadmill runs ({note})"
+    assert "treadmill" not in _part(said, "Limits in force")
+    assert _part(said, "What they prefer and have") == "Preferences: they have not said.\nEquipment:\n- Rowing machine"
+    assert "No night rides" not in said
+
+
+def test_an_entry_of_theirs_that_cannot_be_read_is_said(athlete):
+    with use_athlete(athlete), open_session() as s:
+        seed_stored(s, "i_madeup000000", {"kind": "profile", "status": "standing", "title": "Old form"}, is_open=True)
+        assert _part(athlete_card.build(s, now=NOW)[0], "Their own limits") == "- 1 entry could not be read."
+
+
 def test_the_latest_assessment_is_named_as_that_and_the_unjudged_are_counted(athlete, monkeypatch):
     from traen.coach import assessments
 

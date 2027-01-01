@@ -146,7 +146,7 @@ class ShoeTypeLine(BaseModel):
 
 
 class ShoesCard(ShoeList):
-    """Profile's Shoes card: every shoe with its distance, and the seven types in the order offered."""
+    """Profile's shoes: every shoe with its distance, and the seven types in the order offered."""
 
     types: list[ShoeTypeLine]
 

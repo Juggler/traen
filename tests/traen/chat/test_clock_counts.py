@@ -24,8 +24,9 @@ from tests.traen.chat.conftest import SUBJECT
 from tests.traen.mcp_calls import mcp_result
 from tests.traen.plan_seed import seed_week
 from traen.chat.clock import clock_line
+from traen.coach.items.entry_edit import add_entry
 from traen.coach.items.goal_edit import add_goal, change_goal
-from traen.coach.items.schedule_edit import add_entry
+from traen.coach.items.schedule_edit import SCHEDULE
 from traen.db.coach_models import PlanRevision
 from traen.db.context import use_athlete
 from traen.db.interactions_models import AthleteInput
@@ -169,7 +170,7 @@ def test_what_the_athlete_changed_in_the_app_is_said_as_theirs_and_never_as_anot
     assert _said(athlete) == f"Since then in traen: 1 {THEIRS} in the app."
     with use_athlete(athlete):
         change_goal(get_engine(), goal_id, GoalChanges(revision=1, target_time_s=5_700), author=APP)
-        add_entry(get_engine(), ScheduleEntry(schedule_type="time", day_minutes={"mon": 50}), author=APP)
+        add_entry(get_engine(), SCHEDULE, ScheduleEntry(schedule_type="time", day_minutes={"mon": 50}), author=APP)
     _call("put_plan_items", {"items": [item(NOTE)], "reason": "made-up reason"}, caller="mcp")
     assert _said(athlete) == ("Since then in traen: 1 plan change by others, 3 changes of a goal or their week by the "
                               "athlete in the app.")

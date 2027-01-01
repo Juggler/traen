@@ -1,14 +1,14 @@
 """The Profile's builder (its Overview and Zones tabs), off the snapshot's own reads:
 
-  1. the goals (``goals``): what the athlete aims at, in the plan store's words; and their week (``schedule``): what
-     they can do when;
+  1. the goals (``goals``): what the athlete aims at, in the plan store's words; their week (``schedule``): what they
+     can do when; and their own limits, preferences and equipment (``profile_entries``);
   2. the body: each measure's newest value, the number its Stats card leads with
      (``wellness.BodyFigure``), and where nothing newer was measured the value the athlete stated (a
      standing fact's ``declares``, `traen.plan.items_read.declared_values`). The Profile keeps no copy
      of a measured value: it showed the stated ones alone, however old, beside the Garmin readings;
   3. who the athlete is: the sex on their own record (`athletes.sex`), and the day of birth and the
      height they stated;
-  4. the athlete's episodes, as the injuries and illnesses;
+  4. the athlete's episodes, as the injuries and illnesses, each with the rules in force it set;
   5. the training-zone grid: every sport, in both its prescribing metric (power or pace) and heart
      rate, computed from the threshold pipeline's live anchors, never by hand (the AGENTS.md rule),
      via the shared zone defaults in `traen.zone_defaults`. Each table carries what its anchor rests
@@ -40,10 +40,13 @@ from traen.db.identity import Athlete
 from traen.db.models import WellnessMetric
 from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE
 from traen.pages.dashboard.goals import build_goals
+from traen.pages.dashboard.profile_entries import build_profile_entries
 from traen.pages.dashboard.schedule import build_my_week
-from traen.pages.dashboard.wellness import BodyFigure
-from traen.plan.items_read import DeclaredValue, declared_values, profile_episodes
+from traen.pages.dashboard.wellness import BodyFigure, build_wellness_views
+from traen.plan.items_read import DeclaredValue, declared_values, illness_spans, profile_episodes
 from traen.schemas.dashboard import (
+    InjuryRule,
+    ProfileBody,
     ProfileBodyRow,
     ProfileFlag,
     ProfileInjury,
@@ -123,6 +126,24 @@ def you_line(athlete: Athlete | None, declared: Mapping[str, DeclaredValue], as_
 
 def _num(v: float) -> str:
     return str(int(v)) if float(v).is_integer() else f"{v:g}"
+
+
+def build_body(
+    session: Session, *, as_of: dt.date, figures: Mapping[WellnessMetric, BodyFigure] | None = None,
+) -> ProfileBody:
+    """The athlete's body on their day ``as_of``, and what they stated of it for the form they change that in.
+    ``figures`` is each measure's newest, as the snapshot's body cards read it; read here where none is given, for the
+    answer to a value just stated."""
+    if figures is None:
+        figures = build_wellness_views(session, as_of=as_of, illnesses=illness_spans(session, today=as_of)).figures
+    declared = declared_values(session)
+    said = {value.name: value.value for value in declared.values()}
+    weight = declared.get("weight_kg")
+    return ProfileBody(
+        body=body_rows(figures, declared),
+        you=you_line(session.get(Athlete, current_athlete_id()), declared, as_of),
+        born_on=said.get("born_on"), height_cm=said.get("height_cm"),
+        weight_today=weight.value if weight is not None and weight.said_on == as_of else None)
 
 
 class _Anchor(BaseModel):
@@ -470,10 +491,12 @@ def _injuries(session: Session) -> list[ProfileInjury]:
     monitoring, then resolved (``profile_episodes``). The episode's id keys the row, since two
     episodes can share a site; the site is the location, the episode type the kind, the current state
     the note; an onset given as text stays that text, and ``ended`` is its last day with symptoms
-    as stored (WORKLOG D221), which the screen sets in a column of its own (D214)."""
+    as stored (WORKLOG D221). The rules in force that name the episode stand with it: what it asks of
+    the training."""
     return [
         ProfileInjury(id=e.id, location=e.site, status=e.status, onset=e.onset, ended=e.closed_on,
-                      kind=e.episode_type, note=e.current_state)
+                      kind=e.episode_type, note=e.current_state,
+                      rules=[InjuryRule(id=r.id or "", title=r.title, limit=r.limit) for r in e.rules])
         for e in profile_episodes(session)
     ]
 
@@ -488,7 +511,6 @@ def build_profile_payload(
     A failed threshold read is never a 500 on the snapshot (m003 ARCH-005) and never "not
     tested" (issue 829): the zone tables say the thresholds could not be read. A database failure
     still surfaces."""
-    declared = declared_values(session)
     try:
         anchors, unreadable = _load_anchors(session, as_of), False
         per_kg = _per_kg(session, as_of) if (AnchorSport.CYCLING, AnchorId.FTP) in anchors else None
@@ -497,13 +519,12 @@ def build_profile_payload(
     except Exception as exc:  # noqa: BLE001 — see the docstring
         log_swallowed(logger, "profile: thresholds unavailable", exc)
         anchors, unreadable, per_kg = {}, True, None
-    goals = build_goals(session, as_of=as_of)
     return ProfilePayload(
         today=as_of,
-        **dict(goals),
+        **dict(build_goals(session, as_of=as_of)),
+        **dict(build_body(session, as_of=as_of, figures=figures)),
         my_week=build_my_week(session, as_of=as_of),
-        body=body_rows(figures, declared),
-        you=you_line(session.get(Athlete, current_athlete_id()), declared, as_of),
+        entries=build_profile_entries(session, as_of=as_of),
         zones=_zone_scales(anchors, per_kg=per_kg, unreadable=unreadable),
         injuries=_injuries(session),
     )

@@ -1,6 +1,6 @@
 // A made-up Profile payload (the server's ProfilePayload, traen/schemas/dashboard.py) for the tests of the Profile's
 // overview and its Zones: two races, two goals no race stands behind, a week with sessions tied to a weekday and trips
-// ahead, a body measured by the watch, and the bike's tables.
+// ahead, a body measured by the watch, what they say of themselves, and the bike's tables.
 const goal = (over) => ({ goal_type: "event", on: null, priority: null, review_on: null, revision: 1, target: null,
                           target_time_s: null, leads_to: null, role: null, measures: [],
                           touched: { by: "Your Claude", on: "2026-10-12", added: true, was: [], undo: false }, ...over });
@@ -11,6 +11,23 @@ const entry = (schedule_type, over) => ({ schedule_type, revision: 1, title: nul
                                          minutes: null, coached: false, starts_on: null, ends_on: null, when: null, sports_closed: [],
                                          note: null, touched: { by: "You", on: "2026-11-20", added: true, was: [], undo: false }, ...over });
 const scale = (over) => ({ on: null, per_kg: null, max_hr: null, note: null, flags: [], unavailable: null, zones: [], ...over });
+
+const own = (profile_type, over) => ({ profile_type, revision: 1, note: null,
+                                       touched: { by: "You", on: "2026-11-20", added: true, was: [], undo: false }, ...over });
+
+/** What an athlete says of themselves (`ProfileEntries`): two limits, a preference, and two things they train with. */
+export const fullEntries = () => ({
+  standing: [
+    own("limit", { id: "i_treadmill", title: "No treadmill runs", revision: 2, note: "It bores me. A trail or the track instead.",
+                   touched: { by: "Your Claude", on: "2026-11-22", added: false, undo: true,
+                              was: [{ label: "Note", text: "It bores me." }] } }),
+    own("limit", { id: "i_late", title: "Nothing hard after 8 pm" }),
+    own("preference", { id: "i_feel", title: "Long rides by feel", note: "No power targets, only how hard it should feel." }),
+    own("equipment", { id: "i_boat", title: "Rowing machine", note: "In the basement, with a heart rate strap." }),
+    own("equipment", { id: "i_tub", title: "Swim cord" }),
+  ],
+  removed: [], unreadable: 0,
+});
 
 /** An athlete's own week (`MyWeek`): 50 minutes on a working day and 4 h on a weekend's, two sessions tied to a weekday,
  *  and what lies ahead: a trip under way, a pool closed, a day of theirs, a change with a first day alone and two with none. */
@@ -59,7 +76,8 @@ export function fullProfile() {
       row({ label: "Resting HR, 7 nights", value: "47", unit: "bpm", usual: "49 bpm" }),
       row({ label: "HRV, 7 nights", value: "71", unit: "ms", usual: "66 ms" }),
     ],
-    you: "Female, 37 years, 180 cm",
+    you: "Female, 37 years, 180 cm", born_on: "1989-03-14", height_cm: 180, weight_today: null,
+    entries: fullEntries(),
     zones: [
       scale({ sport: "bike", metric: "power", metric_label: "Power", anchor_label: "FTP 272 W", on: "2026-11-09",
               per_kg: { text: "3.76 W/kg", stated: false, stated_on: null },
@@ -73,4 +91,5 @@ export function fullProfile() {
 
 /** The same athlete with nothing written or measured yet. */
 export const newProfile = () => ({ today: "2026-11-25", goals: [], dropped: [], goals_unreadable: 0, thresholds_note: null,
-  my_week: { time: null, fixed: [], dates: [], removed: [], unreadable: 0 }, body: [], you: null, zones: [], injuries: [] });
+  my_week: { time: null, fixed: [], dates: [], removed: [], unreadable: 0 }, body: [], you: null, born_on: null, height_cm: null,
+  weight_today: null, entries: { standing: [], removed: [], unreadable: 0 }, zones: [], injuries: [] });

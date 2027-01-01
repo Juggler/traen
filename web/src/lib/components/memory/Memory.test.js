@@ -41,24 +41,40 @@ afterEach(async () => {
 });
 
 describe("Memory's overview", () => {
-  it("says each group's first three, and what is behind them", async () => {
+  const links = (id) => [...card(id).querySelectorAll("a.more")].map((a) => [words(a), a.getAttribute("href")]);
+
+  it("says the first three of the coach's own work and the athlete's words, and what is behind them", async () => {
     await open("#/profile/memory");
     expect([...target.querySelectorAll("section h2")].map((h) => h.textContent)).toEqual([
-      "Goals", "Rules", "What you told your coach", "Notes", "Second opinions", "Follow-ups", "Check-ins", "Older items",
-      "Changes"]);
+      "What you told your coach", "Notes", "Second opinions", "Follow-ups", "Check-ins", "Older items", "Changes",
+      "No longer in use"]);
     expect(card("facts").querySelectorAll("li.entry").length).toBe(3);
-    const links = Object.fromEntries(["goals", "rules", "facts", "changes"].map((id) => {
-      const a = card(id).querySelector("a.more");
-      return [id, a && [words(a), a.getAttribute("href")]];
-    }));
-    expect(links).toEqual({
-      goals: ["And 1 no longer in use", "#/profile/memory/goals"], rules: null,
-      facts: ["All 4, and 1 no longer in use", "#/profile/memory/facts"], changes: ["All 60", "#/profile/memory/changes"] });
+    expect(["facts", "notes", "changes"].map(links)).toEqual([
+      [["All 4, and 1 no longer in use", "#/profile/memory/facts"]], [], [["All 60", "#/profile/memory/changes"]]]);
     expect(target.querySelector('nav[aria-label="Profile sections"] [aria-current="page"]').textContent).toBe("Memory");
   });
 
-  it("opens a row to all that is stored with it, as text, with links to what it names and what names it", async () => {
+  // The owner, 2026-12-30: goals, rules and injuries were listed here as well as on the Profile and the Plan.
+  it("names what is the Profile's or the Plan's only for what no longer counts, and leads to it unfolded", async () => {
     await open("#/profile/memory");
+    expect(links("ended")).toEqual([["Goals (1)", "#/profile/memory/goals"],
+      ["Limits, preferences and equipment (1)", "#/profile/memory/own"]]);
+    const own = card("ended").querySelectorAll("a.more")[1];
+    expect(own.getAttribute("aria-label")).toBe("Limits, preferences and equipment: 1 no longer in use");
+    own.click();
+    await vi.waitFor(() => expect(target.querySelector("#entry-i_bands")).not.toBeNull());
+    expect([...target.querySelectorAll("li.entry")].map((li) => li.id)).toEqual(["entry-i_cord", "entry-i_bands"]);
+  });
+
+  it("has no card of them where all of it still counts", async () => {
+    memory.entries = memory.entries.filter((e) => e.in_use);
+    await open("#/profile/memory");
+    expect(card("ended")).toBeNull();
+    expect(words(target.querySelector('.find [role="status"]'))).toBe("13 in use"); // the search is over all of it
+  });
+
+  it("opens a row to all that is stored with it, as text, with links to what it names and what names it", async () => {
+    await open("#/profile/memory/rules");
     const rule = target.querySelector("#entry-i_rule");
     const head = rule.querySelector("button.head");
     expect(head.getAttribute("aria-expanded")).toBe("false");
@@ -69,6 +85,10 @@ describe("Memory's overview", () => {
       "21 Nov, In-app coach, version 3", "The review moved."]) expect(words(rule).replace(/(Why|Set by|Rests on)(?=\S)/g, "$1 ")).toContain(said);
     // An id the store no longer holds is no link.
     expect([...rule.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["#/profile/memory/i_f1"]);
+    press(head);
+    expect(words(rule)).toBe("No downhill run repeats Flat or uphill only.");
+    location.hash = "#/profile/memory";
+    await vi.waitFor(() => expect(card("facts")).not.toBeNull());
     const fact = target.querySelector("#entry-i_f1");
     press(fact.querySelector("button.head"));
     expect([...fact.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["#/profile/memory/i_rule", "#/profile/memory/i_f5"]);
@@ -76,8 +96,6 @@ describe("Memory's overview", () => {
     press(note.querySelector("button.head"));
     expect(note.querySelector("b")).toBeNull();
     expect(words(note)).toContain("<b>now</b>");
-    press(head);
-    expect(words(rule)).toBe("No downhill run repeats Flat or uphill only.");
   });
 
   it("a check-in opens to its latest answers, then to all of them", async () => {
@@ -101,7 +119,7 @@ describe("Memory's overview", () => {
     type("zzz");
     expect(target.querySelector('.find [role="status"]').textContent).toBe("0 matches");
     type("");
-    expect(card("goals")).not.toBeNull();
+    expect(card("facts")).not.toBeNull();
   });
 
   it("says so when nothing is kept yet", async () => {
@@ -173,13 +191,13 @@ describe("Memory's pages", () => {
     history.back();
     await vi.waitFor(() => expect(back()).not.toBeNull());
     press(back());
-    await vi.waitFor(() => expect(card("goals")).not.toBeNull());
+    await vi.waitFor(() => expect(card("facts")).not.toBeNull());
     expect(location.hash).toBe("#/profile/memory");
   });
 
   it("an address that names nothing here is the overview", async () => {
     await open("#/profile/memory/i_gone");
-    expect(card("goals")).not.toBeNull();
+    expect(card("facts")).not.toBeNull();
   });
 
   it("the changes say who, why and what, each opening to before and after and to the entry", async () => {

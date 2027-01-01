@@ -1,8 +1,8 @@
 """The plan store's item formats: one Pydantic model per kind (package 2, PR 3).
 
 An item is one stored piece of the planner's thinking or of what the athlete brings to it: a week, a
-goal, an entry of the athlete's own schedule, a phase, a rule, a fact, a hypothesis, an episode, a review,
-an assessment, a note or an ask. A kind leaves by :data:`RETIRED_KINDS`. The tables (``plan_items``,
+goal, an entry of the athlete's own schedule or of their profile, a phase, a rule, a fact, a hypothesis, an
+episode, a review, an assessment, a note or an ask. A kind leaves by :data:`RETIRED_KINDS`. The tables (``plan_items``,
 ``plan_item_revisions``) check shape only (a snake_case ``kind`` and ``status``, a ``week_key`` on a week);
 what each kind holds is said here, so a kind added later is code (WORKLOG D131).
 
@@ -512,6 +512,12 @@ def _born_after_1900(value: date) -> date:
     return value
 
 
+#: A day of birth, a height and a body weight, each within what a person's can be.
+BornOn = Annotated[Day, AfterValidator(_born_after_1900)]
+HeightCm = Annotated[float, Field(ge=100, le=250, allow_inf_nan=False)]
+WeightKg = Annotated[float, Field(ge=25, le=250, allow_inf_nan=False)]
+
+
 def _p(function: str) -> Reader:
     return Reader(f"traen.pages.dashboard.profile:{function}")
 
@@ -530,17 +536,17 @@ class DeclaresDescriptor(_Declares):
 
 class DeclaresBornOn(_Declares):
     name: Annotated[Literal["born_on"], _p("you_line"), _c("born_before_today")]
-    value: Annotated[Day, AfterValidator(_born_after_1900), _p("you_line"), _c("born_before_today")]
+    value: Annotated[BornOn, _p("you_line"), _c("born_before_today")]
 
 
 class DeclaresHeight(_Declares):
     name: Annotated[Literal["height_cm"], _p("you_line")]
-    value: Annotated[float, Field(ge=100, le=250, allow_inf_nan=False), _p("you_line")]
+    value: Annotated[HeightCm, _p("you_line")]
 
 
 class DeclaresWeight(_Declares):
     name: Annotated[Literal["weight_kg"], _p("body_rows"), _wm("declared_weight")]
-    value: Annotated[float, Field(ge=25, le=250, allow_inf_nan=False), _p("body_rows"), _wm("declared_weight")]
+    value: Annotated[WeightKg, _p("body_rows"), _wm("declared_weight")]
 
 
 class DeclaresRestingHr(_Declares):
@@ -710,8 +716,9 @@ Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 DayMinutes = Annotated[int, Field(ge=0, le=24 * 60, strict=True)]
 #: What a stretch of days says of its time where each weekday's usual time holds.
 USUAL_TIME: Final = "usual"
-#: The cap of a schedule entry's note, and of the words that stand in for its days.
-SCHEDULE_NOTE_MAX_CHARS: Final = 300
+#: The cap of the note on an entry that is the athlete's own, a schedule's or a profile's.
+OWN_NOTE_MAX_CHARS: Final = 300
+#: The cap of the words that stand in for a stretch's days.
 SCHEDULE_WHEN_MAX_CHARS: Final = 120
 #: What each type of schedule entry states beside its status, and which of it an entry never leaves out.
 SCHEDULE_FIELDS: Final[Mapping[ScheduleType, tuple[tuple[str, ...], tuple[str, ...]]]] = MappingProxyType({
@@ -749,7 +756,7 @@ class ScheduleFormat(ItemFormat):
     sports_closed: Annotated[
         Annotated[list[SportName], Field(max_length=SPORTS_MAX)], _s("closed_on"), _b("their_week")
     ] = []
-    note: Annotated[str | None, Prose(SCHEDULE_NOTE_MAX_CHARS)] = None
+    note: Annotated[str | None, Prose(OWN_NOTE_MAX_CHARS)] = None
 
     @model_validator(mode="after")
     def _fields_of_its_type(self) -> ScheduleFormat:
@@ -774,6 +781,26 @@ class ScheduleFormat(ItemFormat):
         if self.ends_on is not None and (self.starts_on is None or self.ends_on < self.starts_on):
             raise ValueError(f"ends_on ({self.ends_on}) needs a starts_on on or before it")
         return self
+
+
+#: What an entry of the athlete's profile is: a ``limit``, training they will not do, or not beyond, never a least
+#: amount (E-S344); a ``preference``, how they want things done; or ``equipment``, what there is to train with.
+ProfileType = Literal["limit", "preference", "equipment"]
+#: Every field of a profile entry beside its status: all of it is the athlete's.
+PROFILE_OWN_FIELDS: Final = ("profile_type", "title", "note")
+
+
+class ProfileFormat(ItemFormat):
+    """What the athlete says of themselves that holds until they change it. All of it is theirs: they edit it on their
+    Profile (``traen.coach.items.profile_edit``), and a coach changes it only to record what they said. It has no day,
+    no reason and no review: it is their word, and its revisions say since when. What they can do when is a
+    ``schedule``; what an injury, an illness or a clinician sets is a ``rule``."""
+
+    kind: Annotated[Literal["profile"], _w("envelope_for")]
+    status: Annotated[Literal["standing", "ended", "withdrawn"], _w("envelope_for")]
+    profile_type: Annotated[ProfileType, _b("_profile_lines"), Reader("traen.plan.profile_own:in_order")]
+    title: Title
+    note: Annotated[str | None, Prose(OWN_NOTE_MAX_CHARS)] = None
 
 
 class PhaseFormat(ItemFormat):
@@ -801,8 +828,9 @@ class RuleFormat(ItemFormat):
     """A rule applies again until lifted. A ``restriction`` also states what it protects and what a
     missing report means; a ``plan`` rule does not (both are the write's ``REQUIRED_TEXT`` check).
 
-    Its ``set_by`` is the athlete or a clinician, never the planner (WORKLOG D259; what belongs in a rule
-    is the ``athlete-notes`` skill's)."""
+    A new one is what a present injury or illness, or a clinician, sets. What the athlete set for themselves is theirs,
+    a ``profile`` or a ``schedule`` item (:attr:`athletes_own`; ``checks.wrong_kind``). Its ``set_by`` is never the
+    planner (WORKLOG D259)."""
 
     kind: Annotated[Literal["rule"], _w("envelope_for")]
     status: Annotated[Literal["in_force", "lifted", "superseded", "withdrawn"], _w("envelope_for")]
@@ -814,13 +842,19 @@ class RuleFormat(ItemFormat):
         _b("rules_in_force"),
     ]
     review_on: Annotated[Day | Literal["standing", NOT_STATED], _w("envelope_for"), _b("due_lines")]
-    episode: Annotated[ItemRef | None, _c("refs_exist"), _b("rules_in_force")] = None
+    episode: Annotated[ItemRef | None, _c("refs_exist"), _b("rules_in_force"), _r("profile_episodes")] = None
     phase: Annotated[ItemRef | None, _c("refs_exist"), _b("rules_in_force")] = None
     limit: Text600
     reason: Text600
     lifts_when: Text600
     protects: OptionalText600 = None
     missing_report: OptionalText600 = None
+
+    @property
+    def athletes_own(self) -> bool:
+        """Whether the athlete set it with no injury or illness behind it (its ``episode``). One whose setter nobody
+        stated is not known to be theirs (E-S26)."""
+        return self.set_by == "athlete" and self.episode is None
 
     @model_validator(mode="after")
     def _a_plan_rule_states_no_restriction_texts(self) -> RuleFormat:
@@ -833,7 +867,8 @@ class RuleFormat(ItemFormat):
 
 class FactFormat(ItemFormat):
     """Something the athlete or a clinician said, kept as said. ``said_on``, ``said_by``, ``relayed``
-    and ``quote`` are sealed from creation; a correction is a new fact named in ``superseded_by``.
+    and ``quote`` are sealed from creation; a correction is a new fact named in ``superseded_by``, and so is the
+    ``schedule`` or ``profile`` item that now holds all it said.
 
     ``said_on`` says "not stated" for an undated statement (E-S106, E-S115: recalled history loses
     detail, and no source dates one): it is sealed like a date and no reader substitutes a day for it."""
@@ -857,7 +892,7 @@ class FactFormat(ItemFormat):
     @model_validator(mode="after")
     def _superseded_names_its_successor(self) -> FactFormat:
         if self.status == "superseded" and self.superseded_by is None:
-            raise ValueError("a superseded fact names the fact that replaces it in superseded_by")
+            raise ValueError("a superseded fact names the item that replaces it in superseded_by")
         return self
 
 
@@ -1017,13 +1052,13 @@ class AskFormat(ItemFormat):
 ITEM_FORMATS: Mapping[str, type[ItemFormat]] = MappingProxyType({
     get_args(model.model_fields["kind"].annotation)[0]: model
     for model in (
-        WeekFormat, GoalFormat, ScheduleFormat, PhaseFormat, RuleFormat, FactFormat, HypothesisFormat,
-        EpisodeFormat, ReviewFormat, AssessmentFormat, NoteFormat, AskFormat,
+        WeekFormat, GoalFormat, ScheduleFormat, ProfileFormat, PhaseFormat, RuleFormat, FactFormat,
+        HypothesisFormat, EpisodeFormat, ReviewFormat, AssessmentFormat, NoteFormat, AskFormat,
     )
 })
 ItemKind = Literal[
-    "week", "goal", "schedule", "phase", "rule", "fact", "hypothesis", "episode", "review", "assessment", "note",
-    "ask",
+    "week", "goal", "schedule", "profile", "phase", "rule", "fact", "hypothesis", "episode", "review", "assessment",
+    "note", "ask",
 ]
 #: A kind that has left the formats, with what replaces it: its stored rows stay as history (read by
 #: id with ``plan_items`` and ``plan_history``), the readers pass them over, and a write that names
@@ -1044,6 +1079,7 @@ OPEN_STATUSES: Mapping[str, frozenset[str]] = MappingProxyType({
     "week": frozenset({"set"}),
     "goal": frozenset({"planned"}),
     "schedule": frozenset({"standing"}),
+    "profile": frozenset({"standing"}),
     "phase": frozenset({"set"}),
     "rule": frozenset({"in_force"}),
     "fact": frozenset({"standing"}),

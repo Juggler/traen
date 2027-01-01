@@ -15,11 +15,9 @@ from typing import Any, Final
 from traen.plan import own_changes
 from traen.plan.dates import WEEKDAY_CODES, WEEKDAY_INDEX, WEEKDAY_NAMES
 from traen.plan.my_week import time_text, week_text
-from traen.plan.own_changes import ItemVersion, OwnChange, said_day
+from traen.plan.own_changes import ENTRY_STANDS, ItemVersion, OwnChange, said_day
 from traen.schemas.plan_items import USUAL_TIME
 
-#: The statuses the athlete moves an entry between; ``withdrawn`` is a write taken back.
-STANDS: Final = frozenset({"standing", "ended"})
 #: Each field and what the athlete reads it as, in the order a change names them: the texts last.
 _NAMES: Final = {
     "day_minutes": "time per day", "weekday": "day", "sport": "sport", "starts_on": "first day", "ends_on": "last day",
@@ -33,9 +31,7 @@ _TEXTS: Final = frozenset({"title", "note", "when"})
 def changed_fields(before: Mapping[str, Any], after: Mapping[str, Any]) -> tuple[str, ...]:
     """The fields that differ between two contents of an entry, ``status`` last and only where it went from standing to
     ended or back."""
-    differs = [name for name in _NAMES if before.get(name) != after.get(name)]
-    stood, stands = before.get("status"), after.get("status")
-    return (*differs, "status") if stood != stands and {stood, stands} <= STANDS else tuple(differs)
+    return own_changes.changed_of(_NAMES, ENTRY_STANDS, before, after)
 
 
 def last_change(versions: Sequence[ItemVersion]) -> OwnChange:

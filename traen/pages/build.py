@@ -51,7 +51,7 @@ def build_page(
             # off the one as_of resolved in the athlete's scope — which week is current, which
             # sessions are missed, where "today" sits on every curve (#206's shape 2, #282).
             snapshot = build_dashboard_snapshot(session, as_of=as_of, generated_at=generated_at)
-            snapshot.shoes = shoes.shoes_card(session)  # Profile's Shoes card (WP45)
+            snapshot.shoes = shoes.shoes_card(session)  # Profile's shoes (WP45)
             return snapshot
         case PageName.WEEK:
             # Full Calendar weeks on demand; none asked selects the athlete's current week.

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, tick, unmount } from "svelte";
-import ShoesCard from "./ShoesCard.svelte";
+import Shoes from "./Shoes.svelte";
 import { resetShoeWrites } from "../shoes.svelte.js";
 import { json } from "../testing.js";
 
-// Profile's card as the snapshot carries it (traen/schemas/shoes.py ShoesCard).
+// Profile's shoes as the snapshot carries them (traen/schemas/shoes.py ShoesCard).
 const TYPES = [
   ["race", "race shoe", "Plated race shoe: races and race-pace work."],
   ["track_spikes", "track spikes", "Track sessions only."],
@@ -53,10 +53,51 @@ function type(input, value) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-describe("Profile's Shoes card", () => {
+/** The shoes, their row opened by a tap. */
+function show(card) {
+  app = mount(Shoes, { target, props: { card } });
+  flushSync();
+  target.querySelector("li > button").click();
+  flushSync();
+}
+
+// The sketch the owner approved (2027-01-01): the shoes are a row of Profile's Equipment that opens in place.
+describe("Profile's Shoes row", () => {
+  const row = () => target.querySelector("li > button");
+  const opened = () => document.getElementById(row().getAttribute("aria-controls"));
+
+  it("names the shoes in use and says a warning while shut, and keeps what it opens to", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    app = mount(Shoes, { target, props: { card: card() } });
+    flushSync();
+    expect([text(row()), row().getAttribute("aria-expanded"), opened().hidden]).toEqual(["Shoes Soft pair, Grey pair", "false", true]);
+    expect([...target.querySelectorAll("li > .warned .warn")].map(text)).toEqual(["Soft pair has reached 800 km, the limit you set."]);
+    row().click();
+    flushSync();
+    // Open, each shoe says it all itself.
+    expect([text(row()), row().getAttribute("aria-expanded"), opened().hidden]).toEqual(["Shoes", "true", false]);
+    expect(target.querySelector(".warned")).toBeNull();
+    button("Retired shoes (1)").click();
+    flushSync();
+    row().click();
+    row().click();
+    flushSync();
+    expect(button("Retired shoes (1)").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("with no shoe says so, and with a page that has no shoes says they could not be read", async () => {
+    app = mount(Shoes, { target, props: { card: card({ shoes: [] }) } });
+    flushSync();
+    expect(text(row())).toBe("Shoes None yet");
+    await unmount(app);
+    app = mount(Shoes, { target, props: {} });
+    flushSync();
+    expect([text(), row()]).toEqual(["Your shoes could not be read with this page. Pull to refresh.", null]);
+  });
+
   it("lists each active shoe with whole km, its runs and its warning, and no delete control", () => {
     vi.stubGlobal("fetch", vi.fn());
-    app = mount(ShoesCard, { target, props: { card: card() } });
+    show(card());
     const rows = [...target.querySelectorAll(".shoes")[0].querySelectorAll(".shoe")];
     expect(rows.map((r) => text(r.querySelector(".name")))).toEqual(["Soft pair", "Grey pair"]);
     expect(text(rows[0].querySelector(".km"))).toBe("821km");
@@ -67,19 +108,16 @@ describe("Profile's Shoes card", () => {
     expect(rows[0].querySelector(".warn svg").innerHTML).not.toContain("M12 4 2.5 20h19z");
     expect(rows[0].querySelector(".warn svg path")).not.toBeNull();
     expect(text(rows[1].querySelector(".meta"))).toBe("Daily shoe · First choice");
-    // The card carries its own title (DESIGN.md, principle 5), and no line restates what its figures say.
-    expect(target.querySelector("section.card > .sh h2").textContent).toBe("Shoes");
-    expect(text(target)).not.toContain("How far each of your running shoes has run.");
     expect([...target.querySelectorAll("button")].some((b) => /delete|remove/i.test(text(b)))).toBe(false);
     expect(fetch).not.toHaveBeenCalled(); // nothing is read on a first load
   });
 
   it("names a shoe's limit until it is reached, and then only the warning says it", () => {
     vi.stubGlobal("fetch", vi.fn());
-    app = mount(ShoesCard, { target, props: { card: { ...card(), shoes: [
+    show({ ...card(), shoes: [
       shoe({ id: "a", km: 612, runs: 3, no_distance_runs: 0, warning: null }),
       shoe({ id: "e", name: "Old pair", km: 812, runs: 9, no_distance_runs: 0 }),
-    ] } } });
+    ] });
     const rows = [...target.querySelectorAll(".shoes")[0].querySelectorAll(".shoe")];
     expect(rows.map((r) => text(r.querySelector(".counts")))).toEqual(["3 runs · warn at 800 km", "9 runs"]);
     expect(rows.map((r) => !!r.querySelector(".warn"))).toEqual([false, true]);
@@ -89,10 +127,10 @@ describe("Profile's Shoes card", () => {
   // drawn (the critic of round 28; DESIGN.md principle 7), and a line with nothing to say is left out.
   it("draws no count of none, and no counts line with nothing in it", () => {
     vi.stubGlobal("fetch", vi.fn());
-    app = mount(ShoesCard, { target, props: { card: { ...card(), shoes: [
+    show({ ...card(), shoes: [
       shoe({ id: "a", km: 812, runs: 0, no_distance_runs: 0 }),
       shoe({ id: "f", name: "New pair", km: 0, runs: 0, no_distance_runs: 0, warn_at_km: 700, warning: null }),
-    ] } } });
+    ] });
     const rows = [...target.querySelectorAll(".shoes")[0].querySelectorAll(".shoe")];
     expect(rows.map((r) => r.querySelector(".counts") && text(r.querySelector(".counts")))).toEqual([null, "warn at 700 km"]);
     expect(text(target)).not.toContain("0 runs");
@@ -104,7 +142,7 @@ describe("Profile's Shoes card", () => {
     vi.stubGlobal("fetch", vi.fn((url, init) => Promise.resolve(
       init?.method === "PATCH" ? json(shoe({ retired: true })) : json(card()),
     )));
-    app = mount(ShoesCard, { target, props: { card: card() } });
+    show(card());
     const row = target.querySelectorAll(".shoes")[0].querySelector(".shoe");
     const head = shoeRow("Soft pair");
     expect([row.querySelectorAll("button").length, head.getAttribute("aria-expanded")]).toEqual([1, "false"]);
@@ -128,7 +166,7 @@ describe("Profile's Shoes card", () => {
     vi.stubGlobal("fetch", vi.fn((url, init) => Promise.resolve(
       init?.method === "PATCH" ? json(shoe({ id: "c", retired: false })) : json(card()),
     )));
-    app = mount(ShoesCard, { target, props: { card: card() } });
+    show(card());
     const fold = button("Retired shoes (1)");
     const list = target.querySelector(`#${fold.getAttribute("aria-controls")}`);
     expect([fold.getAttribute("aria-expanded"), list.hidden]).toEqual(["false", true]);
@@ -145,7 +183,7 @@ describe("Profile's Shoes card", () => {
     vi.stubGlobal("fetch", vi.fn((url, init) => Promise.resolve(
       init?.method === "POST" ? json(shoe({ id: "d", name: "Track pair" }), 201) : json(card()),
     )));
-    app = mount(ShoesCard, { target, props: { card: card() } });
+    show(card());
     button("Add a shoe").click();
     flushSync();
     const form = target.querySelector("form");
@@ -172,7 +210,7 @@ describe("Profile's Shoes card", () => {
 
   it("refuses a fractional warn-at before sending it", async () => {
     vi.stubGlobal("fetch", vi.fn());
-    app = mount(ShoesCard, { target, props: { card: card() } });
+    show(card());
     button("Add a shoe").click();
     flushSync();
     const form = target.querySelector("form");
@@ -189,10 +227,10 @@ describe("Profile's Shoes card", () => {
   it("marks a first choice from the edit at once and takes it back, with the reason, when refused", async () => {
     let answer;
     vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { answer = resolve; })));
-    app = mount(ShoesCard, { target, props: { card: card({ shoes: [
+    show(card({ shoes: [
       shoe({ warning: null, warn_at_km: null }),
       shoe({ id: "b", name: "Easy pair", first_choice: true, warning: null, warn_at_km: null }),
-    ] }) } });
+    ] }));
     shoeRow("Soft pair").click();
     flushSync();
     const check = target.querySelector("form input[type=checkbox]");
@@ -213,7 +251,7 @@ describe("Profile's Shoes card", () => {
     vi.stubGlobal("fetch", vi.fn((url, init) => Promise.resolve(
       init?.method === "PATCH" ? json(shoe({ warn_at_km: null, warning: null })) : json(card()),
     )));
-    app = mount(ShoesCard, { target, props: { card: card() } });
+    show(card());
     shoeRow("Soft pair").click();
     flushSync();
     const form = target.querySelector("form");
@@ -242,7 +280,7 @@ describe("Profile's Shoes card", () => {
       url === "/api/shoes/unassigned" ? json(runs)
         : init?.method === "PUT" ? json({ activity_key: "7300009001", shoe_id: "c" }) : json(card()),
     )));
-    app = mount(ShoesCard, { target, props: { card: card() } });
+    show(card());
     expect(text(target.querySelector(".nofoot .line"))).toBe("23 km in runs with no shoe (3 runs)");
     expect(text(target.querySelector(".doubles"))).toBe("1 run may be counted twice: a run you reported "
       + "yourself overlaps a watch recording of the same sport, and only the recording counts here. If they "
@@ -267,7 +305,7 @@ describe("Profile's Shoes card", () => {
 
   it("offers a retry when the runs with no shoe cannot be read", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ detail: "boom" }, 500))));
-    app = mount(ShoesCard, { target, props: { card: card() } });
+    show(card());
     button("Show the runs and put a shoe on each").click();
     await vi.waitFor(() => expect(button("Try again")).toBeTruthy());
     const error = target.querySelector("[role=alert]");
@@ -288,7 +326,7 @@ describe("Profile's Shoes card", () => {
       }
       return Promise.resolve(json(card()));
     }));
-    app = mount(ShoesCard, { target, props: { card: card() } });
+    show(card());
     button("Show the runs and put a shoe on each").click();
     await vi.waitFor(() => expect(target.querySelectorAll(".run")).toHaveLength(1));
     const offered = () => [...target.querySelectorAll(".run option")].map((o) => o.textContent);
@@ -304,8 +342,8 @@ describe("Profile's Shoes card", () => {
   });
 
   it("says so when the page carries no shoes, and invites the first one", () => {
-    app = mount(ShoesCard, { target, props: { card: card({ shoes: [], unassigned_km: 0, unassigned_runs: 0,
-                                                             possible_double_runs: 0 }) } });
+    show(card({ shoes: [], unassigned_km: 0, unassigned_runs: 0,
+                                                             possible_double_runs: 0 }));
     expect(text(target.querySelector(".quiet"))).toBe(
       "No shoes yet. Add the shoes you run in; a run's distance counts on its shoe from the day you add it.");
     expect(button("Add a shoe")).toBeTruthy();

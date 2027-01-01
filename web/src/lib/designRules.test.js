@@ -161,7 +161,7 @@ describe("captions", () => {
 
   it("take their look from app.css's one rule: the activity screens, the Profile family, the chart kit and the session tables restate none", () => {
     const owned = sources.filter((f) => /^lib\/components\/(activity|stats)\//.test(f.rel)
-      || /^lib\/components\/(Profile|Zones|Notifications|Suggest|SideNav|ShoesCard|ExpectedLine|ZoneCompareBar|SwimReportTable|SetTableCompare)\.svelte$/.test(f.rel));
+      || /^lib\/components\/(Profile|BodyCard|EntriesCard|InjuriesCard|Shoes|Zones|Notifications|Suggest|SideNav|ExpectedLine|ZoneCompareBar|SwimReportTable|SetTableCompare)\.svelte$/.test(f.rel));
     const restated = owned.filter((f) => /\.cap\b[^{]*\{[^}]*\b(font|color)\s*:/.test(style(f.text))).map((f) => f.rel);
     expect(restated).toEqual([]);
     expect(readFileSync(join(SRC, "app.css"), "utf8")).toMatch(/\n\.cap \{/);

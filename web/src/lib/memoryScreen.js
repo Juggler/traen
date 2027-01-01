@@ -4,13 +4,16 @@
 import { spanLabel } from "./dates.js";
 import { capitalised } from "./words.js";
 
-/** The groups in the screen's order, each a card on the overview and a page of its own. A kind no group
- *  names stands in the last, so nothing kept is left out. */
+/** The groups in the screen's order, each a page of its own, and a card on the overview but for the `elsewhere` ones:
+ *  what counts of those is on the Profile, or for the rules on the Plan (the owner, 2026-12-30). A kind no group names
+ *  stands in the last, so nothing kept is left out. */
 export const GROUPS = [
-  { id: "goals", label: "Goals", kinds: ["goal"] },
-  { id: "schedule", label: "My week", kinds: ["schedule"] },
-  { id: "rules", label: "Rules", kinds: ["rule"] },
-  { id: "health", label: "Injuries and illnesses", kinds: ["episode"] },
+  { id: "goals", label: "Goals", kinds: ["goal"], elsewhere: true },
+  { id: "schedule", label: "My week", kinds: ["schedule"], elsewhere: true },
+  { id: "body", label: "Body", kinds: ["stated_value"], elsewhere: true },
+  { id: "own", label: "Limits, preferences and equipment", kinds: ["profile"], elsewhere: true },
+  { id: "health", label: "Injuries and illnesses", kinds: ["episode"], elsewhere: true },
+  { id: "rules", label: "Rules", kinds: ["rule"], elsewhere: true },
   { id: "facts", label: "What you told your coach", kinds: ["fact"] },
   { id: "notes", label: "Notes", kinds: ["note"] },
   { id: "reviews", label: "Reviews", kinds: ["review"] },
@@ -25,6 +28,8 @@ export const GROUPS = [
 ];
 /** The changes are a group's page too, though no entry stands in them. */
 export const CHANGES = { id: "changes", label: "Changes" };
+/** The overview's last card: where what no longer counts of the `elsewhere` groups is, which no other screen keeps. */
+export const ENDED = { id: "ended", label: "No longer in use" };
 
 const groupOf = (kind) => (GROUPS.find((g) => g.kinds.includes(kind)) ?? GROUPS.at(-1)).id;
 

@@ -1,8 +1,10 @@
 <script>
   // Memory (`#/profile/memory`): everything the coaching Claudes keep about the athlete, theirs to read
-  // (DESIGN.md, "Memory"). The overview is one search over all of it and a card per group with its first
-  // rows; a group's page lists the whole of it, what no longer counts folded under what does; an entry's
-  // address opens its group at that entry. Read-only: a correction goes to the coach, in a chat.
+  // (DESIGN.md, "Memory"). The overview is one search over all of it and a card for each group of the coach's own
+  // work and the athlete's words with its first rows: what the athlete has on their Profile, and the Plan's rules, are
+  // named there only for what no longer counts. A group's page lists the whole of it, what no longer counts folded
+  // under what does; an entry's address opens its group at that entry. Read-only: a correction goes to the coach, in a
+  // chat, and what is the athlete's own is changed on the Profile.
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { contentRendered } from "../../navigationTiming.js";
@@ -10,7 +12,7 @@
   import { loadMemory } from "../../pages.js";
   import { routeHash } from "../../routes.js";
   import {
-    CHANGES, GROUPS, columns, countsLine, found, grouped, mentionedIn, pageAt, rowLines, searchWords, snippet,
+    CHANGES, ENDED, columns, countsLine, found, grouped, mentionedIn, pageAt, rowLines, searchWords, snippet,
   } from "../../memoryScreen.js";
   import { count } from "../../words.js";
   import Fold from "../Fold.svelte";
@@ -51,10 +53,12 @@
     if (g.inUse.length > SHOWN) return past ? `All ${g.inUse.length}, and ${past}` : `All ${g.inUse.length}`;
     return past && (g.inUse.length ? `And ${past}` : past);
   }
+  const ended = $derived(groups.filter((g) => g.elsewhere && g.past.length));
   const cards = $derived(columns(
-    [...groups, ...(data?.changes.length ? [{ ...CHANGES, inUse: [], past: [] }] : [])],
+    [...groups.filter((g) => !g.elsewhere), ...(data?.changes.length ? [CHANGES] : []), ...(ended.length ? [ENDED] : [])],
     (g) => 4 + (g.id === CHANGES.id ? data.changes.slice(0, SHOWN).reduce((n, c) => n + changeLines(c), 0)
-      : g.inUse.slice(0, SHOWN).reduce((n, e) => n + rowLines(e), 0)), wide.current));
+      : g.id === ENDED.id ? 2 * ended.length
+        : g.inUse.slice(0, SHOWN).reduce((n, e) => n + rowLines(e), 0)), wide.current));
 
   $effect(() => { if (data) contentRendered("memory", !page.loading && !page.error); });
   // An entry's row opened, scrolled to and focused, the fold over it open.
@@ -102,6 +106,13 @@
   </ul>
 {/snippet}
 
+<!-- A card's way on, or a row of a card that only leads on. -->
+{#snippet onward(g, says, named = says, onclick = undefined)}
+  <a class="more" href={toGroup(g.id)} aria-label="{g.label}: {named}" {onclick}>
+    <span>{says}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+  </a>
+{/snippet}
+
 {#snippet board(list)}
   <div class="board" class:two={wide.current}>
     {#each columns(list, rowLines, wide.current) as col, i (i)}<div class="card">{@render rows(col)}</div>{/each}
@@ -143,7 +154,7 @@
     {#if !entries.length}
       <section class="card first">
         <h2>Nothing remembered yet</h2>
-        <p class="lede">What you tell your coach, its rules, notes and reviews show here once it writes them.</p>
+        <p class="lede">What you tell your coach, its notes and its reviews show here once it writes them.</p>
       </section>
     {:else}
       <div class="find">
@@ -163,15 +174,19 @@
           {#each cards as col, i (i)}
             <div class="stack">
               {#each col as g (g.id)}
-                {@const more = g.id === CHANGES.id ? (data.changes_total > SHOWN ? `All ${data.changes_total}` : null) : rest(g)}
                 <section class="card" aria-labelledby="group-{g.id}">
                   <h2 id="group-{g.id}">{g.label}</h2>
-                  {#if g.id === CHANGES.id}{@render changeRows(data.changes.slice(0, SHOWN))}
-                  {:else if g.inUse.length}{@render rows(g.inUse.slice(0, SHOWN), { brief: true })}{/if}
-                  {#if more}
-                    <a class="more" href={toGroup(g.id)} aria-label="{g.label}: {more}">
-                      <span>{more}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-                    </a>
+                  {#if g.id === CHANGES.id}
+                    {@render changeRows(data.changes.slice(0, SHOWN))}
+                    {#if data.changes_total > SHOWN}{@render onward(g, `All ${data.changes_total}`)}{/if}
+                  {:else if g.id === ENDED.id}
+                    {#each ended as e (e.id)}
+                      {@render onward(e, `${e.label} (${e.past.length})`, `${e.past.length} no longer in use`, () => (open[pastKey(e)] = true))}
+                    {/each}
+                  {:else}
+                    {@const more = rest(g)}
+                    {#if g.inUse.length}{@render rows(g.inUse.slice(0, SHOWN), { brief: true })}{/if}
+                    {#if more}{@render onward(g, more)}{/if}
                   {/if}
                 </section>
               {/each}

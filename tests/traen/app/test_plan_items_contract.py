@@ -1,4 +1,4 @@
-"""The contract's "Plan items" part (package 4, B): the twelve formats as the athlete's Claude reads them.
+"""The contract's "Plan items" part (package 4, B): the thirteen formats as the athlete's Claude reads them.
 
 Each kind has an example of each of its shapes that the write takes as served (written here for real, through the
 published tools, and checked without a database by ``authoring-contract-examples``). The lists the
@@ -63,7 +63,7 @@ def test_there_is_one_example_per_kind():
     assert sorted(example["kind"] for example in examples) == sorted([*KINDS, "goal", "schedule", "schedule"])
     assert [e.get("goal_type", "event") for e in examples if e["kind"] == "goal"] == ["event", "skill"]
     assert [e["schedule_type"] for e in examples if e["kind"] == "schedule"] == list(get_args(pi.ScheduleType))
-    assert len(KINDS) == 12 and "one of twelve kinds" in _part()
+    assert len(KINDS) == 13 and "one of thirteen kinds" in _part()
 
 
 def test_a_retired_kind_is_named_nowhere_and_its_refusal_says_where_its_text_goes():
@@ -76,19 +76,46 @@ def test_a_retired_kind_is_named_nowhere_and_its_refusal_says_where_its_text_goe
     assert "week's intent" in refusal and "phase's method" in refusal and "hypothesis" in refusal
 
 
-def test_a_rule_is_set_by_the_athlete_or_a_clinician():
-    """D259: the part names the two setters, and no planner (what belongs in a rule is the skill's)."""
-    part = _flat(_part())
-    assert ("A limit or a way to plan that applies again until lifted, set by the athlete or a clinician. What the "
-            "athlete can do when is a `schedule` item, never a rule.") in part
-    assert "planner" not in part
+def _kind(kind: str) -> str:
+    return _flat(_part().split(f"\n### {kind}\n", 1)[1].split("\n### ", 1)[0])
+
+
+def test_a_rule_is_a_present_injurys_an_illnesss_or_a_clinicians():
+    """D259: the part names no planner among its setters. Since 2027-01-01 what the athlete set for themselves is
+    theirs, and one they set for a lasting condition is too: an illness that stays open would explain every empty day.
+    What a clinician set stays a rule, which the athlete cannot end on their own screen."""
+    assert ("A limit on training, or a way to plan it, that a present injury or illness or a clinician sets; it "
+            "applies again until lifted. Set by the athlete, it names its `episode`; with none it is a `profile` "
+            "item.") in _kind("rule")
+    assert ("A limit they set for an old injury or a lasting condition is theirs; a present one's or a clinician's is "
+            "a `rule`.") in _kind("profile")
+    assert "planner" not in _flat(_part())
+
+
+def test_what_the_athlete_says_of_themselves_is_taught_as_theirs():
+    """What no field shows (the science review of 2027-01-01): a limit never binds the coach to more training, a
+    preference is followed until they choose otherwise, what is not listed is unknown (E-S344 to E-S346), and a rest day
+    they asked for is the stricter of the two."""
+    own = _kind("profile")
+    for said in ("They edit it on their Profile; you write one only to record what they said.",
+                 "`limit`: training they will not do, or not beyond; never a least amount. Plan inside it. Where it "
+                 "stands in a goal's way, say so and let them decide.",
+                 "Follow it; where the goal needs otherwise, say why and let them choose.",
+                 "What is not listed is unknown, not missing: ask."):
+        assert said in own, said
+    assert "a rest day they asked for is a `profile` limit" in _kind("schedule")
+
+
+def test_words_that_moved_to_an_item_of_the_athletes_own_are_kept_once():
+    assert ("So is a `schedule` or `profile` item that now says all it said, unless an open episode or goal rests on "
+            "the fact; such an item needs no fact beside it.") in _kind("fact")
 
 
 def test_the_athletes_week_is_taught_as_the_code_reads_it():
     """The parts a coach cannot see from the fields: whose it is, that the time is a limit and never a target (E-S343),
     what a silence reads as, how far over a day is before it is said (``my_week.OVER_FROM_MIN``), and that a sport an
     injury stops stays a rule whatever closure stands beside it (the science review of 2026-12-31)."""
-    own = _flat(_part().split("\n### schedule\n", 1)[1].split("\n### ", 1)[0])
+    own = _kind("schedule")
     for said in ("They edit it on their Profile (My week); you change it only to record what they said.",
                  "A limit, never a target. A day left out is not stated; 0 is no time at all",
                  "until then its day counts it, but not in a stretch that says its own time.",
@@ -162,10 +189,12 @@ def test_it_names_no_old_table(old):
 
 def test_the_restriction_and_the_fact_are_the_ones_the_science_review_allows():
     (rule,) = [e for e in _examples() if e["kind"] == "rule"]
-    assert (rule["rule_class"], rule["set_by"], rule["missing_report"]) == ("restriction", "athlete", pi.NOT_STATED)
+    assert (rule["rule_class"], rule["set_by"], rule["missing_report"]) == ("restriction", "clinician", pi.NOT_STATED)
     assert rule["sports"] != "all" and dt.date.fromisoformat(rule["review_on"])
-    # A limit on training itself, and no evening kept free: an example of a rule is no example of the athlete's week.
-    assert rule["limit"] == "No treadmill runs."
+    # A clinician's word, and no limit of the athlete's own: that one is the example of a profile item.
+    assert rule["limit"] == "No downhill running."
+    (own,) = [e for e in _examples() if e["kind"] == "profile"]
+    assert (own["profile_type"], own["title"]) == ("limit", "No treadmill runs")
     (fact,) = [e for e in _examples() if e["kind"] == "fact"]
     assert dt.date.fromisoformat(fact["said_on"])
     (episode,) = [e for e in _examples() if e["kind"] == "episode"]
@@ -217,8 +246,11 @@ def test_the_examples_are_written_as_served_through_the_tools():
 @pytest.mark.parametrize("old, new, said", [
     ("kind: note\nstatus: open", "kind: note\nstatus: unread", "FORMAT"),
     ("ends_on: 2027-03-28", "ends_on: 2027-03-27", "PHASE_WEEKS"),
-    ("protects: Running outdoors, which they enjoy.\n", "", "REQUIRED_TEXT"),
-    ("limit: No treadmill runs.", "limit: Tue and Thu at most 50 minutes.", "SCHEDULE_ELSEWHERE"),
+    ("protects: The knee.\n", "", "REQUIRED_TEXT"),
+    ("set_by: clinician ", "set_by: athlete ", "WRONG_KIND"),
+    ("set_by: clinician ", "set_by: not stated ", "SETTER_NOT_STATED"),
+    ("title: No treadmill runs", "title: Tue and Thu at most 50 minutes", "SCHEDULE_ELSEWHERE"),
+    ("profile_type: limit ", "profile_type: shoes ", "FORMAT"),
     ("schedule_type: fixed\ntitle: Rowing club\n", "schedule_type: fixed\n", "FORMAT"),
     ("measure: done_of_planned", "measure: acwr", "MEASURE_NOT_ON_LIST"),
     ("rests_on: i_examplefact2", "rests_on: i_examplephase", "EPISODE_NO_FACT"),
@@ -278,5 +310,7 @@ def test_the_part_stays_bounded():
     what the part said that ``plan_brief`` and ``plan_items`` define themselves. The kind stands 71 % into the contract
     and is 5 % of it. It was 15,900 until the in-app coach got a prompt of its own (2027-01-01): how a key session and
     an ongoing goal are judged and what a rule's silences mean moved here, 3,100 characters read when a record is
-    written, from a text read with every message."""
-    assert len(_part()) <= 19_100
+    written, from a text read with every message. It was 19,100 until what the athlete says of themselves had a kind
+    (2027-01-01): 976 characters, 3 % of the contract, and 560 on what is no longer a rule, a fact beside it, and how
+    the old rules move."""
+    assert len(_part()) <= 20_600

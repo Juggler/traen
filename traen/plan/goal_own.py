@@ -32,9 +32,7 @@ _TEXTS: Final = frozenset({"title", "target"})
 def changed_fields(before: Mapping[str, Any], after: Mapping[str, Any]) -> tuple[str, ...]:
     """The athlete's fields that differ between two contents of a goal, ``status`` last and only where the goal went
     from planned to dropped or back. A field the format gained since a content was stored reads as not stated."""
-    differs = [name for name in GOAL_OWN_FIELDS if before.get(name) != after.get(name)]
-    stood, stands = before.get("status"), after.get("status")
-    return (*differs, "status") if stood != stands and {stood, stands} <= STANDS else tuple(differs)
+    return own_changes.changed_of(GOAL_OWN_FIELDS, STANDS, before, after)
 
 
 def last_change(versions: Sequence[ItemVersion]) -> OwnChange:

@@ -18,16 +18,16 @@ read them. What each code means is the specification's table; here, which check 
   after the whole call.
 - ``FORMAT`` beside the format's own: :func:`closing_order`, :func:`born_before_today` and
   :func:`reached_by_today`, rules a stored item must keep parsing without.
-- ``UNKNOWN_ID``: :func:`refs_exist` (inside the athlete's scope: another athlete's id is unknown).
+- ``UNKNOWN_ID``: :func:`refs_exist` (inside the athlete's scope: another athlete's id is unknown), and
+  :func:`rule_episode` for an id that is no injury or illness.
 - ``EPISODE_NO_FACT``: :func:`episode_fact`. A goal's fact (``VERDICT_NO_EVIDENCE``): :func:`goal_fact`.
-- ``SCHEDULE_ELSEWHERE``: :func:`schedule_elsewhere`, for what the athlete can do when written as a plan rule or as a
-  fact's window. A restriction that says it is written and warned (:func:`schedule_in_a_restriction`).
+- ``WRONG_KIND``: :func:`wrong_kind`, for a rule the athlete set for themselves, and a fact's window.
 - ``SEALED``: :func:`sealed` and :func:`closing_dated`. ``VERDICT_REWRITTEN``: :func:`verdict_rewritten`.
   All run before the frozen guard (``traen.coach.items.frozen``), whose refusal is ``FROZEN_PAST``.
 
 Warnings never refuse: ``RESTATES_THRESHOLD`` (:func:`restates_threshold`), ``INTERVAL_PATTERN``
-(:func:`interval_patterns`, the session gate's own patterns), ``DUPLICATE_TEXT`` (:func:`duplicate_texts`) and a
-restriction's ``SCHEDULE_ELSEWHERE``.
+(:func:`interval_patterns`, the session gate's own patterns), ``DUPLICATE_TEXT`` (:func:`duplicate_texts`),
+``SCHEDULE_ELSEWHERE`` (:func:`schedule_in_a_profile`) and ``SETTER_NOT_STATED`` (:func:`setter_not_stated`).
 """
 
 from __future__ import annotations
@@ -68,10 +68,10 @@ from traen.schemas.plan_vocabulary import is_session_id, session_ids_in
 Code = Literal[
     "FORMAT", "NO_BRIEF", "STALE_BRIEF", "STALE_ITEM", "UNKNOWN_ID", "MEASURE_NOT_ON_LIST", "PHASE_WEEKS",
     "PHASE_OVERLAP", "SEALED", "VERDICT_NO_EVIDENCE", "VERDICT_REWRITTEN", "EPISODE_NO_FACT",
-    "REQUIRED_TEXT", "FROZEN_PAST", "TEXT_CAP", "UNDO_CHAIN", "SCHEDULE_ELSEWHERE",
-    "BUSY",
+    "REQUIRED_TEXT", "FROZEN_PAST", "TEXT_CAP", "UNDO_CHAIN", "WRONG_KIND", "BUSY",
 ]
-WarningCode = Literal["RESTATES_THRESHOLD", "INTERVAL_PATTERN", "DUPLICATE_TEXT", "SCHEDULE_ELSEWHERE"]
+WarningCode = Literal[
+    "RESTATES_THRESHOLD", "INTERVAL_PATTERN", "DUPLICATE_TEXT", "SCHEDULE_ELSEWHERE", "SETTER_NOT_STATED"]
 
 #: An item id standing as its own token in a text (as ``plan_vocabulary``'s session id token).
 _ITEM_ID_TOKEN = re.compile(rf"(?<!\w){ITEM_ID_PATTERN.strip('^$')}(?!\w)")
@@ -318,6 +318,21 @@ def episode_fact(session: Session, item: ItemFormat) -> Fault | None:
     return None
 
 
+def rule_episode(session: Session, item: ItemFormat, before: dict | None) -> Fault | None:
+    """The ``episode`` of a rule in force names an injury or an illness that was not withdrawn (``UNKNOWN_ID``): it is
+    what sets the rule, so any other id would take a limit of the athlete's own past :func:`wrong_kind`. Only where this
+    write names it; an id that names nothing is :func:`refs_exist`'s."""
+    if item.kind != "rule" or item.status != "in_force" or item.episode is None:
+        return None
+    if before is not None and before.get("episode") == item.episode:
+        return None
+    row = session.execute(select(PlanItem.kind, PlanItem.status).where(PlanItem.id == item.episode)).first()
+    if row is None or (row.kind == "episode" and row.status != "withdrawn"):
+        return None
+    return Fault(code="UNKNOWN_ID", message=f"episode {item.episode} " + (
+        "was withdrawn" if row.kind == "episode" else f"is of kind {row.kind}, not an injury or an illness"))
+
+
 def goal_fact(session: Session, item: ItemFormat) -> Fault | None:
     """A goal's ``rests_on`` names a fact, and a skill is done only on a fact the athlete said
     (``VERDICT_NO_EVIDENCE``): no recording shows a skill, and what one session went like is not yet a skill
@@ -365,7 +380,7 @@ def assessment_fault(item: ItemFormat, stamp: dict | None) -> Fault | None:
     return None
 
 
-# ── the athlete's own week, which has a kind of its own ──────────────────────
+# ── what is the athlete's own, which has kinds of its own ────────────────────
 
 #: A length of training as a text writes it: "90 min", "1.5 hours", "1:30 h", "a 45-minute …", "half an hour".
 _LENGTH = (r"(?:\d+(?:[.,]\d+)?\s*-?\s*(?:min(?:ute)?s?|hrs?|hours?|h)\b|\b\d{1,2}:\d{2}\s*h\b"
@@ -387,70 +402,82 @@ _AT_MOST = re.compile(r"\b(?:at\s+most|more\s+than|longer\s+than|max(?:imum)?|up
                       r"|exceed(?:s|ing)?|cap(?:s|ped)?|limit(?:s|ed)?)\b|[≤<]", re.IGNORECASE)
 #: A test keeps its own day and its own minutes, whatever the athlete's week holds.
 _ON_A_TEST = re.compile(r"\b(?:re-?)?tests?\b|\bprotocols?\b", re.IGNORECASE)
+_NAMES_SPORT = re.compile(r"\b(?:runs?|running|rid(?:es?|ing)|bik(?:es?|ing)|cycling|swims?|swimming|strength|lifting"
+                          r"|gym)\b", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"(?<=[.;!?])\s+|\n+")
-_ENDURANCE: frozenset[str] = frozenset({"bike", "run", "swim"})
 
 
-def _time_of_a_day(text: str, *, every_sport: bool) -> str | None:
+def _time_of_a_day(text: str) -> str | None:
     """The first sentence of ``text`` that says how much of a day the athlete has: a weekday with a length of training
-    ("Tue and Thu 50 min", "an hour on weekdays"), or, where the text is about ``every_sport``, the most a day holds
-    ("at most 80 minutes a day"). One sport's most is a limit on that sport. None for a gap between two sessions, an
-    amount an hour, a test, a weekday with no length and a length with no day."""
+    ("Tue and Thu 50 min", "an hour on weekdays"), or the most a day holds ("at most 80 minutes a day"), but for one
+    sport's, which is a limit on that sport. None for a gap between two sessions, an amount an hour, a test, a weekday
+    with no length and a length with no day."""
     for sentence in _SENTENCE_END.split(text):
         said = _RATE.sub(" ", _GAP.sub(" ", sentence))
         if _ON_A_TEST.search(said) or not _HAS_LENGTH.search(said):
             continue
-        if _NAMES_WEEKDAY.search(said) or (every_sport and _PER_DAY.search(said) and _AT_MOST.search(said)):
+        if _NAMES_WEEKDAY.search(said) or (
+                _PER_DAY.search(said) and _AT_MOST.search(said) and not _NAMES_SPORT.search(said)):
             return " ".join(sentence.split())
     return None
 
 
-def _schedule_in(item: ItemFormat, before: dict | None) -> tuple[str, str] | None:
-    """The text of a rule in force, its ``title`` or its ``limit``, that says what the athlete can do when, and the
-    sentence that does. Only of a rule the athlete set: a clinician's, one nobody known set and one an injury sets
-    (``episode``) limit training itself, whatever days they name. Only where this write states it: a stored rule may
-    be reviewed, or lifted, as it stands. Its ``reason`` is not read, which may name the week it is for."""
-    if item.kind != "rule" or item.status != "in_force" or item.set_by != "athlete" or item.episode is not None:
-        return None
-    if before is not None and before.get("status") == "in_force" and (
-            before.get("title"), before.get("limit")) == (item.title, item.limit):
-        return None
-    every_sport = isinstance(item.sports, str) or len(_ENDURANCE.intersection(item.sports)) > 1
-    for path in ("title", "limit"):
-        said = _time_of_a_day(getattr(item, path), every_sport=every_sport)
-        if said is not None:
-            return path, said
-    return None
+def wrong_kind(item: ItemFormat, before: dict | None) -> Fault | None:
+    """``WRONG_KIND``: what the item says belongs to another kind, which the fault names.
 
-
-def schedule_elsewhere(item: ItemFormat, before: dict | None) -> Fault | None:
-    """``SCHEDULE_ELSEWHERE``: what the athlete can do when, on an item no reader of a planned day can count from. A
-    ``plan`` rule that says it (:func:`_schedule_in`), and a new fact's ``window``, whose sports were closed there
-    before the athlete's week had a kind of its own (a stored one still closes them: ``items_read.OwnItems``; it is
-    never changed: the frozen guard)."""
+    - A rule in force that the athlete set for themselves (``RuleFormat.athletes_own``): they can read and change it
+      only on the kinds their Profile shows. The fault names the way by an episode first, for a limit kept because
+      something hurts: the episode has the day it is looked at again, and an entry of their own has none (E-S23). Only
+      where this write makes it so: a rule stored before those kinds were may be reviewed, or lifted, as it stands. One
+      whose setter nobody stated is written and warned (:func:`setter_not_stated`): a refusal would keep a protection
+      out, or have the setter guessed.
+    - A new fact's ``window``, whose sports were closed there before the athlete's week had a kind of its own. A stored
+      one still closes them (``items_read.OwnItems``) and is never changed (the frozen guard)."""
     if item.kind == "fact" and before is None and item.window is not None:
-        return Fault(code="SCHEDULE_ELSEWHERE", message=(
-            "a fact holds the athlete's words, and no window: a stretch of days goes where a planned day is read "
-            "against it"))
-    found = _schedule_in(item, before)
-    if found is None or item.rule_class != "plan":
+        return Fault(code="WRONG_KIND", message=(
+            "a fact holds the athlete's words, and no window: a stretch of days is a schedule item (dates: a trip, a "
+            "closure), which a planned day is read against"))
+    if item.kind != "rule" or item.status != "in_force" or not item.athletes_own:
         return None
-    path, said = found
-    return Fault(code="SCHEDULE_ELSEWHERE", message=(
-        f"{path} says what the athlete can do when ({clip(said)!r}), which is no plan rule; a limit on training itself "
-        "is a restriction, and one an injury sets names its episode"))
+    if before is not None and all(before.get(name) == getattr(item, name) for name in _A_RULE_STANDS_BY):
+        return None
+    return Fault(code="WRONG_KIND", message=(
+        "set_by athlete and no episode: if something hurts or they are ill, write the fact, then the episode, then "
+        "this rule with its id in episode; if not, it is theirs, a profile item (limit, preference, equipment), or a "
+        "schedule item (time, fixed, dates) for what they can do when"))
 
 
-def schedule_in_a_restriction(item: ItemFormat, before: dict | None) -> list[ItemWarning]:
-    """``SCHEDULE_ELSEWHERE`` as a warning, for a restriction that names days and minutes: a limit on training itself
-    may (never more than so long on a weekday, whatever time there is), and refusing it would keep a protection out."""
-    found = _schedule_in(item, before)
-    if found is None or item.rule_class != "restriction":
+#: What says that a stored rule stands as it did: its state, its words, and who or what sets it.
+_A_RULE_STANDS_BY = ("status", "title", "limit", "set_by", "episode")
+
+
+def setter_not_stated(item: ItemFormat, before: dict | None) -> list[ItemWarning]:
+    """``SETTER_NOT_STATED``, a warning: a rule in force that no episode explains and nobody is named to have set. What
+    is not known is no one's in particular, never read as the athlete's own (E-S26, E-S344). Only where this write makes
+    it so."""
+    if item.kind != "rule" or item.status != "in_force" or item.set_by != NOT_STATED or item.episode is not None:
         return []
-    path, said = found
-    return [ItemWarning(code="SCHEDULE_ELSEWHERE", path=path, message=(
-        f"{path} may say what the athlete can do when ({clip(said)!r}); if it does, write that as a schedule item and "
-        "lift this rule, and if it limits training itself, leave it"))]
+    if before is not None and all(before.get(name) == getattr(item, name) for name in ("status", "set_by", "episode")):
+        return []
+    return [ItemWarning(code="SETTER_NOT_STATED", path="set_by", message=(
+        "who set it is not stated: ask, and keep the limit until you know"))]
+
+
+def schedule_in_a_profile(item: ItemFormat, before: dict | None) -> list[ItemWarning]:
+    """``SCHEDULE_ELSEWHERE``, a warning: a ``limit`` or a ``preference`` of the athlete's whose name or note says how
+    much of a day they have (:func:`_time_of_a_day`), which no planned day is read against there. Never a refusal: "the
+    long ride on Saturdays, three hours or more" is how they want it done. Only where this write states it."""
+    if item.kind != "profile" or item.status != "standing" or item.profile_type == "equipment":
+        return []
+    if before is not None and all(before.get(name) == getattr(item, name) for name in ("status", "title", "note")):
+        return []
+    for path in ("title", "note"):
+        said = _time_of_a_day(getattr(item, path) or "")
+        if said is not None:
+            return [ItemWarning(code="SCHEDULE_ELSEWHERE", path=path, message=(
+                f"{path} may say what the athlete can do when ({clip(said)!r}); a planned day is read against a "
+                "schedule item, not against this"))]
+    return []
 
 
 # ── two contents of one item: before and after ──────────────────────────────

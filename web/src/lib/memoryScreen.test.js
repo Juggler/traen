@@ -9,8 +9,8 @@ describe("Memory's groups", () => {
   test("every entry stands in one group, a kind no group knows in the last; an empty group is left out", () => {
     const groups = grouped(entries);
     expect(groups.map((g) => [g.id, g.inUse.length, g.past.length])).toEqual([
-      ["goals", 1, 1], ["rules", 1, 0], ["facts", 4, 1], ["notes", 1, 0], ["opinions", 1, 0], ["followups", 1, 1],
-      ["checkins", 1, 0], ["older", 1, 0]]);
+      ["goals", 1, 1], ["body", 1, 0], ["own", 1, 1], ["rules", 1, 0], ["facts", 4, 1], ["notes", 1, 0], ["opinions", 1, 0],
+      ["followups", 1, 1], ["checkins", 1, 0], ["older", 1, 0]]);
     expect(groups.flatMap((g) => [...g.inUse, ...g.past]).length).toBe(entries.length);
   });
 
@@ -26,6 +26,12 @@ describe("Memory's groups", () => {
     expect(mentionedIn(entries).get("i_f1")).toEqual(["i_rule", "i_f5"]);
     expect(mentionedIn(entries).get("i_goal")).toEqual(["i_note"]);
     expect(mentionedIn(entries).get("i_rule")).toBeUndefined();
+  });
+
+  // The owner, 2026-12-30: Memory lists the coach's work and the athlete's words, not what another screen shows.
+  test("what the Profile or the Plan shows has no card of its own on the overview", () => {
+    expect(GROUPS.filter((g) => g.elsewhere).flatMap((g) => g.kinds))
+      .toEqual(["goal", "schedule", "stated_value", "profile", "episode", "rule"]);
   });
 
   test("each group's page has an address no entry's id can take", () => {
@@ -53,7 +59,7 @@ describe("a row's quiet line", () => {
   });
 
   test("the counts, what no longer counts named only where there is any", () => {
-    expect(countsLine(entries)).toBe("11 in use, 3 no longer in use");
+    expect(countsLine(entries)).toBe("13 in use, 4 no longer in use");
     expect(countsLine([one("i_goal")])).toBe("1 in use");
   });
 });

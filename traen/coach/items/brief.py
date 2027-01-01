@@ -20,14 +20,16 @@
 5. **goals**, each with its measures then (its latest stamp) and now, an ongoing goal's since it began
    (:func:`goals`);
 6. **the current phase in full** (:func:`current_phase`);
-7. **the athlete's own week** (:func:`their_week`, :data:`OWN_WEEK_HEADING`): what they can do when, as they said
-   it, at most :data:`OWN_WEEK_CHARS`; then **every rule in force, in full**, but one tied to a phase that is not
-   current, which the index names by id (:func:`rules_in_force`), **every open episode in full**
-   (:func:`open_episodes`) and the injuries resolved in the year with the running since, the earlier ones on one line
-   (:func:`closed_injuries`, D242): after the goals and the phase, so what the plan is for is read
-   before what limits it (D225), and a day's time never before what the training is for (E-S343);
-   **the key sessions done** follow (``key_reader``, :data:`KEY_HEADING`): how many in the last two weeks,
-   each with no assessment, and what its coach judged of the others;
+7. **the athlete's own week and limits** (:data:`OWN_WEEK_HEADING`): what they can do when, as they said it
+   (:func:`their_week`, at most :data:`OWN_WEEK_CHARS`), and every limit of theirs (:func:`their_limits`); then
+   **every rule in force, in full**, but one tied to a phase that is not current, which the index names by id
+   (:func:`rules_in_force`), **every open episode in full** (:func:`open_episodes`) and the injuries resolved in the
+   year with the running since, the earlier ones on one line (:func:`closed_injuries`, D242): after the goals and the
+   phase, so what the plan is for is read before what limits it (D225), and a day's time never before what the
+   training is for (E-S343). **Their own preferences and equipment** (:func:`their_preferences_and_equipment`,
+   :data:`OWN_PROFILE_HEADING`, at most :data:`OWN_PROFILE_CHARS`) come after what limits the plan, since they say how
+   it is carried out. **The key sessions done** follow (``key_reader``, :data:`KEY_HEADING`): how many in the last two
+   weeks, each with no assessment, and what its coach judged of the others;
 8. **this ISO week and the next** (:func:`weeks_now_and_next`): each week item's intent and the fact
    windows over them (:func:`facts_in_window`); their role, hours and numbers are parts 2's and 3's;
 9. **the rest**: open hypotheses (:func:`open_hypotheses`), what falls due in the next 14 days, what a
@@ -54,7 +56,7 @@ their size as printed. When they alone pass ``max_chars`` they print whole, the 
 (:data:`CUT_ORDER`), each cut named in ``cut``, and in part 1 where it changed the text (:func:`cut_note`), so a
 shortened goal, hypothesis or index never reads as the whole of it. A goal, a phase, a hypothesis or a resolved
 injury cut down keeps its id. **The index cut and the fallback keep one line, id and label, for every rule in
-force and every standing fact whose window lies over this week or the next** (:func:`_always_listed`), and count
+force and whatever else holds now** (:func:`_always_listed`), and count
 the rest on one line, the reviews included, naming ``plan_items``; the cuts are settled with the history counted
 among the rest (:func:`_index_counts`). A cut index is never longer than the whole index, which prints in its
 place where it is no longer (:func:`_index_cut`), and the index's cut is made only where it shortens the brief,
@@ -100,7 +102,7 @@ from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.second_opinion_models import OPINION_READER
 from traen.db.tool_call_models import ToolCall
 from traen.interactions.input_log import APP, INPUT_SLACK, input_mark, inputs_since
-from traen.plan import looks, opinions
+from traen.plan import looks, opinions, profile_own
 from traen.plan.dates import (
     WEEKDAY_ABBRS,
     WEEKDAY_CODES,
@@ -121,7 +123,14 @@ from traen.plan.goal_progress import (
     weekly_text,
     window_from,
 )
-from traen.plan.items_read import StoredItems, goal_stamps, latest_stamps, phase_holding, revision_count
+from traen.plan.items_read import (
+    StoredItems,
+    goal_stamps,
+    item_versions,
+    latest_stamps,
+    phase_holding,
+    revision_count,
+)
 from traen.plan.my_week import in_order, week_text
 from traen.refusal import Refused
 from traen.schemas.plan_items import (
@@ -288,14 +297,21 @@ LEFT_OUT_KEPT_AIMS = LEFT_OUT.replace("goals, current phase", _KEPT_AIMS)
 LEFT_OUT_KEPT_AIMS_UNREAD = LEFT_OUT_UNREAD.replace("goals, current phase", _KEPT_AIMS)
 #: The dose part's one line when its read raised: the rest of the brief stands.
 DOSE_UNREAD = "the training dose could not be read here; plan_audit reads these weeks"
-#: Part 7's first heading: the athlete's own week (:func:`their_week`). It says once what its minutes are.
-OWN_WEEK_HEADING = "the athlete's own week (minutes: the most a day holds)"
+#: Part 7's first heading: the athlete's own week (:func:`their_week`), then their limits (:func:`their_limits`). It
+#: says once what the week's minutes are.
+OWN_WEEK_HEADING = "the athlete's own week and limits (minutes: the most a day holds)"
 #: The most characters that week's lines take, the ones left out counted on one more. A schedule was written as rules
 #: before it had a kind of its own, and four of the peak day's 38 rules took 1,442: this, its heading and the days
 #: outside it at their most (``test_brief``; 2026-12-31).
 OWN_WEEK_CHARS = 1_000
 #: Part 7's second heading: the rules in force, the open episodes, and the injuries closed (:func:`closed_injuries`).
 STANDING_HEADING = "rules in force (review standing unless said) and episodes"
+#: Part 7's third heading: how the athlete wants things done, and what they have to train with
+#: (:func:`their_preferences_and_equipment`).
+OWN_PROFILE_HEADING = "the athlete's own preferences and equipment"
+#: The most characters those lines take, the ones left out counted on one more. They and the limits were written as
+#: rules before they had a kind of their own, and stand for ten of the peak day's 38 (``test_brief``; 2027-01-01).
+OWN_PROFILE_CHARS = 1_500
 #: How many days a resolved injury stays in part 7 line by line after ``closed_on``, its last day with symptoms
 #: (included): the year most running-injury studies ask about as "previous injury"; a convention, since no study
 #: tested the cut-off (E-S228; WORKLOG D242).
@@ -387,6 +403,8 @@ class _Context:
         #: Every stamp of the open ongoing goals: where each began.
         self.goal_stamps = goal_stamps(
             session, [i.id for i in self.of_kind("goal", open_only=True) if i.item.ongoing and i.item.measures])
+        #: Every revision of the open entries of the athlete's own profile: since when each says what it says.
+        self.profile_versions = item_versions(session, [i.id for i in self.of_kind("profile", open_only=True)])
         self.shown: set[str] = set()
         self._printed: dict[str, dict] = {}
         phase = phase_holding((i.item for i in self.of_kind("phase", open_only=True)), today)
@@ -806,7 +824,7 @@ def current_phase(ctx: _Context, *, method: bool = True) -> list[str]:
     return lines
 
 
-# ── part 7: the athlete's own week, rules in force, episodes ─────────────────
+# ── part 7: what the athlete set up, rules in force, episodes ────────────────
 
 
 def _day_time(minutes: int | None) -> str:
@@ -855,6 +873,46 @@ def their_week(ctx: _Context) -> list[str]:
         lines.append(line)
         ctx.shown.add(entry.id)
     return lines
+
+
+#: Each type of the athlete's own profile as the line for what is not stated names it.
+_PROFILE_NAMES = {"limit": "limits", "preference": "preferences", "equipment": "equipment"}
+
+
+def _profile_lines(ctx: _Context, *types: str, room: int | None = None) -> list[str]:
+    """The athlete's own ``profile`` entries of ``types``, a line each in the order the Profile lists them
+    (``profile_own.in_order``): its type, the day it was written as it stands (``profile_own.written``: when these words
+    were first written here, E-S127; their age is no reason to ask about them again, E-S344), what it says and its
+    note, whole. Past ``room`` the rest are counted. Then the types they have said nothing of, so a silence never reads
+    as no limit and no equipment (E-S26, E-S346)."""
+    entries = sorted((e for e in ctx.of_kind("profile", open_only=True) if e.item.profile_type in types),
+                     key=lambda e: profile_own.in_order(e.item, e.created_at))
+    lines: list[str] = []
+    for n, entry in enumerate(entries):
+        said, versions = entry.item, ctx.profile_versions.get(entry.id)
+        day = athlete_day(profile_own.written(versions) if versions else entry.created_at)
+        line = (f"{entry.id} {said.profile_type}, written {day.isoformat()}: {_one_line(said.title)}"
+                + (f" · {_one_line(said.note)}" if said.note else ""))
+        if room is not None:
+            if len(line) >= room:
+                lines.append(f"{len(entries) - n} more: plan_items, kind profile")
+                break
+            room -= len(line) + 1
+        lines.append(line)
+        ctx.shown.add(entry.id)
+    stated = {entry.item.profile_type for entry in entries}
+    silent = [_PROFILE_NAMES[name] for name in types if name not in stated]
+    return lines + ([f"not stated: {', '.join(silent)}"] if silent else [])
+
+
+def their_limits(ctx: _Context) -> list[str]:
+    """Every limit of the athlete's own, whole: one bounds the plan as a rule in force does, so none is ever counted."""
+    return _profile_lines(ctx, "limit")
+
+
+def their_preferences_and_equipment(ctx: _Context) -> list[str]:
+    """How the athlete wants things done, then what they have to train with, within :data:`OWN_PROFILE_CHARS`."""
+    return _profile_lines(ctx, "preference", "equipment", room=OWN_PROFILE_CHARS)
 
 
 def _holds_these_weeks(ctx: _Context, entry: _Item) -> bool:
@@ -1264,10 +1322,13 @@ def _moved_measures(ctx: _Context) -> list[str]:
 
 
 def drift_loose_ends(ctx: _Context) -> list[str]:
-    """Loose ends, each something a write resolves: an open item linking an item that is closed (a
-    superseded fact whose ``superseded_by`` is no standing fact included), an open item whose naming
-    text (:data:`NAMING_TEXTS`) an open item of its kind already has, and an open hypothesis or
-    episode whose check day (:data:`CHECK_DAY_FIELDS`: ``check_on``, ``next_check_on``) is not stated."""
+    """Loose ends, each something a write resolves: an open item linking an item that is closed; a superseded fact
+    whose ``superseded_by`` was withdrawn, so nothing holds what it said (one that was itself replaced, or an entry the
+    athlete ended, is how things went); an open item whose naming text (:data:`NAMING_TEXTS`) an open item of its kind
+    already has; an open hypothesis or episode whose check day (:data:`CHECK_DAY_FIELDS`: ``check_on``,
+    ``next_check_on``) is not stated; and a rule in force that the athlete set with no episode, stored before what is
+    their own had kinds of its own (``checks.wrong_kind``). One whose setter nobody stated is none: its line says "not
+    stated", and only the athlete can say."""
     out: list[str] = []
     for entry in sorted(ctx.items.values(), key=lambda e: e.id):
         item = entry.item
@@ -1276,12 +1337,10 @@ def drift_loose_ends(ctx: _Context) -> list[str]:
             links += [v for v in (getattr(item, "about", None), getattr(item, "episode", None),
                                   getattr(item, "phase", None), getattr(item, "rests_on", None)) if v]
             links += list(getattr(item, "hypotheses", None) or [])
-        if entry.kind == "fact" and entry.status == "superseded" and item.superseded_by:
-            links.append(item.superseded_by)
-        for target in links:
-            linked = ctx.items.get(target) if isinstance(target, str) else None
-            if linked is not None and not linked.is_open:
-                out.append(f"{entry.id} {entry.kind} links {linked.id} {linked.kind}, which is {linked.status}")
+        closed = [e for target in links if isinstance(target, str) and (e := ctx.items.get(target)) and not e.is_open]
+        if entry.kind == "fact" and entry.status == "superseded":
+            closed += [e for e in (ctx.items.get(item.superseded_by or ""),) if e and e.status == "withdrawn"]
+        out += [f"{entry.id} {entry.kind} links {e.id} {e.kind}, which is {e.status}" for e in closed]
     seen: dict[tuple, str] = {}
     for entry in sorted(ctx.items.values(), key=lambda e: e.id):
         field = next((name for name in NAMING_TEXTS if isinstance(getattr(entry.item, name, None), str)), None)
@@ -1295,13 +1354,15 @@ def drift_loose_ends(ctx: _Context) -> list[str]:
         field = CHECK_DAY_FIELDS.get(entry.kind)
         if entry.is_open and field is not None and getattr(entry.item, field) == NOT_STATED:
             out.append(f"{entry.id} {entry.kind}: {field} not stated, so it never comes due")
+    out += [f"{entry.id} rule: set by the athlete, no episode"
+            for entry in sorted(ctx.of_kind("rule", open_only=True), key=lambda e: e.id) if entry.item.athletes_own]
     return out
 
 
 def last_changes(ctx: _Context) -> list[str]:
     """The last ten item changes, newest first, one row per item revision (a write of five items is
     five rows): its day, write id, kind, a review's day (``on``), item id, "by the athlete" where they made it
-    in the app (a goal or an entry of their week, on their Profile) and the reason's first 120 characters."""
+    in the app (on their Profile) and the reason's first 120 characters."""
     rows = ctx.session.execute(
         select(PlanItemRevision.write_id, PlanItemRevision.item_id, PlanItemRevision.reason, PlanItemRevision.ts,
                PlanItemRevision.author, PlanItem.kind)
@@ -1386,10 +1447,10 @@ def index(ctx: _Context) -> list[str]:
 
 
 def _always_listed(ctx: _Context, entry: _Item) -> bool:
-    """What holds now and so is never only counted (WORKLOG D154): a rule in force, a standing fact
-    whose window lies over this week or the next, an entry of the athlete's own week that does
+    """What holds now and so is never only counted (WORKLOG D154): a rule in force, an entry of the athlete's own
+    profile, a standing fact whose window lies over this week or the next, an entry of their own week that does
     (:func:`_holds_these_weeks`). Read over the open items alone."""
-    if entry.kind == "rule":
+    if entry.kind in ("rule", "profile"):
         return True
     if entry.kind == "schedule":
         return _holds_these_weeks(ctx, entry)
@@ -1617,9 +1678,10 @@ def build_brief(
             said.replace("drift,", "looks between reviews, drift,") for said in (left_out, left_out_kept))
     due = due_lines(ctx)
     check_ins = check_in_lines(ctx)
-    week = _section(OWN_WEEK_HEADING, their_week(ctx))
+    own = _section(OWN_WEEK_HEADING, their_week(ctx) + their_limits(ctx))
     held = rules_in_force(ctx) + open_episodes(ctx)
     standing = {short: _section(STANDING_HEADING, held + closed_injuries(ctx, short=short)) for short in (False, True)}
+    carried_out = _section(OWN_PROFILE_HEADING, their_preferences_and_equipment(ctx))
     parts_2_and_3 = _section("training dose", dose) + "\n\n" + _section(WEEKS_HEADING, block) + "\n\n"
     about = _about(ctx, built, caller)
     shown_never_cut = set(ctx.shown)
@@ -1627,15 +1689,15 @@ def build_brief(
     shown_fixed = set(ctx.shown)
 
     def head(note: str | None, whole: bool = True) -> str:
-        """Parts 1 to 4: the never-cut part but the athlete's week and the rules (part 7), which follow the goals and
-        the phase; the check-ins ``whole`` or cut to one line."""
+        """Parts 1 to 4: the never-cut part but what the athlete set up and the rules (part 7), which follow the goals
+        and the phase; the check-ins ``whole`` or cut to one line."""
         lines = due + (check_ins.lines if whole else check_ins.cut)
         return "\n".join(about + ([note] if note else [])) + "\n\n" + parts_2_and_3 + _section("due and waiting", lines)
 
     def never_cut(note: str | None, whole: bool = True, short: bool = True) -> int:
         """The never-cut part's size: part 7's resolved injuries cut (``short``) unless printed whole, and the key
         sessions their first line."""
-        return len("\n\n".join((head(note, whole), week, standing[short], key_line)))
+        return len("\n\n".join((head(note, whole), own, standing[short], carried_out, key_line)))
 
     builders: dict[str, Callable[[set[str]], list[str]]] = {
         "goals": lambda cuts: goals(ctx, short="goals to one line each" in cuts),
@@ -1677,8 +1739,9 @@ def build_brief(
         parts = [
             _section("goals", part("goals", cuts)),
             _section("current phase", part("phase", cuts)),
-            week,
+            own,
             standing[CLOSED_CUT in cuts],
+            carried_out,
             key_line if KEY_CUT in cuts else _section(KEY_HEADING, key),
             _section("this week and next", part("weeks", cuts)),
             _section("open hypotheses", part("hypotheses", cuts)),
@@ -1715,8 +1778,8 @@ def build_brief(
         coming = _coming_lines(coming_rows, whole=shown_never_cut, in_full=set())
         rest, uncut = _index_cut(ctx, newest)
         said = _left_out_said(note, uncut=uncut, newest=newest)
-        return (head(said, whole) + "\n\n" + kept + week + "\n\n" + standing[True] + "\n\n" + key_line + "\n\n"
-                + _section(f"due in the next {COMING_DAYS} days", coming)
+        return (head(said, whole) + "\n\n" + kept + own + "\n\n" + standing[True] + "\n\n" + carried_out + "\n\n"
+                + key_line + "\n\n" + _section(f"due in the next {COMING_DAYS} days", coming)
                 + "\n\n" + _section("index", rest)), said
 
     cuts: list[str] = []

@@ -221,9 +221,10 @@ A phone is unchanged, and below 1280 px a screen keeps its one column unless its
   track. From 1500 px three (the rules stand alone), from 2100 four, so no column is narrower than about 480 px. An
   entry opened from here keeps the Plan's tab, and Back returns to its line. A plan with only one of the two halves
   keeps the phone's centred column.
-- **The Profile**: what the athlete trains for, what they can do when and their body as it stands today, then their
-  shoes, injuries and illnesses, a card each; two columns from an 880 px page, in the phone's order. A goal says its name, its day, how
-  far off it is, and the target, its time as a figure before the athlete's words, or what the goal is for while they
+- **The Profile**: what the athlete trains for, what they can do when and their body as it stands today, then what they
+  say of themselves (their limits and preferences, their equipment) and their injuries and illnesses, a card each; two
+  columns from an 880 px page, in the phone's order. What is the athlete's own is changed where it stands. An injury is
+  the coach's to keep and the athlete's to tell it about. A goal says its name, its day, how far off it is, and the target, its time as a figure before the athlete's words, or what the goal is for while they
   have set none; then where its measures stand, the newest figure first. An A race leads with its weeks as a key
   figure; the others say theirs in the text. The races that lead to an A race stand under it, set in behind a line.
   A goal's row opens in place, one at a time, to a form of the athlete's own part (name, day, priority, target):
@@ -236,14 +237,23 @@ A phone is unchanged, and below 1280 px a screen keeps its one column unless its
   what lies ahead (trips, closures), a row each with its day in a column of its own. It is edited by the goals' rules:
   a row, or Edit for the bars, opens in place with who changed it last and Undo, and what was removed folds under the
   card. A day's time is a limit and no target, so no screen says how much of it is used or left.
+  Limits and preferences, and Equipment, have an entry a row: its name, "Your limit" on one that binds, and its note by
+  its first lines. They are edited as My week is; a new one is neither a limit nor a preference until the athlete says
+  which. The shoes are Equipment's first row, named and with any warning while it is shut: open, their list is longer
+  than the rest of the card.
   Body holds one figure a measure, the newest there is, with its day: Garmin's, the number its Stats card leads with, or
   the athlete's own where nothing newer was measured.
-  Whose they are is said once at the card's head, and a row that differs says so. The Profile keeps no copy of a
+  Whose they are is said once at the card's head, and a row that differs says so. Under them, who the athlete is, and
+  Edit for their day of birth, their height and, with no scale in Garmin, a weight of today. The Profile keeps no copy of a
   measured value (the owner, 12-30: a stated weight went stale while Garmin had the data). A threshold stands on
   Zones alone, over the table it sets, with its day, its W/kg and the sport's maximum heart rate.
-- **Memory** (Profile; D314): everything the coach keeps about the athlete, as stored and read-only. One card
-  a kind, the kinds in the order an athlete asks about them (goals, rules, injuries, their own words) and the
-  changes last; a card shows its first three and links to the rest, what no longer counts folded under it. A
+  An injury's row says its state, its days and the names of the rules it holds the training to, and opens to the coach's
+  note and those rules in full.
+- **Memory** (Profile; D314): everything the coach keeps about the athlete, as stored and read-only. Its overview is the
+  coach's own work and the athlete's words, a card a kind, then the changes; a card shows its first three and links to
+  the rest, what no longer counts folded under it. What the Profile shows (goals, the week, the body, limits, preferences
+  and equipment, injuries) and the Plan's rules have no card there (the owner, 12-30): the last card, "No longer in use",
+  has a line for each that has something past. Each still has its page, and the search is over all of it. A
   row is a title, two lines of its text and its day, and opens in place to every field that says something,
   whom it was said by, what it names and what names it. A second opinion's row says how many problems it raised and
   other ways it named, never that the plan is sound, and how many wait for the coach's answer; open, each point is followed by what the coach did.

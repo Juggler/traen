@@ -42,6 +42,9 @@ export function withoutIds(text) {
   return String(text ?? "").replace(SOURCES, "").replace(/\s+\bi_[a-z0-9]+\b/giu, "");
 }
 
+/** A rule's name without the coach's number for it: "R4 · No hills" reads "No hills". */
+export const ruleName = (title) => capitalised(withoutIds(title).replace(/^R\d{1,3}\s*[·:–—-]\s*/u, ""));
+
 /** A phrase as a sentence: "build aerobic endurance" reads "Build aerobic endurance." */
 export function asLine(text) {
   const t = withoutIds(text).trim();

@@ -1,5 +1,5 @@
-// Memory's payload (`/api/memory`) for the tests, made-up words only: every group but the chat's, entries that
-// name each other, closed ones, and a kind no group knows.
+// Memory's payload (`/api/memory`) for the tests, made-up words only: most groups, entries that name each other, closed
+// ones, and a kind no group knows.
 const entry = (id, kind, title, more = {}) => ({
   id, kind, title, body: null, state: null, in_use: true, on: null, until: null, fields: [], measures: [], activity: null,
   answers: [], changed: { on: "2026-11-20", author: "Your Claude", reason: "", version: 1 }, ...more });
@@ -12,6 +12,10 @@ export const fullMemory = () => ({
       measures: [{ label: "FTP", then: "268 W", then_note: null, then_on: "2026-11-12", today: "272 W", today_on: "2026-11-20" }] }),
     entry("i_race", "goal", "Spring race", { state: "Done", in_use: false, on: "2026-05-29", activity: "1955",
       fields: [field("Official time", "4:36:12")] }),
+    entry("i_height", "stated_value", "Height: 180 cm", { on: "2026-11-02", fields: [field("States", "Height 180 cm")] }),
+    entry("i_cord", "profile", "Swim cord", { state: "Equipment" }),
+    entry("i_bands", "profile", "Resistance bands", { state: "Ended", in_use: false, body: "Two of them, one torn.",
+      fields: [field("Type", "Equipment")] }),
     entry("i_rule", "rule", "No downhill run repeats", { body: "Flat or uphill only.",
       fields: [field("Why", "The calf went tight."), field("Set by", "Clinician"), field("Rests on", null, ["i_f1", "i_gone"])],
       changed: { on: "2026-11-21", author: "In-app coach", reason: "The review moved.", version: 3 } }),

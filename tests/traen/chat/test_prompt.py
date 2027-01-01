@@ -41,6 +41,9 @@ def test_what_holds_is_said_before_the_contract_is_opened():
         "A rule past its review day still holds: check it against what it rests on",
         "that means the athlete's word, a clinician's word, or its `lifts_when` being met",
         "Before you judge such a goal or close it, read how in read_authoring_contract.",
+        "Plan inside them. A limit of theirs closes only what it names; weigh why they set it.",
+        "never loosen it yourself",
+        "Write a rule only for what an injury, an illness or a clinician sets.",
         "is recorded from what the athlete reports**, never from data alone",
         "The athlete's name is Alex. Their time zone is Europe/Copenhagen.",
     ):

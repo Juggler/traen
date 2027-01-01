@@ -319,9 +319,11 @@ The checked claims traen's rules rest on. The rules for this file and the source
   statistics only)
 - **Strength:** none (for the action)
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review (summary from a search)
-- **Used in:** `traen/chat/prompt.py`, `docs/mcp/authoring-contract.md`, `plugins/traen/skills/athlete-notes/SKILL.md` (point 5) and the rule's `missing_report`, "not stated"
+- **Used in:** `traen/chat/prompt.py`, `docs/mcp/authoring-contract.md`,
+  `plugins/traen/skills/athlete-notes/SKILL.md` (point 7) and the rule's `missing_report`, "not stated"
   with no default (`traen/schemas/plan_items.py`); `traen/coach/items/brief.py` (`check_in_lines`: a day with no
-  answer is left out, never filled; E-S222); the floor left with plugin 3.0.0 (WORKLOG D120); **Status:** current
+  answer is left out, never filled; E-S222); a rule's setter and an athlete's equipment that nobody stated (E-S344,
+  E-S346); the floor left with plugin 3.0.0 (WORKLOG D120); **Status:** current
 
 ### E-S27: Cardiac, illness and energy-availability red flags call for medical evaluation and cover all training
 - **Claim:** exertional syncope, chest pain or tightness and palpitations call for prompt medical evaluation (ESC 2020
@@ -345,8 +347,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review
-- **Used in:** `traen/chat/prompt.py`, `plugins/traen/skills/athlete-notes/SKILL.md` (point 5: past its review date a rule still
-  holds and is checked against what it rests on) and a rule's `review_on`, which may say "not stated"; **Status:** current
+- **Used in:** `traen/chat/prompt.py`, `plugins/traen/skills/athlete-notes/SKILL.md` (point 7: past its
+  review date a rule still holds and is checked against what it rests on) and a rule's `review_on`, which may say "not stated". An athlete's own
+  limit has no review day (E-S344); **Status:** current
 
 ### E-S29: The 1 % smallest worthwhile change that holds a same-protocol repeat is cited for cycling power only
 - **Claim:** `promote_candidate` is withheld (`hold_anchor`) when a same-protocol repeat moves the anchor by less
@@ -781,8 +784,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** goal priority, phases, the week hours range; **Status:** current
 
 ### E-S82: The plan store's week roles, gate, hypothesis, episode and rule vocabularies have no source
-- **Claim:** step, repeat, unload and hold (skill rule 8), the gate statuses (the kind retired 2026-12-11, WORKLOG
-  D260), the hypothesis outcomes (skill rule 6) and the rule classes are product vocabularies. Only taper (E-S21) and a practitioner rest week (E-S81) have support.
+- **Claim:** step, repeat, unload and hold, the gate statuses (the kind retired 2026-12-11, WORKLOG D260), the
+  hypothesis outcomes, the rule classes and the three types of an athlete's own entry (limit, preference, equipment;
+  E-S344) are product vocabularies. Only taper (E-S21) and a practitioner rest week (E-S81) have support.
   No endurance-specific deload source was found (Bell 2023 covers strength and physique, read as an abstract
   paraphrase).
 - **Source:** none
@@ -1149,7 +1153,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [George, Sheerin & Reid 2024](sources/george-2024-return-to-running-tibial-bsi.md), [Ardern 2016](sources/ardern-2016-return-to-sport-consensus.md)
 - **Strength:** none for the rule (both sources read as abstract or summary)
 - **Checked:** 2026-11-22, by sport-science-reviewer, P4 post review
-- **Used in:** `traen/chat/prompt.py`, `plugins/traen/skills/athlete-notes/SKILL.md` (point 5); **Status:** current
+- **Used in:** `traen/chat/prompt.py`, `plugins/traen/skills/athlete-notes/SKILL.md` (point 7); **Status:** current
 
 ### E-S117: Aerobic decoupling is defined on one steady aerobic effort
 - **Claim:** Pa:HR / Pw:HR compares the first half of a steady effort with the second, for long aerobic sessions (2-4 h at the aerobic threshold on the bike, 1-2 h running); under 5 % reads as strong aerobic endurance at that intensity, over 10 % as an effort likely above the aerobic threshold. The source does not cover intervals or stop-and-go sessions, so a figure read across a recovery is outside the method.
@@ -1219,18 +1223,18 @@ The checked claims traen's rules rest on. The rules for this file and the source
   (`not_done_days`); **Status:** current
 
 ### E-S126: Self-reported body weight tends to read low
-- **Claim:** across populations, self-reports understate weight and overstate height against measurement. No pooled size was read. A declared weight is labelled as declared and is never the measured mean.
+- **Claim:** across populations, self-reports understate weight and overstate height against measurement (sizes: E-S348). A declared weight is labelled as declared and is never the measured mean.
 - **Source:** [Connor Gorber 2007](sources/connor-gorber-2007-self-report-vs-measured.md)
 - **Strength:** systematic review (read through secondary summaries only)
 - **Checked:** 2026-11-23, by sport-science-reviewer, plan-store P5 pre review
-- **Used in:** the carried `weight_kg` fact; the W/kg fallback label; **Status:** current, re-read before relying on its size
+- **Used in:** the carried `weight_kg` fact; the W/kg fallback label; a typed weight's own label (`traen/pages/dashboard/profile.py`, `body_rows`; `traen/coach/items/profile_edit.py`); **Status:** current, re-read before relying on its size
 
 ### E-S127: A carried profile value is dated by the revision that first stored it, never by the row's last write
 - **Claim:** no source dates a value carried from an older record. The earliest stored revision holding the value is a record of when it was written; the row's `updated_at` is not; otherwise "not stated". This is traen's record rule, following E-S106 and E-S115.
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-23, by sport-science-reviewer, plan-store P5 pre review
-- **Used in:** the one-shot carry-over (D166, removed after its one run); `FactFormat.said_on`; **Status:** current
+- **Used in:** the one-shot carry-over (D166, removed after its one run); `FactFormat.said_on`; the day the brief gives an athlete's own entry, its first revision with the present words (`traen/plan/profile_own.py`, `written`); **Status:** current
 
 ### E-S128: Coggan's power levels carry CR10 ratings; L2 is "all day"
 - **Claim:** L1 <2, L2 2-3 (56-75 % of threshold power, "All day"), L3 3-4, L4 4-5 (held as 10-30 min blocks), L5 6-7, L6 >7; 5-6 has no row.
@@ -4156,3 +4160,86 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** as graded in those entries; none for the filling
 - **Checked:** 2026-12-31, by sport-science-reviewer, the athlete's own week (pre and post; web search summaries only)
 - **Used in:** `traen/plan/my_week.py`, `docs/mcp/authoring-contract.md` ("Plan items", `schedule`); **Status:** current
+
+### E-S344: Who sets a training limit decides where traen keeps it and when it is asked about; all of it is convention
+- **Claim:** no source was found that sorts training limits by who set them, or says when an athlete's own limit should
+  be questioned (as E-S28 for a rule's review). traen keeps what the athlete sets for themselves as theirs (`profile`)
+  and what a present injury or illness or a clinician sets as a `rule`. A setter nobody stated is unknown, never read as
+  the athlete (the principle of E-S26). A limit only holds training back: a least amount is a preference, and a rest day
+  they asked for is a limit, the stricter reading (E-S208). A limit of theirs closes only what it names, since they can
+  widen it themselves; where it guards an old injury other training may load the same tissue (E-S24, E-S347), so the
+  coach weighs why they set it. The coach asks when a limit stands in the goal's way, never because of its age; leaving
+  one errs toward less training. A lasting condition is no illness episode: an active one explains every empty day, and
+  once it covers the 56 days a reference may reach back, no night is left in it.
+- **Source:** none; E-S24, E-S26, E-S28, E-S116, E-S208, E-S347
+- **Strength:** none (convention)
+- **Checked:** 2027-01-01, by sport-science-reviewer, the athlete's own profile entries (pre and post)
+- **Used in:** `traen/schemas/plan_items.py` (`profile`, `rule`), `traen/coach/items/checks.py`,
+  `traen/chat/prompt.py`, `traen/app/athlete_card.py`, `docs/mcp/authoring-contract.md` (`profile`, `rule`,
+  `schedule`), `plugins/traen/skills/athlete-notes/SKILL.md` (point 7), `web/src/lib/ownProfile.js` (`LIMITS`); **Status:** current
+
+### E-S345: How far a preference binds a plan against a goal is a convention; being heard goes with motivation, its effect on results is not settled
+- **Claim:** athletes who feel their coach explains, listens and offers choice report more autonomous motivation (rho
+  0.39; 131 samples, 38,844 athletes and exercisers, three quarters of the studies cross-sectional). In 336 German
+  national-squad athletes, training fitted to their wishes and a say in it went with better multi-year development
+  (questionnaire, correlational). A plan with built-in choice and a rigid one were followed equally by 30 sedentary
+  adults (Montgomery 2026, in the `motivation` theme). In 77 adults at risk of type 2 diabetes, choosing between
+  interval and continuous training raised neither perceived autonomy support nor motivation over a set one; activity and
+  fitness rose over time in the choice arm (4 weeks, preliminary). An opinion paper accepts that the most effective
+  training is at times set aside for the athlete's wishes. No study was found that tests how a coach should settle a
+  preference against a goal. That the coach follows it until the athlete chooses otherwise, and says why where the goal
+  needs it, is traen's convention.
+- **Source:** [Mossman 2022](sources/mossman-2022-autonomy-support-sport.md), [Sigmund & Güllich
+  2022](sources/sigmund-2022-athlete-codetermination.md), [Wackerhage & Schoenfeld
+  2021](sources/wackerhage-2021-evidence-informed-training-plans.md), [Santos
+  2025](sources/santos-2025-choice-of-training-type.md)
+- **Strength:** meta-analysis and one survey for the association, one small trial on choice (search summaries); none
+  for the rule
+- **Checked:** 2027-01-01, by sport-science-reviewer, the athlete's own profile entries (pre and post)
+- **Used in:** `docs/mcp/authoring-contract.md` (`profile`), `traen/opinion/reader.py` (a preference set aside with its
+  reason is a `choice`); **Status:** current
+
+### E-S346: Equipment an athlete has not listed is unknown; whether a listed item draws sessions onto it is untested
+- **Claim:** silence about equipment is no lack of it (the principle of E-S26 and E-S342), so the coach asks. No study
+  was found that tests, in coaches or language models, whether equipment named each time the plan is read draws sessions
+  onto it: the open question of E-S343, for things instead of time.
+- **Source:** none; E-S26, E-S342, E-S343
+- **Strength:** none (convention)
+- **Checked:** 2027-01-01, by sport-science-reviewer, the athlete's own profile entries (pre and post; one web
+  search)
+- **Used in:** `docs/mcp/authoring-contract.md` (`profile`), `traen/coach/items/brief.py`
+  (`their_preferences_and_equipment`); **Status:** current
+
+### E-S347: Hopping and jumping load the Achilles tendon as much as running does; walking and heel raises less
+- **Claim:** peak tendon load in body weights. 11 studies: walking 2.7 to 3.95, running 4.15 to 7.71, strengthening
+  exercises 0.41 to 7.3. 24 male recreational runners with Achilles tendinopathy: heel raises and walking 1.10 to 2.76,
+  running, jumping and hopping 5.13 to 6.35, load and pain at best weakly related. 8 healthy adults: 0.5 (seated heel
+  raise) to 7.3 (forward single-leg hop). So "no running" for this tendon leaves exercises open that load it as much:
+  E-S24's principle, measured for one tissue. It gives no dose that is safe.
+- **Source:** [Demangeot 2023](sources/demangeot-2023-achilles-load-normative-values.md), [Sancho
+  2023](sources/sancho-2023-achilles-forces-rehab-exercises.md), [Baxter
+  2021](sources/baxter-2021-achilles-exercise-progression.md); E-S24
+- **Strength:** systematic review and two laboratory studies (abstracts only)
+- **Checked:** 2027-01-01, by sport-science-reviewer, the athlete's own profile entries (pre and post)
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 7 says of the athlete's own limit, and never of a
+  rule, that it closes only what it names); **Status:** current
+
+### E-S348: A typed body weight is one dated reading; the later of it and the newest weigh-in counts
+- **Claim:** convention: no source was found on whether a typed weight or an older weigh-in is nearer the truth on a
+  day. What bounds it: self-reported weight read 0.94 kg low (95 % CI 0.71 to 1.17; 21 studies, 18,749 women of
+  reproductive age) and height 0.36 cm high (0.20 to 0.51); a review of 62 publications found the same directions in
+  both sexes. In 167 recreational marathon runners weight read 0.65 kg low, and 1,618 endurance athletes understated it
+  too, within a normal day's variation. A first-morning weight moves about 0.5 kg from day to day (E-S85). So the later
+  day wins, a tie goes to the measurement, and a typed value is marked as the athlete's own and enters no mean, load,
+  zone or threshold. Where the week to an FTP test holds no weigh-in, the Profile divides by the newest typed weight,
+  however far its day is from the test's, and prints that day; the tools print no ratio there (E-S89, E-S104). That too
+  is convention. Age and height are shown and read by no formula.
+- **Source:** [Seijo 2018](sources/seijo-2018-self-reported-weight-women.md), [Maukonen
+  2018](sources/maukonen-2018-measured-vs-self-reported.md), [Knechtle
+  2012](sources/knechtle-2012-estimation-bias-endurance-athletes.md), [Nikolaidis
+  2020](sources/nikolaidis-2020-marathon-runners-self-reported-mass.md); E-S85, E-S89, E-S104, E-S126
+- **Strength:** meta-analysis for the bias (one population, abstract only), two athlete samples (abstracts only); none
+  for the rules
+- **Checked:** 2027-01-01, by sport-science-reviewer, the athlete's own profile entries (pre and post)
+- **Used in:** `traen/pages/dashboard/profile.py` (`body_rows`, `you_line`, `_per_kg`),
+  `traen/coach/items/profile_edit.py` (`state_values`); **Status:** current

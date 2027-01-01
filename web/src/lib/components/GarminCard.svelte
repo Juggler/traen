@@ -289,7 +289,7 @@
 {/if}
 
 <style>
-  /* As the Profile's other cards (ShoesCard, Notifications): the title, then the card's parts 16 px apart. */
+  /* As the Profile's other cards (Notifications): the title, then the card's parts 16 px apart. */
   .wrap { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
   .wrap > :global(.sh) { margin-bottom: calc(-1 * var(--space-1)); }
   .quiet { margin: 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
@@ -312,7 +312,7 @@
   .how a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
   .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .flabel { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  /* The fields as the shoe form's (ShoesCard): 44 px, the control's edge, the body size (no zoom on a phone). */
+  /* The fields as the shoe form's (Shoes): 44 px, the control's edge, the body size (no zoom on a phone). */
   input { min-height: 44px; padding: 0 var(--space-3); border-radius: var(--r-control); border: 1.5px solid var(--border-control);
           background: var(--surface); color: var(--ink-0); font: 500 var(--fs-body) var(--font-ui); min-width: 0; width: 100%;
           box-sizing: border-box; }
