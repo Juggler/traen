@@ -10,16 +10,11 @@ import time
 import pytest
 
 from tests.traen.chat.fakes import FakeAnthropic, status_error, text
-from traen.chat import pubmed
 from traen.db.tenancy import provision_user
 
 
 @pytest.fixture
 def coach(client, monkeypatch):
-    async def none(_url, *, client=None):
-        return []
-
-    monkeypatch.setattr(pubmed, "definitions", none)
     provision_user("coach-rest@example.com")
     monkeypatch.setenv("DEV_SUBJECT", "coach-rest@example.com")
     fake = FakeAnthropic()
