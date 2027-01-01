@@ -43,10 +43,11 @@ async def test_the_night_after_sunday_compacts_sends_the_review_and_compacts_aft
     assert epochs(athlete) == ["start", "nightly"]
     assert rows(athlete)[-3:] == [("user", "review"), ("system", "clock"), ("assistant", "reply")]
     sent = fake.requests[-1]["messages"]
-    assert [m["role"] for m in sent] == ["assistant", "user", "system"]
+    assert [m["role"] for m in sent] == ["assistant", "user", "user", "system"]
     assert sent[0]["content"][0]["type"] == "compaction"
-    assert sent[1]["content"] == [{"type": "text", "text": review.PROMPT}]
-    assert sent[2]["content"].startswith("Now: Monday ")
+    assert "Answer 1." in sent[1]["content"][0]["text"]  # the latest messages, word for word
+    assert sent[2]["content"] == [{"type": "text", "text": review.PROMPT}]
+    assert sent[3]["content"].startswith("Now: Monday ")
     assert len(pushes) == 1  # the review's answer waits on the screen: no push in the night
     stamp(athlete, clock["now"])
 

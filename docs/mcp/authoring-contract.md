@@ -369,8 +369,9 @@ Examples are invented and teach format only; their values recommend nothing.
 - There is no delete: close by `status` (`withdrawn` for one written in error).
   `confirm` names items kept as they are after their parent's dates changed, or
   after a second look at an assessment.
-- `reason` is kept with every revision. An item or session id in it must exist
-  and is kept as a link.
+- `reason` is kept with every revision. It says what changes and why, naming the
+  ids it rests on; for a session, what the change does to its purpose and dose. An
+  item or session id in it must exist and is kept as a link.
 
 ### Drift
 
@@ -408,7 +409,7 @@ The brief lists drift one finding a line, kind first, ten at most.
 
 A text is at most 600 characters, with these exceptions: `title`, `site` and
 `when` 120; a phase's `method` 4,000 over all its entries; `what_happened` 3,000;
-a note's `text` 4,000; a schedule's or a deviation's `note` and a lesson's `text`
+a note's `text` 4,000 (1,500 with `card`); a schedule's or a deviation's `note` and a lesson's `text`
 300. A reason is at most 2,000. A measured number is never restated in a text: name the measure. A
 session's sets and rests go in the session. At most: sports 5, activity_keys 8,
 facts 50, hypotheses 30, hours 168, target_time_s and official_time_s 2,592,000.
@@ -478,6 +479,30 @@ supports:               # what the coach develops for it, at most 6
 # held), outcome (what showed it; required), rests_on (a fact, required for a
 # skill: the athlete's own word)
 ```
+
+Judging an ongoing goal, on its `review_on`, in a review about it:
+
+- Give a first look time to show something: about eight weeks for a strength
+  level, four whole weeks for a habit, four to six for a level kept. Until then say
+  what has changed, not whether it is on track. What no measure shows, follow with
+  a check-in.
+- A level is reached the day it is done. A set ticked as planned carries the plan's
+  numbers: ask before you close a goal on it. Until then one better or worse set
+  may be the test's own error: "not shown yet", never "no progress".
+- A skill is learned when the athlete says they can do it on a later day, without a
+  drill or a cue, where they want to use it, and more than once.
+- A habit is not judged on one short week, least of all one with illness or one the
+  plan itself held short. A week with no session is taken up in that week's review:
+  ask what happened and make the next session easy to do. Weeks kept are regular
+  training, not proof that a habit has formed.
+- A level kept has fallen when two later days, measured as at the start, both lie
+  below it by clearly more than the test's own error (about one and a half times
+  it). `exercise_best` starts from the best of 84 days, and ordinary days fall short
+  of such a best: compare it with the best of about as many later days, or plan a
+  fresh test. Where the brief says nothing is newer than the beginning, the level is
+  neither held nor lost.
+
+When goals compete and one must give way, the athlete's answer goes in `role`.
 
 ### schedule
 
@@ -576,6 +601,12 @@ missing_report: not stated
 # rule out of the brief's in-full part
 ```
 
+`missing_report` says what to assume when the athlete has not reported; where it is
+"not stated", ask. A rule limits only the sports and the limit it names; where
+`sports` is "not stated", do not assume all or none: ask; where `set_by` is "not
+stated", ask before you loosen it. Past its `review_on` a rule still holds. A
+clinician's cue or advice is not a limit on training.
+
 ### fact
 
 What the athlete or a clinician said. `quote`, `said_on`, `said_by` and
@@ -616,6 +647,9 @@ evidence: not stated
 would_change: done_of_planned going up with mornings only; the noise is unknown.
 # optional: outcome, once closed
 ```
+
+At its check date set it beside the measured data and the reports, and close it with
+the evidence.
 
 ### episode
 
@@ -668,6 +702,16 @@ why: Four of the five efforts held; traffic cut the last one short.
 # optional: next_note (what to change next time)
 ```
 
+Judge `key_part` against the session's purpose, not its status or score. A mean on
+target does not prove the stimulus. A fade of a few percent, or a heart rate that
+climbs at a held output, does not disprove it. A change of a few percent in running
+speed can be the watch, more among trees or buildings, or the terrain. Reps on
+longer rests than planned come easier. What was not recorded is unknown, not missed:
+say so, ask where only the athlete knows, and answer `cannot_tell` when the judgement
+would rest on it. One session says little about capability. A session that is not key
+is assessed only when the answer would change the plan. When something came in after
+an assessment, look at it again.
+
 ### note
 
 `status`: open | closed | withdrawn.
@@ -677,8 +721,13 @@ kind: note
 status: open
 title: Club key
 text: The key to the boat house is with the club's secretary.
-# optional: about (an item id), on (a date)
+# optional: about (an item id), on (a date), card: true
 ```
+
+`card: true` marks the coach's page: who this athlete is and how they are best
+coached, in the coach's own words, at most 1,500 characters. traen shows it to the
+coach in the app every day, and the athlete can read it. One is open at a time:
+update it rather than write another.
 
 ### ask
 

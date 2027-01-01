@@ -120,7 +120,8 @@ FIELD_LABELS = {
     "after_the_fact": "Written afterwards",
     "hypotheses": "Tests", "facts": "What you said", "lessons": "Learned", "deviations": "Went otherwise",
     "next": "Next time", "next_note": "How", "goal_type": "Type", "supports": "Your coach builds",
-    "day_minutes": "At most", "minutes": "Time", "coached": "With a coach", "sports_closed": "Can't train",
+    "day_minutes": "At most", "minutes": "Time", "coached": "With a coach",
+    "card": "Your coach's page about you", "sports_closed": "Can't train",
 }
 #: Fields never listed by name: the envelope, and what the entry carries in a place of its own.
 QUIET_FIELDS = frozenset({"id", "kind", "measures", "activity_key"})

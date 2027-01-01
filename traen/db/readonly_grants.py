@@ -133,7 +133,7 @@ COLUMN_FENCED_TABLES: dict[str, ColumnFence] = {
     "coach_epochs": ColumnFence(
         readable=("id", "athlete_id", "thread_id", "number", "kind", "started_at", "model", "effort", "release",
                   "first_seq"),
-        fenced=("system_prompt", "tools", "summary"),
+        fenced=("system_prompt", "tools", "summary", "kept"),
     ),
     # When the coach asked to be woken, for what and how it ended, never the note it left itself.
     "coach_wake_ups": ColumnFence(

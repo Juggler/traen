@@ -67,7 +67,7 @@ from traen.db.session import session_scope
 from traen.interactions.input_log import InputMoved, input_mark, input_news
 from traen.memo import analytics_memo, carry_in, carry_out, memo_active
 from traen.plan.dates import iso_week_of, session_date, week_span
-from traen.plan.items_read import StoredItems, assessment_holders, revision_count, set_phases, time_holder
+from traen.plan.items_read import StoredItems, assessment_holders, coach_page, revision_count, set_phases, time_holder
 from traen.plan.revision import NEW, item_token, normalize, stale_reason
 from traen.refusal import CodedRefused
 from traen.schemas.anchor_names import AnchorName
@@ -465,11 +465,21 @@ def after_call_fault(session: Session, placed: Sequence[Placed]) -> tuple[Fault,
         return Fault(code="STALE_ITEM", message=(
             f"the athlete's time per day is already item {holder}; read it with plan_items(ids=[\"{holder}\"]) and "
             "write that item with its base_revision")), timing
+    paged = next((p for p in placed if _is_page(p.item)), None)
+    page = coach_page(session) if paged is not None else None
+    if page is not None and page.id not in {p.item_id for p in placed}:
+        return Fault(code="STALE_ITEM", message=(
+            f"the coach's page is already note {page.id}; read it with plan_items(ids=[\"{page.id}\"]) and write that "
+            "item with its base_revision")), paged
     return None
 
 
 def _holds_time(item: ItemFormat) -> bool:
     return item.kind == "schedule" and item.schedule_type == "time" and item.status == "standing"
+
+
+def _is_page(item: ItemFormat) -> bool:
+    return item.kind == "note" and bool(item.card) and item.status == "open"
 
 
 # ── the write ────────────────────────────────────────────────────────────────
@@ -772,6 +782,8 @@ def put_items(
             f"two assessments of {', '.join(twice)} in one call; one per session")))
     if sum(_holds_time(p.item) for p in prepared) > 1:
         raise refuse(Fault(code="FORMAT", message="two schedule items of schedule_type time in one call; one stands"))
+    if sum(_is_page(p.item) for p in prepared) > 1:
+        raise refuse(Fault(code="FORMAT", message="two open notes with card in one call; the coach has one page"))
 
     ahead = _stamps_ahead(engine, prepared, confirm, stamp_measures) if memo_active() else None
     with session_scope(engine) as s:

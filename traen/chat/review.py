@@ -58,7 +58,7 @@ what I have said I want, as the plan and my records tell it, and ask me only if 
 training that improves me most over the season; injury risk is a limit to manage, not the goal. Read traen \
 fresh, not this conversation's memory.
 
-1. Run sync_now, then the opening reads that Keeping the plan names. If sync_now says that Garmin is not \
+1. Run sync_now, then the three reads you make before you plan. If sync_now says that Garmin is not \
 connected, go on without it, from what I logged or ticked, my session reports, my comments and my check-in \
 answers. If sync_now fails in any other way, or one of the reads fails, change nothing and tell me what failed.
 

@@ -319,7 +319,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   statistics only)
 - **Strength:** none (for the action)
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review (summary from a search)
-- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 5) and the rule's `missing_report`, "not stated"
+- **Used in:** `traen/chat/prompt.py`, `docs/mcp/authoring-contract.md`, `plugins/traen/skills/athlete-notes/SKILL.md` (point 5) and the rule's `missing_report`, "not stated"
   with no default (`traen/schemas/plan_items.py`); `traen/coach/items/brief.py` (`check_in_lines`: a day with no
   answer is left out, never filled; E-S222); the floor left with plugin 3.0.0 (WORKLOG D120); **Status:** current
 
@@ -345,7 +345,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review
-- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 5: past its review date a rule still
+- **Used in:** `traen/chat/prompt.py`, `plugins/traen/skills/athlete-notes/SKILL.md` (point 5: past its review date a rule still
   holds and is checked against what it rests on) and a rule's `review_on`, which may say "not stated"; **Status:** current
 
 ### E-S29: The 1 % smallest worthwhile change that holds a same-protocol repeat is cited for cycling power only
@@ -367,7 +367,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-13, by sport-science-reviewer, for the WP35 Project-block pre review
-- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 1) and its Project block: the three opening reads.
+- **Used in:** `traen/chat/prompt.py`, `plugins/traen/skills/athlete-notes/SKILL.md` (point 1) and its Project block: the three opening reads.
   Since plugin 3.0.0 the order rests on no floor (WORKLOG D120); **Status:** current
 
 ### E-S31: Acute respiratory illness in athletes is graded clinically when it presents, and the return is staged
@@ -1149,7 +1149,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [George, Sheerin & Reid 2024](sources/george-2024-return-to-running-tibial-bsi.md), [Ardern 2016](sources/ardern-2016-return-to-sport-consensus.md)
 - **Strength:** none for the rule (both sources read as abstract or summary)
 - **Checked:** 2026-11-22, by sport-science-reviewer, P4 post review
-- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 5); **Status:** current
+- **Used in:** `traen/chat/prompt.py`, `plugins/traen/skills/athlete-notes/SKILL.md` (point 5); **Status:** current
 
 ### E-S117: Aerobic decoupling is defined on one steady aerobic effort
 - **Claim:** Pa:HR / Pw:HR compares the first half of a steady effort with the second, for long aerobic sessions (2-4 h at the aerobic threshold on the bike, 1-2 h running); under 5 % reads as strong aerobic endurance at that intensity, over 10 % as an effort likely above the aerobic threshold. The source does not cover intervals or stop-and-go sessions, so a figure read across a recovery is outside the method.
@@ -3697,7 +3697,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** two small laboratory studies (n = 10 sprinting, n = 12 at 4 min) for the direction; the thresholds are
   heuristics
 - **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre and post review)
-- **Used in:** `traen/analytics/key_part.py` (`HOLD_MIN_REPS`, `HALF_GRADE_DELTA_PCT`, the reading of a hold),
+- **Used in:** `traen/chat/prompt.py`, `docs/mcp/authoring-contract.md`, `traen/analytics/key_part.py` (`HOLD_MIN_REPS`, `HALF_GRADE_DELTA_PCT`, the reading of a hold),
   `plugins/traen/skills/athlete-notes/SKILL.md`; **Status:** current
 
 ### E-S311: A hard set paced well still slows by a few percent
@@ -3710,7 +3710,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2008](sources/villerius-2008-self-paced-intervals.md)
 - **Strength:** small laboratory studies (n = 11, 12 and 12; one an abstract), group means
 - **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre and post review)
-- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (judging a key session); **Status:** current
+- **Used in:** `traen/chat/prompt.py`, `docs/mcp/authoring-contract.md`, `plugins/traen/skills/athlete-notes/SKILL.md` (judging a key session); **Status:** current
 
 ### E-S312: Heart rate is compared between reps over their last 30 s, in reps of 3 min or more
 - **Claim:** heart rate lags the work with a time constant of about 58 s (E-S63), so a rep's mean heart rate depends on where
@@ -3739,7 +3739,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2008](sources/glaister-2008-fatigue-measures-multiple-sprints.md)
 - **Strength:** small laboratory studies (n = 9, 12, 11 and 10; two read as abstracts)
 - **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre and post review)
-- **Used in:** `traen/analytics/key_part.py` (the recoveries line), `plugins/traen/skills/athlete-notes/SKILL.md`;
+- **Used in:** `traen/chat/prompt.py`, `docs/mcp/authoring-contract.md`, `traen/analytics/key_part.py` (the recoveries line), `plugins/traen/skills/athlete-notes/SKILL.md`;
   **Status:** current
 
 ### E-S314: No rule says when a session reached its stimulus, so traen gives facts and the coach judges
@@ -3755,7 +3755,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** one laboratory study (n = 14, abstract) and two meta-analyses that disagree on the size; none for the levels
   (convention)
 - **Checked:** 2026-12-29, by sport-science-reviewer, session facts (pre and post review)
-- **Used in:** `traen/analytics/key_part.py`, `traen/schemas/key_part.py`, `traen/schemas/plan_items.py`
+- **Used in:** `docs/mcp/authoring-contract.md`, `traen/chat/prompt.py`, `traen/analytics/key_part.py`, `traen/schemas/key_part.py`, `traen/schemas/plan_items.py`
   (`AssessmentFormat`), `traen/coach/items/checks.py` (`VERDICT_NO_EVIDENCE`), `traen/coach/assessments.py`;
   **Status:** current
 
@@ -3823,7 +3823,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   [Bonafiglia 2022](sources/bonafiglia-2022-trainability-ipd.md)
 - **Strength:** studies and two meta-analyses, abstracts only; the repeat counts are arithmetic
 - **Checked:** 2026-12-30, by sport-science-reviewer, the training-evidence themes (post review)
-- **Used in:** `plugins/traen/skills/training-evidence/SKILL.md` ("Set it beside their own record"); **Status:** current
+- **Used in:** `traen/chat/prompt.py`, `plugins/traen/skills/training-evidence/SKILL.md` ("Set it beside their own record"); **Status:** current
 
 ### E-S321: A body-weight test repeats to several reps, or to most of a minute on a plank
 - **Claim:** maximal chins a week apart: typical error 14.2 % (about 1.4 reps at a mean of 10), smallest real difference
@@ -3838,7 +3838,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2022](sources/cuenca-garcia-2022-field-test-reliability.md)
 - **Strength:** small studies, two in full text; a systematic review (abstract); arithmetic for the plank
 - **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
-- **Used in:** `traen/analytics/goal_measures.py` (`print_exercise_best`),
+- **Used in:** `traen/chat/prompt.py`, `traen/analytics/goal_measures.py` (`print_exercise_best`),
   `plugins/traen/skills/training-evidence/references/ongoing-goals.md`; **Status:** current
 
 ### E-S322: A fall is read at 1.5 typical errors, twice, and like for like
@@ -3852,7 +3852,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none for the choice of 1.5 errors and two days, nor for a first look after four weeks for a habit and
   four to six for a level kept (judgement)
 - **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
-- **Used in:** `traen/plan/goal_progress.py` (`nothing_newer`, `LATEST_SHOWN`), `traen/coach/items/brief.py`
+- **Used in:** `docs/mcp/authoring-contract.md`, `traen/plan/goal_progress.py` (`nothing_newer`, `LATEST_SHOWN`), `traen/coach/items/brief.py`
   (`_progress_lines`), `traen/pages/dashboard/item_measures.py` (`measure_views`),
   `plugins/traen/skills/athlete-notes/SKILL.md`, `plugins/traen/skills/training-evidence/references/ongoing-goals.md`;
   **Status:** current
@@ -3866,7 +3866,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2024](sources/vigouroux-2024-pull-up-climbers.md), [Flanagan 2003](sources/flanagan-2003-women-pull-up.md)
 - **Strength:** small trials; one abstract; eight weeks as the first look is read off one trial's length
 - **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
-- **Used in:** `plugins/traen/skills/training-evidence/references/ongoing-goals.md`,
+- **Used in:** `docs/mcp/authoring-contract.md`, `plugins/traen/skills/training-evidence/references/ongoing-goals.md`,
   `plugins/traen/skills/training-evidence/references/strength.md` (Pull-ups),
   `plugins/traen/skills/athlete-notes/SKILL.md` (eight weeks); **Status:** current
 
@@ -3885,7 +3885,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2025](sources/minkels-2025-learning-to-swim.md), [Rahman 2025](sources/rahman-2025-swim-skill-retention.md)
 - **Strength:** narrative reviews and meta-analyses, abstracts only; "more than once" and "without a cue" are judgement
 - **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
-- **Used in:** `traen/coach/items/checks.py` (`goal_fact`), `plugins/traen/skills/athlete-notes/SKILL.md`,
+- **Used in:** `docs/mcp/authoring-contract.md`, `traen/coach/items/checks.py` (`goal_fact`), `plugins/traen/skills/athlete-notes/SKILL.md`,
   `plugins/traen/skills/training-evidence/references/ongoing-goals.md`; **Status:** current
 
 ### E-S325: One missed day did not harm a forming daily habit; a growing gap goes with not coming back
@@ -3901,7 +3901,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2021](sources/sharif-2021-emergency-reserves.md)
 - **Strength:** one large cohort; small studies, two by their abstracts; not judging one short week is judgement
 - **Checked:** 2026-12-30, by sport-science-reviewer, goals beyond racing (pre; post 2026-12-30)
-- **Used in:** `traen/analytics/goal_measures.py` (`print_weekly_sessions`),
+- **Used in:** `traen/chat/prompt.py`, `docs/mcp/authoring-contract.md`, `traen/analytics/goal_measures.py` (`print_weekly_sessions`),
   `plugins/traen/skills/athlete-notes/SKILL.md`, `plugins/traen/skills/training-evidence/references/ongoing-goals.md`;
   **Status:** current
 
@@ -4033,7 +4033,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2026](sources/trainingpeaks-2026-annual-training-plan.md); E-S81, E-S228
 - **Strength:** none for the list; one large observational study for the week
 - **Checked:** 2026-12-30, by sport-science-reviewer, the second reading of a plan change (pre; post 2026-12-30)
-- **Used in:** `traen/db/second_opinion_models.py` (the closed list), `traen/opinion/reader.py`,
+- **Used in:** `traen/chat/prompt.py`, `traen/db/second_opinion_models.py` (the closed list), `traen/opinion/reader.py`,
   `traen/app/tools/opinions.py` and `plugins/traen/skills/athlete-notes/SKILL.md` (what each is); **Status:** current
 
 ### E-S336: One session rating carries about a point of its own error, so no single-session RPE margin is defended

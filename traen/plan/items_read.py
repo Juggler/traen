@@ -243,6 +243,15 @@ def time_holder(session: Session) -> str | None:
         PlanItem.content["schedule_type"].astext == "time").order_by(PlanItem.id)).scalars().first()
 
 
+def coach_page(session: Session) -> ItemRow | None:
+    """The coach's page about the athlete: the open ``note`` marked ``card``, or None. The item write keeps it to one
+    (``traen.coach.items.write.after_call_fault``); the athlete card shows it (``traen.chat.card``)."""
+    rows = session.scalars(select(PlanItem).where(
+        PlanItem.kind == "note", PlanItem.status == "open", PlanItem.content["card"].astext == "true")
+        .order_by(PlanItem.id))
+    return next((row for row in _page_items(rows).rows if row.item.card), None)
+
+
 class StoredAssessment(BaseModel):
     """A session's written assessment as stored: its content, when it was last written or confirmed (naive UTC),
     and what its stamp kept of the session then (``traen.analytics.plan_measures.AssessedSession``)."""

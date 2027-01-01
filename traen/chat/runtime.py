@@ -44,12 +44,13 @@ import anyio
 import structlog
 from sqlalchemy import select, update
 
+from traen.app import athlete_card
 from traen.app.surface import use_given_up
-from traen.chat import cap, check, compaction, display, looks, review, store, subagent
+from traen.chat import cap, card, check, compaction, display, looks, review, store, subagent
 from traen.chat.clock import clock_line
 from traen.chat.hub import Hub, LiveReply
 from traen.chat.request import FULL, PLAIN, compaction_request, context_tokens, turn_request
-from traen.chat.tools import SUBAGENT_TOOL, CoachTools
+from traen.chat.tools import COACH_CALLER, SUBAGENT_TOOL, CoachTools
 from traen.config import TraenSettings, get_settings
 from traen.db.coach_chat_models import SCHEDULED_KINDS, TURN_START_KINDS, CoachMessage, CoachThread, CoachTurn
 from traen.db.context import use_athlete
@@ -59,7 +60,7 @@ from traen.job_queue import athlete_ids, login_of
 from traen.llm.accounting import tracked_chat
 from traen.llm.drivers import ChatCallFailed
 from traen.notifications.dispatch import notify_coach_look, notify_coach_reply, notify_later, pushes_held
-from traen.timezone import athlete_zone, zone_label
+from traen.timezone import athlete_day, athlete_zone, zone_label
 
 logger = structlog.get_logger(__name__)
 
@@ -179,7 +180,12 @@ class ChatRuntime:
         tools = CoachTools(athlete_id=athlete_id, subject=subject, thread_id=thread_id or uuid.uuid4(),
                            pubmed_url=self.settings.coach_pubmed_url)
         return compaction.release_config(model=self.settings.coach_model, effort=self.settings.coach_effort,
-                                         name=name, zone=zone, tools=await tools.definitions())
+                                         name=name, zone=zone, tools=tools.definitions())
+
+    @staticmethod
+    def _card(athlete_id: uuid.UUID, subject: str | None, now: dt.datetime) -> str | None:
+        with use_athlete(athlete_id):
+            return athlete_card.card_for(subject, caller=COACH_CALLER, now=now)
 
     async def send(self, athlete_id: uuid.UUID, text: str) -> dict[str, Any]:
         """Store the athlete's message and its clock line, queue its turn and start it."""
@@ -194,7 +200,8 @@ class ChatRuntime:
     async def _queue(self, athlete_id: uuid.UUID, *, kind: str, text: str, first=None,
                      record=None) -> tuple[dict[str, Any], dict[str, Any]]:
         """Store a message that starts a turn (the athlete's, or one traen sends: ``SCHEDULED_KINDS``) and its clock
-        line, queue the turn and start it. Only the athlete's words are searched. ``first`` runs in the same
+        line, queue the turn and start it; the day's first brings the athlete card between the two
+        (``traen.chat.card``). Only the athlete's words are searched. ``first`` runs in the same
         transaction before anything is stored, and refuses the message by returning False; ``record`` runs in it with
         the new turn."""
 
@@ -203,9 +210,15 @@ class ChatRuntime:
             subject = login_of(s, athlete_id)
             epoch = store.current_epoch(s, thread) if thread else None
             empty = epoch is None or (thread is not None and store.last_seq(s, thread) < epoch.first_seq)
-            return subject, (thread.id if thread else None), empty
+            # A message the write below refuses brings no card: only the lock there settles whether it does.
+            refused = thread is not None and (store.active_turn(s, thread) is not None
+                                              or cap.reached(s, thread, now=now))
+            return subject, (thread.id if thread else None), empty, not refused and card.due(s, thread, now=now)
 
-        subject, thread_id, needs_release = await self._db(athlete_id, prepare)
+        built_at = now = _now()
+        subject, thread_id, needs_release, needs_card = await self._db(athlete_id, prepare)
+        # Built before the write below locks the thread: it reads for a while.
+        written = await anyio.to_thread.run_sync(self._card, athlete_id, subject, now) if needs_card else None
         release = await self._release(athlete_id, subject, thread_id) if needs_release else None
         now = _now()
 
@@ -233,6 +246,9 @@ class ChatRuntime:
                 record(s, turn)
             opening = store.append(s, thread, role="user", kind=kind, content=[{"type": "text", "text": text}],
                                    turn_id=turn.id, search_text=text if kind == "athlete" else None)
+            if written is not None and athlete_day(built_at) == athlete_day(now) and card.due(s, thread, now=now):
+                store.append(s, thread, role="user", kind="card", content=[{"type": "text", "text": written}],
+                             turn_id=turn.id)
             zone = athlete_zone()
             line = clock_line(s, now=now, zone=zone, zone_name=zone_label(zone),
                               previous=previous.created_at if previous else None)

@@ -43,6 +43,8 @@ the app's own OAuth. A release raises `version` there and in `plugins/traen/.cla
   athlete's data and stay.
 - **Say each rule once, where it is canonical**: a tool's semantics in its docstring, the authoring rules in
   the contract, a pipeline rule in its module's docstring. Point to it instead of restating it.
+- **The in-app coach's system prompt is its own text** (`traen/chat/prompt.py`), no longer the skills' bodies: a change
+  to how the plan is kept is weighed for both. What both look up when they write a record is in the contract.
 - Judge a change by the call record too: which tools Claude actually calls (`tool_calls`,
   `scripts/perf/tool_call_census.py`). Everything a write asks for or answers points at the training dose for
   the athlete's goal and state, not at bookkeeping. **Watch for priming:** what fills most of what Claude
